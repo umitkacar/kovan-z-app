@@ -1,0 +1,24 @@
+{
+ "reply": {
+  "body": {
+   "captured_ms": 1797801049329,
+   "data": {
+    "lines": [
+     "",
+     "user@my-mac ~ % ls",
+     "notes.md"
+    ],
+    "pane": "%0",
+    "truncated": false,
+    "version": 1
+   },
+   "version": 1
+  },
+  "status": 200
+ },
+ "request": {
+  "method": "GET",
+  "path": "/v1/preview?session=demo&pane=%250&lines=3",
+  "token": true
+ }
+}

@@ -1,0 +1,14 @@
+{
+ "reply": {
+  "body": {
+   "error": "not_found",
+   "version": 1
+  },
+  "status": 404
+ },
+ "request": {
+  "method": "GET",
+  "path": "/v1/nothing",
+  "token": true
+ }
+}

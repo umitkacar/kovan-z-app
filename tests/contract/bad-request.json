@@ -1,0 +1,15 @@
+{
+ "reply": {
+  "body": {
+   "detail": "session, pane or lines out of range",
+   "error": "bad_request",
+   "version": 1
+  },
+  "status": 400
+ },
+ "request": {
+  "method": "GET",
+  "path": "/v1/preview?session=demo&pane=0",
+  "token": true
+ }
+}

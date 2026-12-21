@@ -1,0 +1,14 @@
+.DS_Store
+__pycache__/
+*.pyc
+ios/build/
+ios/DerivedData/
+*.xcuserstate
+xcuserdata/
+.build/
+.swiftpm/
+Package.resolved
+build/
+*.egg-info/
+build/
+dist/

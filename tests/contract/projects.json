@@ -1,0 +1,17 @@
+{
+ "reply": {
+  "body": {
+   "captured_ms": 1797801049297,
+   "data": [
+    "alpha"
+   ],
+   "version": 1
+  },
+  "status": 200
+ },
+ "request": {
+  "method": "GET",
+  "path": "/v1/projects",
+  "token": true
+ }
+}

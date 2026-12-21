@@ -1,0 +1,19 @@
+{
+ "reply": {
+  "body": {
+   "captured_ms": 1797801049255,
+   "data": {
+    "api": 1,
+    "kovan_version": "kovan 0.9.0-alpha.3",
+    "server_name": "my-mac"
+   },
+   "version": 1
+  },
+  "status": 200
+ },
+ "request": {
+  "method": "GET",
+  "path": "/v1/health",
+  "token": true
+ }
+}

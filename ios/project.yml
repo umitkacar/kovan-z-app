@@ -1,0 +1,49 @@
+# Source of ios/KovanApp.xcodeproj. Regenerate after a change here: `xcodegen generate --spec ios/project.yml`.
+# The app code lives in ios/KovanApp/, an Xcode synchronized folder: add or remove files there
+# without touching the project.
+name: KovanApp
+options:
+  bundleIdPrefix: dev.kovan
+  deploymentTarget:
+    iOS: "17.0"
+  defaultSourceDirectoryType: syncedFolder
+  createIntermediateGroups: false
+packages:
+  KovanKit:
+    path: KovanKit
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    DEVELOPMENT_TEAM: ""  # your own team: KOVAN_IOS_TEAM=<Apple team ID> scripts/install-ios.sh
+    CODE_SIGN_STYLE: Automatic
+targets:
+  KovanApp:
+    type: application
+    platform: iOS
+    sources:
+      - path: KovanApp
+        type: syncedFolder
+    dependencies:
+      - package: KovanKit
+    settings:
+      base:
+        PRODUCT_NAME: KOVAN
+        PRODUCT_BUNDLE_IDENTIFIER: dev.kovan.app
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: KovanApp-Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: KOVAN
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_NSCameraUsageDescription: "KOVAN scans the pairing QR code shown on your Mac."
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "KOVAN connects to the KOVAN server on your Mac over your local network."
+        TARGETED_DEVICE_FAMILY: "1"
+        ENABLE_PREVIEWS: YES
+        SWIFT_EMIT_LOC_STRINGS: YES
+schemes:
+  KovanApp:
+    build:
+      targets:
+        KovanApp: all

@@ -1,0 +1,17 @@
+{
+ "reply": {
+  "body": {
+   "error": "pairing_refused",
+   "version": 1
+  },
+  "status": 403
+ },
+ "request": {
+  "body": {
+   "claim": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+   "code": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  },
+  "method": "POST",
+  "path": "/v1/pair"
+ }
+}

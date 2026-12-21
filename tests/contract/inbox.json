@@ -1,0 +1,30 @@
+{
+ "reply": {
+  "body": {
+   "captured_ms": 1797801049295,
+   "data": {
+    "captured_ms": 1797801049288,
+    "complete": true,
+    "errors": [],
+    "idle": 0,
+    "items": [],
+    "scope": "all",
+    "sessions": [
+     {
+      "id": "$0",
+      "name": "demo"
+     }
+    ],
+    "unknown": 1,
+    "working": 0
+   },
+   "version": 1
+  },
+  "status": 200
+ },
+ "request": {
+  "method": "GET",
+  "path": "/v1/inbox",
+  "token": true
+ }
+}

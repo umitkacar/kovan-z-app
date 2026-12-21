@@ -1,0 +1,15 @@
+{
+ "reply": {
+  "body": {
+   "detail": "KOVAN is not available",
+   "error": "kovan_failed",
+   "version": 1
+  },
+  "status": 502
+ },
+ "request": {
+  "method": "GET",
+  "path": "/v1/preview?session=demo&pane=%25999999",
+  "token": true
+ }
+}

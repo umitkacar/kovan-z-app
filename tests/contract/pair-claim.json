@@ -1,0 +1,19 @@
+{
+ "reply": {
+  "body": {
+   "claim": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+   "confirm_code": "482913",
+   "status": "waiting",
+   "version": 1
+  },
+  "status": 202
+ },
+ "request": {
+  "body": {
+   "code": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "device_name": "My iPhone"
+  },
+  "method": "POST",
+  "path": "/v1/pair"
+ }
+}

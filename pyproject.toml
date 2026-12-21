@@ -1,0 +1,22 @@
+[project]
+name = "kovan-app"
+version = "0.1.0"
+description = "Mac server for the KOVAN iPhone app: serves KOVAN's own JSON to paired phones over pinned HTTPS (read-only)."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+dependencies = []
+
+[project.scripts]
+kovan-app = "kovan_app.cli:main"
+
+[project.urls]
+Source = "https://github.com/umitkacar/kovan-app"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+package-dir = { "" = "server" }
+packages = ["kovan_app"]

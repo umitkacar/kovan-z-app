@@ -1,0 +1,210 @@
+"""Paired devices and one-time pairing codes, kept in a private state directory.
+
+Only SHA-256 digests of tokens and codes are written. Every change takes an exclusive lock and replaces the file
+atomically, so `serve`, `pair` and `revoke` can run at the same time."""
+
+from __future__ import annotations
+
+import base64
+import contextlib
+import fcntl
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import stat
+import time
+from pathlib import Path
+
+PAIRING_TTL_MS = 5 * 60 * 1000
+MAX_BAD_CODES = 5
+DEVICE_NAME_MAX = 64
+
+
+def b64url(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+
+def digest(secret: str) -> str:
+    return hashlib.sha256(secret.encode("utf-8")).hexdigest()
+
+
+def now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+def default_state_dir() -> Path:
+    base = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
+    return Path(base) / "kovan-app"
+
+
+def private_dir(path: Path) -> Path:
+    """Create the directory 0700, or refuse one that is not ours, not a directory or open to others."""
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    info = os.lstat(path)
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid():
+        raise PermissionError(f"{path}: not a directory owned by this user")
+    if info.st_mode & 0o077:
+        raise PermissionError(f"{path}: must not be readable by others (chmod 700)")
+    return path
+
+
+def clean_name(name: object) -> str:
+    text = name if isinstance(name, str) else ""
+    text = "".join(ch for ch in text if ch.isprintable())[:DEVICE_NAME_MAX].strip()
+    return text or "phone"
+
+
+class Store:
+    def __init__(self, state_dir: Path, clock=now_ms):
+        self.dir = private_dir(state_dir)
+        self.file = self.dir / "devices.json"
+        self.lock_file = self.dir / "devices.lock"
+        self.clock = clock
+
+    @contextlib.contextmanager
+    def _locked(self):
+        fd = os.open(self.lock_file, os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+            os.close(fd)
+
+    def _read(self) -> dict:
+        try:
+            with open(self.file, encoding="utf-8") as handle:
+                data = json.load(handle)
+        except FileNotFoundError:
+            data = {}
+        data.setdefault("devices", [])
+        data.setdefault("codes", [])
+        data.setdefault("bad_codes", 0)
+        return data
+
+    def _write(self, data: dict) -> None:
+        tmp = self.dir / f".devices.{os.getpid()}.tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, indent=1, sort_keys=True)
+            handle.write("\n")
+        os.replace(tmp, self.file)
+
+    def new_code(self) -> tuple[str, int]:
+        """A one-time pairing code and its expiry (epoch ms). Expired codes are dropped."""
+        code = b64url(secrets.token_bytes(32))
+        with self._locked():
+            data = self._read()
+            now = self.clock()
+            data["codes"] = [c for c in data["codes"] if c["expires_ms"] > now]
+            expires = now + PAIRING_TTL_MS
+            data["codes"].append({"digest": digest(code), "expires_ms": expires})
+            data["bad_codes"] = 0
+            self._write(data)
+        return code, expires
+
+    def redeem(self, code: object, device_name: object = None, claim: object = None) -> dict | None:
+        """One step of pairing for the phone. A code moves open -> claimed -> confirmed (or denied) -> used.
+
+        First call (no claim) on an open code: bind it to this phone and answer {"status": "waiting", "claim": K};
+        the person at the computer is asked. Later calls must carry K: "waiting" until the person answers, then the
+        device token once (the code is used up). None = refused: unknown, expired, denied, or claimed by someone else."""
+        if not isinstance(code, str) or not 1 <= len(code) <= 128:
+            code = ""
+        wanted = digest(code)
+        with self._locked():
+            data = self._read()
+            now = self.clock()
+            live = [c for c in data["codes"] if c["expires_ms"] > now]
+            data["codes"] = live
+            match = next((c for c in live if hmac.compare_digest(c["digest"], wanted)), None)
+            state = match.get("state", "open") if match else None
+            if match is None or (state == "open") != (claim is None) or (
+                    state != "open" and not (isinstance(claim, str) and len(claim) <= 128
+                                             and hmac.compare_digest(match["claim_digest"], digest(claim)))):
+                data["bad_codes"] += 1
+                if data["bad_codes"] >= MAX_BAD_CODES:
+                    data["codes"] = []
+                self._write(data)
+                return None
+            if state == "open":
+                new_claim = b64url(secrets.token_bytes(32))
+                # Shown on the phone and at the computer: the person checks that the phone in their hand is the
+                # one asking, not another device that saw the same QR.
+                confirm = f"{secrets.randbelow(1_000_000):06d}"
+                match.update(state="claimed", claim_digest=digest(new_claim), device_name=clean_name(device_name),
+                             confirm_code=confirm)
+                self._write(data)
+                return {"status": "waiting", "claim": new_claim, "confirm_code": confirm}
+            if state == "claimed":
+                return {"status": "waiting"}
+            live.remove(match)
+            if state != "confirmed":
+                self._write(data)
+                return None
+            token = b64url(secrets.token_bytes(32))
+            device = {"id": secrets.token_hex(8), "name": match["device_name"], "token_digest": digest(token),
+                      "paired_ms": now, "last_seen_ms": None}
+            data["devices"].append(device)
+            self._write(data)
+        return {"status": "paired", "device_id": device["id"], "token": token}
+
+    def pending(self, code: str) -> dict | None:
+        """The computer's view of its own code: {"state", "device_name"} while it lives, else None."""
+        wanted = digest(code)
+        data = self._read()
+        now = self.clock()
+        for c in data["codes"]:
+            if c["expires_ms"] > now and hmac.compare_digest(c["digest"], wanted):
+                return {"state": c.get("state", "open"), "device_name": c.get("device_name"),
+                        "confirm_code": c.get("confirm_code")}
+        return None
+
+    def answer(self, code: str, allow: bool) -> bool:
+        """The person's answer for a claimed code. False when the code is gone or not waiting for an answer."""
+        wanted = digest(code)
+        with self._locked():
+            data = self._read()
+            for c in data["codes"]:
+                if hmac.compare_digest(c["digest"], wanted) and c.get("state") == "claimed" \
+                        and c["expires_ms"] > self.clock():
+                    c["state"] = "confirmed" if allow else "denied"
+                    self._write(data)
+                    return True
+        return False
+
+    def authenticate(self, token: object) -> dict | None:
+        if not isinstance(token, str) or not 1 <= len(token) <= 128:
+            return None
+        wanted = digest(token)
+        data = self._read()
+        for device in data["devices"]:
+            if hmac.compare_digest(device["token_digest"], wanted):
+                return device
+        return None
+
+    def touch(self, device_id: str, every_ms: int = 60_000) -> None:
+        """Record last use, at most once per `every_ms`, so reads do not rewrite the file each time."""
+        with self._locked():
+            data = self._read()
+            now = self.clock()
+            for device in data["devices"]:
+                if device["id"] == device_id and (device["last_seen_ms"] or 0) + every_ms <= now:
+                    device["last_seen_ms"] = now
+                    self._write(data)
+                    return
+
+    def devices(self) -> list[dict]:
+        return [{k: d[k] for k in ("id", "name", "paired_ms", "last_seen_ms")} for d in self._read()["devices"]]
+
+    def revoke(self, device_id: str) -> bool:
+        with self._locked():
+            data = self._read()
+            kept = [d for d in data["devices"] if d["id"] != device_id]
+            if len(kept) == len(data["devices"]):
+                return False
+            data["devices"] = kept
+            self._write(data)
+        return True

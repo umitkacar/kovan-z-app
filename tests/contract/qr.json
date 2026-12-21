@@ -1,0 +1,11 @@
+{
+ "fields": {
+  "code": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  "fp": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "host": "100.64.0.7",
+  "name": "my-mac",
+  "port": "8765",
+  "v": "1"
+ },
+ "text": "kovan://pair?v=1&host=100.64.0.7&port=8765&fp=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef&code=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&name=my-mac"
+}

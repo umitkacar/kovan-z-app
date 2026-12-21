@@ -1,0 +1,17 @@
+{
+ "reply": {
+  "body": {
+   "status": "waiting",
+   "version": 1
+  },
+  "status": 202
+ },
+ "request": {
+  "body": {
+   "claim": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+   "code": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  },
+  "method": "POST",
+  "path": "/v1/pair"
+ }
+}

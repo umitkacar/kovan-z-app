@@ -1,0 +1,18 @@
+#!/usr/bin/env python3
+"""Launcher: run kovan_app from this checkout without installing it."""
+import os
+import ssl
+import sys
+
+# Checked before anything else is imported: an older Python, or one whose ssl module is LibreSSL (macOS's
+# /usr/bin/python3), starts but every phone then fails the TLS handshake.
+if sys.version_info < (3, 11) or ssl.OPENSSL_VERSION.startswith("LibreSSL"):
+    sys.stderr.write(f"kovan-app: needs Python 3.11+ built with OpenSSL; this is Python {sys.version.split()[0]} "
+                     f"with {ssl.OPENSSL_VERSION}. Run it with another python3, for example "
+                     f"/opt/homebrew/bin/python3 {sys.argv[0]}\n")
+    sys.exit(2)
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from kovan_app.cli import main  # noqa: E402
+
+sys.exit(main())

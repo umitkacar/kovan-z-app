@@ -1,0 +1,14 @@
+{
+ "reply": {
+  "body": {
+   "error": "unauthorized",
+   "version": 1
+  },
+  "status": 401
+ },
+ "request": {
+  "method": "GET",
+  "path": "/v1/sessions",
+  "token": false
+ }
+}

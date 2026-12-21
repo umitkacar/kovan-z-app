@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Merged with the keys project.yml generates (INFOPLIST_KEY_*). Only what those cannot express. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<!-- Local network and tailnet addresses only; no arbitrary loads. The server certificate is pinned. -->
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>dev.kovan.app.pair</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>kovan</string>
+			</array>
+		</dict>
+	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+</dict>
+</plist>

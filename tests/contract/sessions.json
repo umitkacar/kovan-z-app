@@ -1,0 +1,44 @@
+{
+ "reply": {
+  "body": {
+   "captured_ms": 1797801049282,
+   "data": [
+    {
+     "id": "$0",
+     "panes": [
+      {
+       "active": true,
+       "activity_observed_at": null,
+       "activity_status": "disabled",
+       "agent": null,
+       "attention": false,
+       "codename": null,
+       "detail": "terminal process",
+       "id": "%0",
+       "job_count": null,
+       "kind": "terminal",
+       "lane": "",
+       "name": "zsh %0",
+       "pane_state": "unknown",
+       "report": null,
+       "state": "unknown",
+       "state_reason": "terminal process",
+       "state_source": "pane",
+       "task": "",
+       "window": "0 work"
+      }
+     ],
+     "session": "demo",
+     "unavailable": false
+    }
+   ],
+   "version": 1
+  },
+  "status": 200
+ },
+ "request": {
+  "method": "GET",
+  "path": "/v1/sessions",
+  "token": true
+ }
+}

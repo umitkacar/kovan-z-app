@@ -229,3 +229,11 @@ public final class KovanClient: @unchecked Sendable {
         }
     }
 }
+
+extension KovanClient {
+    /// A new pairing can reuse the address. Check object identity and publish on the same actor turn.
+    @MainActor public func applyRead(ifCurrent current: KovanClient?, _ apply: () -> Void) {
+        guard current === self, !Task.isCancelled else { return }
+        apply()
+    }
+}

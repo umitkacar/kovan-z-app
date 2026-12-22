@@ -90,14 +90,20 @@ final class AppModel: ObservableObject {
             async let list = client.sessions()
             async let box = client.inbox()
             let (l, b) = try await (list, box)
-            sessions = l.data
-            inbox = b.data
-            lastGood = Date()
-            link = .live
-        } catch let error as KovanError {
-            handle(error)
+            client.applyRead(ifCurrent: self.client) {
+                sessions = l.data
+                inbox = b.data
+                lastGood = Date()
+                link = .live
+            }
         } catch {
-            link = .failing(error.localizedDescription)
+            client.applyRead(ifCurrent: self.client) {
+                if let failure = error as? KovanError {
+                    handle(failure)
+                } else {
+                    link = .failing(error.localizedDescription)
+                }
+            }
         }
     }
 

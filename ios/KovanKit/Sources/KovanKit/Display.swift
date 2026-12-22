@@ -25,3 +25,13 @@ public enum Display {
         return false
     }
 }
+
+extension InboxReport {
+    public enum Notice: Equatable, Sendable { case empty, incomplete }
+
+    public var notice: Notice? {
+        // HTTP 200 can still be a partial scan. Only a complete, error-free scan can give an all-clear.
+        guard complete, errors.isEmpty else { return .incomplete }
+        return items.isEmpty ? .empty : nil
+    }
+}

@@ -8,8 +8,14 @@ struct InboxView: View {
         List {
             Section { LinkBanner() }.listRowBackground(Color.clear).listRowInsets(EdgeInsets())
             if let inbox = model.inbox {
-                if inbox.items.isEmpty {
+                switch inbox.notice {
+                case .incomplete:
+                    Label("Some items may be missing. Pull to refresh.", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                case .empty:
                     Text("Nothing needs you.").foregroundStyle(.secondary)
+                case nil:
+                    EmptyView()
                 }
                 ForEach(inbox.items) { item in
                     if item.kind == "pane" {
@@ -23,8 +29,8 @@ struct InboxView: View {
                 Section {
                     Text("Working \(inbox.working) · Idle \(inbox.idle) · Unknown \(inbox.unknown)")
                         .font(.caption).foregroundStyle(.secondary)
-                    if !inbox.complete {
-                        ForEach(inbox.errors, id: \.self) { Text(clean($0)).font(.caption).foregroundStyle(.orange) }
+                    ForEach(inbox.errors.indices, id: \.self) { index in
+                        Text(clean(inbox.errors[index])).font(.caption).foregroundStyle(.orange)
                     }
                 }
             } else if model.link == .starting {

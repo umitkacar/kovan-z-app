@@ -5,7 +5,7 @@ struct FlowView: View {
     @EnvironmentObject var model: AppModel
     @AppStorage("flow.project") private var project = ""
     @State private var projects: [String]?
-    @State private var report: FlowReport?
+    @State private var selection = FlowSelection()
     @State private var problem: String?
     @State private var typed = ""
 
@@ -26,10 +26,10 @@ struct FlowView: View {
                     }
                 }
             }
-            if let problem {
+            if selection.project == project, let problem {
                 Text(problem).foregroundStyle(.orange)
             }
-            if let report {
+            if let report = selection.report, report.project == project {
                 Section("Quiet hours") {
                     Text(quietText(report.quietWindow))
                 }
@@ -83,28 +83,43 @@ struct FlowView: View {
 
     func loadProjects() async {
         guard projects == nil, let client = model.client else { return }
-        if let list = try? await client.projects().data {
+        let available = try? await client.projects().data
+        guard !Task.isCancelled, model.client === client else { return }
+        if let list = available {
             projects = list
-            if project.isEmpty, let first = list.first { project = first }
+            if !list.contains(project), let first = list.first { project = first }
         } else {
             projects = []
         }
     }
 
     func load() async {
-        guard !project.isEmpty, let client = model.client else { return }
+        guard !Task.isCancelled, !project.isEmpty, let client = model.client else { return }
+        let requested = project
+        if selection.project != requested { problem = nil }
+        let id = selection.begin(requested)
         do {
-            report = try await client.flow(project: project).data
+            let report = try await client.flow(project: requested).data
+            guard !Task.isCancelled, model.client === client, selection.isCurrent(id, selected: project) else { return }
+            guard selection.receive(report, id: id, selected: project) else {
+                problem = "The Mac returned a different project. Pull to refresh."
+                return
+            }
             problem = nil
-        } catch KovanError.notFound {
-            report = nil
-            problem = "No Flow data for this project."
-        } catch KovanError.unreachable {
-            problem = "Mac unreachable. Showing the last reading."
-        } catch let e as KovanError {
-            model.handle(e)
         } catch {
-            problem = "Could not read Flow."
+            guard !Task.isCancelled, model.client === client, selection.isCurrent(id, selected: project) else { return }
+            switch error {
+            case KovanError.notFound:
+                selection.receive(nil, id: id, selected: project)
+                problem = "No Flow data for this project."
+            case KovanError.unreachable:
+                problem = selection.report == nil ? "Mac unreachable." : "Mac unreachable. Showing the last reading."
+            case let failure as KovanError:
+                model.handle(failure)
+                problem = "Could not read Flow."
+            default:
+                problem = "Could not read Flow."
+            }
         }
     }
 }

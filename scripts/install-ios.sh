@@ -2,7 +2,7 @@
 # Build, sign and install the KOVAN iOS app on a phone connected to this Mac by cable.
 #   scripts/install-ios.sh [--device <UDID or name>] [--launch] [--release]
 # Needs: Xcode, the phone paired with this Mac (Trust), Developer Mode on the phone, and an
-# Apple Development identity for the project's team in this Mac's keychain (Xcode signs in
+# Apple Development identity for your team in this Mac's keychain (Xcode signs in
 # automatically with -allowProvisioningUpdates). Without --device the one connected phone is used.
 # Your Apple team: KOVAN_IOS_TEAM=<team ID> (Xcode > Settings > Accounts); the repository carries no team.
 # Exit codes: 0 installed; 2 usage; 3 no usable phone; 4 build failed; 5 install failed; 6 launch failed.

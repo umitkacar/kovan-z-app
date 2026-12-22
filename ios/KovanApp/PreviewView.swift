@@ -59,18 +59,26 @@ struct PreviewView: View {
     func load() async {
         guard let client = model.client else { return }
         do {
-            preview = try await client.preview(session: session, pane: pane).data
-            updated = Date()
-            problem = nil
-        } catch KovanError.notFound {
-            problem = "This pane is gone."
-        } catch KovanError.unreachable {
-            problem = "Mac unreachable. Showing the last reading."
-        } catch let e as KovanError {
-            model.handle(e)
-            problem = "Could not read the pane."
+            let result = try await client.preview(session: session, pane: pane).data
+            client.applyRead(ifCurrent: model.client) {
+                preview = result
+                updated = Date()
+                problem = nil
+            }
         } catch {
-            problem = "Could not read the pane."
+            client.applyRead(ifCurrent: model.client) {
+                switch error {
+                case KovanError.notFound:
+                    problem = "This pane is gone."
+                case KovanError.unreachable:
+                    problem = "Mac unreachable. Showing the last reading."
+                case let failure as KovanError:
+                    model.handle(failure)
+                    problem = "Could not read the pane."
+                default:
+                    problem = "Could not read the pane."
+                }
+            }
         }
     }
 }

@@ -1,8 +1,11 @@
 import Foundation
 
 public enum KovanError: Error, Equatable {
-    /// No answer (network, TLS refused, pin mismatch, timeout).
+    /// No answer (TLS refused, pin mismatch, timeout, lost connection). Never retried by pairing.
     case unreachable(String)
+    /// The request never left the phone: no network path yet (iOS refuses local network access while its
+    /// permission prompt is open, the Wi-Fi is off, the host does not resolve or refuses the connection).
+    case networkRefused(String)
     /// 401: the token is missing, wrong or revoked.
     case unauthorized
     /// 403 on pairing: the secret is wrong or already used.
@@ -96,7 +99,58 @@ public final class KovanClient: @unchecked Sendable {
 
     /// Step 1: claim the code for this phone. Returns the claim secret to poll with and the 6-digit code
     /// the person compares with the one the Mac prints before it asks y/N.
-    public static func claim(offer: PairingOffer, deviceName: String) async throws -> Claim {
+    ///
+    /// On a fresh install the first request to a LAN address fails at once while iOS shows its Local Network
+    /// prompt. So while the network is refused (and only then) the same offer is retried every `every`, for at
+    /// most `networkWait`; `onNetworkWait` is called once when the first refusal happens. A certificate or TLS
+    /// failure is never retried. Cancelling the task stops the wait.
+    public static func claim(
+        offer: PairingOffer,
+        deviceName: String,
+        networkWait: Duration = .seconds(60),
+        every: Duration = .seconds(1),
+        onNetworkWait: @Sendable () async -> Void = {}
+    ) async throws -> Claim {
+        let clock = ContinuousClock()
+        let end = clock.now.advanced(by: networkWait)
+        var told = false
+        while true {
+            do {
+                return try await claimOnce(offer: offer, deviceName: deviceName)
+            } catch let error as KovanError where shouldRetryClaim(after: error) {
+                guard clock.now.advanced(by: every) < end else { throw error }
+                if !told {
+                    told = true
+                    await onNetworkWait()
+                }
+                try await Task.sleep(for: every)
+            }
+        }
+    }
+
+    /// The retry decision: only a request that never left the phone is sent again.
+    public static func shouldRetryClaim(after error: KovanError) -> Bool {
+        if case .networkRefused = error { return true }
+        return false
+    }
+
+    /// URL error codes that guarantee the request was not delivered, so resending the claim cannot claim twice.
+    /// Not here on purpose: cancelled (a pin mismatch cancels the challenge), every TLS and certificate code,
+    /// timedOut and networkConnectionLost (the server may have received the claim).
+    static let networkRefusalCodes: Set<URLError.Code> = [
+        .notConnectedToInternet, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed,
+        .dataNotAllowed, .internationalRoamingOff,
+    ]
+
+    static func transportError(_ error: Error) -> KovanError {
+        let ns = error as NSError
+        if ns.domain == NSURLErrorDomain, networkRefusalCodes.contains(URLError.Code(rawValue: ns.code)) {
+            return .networkRefused(ns.localizedDescription)
+        }
+        return .unreachable(ns.localizedDescription)
+    }
+
+    static func claimOnce(offer: PairingOffer, deviceName: String) async throws -> Claim {
         let (status, data) = try await pairRequest(offer: offer, body: try claimBody(code: offer.code, deviceName: deviceName))
         guard status == 202, let reply = try? JSONDecoder().decode(ClaimReply.self, from: data),
               reply.version == 1, reply.status == "waiting", let claim = reply.claim, PairingOffer.validCode(claim),
@@ -128,9 +182,11 @@ public final class KovanClient: @unchecked Sendable {
         deviceName: String,
         every: Duration = .seconds(1),
         limit: Duration = .seconds(300),
+        networkWait: Duration = .seconds(60),
+        onNetworkWait: @Sendable () async -> Void = {},
         waiting: @Sendable (Claim) async -> Void = { _ in }
     ) async throws -> Pairing {
-        let claimed = try await claim(offer: offer, deviceName: deviceName)
+        let claimed = try await claim(offer: offer, deviceName: deviceName, networkWait: networkWait, onNetworkWait: onNetworkWait)
         await waiting(claimed)
         let claim = claimed.secret
         let clock = ContinuousClock()
@@ -210,7 +266,7 @@ public final class KovanClient: @unchecked Sendable {
         do {
             (data, response) = try await session.data(for: request)
         } catch {
-            throw KovanError.unreachable((error as NSError).localizedDescription)
+            throw KovanClient.transportError(error)
         }
         guard let http = response as? HTTPURLResponse else { throw KovanError.badReply("not http") }
         switch http.statusCode {
@@ -231,6 +287,25 @@ public final class KovanClient: @unchecked Sendable {
 }
 
 extension KovanClient {
+    /// Sessions and Inbox read side by side, each result kept on its own: a slow or failed session list never
+    /// hides an Inbox that arrived (and the other way round).
+    public func readSessionsAndInbox() async -> (sessions: Result<Envelope<[SessionGroup]>, KovanError>,
+                                                inbox: Result<Envelope<InboxReport>, KovanError>) {
+        async let s = Self.capture { try await self.sessions() }
+        async let i = Self.capture { try await self.inbox() }
+        return await (s, i)
+    }
+
+    static func capture<T>(_ read: () async throws -> T) async -> Result<T, KovanError> {
+        do {
+            return .success(try await read())
+        } catch let e as KovanError {
+            return .failure(e)
+        } catch {
+            return .failure(.unreachable(error.localizedDescription))
+        }
+    }
+
     /// A new pairing can reuse the address. Check object identity and publish on the same actor turn.
     @MainActor public func applyRead(ifCurrent current: KovanClient?, _ apply: () -> Void) {
         guard current === self, !Task.isCancelled else { return }

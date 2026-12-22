@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import ipaddress
 import json
 import socket
@@ -41,6 +42,54 @@ def tailnet_address() -> str | None:
     except OSError:
         return None
     return address if ipaddress.IPv4Address(address) in ALLOWED_NETWORKS[4] else None
+
+
+def bind_error_means_gone(code: int | None) -> bool:
+    """Only EADDRNOTAVAIL proves the address is not on this computer. Any other bind error (EACCES, EADDRINUSE, a
+    full file table) says nothing about the address, and serve must not stop on it."""
+    return code == errno.EADDRNOTAVAIL
+
+
+def address_is_here(host: str) -> bool:
+    """True while `host` is configured on one of this computer's interfaces. A listening socket stays open after its
+    address goes away (DHCP moved the LAN address, Tailscale stopped), so only this check notices. Binding a UDP
+    socket sends no packet. Making the socket can fail too (EMFILE): that is caught here as well, or the watcher
+    thread would die and serve would stop watching without a word."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.bind((host, 0))
+    except OSError as error:
+        return not bind_error_means_gone(error.errno)
+    return True
+
+
+def lan_address() -> str | None:
+    """This computer's current private LAN address, from the default route (no packet is sent)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect(("192.0.2.1", 9))   # TEST-NET-1: never answered, only used to pick the route
+            address = ipaddress.IPv4Address(probe.getsockname()[0])
+    except (OSError, ValueError):
+        return None
+    return str(address) if any(address in network for network in ALLOWED_NETWORKS[1:4]) else None
+
+
+class AddressWatch:
+    """Decides when a missing bind address counts as lost: missing at every check for `grace_s` seconds. Wi-Fi
+    rejoining after sleep drops the address for a few seconds and usually gets the same one back. Feed it
+    time.monotonic(): on macOS it does not advance while the computer sleeps, so a sleep is not counted as missing."""
+
+    def __init__(self, grace_s: float):
+        self.grace_s = grace_s
+        self.missing_since: float | None = None
+
+    def lost(self, present: bool, now: float) -> bool:
+        if present:
+            self.missing_since = None
+            return False
+        if self.missing_since is None:
+            self.missing_since = now
+        return now - self.missing_since >= self.grace_s
 
 
 class Handler(BaseHTTPRequestHandler):

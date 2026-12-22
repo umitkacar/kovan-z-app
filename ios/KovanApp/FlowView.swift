@@ -56,6 +56,11 @@ struct FlowView: View {
                                 Text(clean(j.title.isEmpty ? j.id : j.title)).font(.body.weight(.medium)).lineLimit(2)
                                 Spacer()
                                 StateBadge(text: j.state)
+                                switch j.result {
+                                case .succeeded: StateBadge(text: "ok")
+                                case .failed(let outcome): StateBadge(text: outcome == "partial" ? "partial" : "failed")
+                                case .none: EmptyView()
+                                }
                             }
                             Text("\(clean(j.id)) · \(j.worker.isEmpty ? "unassigned" : clean(j.worker)) · attempt \(j.attempt)\(j.overdue ? " · overdue" : "")")
                                 .font(.caption.monospaced()).foregroundStyle(.secondary)
@@ -112,7 +117,7 @@ struct FlowView: View {
             case KovanError.notFound:
                 selection.receive(nil, id: id, selected: project)
                 problem = "No Flow data for this project."
-            case KovanError.unreachable:
+            case KovanError.unreachable, KovanError.networkRefused:
                 problem = selection.report == nil ? "Mac unreachable." : "Mac unreachable. Showing the last reading."
             case let failure as KovanError:
                 model.handle(failure)

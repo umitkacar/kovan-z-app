@@ -7,12 +7,14 @@ import http.server
 import json
 import ssl
 import sys
+import time
 import urllib.parse
 
 TOKEN = "tok-123"
 CODE = "A" * 43
 DENY_CODE = "D" * 43
 CLAIM = "C" * 43
+MODE = {"slow_sessions": False}
 codes = {CODE: {"claim": None, "polls": 0, "deny": False, "done": False},
          DENY_CODE: {"claim": None, "polls": 0, "deny": True, "done": False}}
 
@@ -81,6 +83,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         url = urllib.parse.urlsplit(self.path)
         q = urllib.parse.parse_qs(url.query)
         if url.path == "/v1/sessions":
+            if MODE["slow_sessions"]:
+                time.sleep(3)
             return self.env(SESSIONS)
         if url.path == "/v1/health":
             return self.env({"server_name": "my-mac", "kovan_version": "0.9.0", "api": 1})
@@ -107,7 +111,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 def main():
     cert, key, portfile = sys.argv[1:4]
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    port = int(sys.argv[4]) if len(sys.argv) > 4 else 0
+    MODE["slow_sessions"] = len(sys.argv) > 5 and sys.argv[5] == "slow-sessions"
+    http.server.ThreadingHTTPServer.allow_reuse_address = True
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(cert, key)
     server.socket = ctx.wrap_socket(server.socket, server_side=True)

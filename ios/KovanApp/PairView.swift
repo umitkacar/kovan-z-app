@@ -6,7 +6,6 @@ struct PairView: View {
     @EnvironmentObject var model: AppModel
     @State private var scanning = false
     @State private var pasted = ""
-    @State private var busy = false
     @State private var error: String?
 
     var body: some View {
@@ -20,8 +19,11 @@ struct PairView: View {
                             Text("Pair with \(clean(offer.name ?? offer.host))?").font(.headline)
                             Text(verbatim: "\(offer.address) · certificate \(offer.fp.prefix(12))…").font(.caption.monospaced())
                             HStack {
-                                Button("Pair") { Task { await pair(link) } }.buttonStyle(.borderedProminent)
-                                Button("Cancel", role: .cancel) { model.pendingLink = nil }
+                                Button("Pair") { start(link) }.buttonStyle(.borderedProminent).disabled(busy)
+                                Button("Cancel", role: .cancel) {
+                                    model.cancelPairing()
+                                    model.pendingLink = nil
+                                }
                             }
                         }
                     } else if model.pendingLink != nil {
@@ -51,7 +53,7 @@ struct PairView: View {
                         .font(.caption.monospaced())
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    Button("Pair") { Task { await pair(pasted) } }
+                    Button("Pair") { start(pasted) }
                         .disabled(busy || pasted.isEmpty)
                 }
                 if busy {
@@ -67,9 +69,16 @@ struct PairView: View {
                                 ProgressView()
                             }
                             .frame(maxWidth: .infinity)
+                        } else if model.waitingForNetwork {
+                            VStack(alignment: .leading, spacing: 6) {
+                                ProgressView("Allow local network access, then pairing continues")
+                                Text("If iOS asks to find devices on your local network, tap Allow. KOVAN keeps trying for up to a minute.")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
                         } else {
                             ProgressView("Pairing…")
                         }
+                        Button("Cancel", role: .cancel) { model.cancelPairing() }
                     }
                 }
                 if let error {
@@ -80,28 +89,36 @@ struct PairView: View {
             .sheet(isPresented: $scanning) {
                 ScannerView { text in
                     scanning = false
-                    Task { await pair(text) }
+                    start(text)
                 }
                 .ignoresSafeArea()
             }
         }
     }
 
-    func pair(_ text: String) async {
-        busy = true
+    var busy: Bool { model.pairingInProgress }
+
+    func start(_ text: String) {
         error = nil
-        defer { busy = false }
-        do {
-            try await model.pair(with: text)
-            model.pendingLink = nil
-        } catch let e as PairingOffer.Invalid {
-            error = "This is not a KOVAN pairing code (\(e))."
-        } catch KovanError.pairingRefused {
-            error = "Not paired: the Mac said no, the code expired, or another phone used it. Run `kovan-app pair` again."
-        } catch KovanError.unreachable(let why) {
-            error = "Could not reach the Mac, or its certificate did not match the code. \(why)"
-        } catch {
-            self.error = "Pairing failed: \(error)"
+        model.startPairing(text) { failure in
+            if let failure { error = Self.message(for: failure) }
+        }
+    }
+
+    static func message(for error: Error) -> String {
+        switch error {
+        case let e as PairingOffer.Invalid:
+            return "This is not a KOVAN pairing code (\(e))."
+        case KovanError.pairingRefused:
+            return "Not paired: the Mac said no, the code expired, or another phone used it. Run `kovan-app pair` again."
+        case KovanError.networkRefused:
+            return "Still no local network access. Turn on Settings › Privacy & Security › Local Network › KOVAN, check that the phone is on the Mac's network, then tap Pair again."
+        case KovanError.unreachable:
+            return "No secure connection to this Mac: its certificate does not match the code, or the connection failed. Do not continue with this code; run `kovan-app pair` on the Mac and scan the new code."
+        case KovanError.badReply(let what):
+            return "Pairing failed: \(what)."
+        default:
+            return "Pairing failed: \(error)"
         }
     }
 }

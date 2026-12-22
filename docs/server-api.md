@@ -1,6 +1,6 @@
 # Server API (version 1)
 
-Run it: `server/kovan-app serve` (Tailscale address by default, or `--host` with a LAN address; `-L NAME` or `-S SOCKET` picks the KOVAN server), then `server/kovan-app pair` in another terminal and scan the QR. `kovan-app devices` and `kovan-app revoke ID` manage phones. Python 3.11+ built with OpenSSL (not macOS's `/usr/bin/python3`, which is 3.9 with LibreSSL: the launcher refuses it; use for example `/opt/homebrew/bin/python3 server/kovan-app ...`) and the system `openssl`; no other dependency.
+Run it from a clone (there is no installed `kovan-app` command): `/opt/homebrew/bin/python3 server/kovan-app serve -L kovan` (Tailscale address by default, or `--host` with a LAN address; `-L NAME` or `-S SOCKET` picks the KOVAN server: use the one that lists your sessions, `kovan` for sessions made by a plain `kovan start`), then `/opt/homebrew/bin/python3 server/kovan-app pair` in another terminal and scan the QR. `server/kovan-app devices` and `server/kovan-app revoke ID` manage phones. `--state-dir DIR` goes before the subcommand. Python 3.11+ built with OpenSSL (not macOS's `/usr/bin/python3`, which is 3.9 with LibreSSL: the launcher refuses it; use for example `/opt/homebrew/bin/python3 server/kovan-app ...`) and the system `openssl`; no other dependency.
 
 `kovan-app serve` runs on the computer where KOVAN runs. It serves KOVAN's own JSON to paired phones over HTTPS. It only reads: it runs a fixed set of `kovan` commands with fixed arguments and never sends keys to a pane.
 
@@ -8,11 +8,11 @@ Run it: `server/kovan-app serve` (Tailscale address by default, or `--host` with
 
 - HTTPS on a private address only: Tailscale (100.64.0.0/10), LAN (10/8, 172.16/12, 192.168/16) or loopback. A public address is refused at start.
 - The certificate is self-signed (P-256, named curve: Apple's TLS refuses explicit curve parameters), made at first start, and **pinned** by the phone: the pairing QR carries the SHA-256 of the certificate (DER bytes, lowercase hex). The phone must refuse any other certificate, even one a system CA would trust.
-- Every request except `POST /v1/pair` needs `Authorization: Bearer <token>`. A missing, unknown or revoked token gets `401`.
+- Every `GET` needs `Authorization: Bearer <token>`. A missing, unknown or revoked token gets `401`. `POST` exists only for `/v1/pair`; a `POST` to another path gets `404` without a token check.
 
 ## Pairing
 
-`kovan-app pair` prints a QR code and the same text as a link:
+`kovan-app pair` prints a QR code (or writes it as a PNG with `--png FILE`); it does not print the link as text. The QR encodes:
 
 ```
 kovan://pair?v=1&host=100.64.0.7&port=8765&fp=<64 hex>&code=<43 base64url>&name=<computer name>
@@ -61,7 +61,7 @@ Every `200` answer of a read endpoint is:
 {"version": 1, "captured_ms": 1797766815000, "data": <KOVAN's JSON, unchanged>}
 ```
 
-Errors are `{"version": 1, "error": "<code>", "detail": "<short reason>"}`:
+Errors are `{"version": 1, "error": "<code>"}`, plus `"detail": "<short reason>"` on `400` and `502` only:
 
 | Status | `error` | When |
 | --- | --- | --- |
@@ -76,7 +76,7 @@ Errors are `{"version": 1, "error": "<code>", "detail": "<short reason>"}`:
 | Path | KOVAN command | `data` |
 | --- | --- | --- |
 | `/v1/health` | `kovan --version` | `{"server_name", "kovan_version", "api": 1}` |
-| `/v1/sessions` | `kovan [-L/-S] inbox --all --json` for the session names, then `kovan [-L/-S] -t NAME list` per session | array of `{session, id, panes: [Pane], unavailable}`; `error` (string) when `unavailable` is true. Pane = KOVAN's `list` object (docs/json-api.md, `list`). |
+| `/v1/sessions` | `kovan [-L/-S] inbox --all --json` for the session names, then `kovan [-L/-S] -t NAME list` per session | array of `{session, id, panes: [Pane], unavailable}`; `error` (string) when `unavailable` is true: always `KOVAN could not list this session`; KOVAN's own message is printed on the computer only. Pane = KOVAN's `list` object (docs/json-api.md, `list`). |
 | `/v1/inbox` | `kovan [-L/-S] inbox --all --json` | Report `{captured_ms, items, complete, working, idle, unknown, errors, ...}`. A partial report (`complete: false`) is still `200`. |
 | `/v1/preview?session=S&pane=%25N&lines=40` | `kovan [-L/-S] -t S preview %N --json --lines 40` | `{version, pane, lines, truncated}`. `session` follows KOVAN's name rule, `pane` is `%` + digits (URL-encode `%` as `%25`), `lines` 1-500 (default 40). |
 | `/v1/projects` | none: KOVAN has no verb that lists Flow projects, so the server reads KOVAN's Flow ledger (`$XDG_STATE_HOME/kovan/flow-v1.json` or `~/.local/state/kovan/flow-v1.json`) read only, without a lock (KOVAN replaces it atomically) | sorted array of project names (strings) from the ledger's workers and jobs; `[]` when there is no ledger yet |

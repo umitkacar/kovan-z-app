@@ -92,9 +92,15 @@ class Store:
             handle.write("\n")
         os.replace(tmp, self.file)
 
-    def new_code(self) -> tuple[str, int]:
-        """A one-time pairing code and its expiry (epoch ms). Expired codes are dropped."""
-        code = b64url(secrets.token_bytes(32))
+    @staticmethod
+    def make_code() -> str:
+        return b64url(secrets.token_bytes(32))
+
+    def new_code(self, code: str | None = None) -> tuple[str, int]:
+        """Store a one-time pairing code (a new one, or `code` from make_code) and return it with its expiry (epoch
+        ms). Expired codes are dropped. `pair` makes the code first, so a Ctrl-C at any later moment knows what to
+        close."""
+        code = code or self.make_code()
         with self._locked():
             data = self._read()
             now = self.clock()
@@ -110,7 +116,8 @@ class Store:
 
         First call (no claim) on an open code: bind it to this phone and answer {"status": "waiting", "claim": K};
         the person at the computer is asked. Later calls must carry K: "waiting" until the person answers, then the
-        device token once (the code is used up). None = refused: unknown, expired, denied, or claimed by someone else."""
+        device token once (the code is used up). None = refused: unknown, expired, denied, used, or claimed by someone
+        else. A used code stays until it expires as this pairing's receipt: `pending` names the device it made."""
         if not isinstance(code, str) or not 1 <= len(code) <= 128:
             code = ""
         wanted = digest(code)
@@ -125,8 +132,8 @@ class Store:
                     state != "open" and not (isinstance(claim, str) and len(claim) <= 128
                                              and hmac.compare_digest(match["claim_digest"], digest(claim)))):
                 data["bad_codes"] += 1
-                if data["bad_codes"] >= MAX_BAD_CODES:
-                    data["codes"] = []
+                if data["bad_codes"] >= MAX_BAD_CODES:   # cancel every pending code; receipts of used ones stay
+                    data["codes"] = [c for c in data["codes"] if c.get("state") == "used"]
                 self._write(data)
                 return None
             if state == "open":
@@ -140,26 +147,30 @@ class Store:
                 return {"status": "waiting", "claim": new_claim, "confirm_code": confirm}
             if state == "claimed":
                 return {"status": "waiting"}
-            live.remove(match)
+            if state == "used":
+                return None   # the token went out once; the receipt stays for `pair`
             if state != "confirmed":
+                live.remove(match)
                 self._write(data)
                 return None
             token = b64url(secrets.token_bytes(32))
             device = {"id": secrets.token_hex(8), "name": match["device_name"], "token_digest": digest(token),
                       "paired_ms": now, "last_seen_ms": None}
             data["devices"].append(device)
+            match.update(state="used", device_id=device["id"])
             self._write(data)
         return {"status": "paired", "device_id": device["id"], "token": token}
 
     def pending(self, code: str) -> dict | None:
-        """The computer's view of its own code: {"state", "device_name"} while it lives, else None."""
+        """The computer's view of its own code while it lives, else None: {"state", "device_name", "confirm_code",
+        "device_id"}; device_id is set once the state is "used" (this code's phone collected its token)."""
         wanted = digest(code)
         data = self._read()
         now = self.clock()
         for c in data["codes"]:
             if c["expires_ms"] > now and hmac.compare_digest(c["digest"], wanted):
                 return {"state": c.get("state", "open"), "device_name": c.get("device_name"),
-                        "confirm_code": c.get("confirm_code")}
+                        "confirm_code": c.get("confirm_code"), "device_id": c.get("device_id")}
         return None
 
     def answer(self, code: str, allow: bool) -> bool:
@@ -174,6 +185,22 @@ class Store:
                     self._write(data)
                     return True
         return False
+
+    def cancel(self, code: str) -> str | None:
+        """The person stopped `pair`: the code stops working at once, whether or not a phone scanned it. Returns the
+        state it had ("open", "claimed", "confirmed"), "used" when the phone already has its token (nothing to
+        cancel), or None when the code is gone."""
+        wanted = digest(code)
+        with self._locked():
+            data = self._read()
+            for c in data["codes"]:
+                if hmac.compare_digest(c["digest"], wanted) and c["expires_ms"] > self.clock():
+                    state = c.get("state", "open")
+                    if state in ("open", "claimed", "confirmed"):
+                        c["state"] = "denied"
+                        self._write(data)
+                    return state
+        return None
 
     def authenticate(self, token: object) -> dict | None:
         if not isinstance(token, str) or not 1 <= len(token) <= 128:

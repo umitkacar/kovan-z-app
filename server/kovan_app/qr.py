@@ -58,14 +58,21 @@ def _rs_remainder(data: list[int], divisor: list[int]) -> list[int]:
     return result
 
 
+def version_for(length: int) -> int | None:
+    """The smallest version that holds `length` bytes, or None when even version MAX_VERSION is too small."""
+    for ver in range(1, MAX_VERSION + 1):
+        count_bits = 8 if ver <= 9 else 16
+        if 4 + count_bits + 8 * length <= _data_codewords(ver) * 8:
+            return ver
+    return None
+
+
 class QR:
     def __init__(self, data: bytes):
-        for ver in range(1, MAX_VERSION + 1):
-            count_bits = 8 if ver <= 9 else 16
-            if 4 + count_bits + 8 * len(data) <= _data_codewords(ver) * 8:
-                break
-        else:
+        ver = version_for(len(data))
+        if ver is None:
             raise ValueError(f"{len(data)} bytes do not fit in a version {MAX_VERSION} QR code")
+        count_bits = 8 if ver <= 9 else 16
         self.version, self.size = ver, ver * 4 + 17
         self.modules = [[False] * self.size for _ in range(self.size)]
         self.function = [[False] * self.size for _ in range(self.size)]

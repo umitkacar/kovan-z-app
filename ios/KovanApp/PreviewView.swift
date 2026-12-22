@@ -9,6 +9,8 @@ struct PreviewView: View {
     let title: String
 
     @State private var preview: PanePreview?
+    /// The timer and a pull can overlap; an older reply never replaces a newer one.
+    @State private var order = ReadOrder()
     @State private var problem: String?
     @State private var updated: Date?
 
@@ -58,25 +60,30 @@ struct PreviewView: View {
 
     func load() async {
         guard let client = model.client else { return }
+        let ticket = order.ticket()
         do {
             let result = try await client.preview(session: session, pane: pane).data
             client.applyRead(ifCurrent: model.client) {
-                preview = result
-                updated = Date()
-                problem = nil
+                order.apply(ticket) {
+                    preview = result
+                    updated = Date()
+                    problem = nil
+                }
             }
         } catch {
             client.applyRead(ifCurrent: model.client) {
+                order.apply(ticket) {
                 switch error {
                 case KovanError.notFound:
                     problem = "This pane is gone."
-                case KovanError.unreachable:
+                case KovanError.unreachable, KovanError.networkRefused:
                     problem = "Mac unreachable. Showing the last reading."
                 case let failure as KovanError:
                     model.handle(failure)
                     problem = "Could not read the pane."
                 default:
                     problem = "Could not read the pane."
+                }
                 }
             }
         }

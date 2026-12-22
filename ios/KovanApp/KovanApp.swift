@@ -10,7 +10,11 @@ struct KovanApp: App {
             RootView()
                 .environmentObject(model)
                 .onOpenURL { url in
-                    if url.scheme?.lowercased() == "kovan" { model.pendingLink = url.absoluteString }
+                    if url.scheme?.lowercased() == "kovan" {
+                        // A newer link replaces a running pairing: the older attempt can no longer save.
+                        model.cancelPairing()
+                        model.pendingLink = url.absoluteString
+                    }
                 }
                 .onChange(of: phase) { _, now in
                     if now == .active { model.start() } else { model.stop() }

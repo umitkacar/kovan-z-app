@@ -4,7 +4,8 @@ The KOVAN app shows your KOVAN sessions, inbox, pane previews and Flow on an iPh
 
 ## Before you start
 
-- KOVAN is installed and running on the computer (`kovan --version` works).
+- KOVAN is installed and has a session running on the computer, for example `kovan start --detach main`, which uses KOVAN's server named `kovan`.
+- A clone of this repository, for example in `~/kovan-app`. The commands below run its launcher with the full path; there is no installed `kovan-app` command.
 - Python 3.11 or later, built with OpenSSL (for example from Homebrew). macOS `/usr/bin/python3` is not enough, and the launcher says so.
 - Best: the computer and the phone are both on your Tailscale network. Without Tailscale, both must be on the same private network, and you start the server with `--host` and the computer's LAN address.
 
@@ -13,20 +14,20 @@ The KOVAN app shows your KOVAN sessions, inbox, pane previews and Flow on an iPh
 1. **On the computer, start the server** and leave it running:
 
    ```sh
-   kovan-app serve
+   /opt/homebrew/bin/python3 ~/kovan-app/server/kovan-app serve -L kovan
    ```
 
-   It prints the address it serves and the certificate's SHA-256 fingerprint. Add `--server NAME` or `--socket PATH` to choose which KOVAN server the phone may read.
+   It prints the address it serves and the certificate's SHA-256 fingerprint. `-L NAME` or `-S PATH` chooses which KOVAN server the phone may read; use the one that lists your sessions (`kovan -L kovan inbox --all --json` shows them). Without `-L` or `-S` the server reads tmux's default server, and the phone pairs but shows no sessions.
 
 2. **In a second terminal, show a pairing code:**
 
    ```sh
-   kovan-app pair
+   /opt/homebrew/bin/python3 ~/kovan-app/server/kovan-app pair
    ```
 
-   A QR code appears. It is valid once, for 5 minutes.
+   A QR code appears. It is valid once, for 5 minutes. It needs a window of about 61 by 32 characters; if it does not fit, enlarge the window or use `pair --png FILE` and open the image (keep it private). `pair` does not check that the server answers: the window from step 1 must still be open.
 
-3. **On the phone, open the KOVAN app, tap Pair and scan the QR code.** The phone shows a 6-digit code, and the computer shows:
+3. **On the phone, open the KOVAN app, tap Scan pairing code and scan the QR code.** (A pairing link pasted into the app's text field works too, with Pair.) The phone shows a 6-digit code, and the computer shows:
 
    ```
    A phone asks to pair: "<phone name>". Check that the phone shows 123 456.
@@ -40,8 +41,8 @@ Nobody can pair without that answer at the computer, and the matching digits sho
 ## Managing phones
 
 ```sh
-kovan-app devices          # paired phones: id, name, when paired, last seen
-kovan-app revoke DEVICE_ID # that phone loses access at once
+/opt/homebrew/bin/python3 ~/kovan-app/server/kovan-app devices            # paired phones: id, name, when paired, last seen
+/opt/homebrew/bin/python3 ~/kovan-app/server/kovan-app revoke DEVICE_ID   # that phone loses access at once
 ```
 
 On the phone, Settings, then Unpair, forgets the computer and deletes its token.
@@ -52,13 +53,15 @@ On the phone, Settings, then Unpair, forgets the computer and deletes its token.
 | --- | --- | --- |
 | `no Tailscale address found` | Tailscale is off on the computer. | Start Tailscale, or pass `--host` with the computer's LAN address. |
 | `only a private IPv4 address ... is allowed` | `--host` named a public or wildcard address. | Use the Tailscale or LAN address. |
-| The app says the code expired or was refused | More than 5 minutes passed, someone answered `N`, or the code was already used. | Run `kovan-app pair` again. |
-| "Mac unreachable" in the app | The server stopped, the computer sleeps, or the phone left the network. | Start `kovan-app serve` again, or reconnect Tailscale. The app shows the last data dimmed with its age. |
+| The app says the code expired or was refused | More than 5 minutes passed, someone answered `N`, or the code was already used. | Run `pair` again. |
+| Paired, but no sessions | `serve` reads another KOVAN server than your sessions. | Restart `serve` with the `-L`/`-S` that lists them. |
+| The phone waits and never connects | `serve` is not running; `pair` showed the address it saved last time. | Start `serve`, then run `pair` again. |
+| "Mac unreachable" in the app | The server stopped, the computer sleeps, or the phone left the network. | Start `serve` again, or reconnect Tailscale. The app keeps the last data on screen under a banner with the time (phone clock) of the last good reading. |
 | The app refuses the computer's certificate | The server's certificate was made again (its state folder was removed). | Unpair on the phone and pair again. The app never accepts a changed certificate on its own. |
 
 ## What is kept where
 
 - **The computer** keeps its certificate key and a list of paired phones in its state folder (mode 0700). For each phone it stores only a hash of the token.
-- **The phone** keeps its token in the iOS Keychain (readable only while unlocked, this device only, never synced). Screen data stays in memory only; the app writes none of it to disk, and it blurs its screen in the app switcher.
+- **The phone** keeps its token in the iOS Keychain (readable only while unlocked, this device only, never synced). Screen data stays in memory only, and the app blurs its screen in the app switcher. One exception: the Flow screen remembers the last chosen project name in the app's preferences; unpairing does not clear it.
 
 The API behind the app is described in [contract.md](contract.md).

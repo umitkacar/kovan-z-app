@@ -22,7 +22,9 @@ struct StateBadge: View {
         case "working", "running", "accepted": return .blue
         case "blocked", "needs_input", "unsent input": return .orange
         case "down", "failed", "expired", "orphaned", "offline": return .red
-        case "done", "result", "verified": return .green
+        case "done", "ok": return .green
+        case "verified", "result": return .blue
+        case "partial": return .orange
         case "idle", "waiting", "pending": return .secondary
         default: return .gray
         }

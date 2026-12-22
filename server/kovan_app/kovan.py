@@ -8,6 +8,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -15,6 +16,7 @@ NAME_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,47}")   # KOVAN's name rule: 
 PANE_RE = re.compile(r"%[0-9]{1,9}")
 TIMEOUT_S = 15
 OUTPUT_LIMIT = 8 * 1024 * 1024
+SESSION_UNAVAILABLE = "KOVAN could not list this session"   # the only text a phone gets for it
 
 
 class KovanError(Exception):
@@ -79,7 +81,9 @@ class Kovan:
                 panes = self.run([*self.route(), "-t", name, "list"])
                 row["panes"] = panes if isinstance(panes, list) else []
             except KovanError as error:
-                row["unavailable"], row["error"] = True, str(error)
+                # KOVAN's own message can name local paths or users: it stays on this computer's terminal.
+                print(f"kovan-app: session {name}: {error}", file=sys.stderr, flush=True)
+                row["unavailable"], row["error"] = True, SESSION_UNAVAILABLE
             rows.append(row)
         return rows
 

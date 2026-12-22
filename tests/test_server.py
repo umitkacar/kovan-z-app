@@ -6,6 +6,7 @@ Tests that need KOVAN or the macOS QR decoder are skipped, with the reason, when
 from __future__ import annotations
 
 import contextlib
+import errno
 import hashlib
 import http.client
 import io
@@ -15,10 +16,12 @@ import pty
 import pwd
 import select
 import shutil
+import signal
 import ssl
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -28,8 +31,24 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "server"))
 
 from kovan_app import tls  # noqa: E402
-from kovan_app.http import check_bind_address, make_server, serve_in_thread  # noqa: E402
-from kovan_app.kovan import Kovan  # noqa: E402
+from kovan_app.cli import (  # noqa: E402
+    CODE_LENGTH,
+    EXIT_ADDRESS_GONE,
+    address_gone_message,
+    fit_name,
+    pairing_link,
+    serve_until_stopped,
+    watch_address,
+)
+from kovan_app.http import (  # noqa: E402
+    AddressWatch,
+    address_is_here,
+    bind_error_means_gone,
+    check_bind_address,
+    make_server,
+    serve_in_thread,
+)
+from kovan_app.kovan import SESSION_UNAVAILABLE, Kovan  # noqa: E402
 from kovan_app.qr import QR  # noqa: E402
 from kovan_app.store import MAX_BAD_CODES, PAIRING_TTL_MS, Store  # noqa: E402
 
@@ -130,7 +149,7 @@ class StoreRules(unittest.TestCase):
         self.assertEqual(first["status"], "waiting")
         self.assertRegex(first["confirm_code"], r"^[0-9]{6}$")
         self.assertEqual(self.store.pending(code), {"state": "claimed", "device_name": "phone",
-                                                    "confirm_code": first["confirm_code"]})
+                                                    "confirm_code": first["confirm_code"], "device_id": None})
         self.assertEqual(self.store.redeem(code, claim=first["claim"]), {"status": "waiting"})
         self.assertEqual(self.store.devices(), [], "nothing is paired while the question is open")
         self.assertIsNone(self.store.redeem(code, "other phone"), "a second phone cannot take a claimed code")
@@ -140,7 +159,19 @@ class StoreRules(unittest.TestCase):
         self.assertEqual(done["status"], "paired")
         self.assertEqual(len(done["token"]), 43)
         self.assertIsNone(self.store.redeem(code, claim=first["claim"]), "a code works once")
-        self.assertIsNone(self.store.pending(code))
+        receipt = self.store.pending(code)   # kept until expiry so `pair` reports this code's own device
+        self.assertEqual((receipt["state"], receipt["device_id"]), ("used", done["device_id"]))
+        self.assertIsNone(self.store.redeem(code, "late phone"), "a used code never pairs again")
+
+    def test_cancel_after_yes_but_before_the_token_gives_nothing(self):
+        """The person answered y, then pressed Ctrl-C before the phone collected its token: no token, no device."""
+        code, _ = self.store.new_code()
+        claim = self.store.redeem(code, "phone")["claim"]
+        self.assertTrue(self.store.answer(code, True))
+        before = self.store.devices()
+        self.assertEqual(self.store.cancel(code), "confirmed")
+        self.assertIsNone(self.store.redeem(code, "phone", claim))
+        self.assertEqual(self.store.devices(), before)
 
     def test_every_claim_draws_its_own_confirm_code(self):
         """The 6 digits only prove which phone is asking if they cannot be predicted: each claim draws a fresh code."""
@@ -197,6 +228,310 @@ class BindAddress(unittest.TestCase):
         for host in ("0.0.0.0", "8.8.8.8", "100.128.0.1", "172.32.0.1", "localhost", "::1", ""):
             with self.subTest(host=host), self.assertRaises(ValueError):
                 check_bind_address(host)
+
+
+ABSENT = "192.0.2.123"   # TEST-NET-1 (RFC 5737): never configured on a computer
+
+
+class AddressStillHere(unittest.TestCase):
+    """A listening socket outlives its address (DHCP moved the LAN address): serve must notice it by itself."""
+
+    def test_a_present_address_and_an_absent_one(self):
+        self.assertTrue(address_is_here("127.0.0.1"))
+        self.assertFalse(address_is_here(ABSENT))
+
+    def test_only_eaddrnotavail_means_the_address_is_gone(self):
+        self.assertTrue(bind_error_means_gone(errno.EADDRNOTAVAIL))
+        for code in (errno.EACCES, errno.EADDRINUSE, errno.EMFILE, errno.EPERM, None):
+            with self.subTest(code=code):
+                self.assertFalse(bind_error_means_gone(code), "this error says nothing about the address")
+
+    def test_another_os_error_is_not_taken_for_an_absent_address(self):
+        """A real EMFILE: a child process lowers its open-file limit and fills it, then checks an absent address.
+        The probe cannot even make its socket, so nothing is known about the address and serve must keep running."""
+        child = ("import errno, resource, sys\n"
+                 "from kovan_app.http import address_is_here\n"
+                 "resource.setrlimit(resource.RLIMIT_NOFILE, (64, resource.getrlimit(resource.RLIMIT_NOFILE)[1]))\n"
+                 "held = []\n"
+                 "try:\n"
+                 "    while True:\n"
+                 "        held.append(open('/dev/null'))\n"
+                 "except OSError as error:\n"
+                 "    full = error.errno\n"
+                 f"print(errno.errorcode[full], address_is_here({ABSENT!r}))\n")
+        done = subprocess.run([sys.executable, "-B", "-c", child], env={"PATH": "/usr/bin:/bin",
+                              "PYTHONPATH": str(ROOT / "server")}, capture_output=True, text=True, timeout=30,
+                              check=False)
+        self.assertEqual((done.returncode, done.stdout.split()), (0, ["EMFILE", "True"]), done.stderr)
+
+    def test_lost_only_after_missing_for_the_whole_grace(self):
+        watch = AddressWatch(grace_s=60)
+        self.assertFalse(watch.lost(False, 1000))   # first miss starts the clock
+        self.assertFalse(watch.lost(False, 1059))
+        self.assertFalse(watch.lost(True, 1060))    # back (Wi-Fi rejoined with the same address): clock reset
+        self.assertFalse(watch.lost(False, 1061))
+        self.assertFalse(watch.lost(False, 1120))
+        self.assertTrue(watch.lost(False, 1121))
+
+    def test_serve_returns_3_when_its_address_is_gone(self):
+        """A real HTTPS server on loopback, watched on an address this computer does not have (bind refuses it with
+        EADDRNOTAVAIL): serve's own loop must end with exit code 3. One serve loop only: a second serve_forever on
+        the same server would share its shutdown flag."""
+        tmp = short_tmp("kax3-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        store = Store(tmp / "state")   # makes the private state folder the certificate goes into
+        cert, key = tls.ensure_certificate(tmp / "state")
+        server = make_server("127.0.0.1", 0, store, Kovan("/usr/bin/false"),
+                             tls.server_context(cert, key), "test-mac")
+        err, result = io.StringIO(), []
+        with contextlib.redirect_stderr(err):
+            runner = threading.Thread(target=lambda: result.append(
+                serve_until_stopped(server, ABSENT, server.server_address[1], check_s=0.05, grace_s=0.3)), daemon=True)
+            runner.start()
+            self.addCleanup(lambda: runner.is_alive() and server.shutdown())   # a failing run must not keep serving
+            runner.join(10)
+        self.assertFalse(runner.is_alive())
+        self.assertEqual(result, [EXIT_ADDRESS_GONE])
+        self.assertEqual(EXIT_ADDRESS_GONE, 3, "docs/run-on-mac.md promises exit code 3")
+        self.assertIn(f"{ABSENT} is no longer an address of this computer", err.getvalue())
+
+    def test_the_message_says_what_happened_and_what_to_do(self):
+        text = address_gone_message("192.168.255.254", 8765, running=True)
+        self.assertIn("192.168.255.254 is no longer an address of this computer", text)
+        self.assertIn("LAN address is now", text)
+        self.assertIn("The Tailscale address does not change", text)
+        self.assertNotIn("Tailscale looks stopped", text)
+        tailnet = address_gone_message("100.100.1.2", 8765, running=True)   # not this computer's tailnet address
+        self.assertIn("100.100.1.2 is no longer an address of this computer", tailnet)
+        self.assertIn("keep working", tailnet)
+        self.assertNotIn("pair each phone again", tailnet)
+        self.assertNotIn("LAN address is now", tailnet)
+
+
+CONFIRM_CHILD = """
+import os, sys
+from pathlib import Path
+from kovan_app.cli import confirm_phone
+from kovan_app.store import Store, now_ms
+offset = Path(os.environ["OFFSET"])
+store = Store(Path(os.environ["STATE"]), clock=lambda: now_ms() + int(offset.read_text() or 0))
+print("ready", flush=True)
+sys.exit(confirm_phone(store, os.environ["CODE"], float(os.environ["POLL"])))
+"""
+
+
+class PairResult(unittest.TestCase):
+    """`pair`'s confirm loop (confirm_phone) in its own process, as `kovan-app pair` runs it, against the real store;
+    the person's answer goes in on stdin after the question. OFFSET moves only the child's clock (a code's expiry)."""
+
+    def setUp(self):
+        self.tmp = short_tmp("kapr-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.store = Store(self.tmp / "state")
+        self.offset = self.tmp / "offset"
+        self.offset.write_text("0")
+
+    def confirm(self, code, poll_s=0.02):
+        env = {"PATH": "/usr/bin:/bin", "HOME": str(self.tmp), "PYTHONPATH": str(ROOT / "server"),
+               "STATE": str(self.tmp / "state"), "OFFSET": str(self.offset), "CODE": code, "POLL": str(poll_s)}
+        proc = subprocess.Popen([sys.executable, "-B", "-c", CONFIRM_CHILD], env=env, stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.addCleanup(lambda: proc.poll() is None and proc.kill())
+        self.assertEqual(proc.stdout.readline().strip(), "ready")
+        return proc
+
+    def wait_state(self, code, state):
+        end = time.monotonic() + 10
+        while (self.store.pending(code) or {}).get("state") != state:
+            self.assertLess(time.monotonic(), end, f"{code[:4]}... never reached {state}")
+            time.sleep(0.02)
+
+    def two_claims(self):
+        a, _ = self.store.new_code()
+        b, _ = self.store.new_code()
+        return a, self.store.redeem(a, "Alpha")["claim"], b, self.store.redeem(b, "Beta")["claim"]
+
+    def test_pair_names_its_own_phone_when_another_pairs_first(self):
+        a, claim_a, b, claim_b = self.two_claims()
+        proc = self.confirm(a)
+        self.assertIn('"Alpha"', proc.stdout.readline())
+        self.assertTrue(self.store.answer(b, True))
+        beta = self.store.redeem(b, "Beta", claim_b)       # Beta completes while Alpha's question is open
+        proc.stdin.write("y\n")
+        proc.stdin.flush()
+        self.wait_state(a, "confirmed")
+        alpha = self.store.redeem(a, "Alpha", claim_a)
+        said = proc.communicate(timeout=10)[0]
+        self.assertEqual(proc.returncode, 0, said)
+        self.assertIn(f"as {alpha['device_id']}", said)
+        self.assertNotIn(beta["device_id"], said)
+
+    def test_pair_names_its_own_phone_when_another_pairs_right_after(self):
+        a, claim_a, b, claim_b = self.two_claims()
+        proc = self.confirm(a, poll_s=1.0)   # slow polls: Beta lands before `pair` looks again
+        self.assertIn('"Alpha"', proc.stdout.readline())
+        self.assertTrue(self.store.answer(b, True))
+        proc.stdin.write("y\n")
+        proc.stdin.flush()
+        self.wait_state(a, "confirmed")
+        alpha = self.store.redeem(a, "Alpha", claim_a)
+        beta = self.store.redeem(b, "Beta", claim_b)
+        said = proc.communicate(timeout=10)[0]
+        self.assertEqual(proc.returncode, 0, said)
+        self.assertIn(f"as {alpha['device_id']}", said)
+        self.assertNotIn(beta["device_id"], said)
+
+    def test_pair_names_nobody_when_its_phone_never_collects(self):
+        a, _, b, claim_b = self.two_claims()
+        proc = self.confirm(a)
+        self.assertIn('"Alpha"', proc.stdout.readline())
+        proc.stdin.write("y\n")
+        proc.stdin.flush()
+        self.wait_state(a, "confirmed")
+        self.assertTrue(self.store.answer(b, True))
+        beta = self.store.redeem(b, "Beta", claim_b)       # another phone completes; Alpha never comes back
+        self.offset.write_text(str(PAIRING_TTL_MS + 1000))   # Alpha's code expires for the waiting `pair`
+        said = proc.communicate(timeout=10)[0]
+        self.assertEqual(proc.returncode, 1, said)
+        self.assertIn("did not finish", said)
+        self.assertNotIn(beta["device_id"], said)
+
+    def test_ctrl_c_before_the_scan_closes_the_code(self):
+        code, _ = self.store.new_code()
+        proc = self.confirm(code)
+        proc.send_signal(signal.SIGINT)
+        said = proc.communicate(timeout=10)[0]
+        self.assertEqual(proc.returncode, 130, said)
+        self.assertIn("the code no longer works", said)
+        self.assertEqual(self.store.pending(code)["state"], "denied")
+        self.assertIsNone(self.store.redeem(code, "late phone"), "a phone scanning after Ctrl-C is refused")
+
+    def test_ctrl_c_at_the_question_refuses_the_waiting_phone(self):
+        code, _ = self.store.new_code()
+        claim = self.store.redeem(code, "phone")["claim"]
+        proc = self.confirm(code)
+        self.assertIn('"phone"', proc.stdout.readline())
+        proc.send_signal(signal.SIGINT)
+        said = proc.communicate(timeout=10)[0]
+        self.assertEqual(proc.returncode, 130, said)
+        self.assertFalse(self.store.answer(code, True), "a late yes cannot revive it")
+        self.assertIsNone(self.store.redeem(code, "phone", claim), "the phone gets no token")
+        self.assertEqual(self.store.devices(), [])
+
+
+QR_ENDPOINT = {"host": "100.101.102.103", "port": 65535, "fingerprint": "0" * 64}   # the longest port
+
+
+PAIR_CHILD = """
+import os, signal, sys
+from argparse import Namespace
+from pathlib import Path
+from kovan_app.cli import cmd_pair
+where, event = sys.argv[2], sys.argv[3]
+def trace(frame, seen, arg):
+    if frame.f_code.co_name == where and seen == event:
+        sys.settrace(None)
+        os.kill(os.getpid(), signal.SIGINT)   # the person presses Ctrl-C exactly here
+        return None
+    return trace
+sys.settrace(trace)
+sys.exit(cmd_pair(Namespace(png=None), Path(sys.argv[1])))
+"""
+
+
+class PairCtrlCBeforeTheLoop(unittest.TestCase):
+    """Real `cmd_pair` on a terminal (pty), a real SIGINT in the gap between making the code and the wait loop."""
+
+    def interrupt_at(self, where, event):
+        tmp = short_tmp("kapc-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        store = Store(tmp / "state")
+        (tmp / "state" / "endpoint.json").write_text(json.dumps(
+            {"host": "127.0.0.1", "port": 45000, "name": "fixture", "fingerprint": "0" * 64}))
+        master, slave = pty.openpty()
+        self.addCleanup(os.close, master)
+        try:
+            done = subprocess.run([sys.executable, "-B", "-c", PAIR_CHILD, str(tmp / "state"), where, event],
+                                  stdin=slave, capture_output=True, text=True, timeout=30, check=False,
+                                  env={"PATH": "/usr/bin:/bin", "HOME": str(tmp),
+                                       "PYTHONPATH": str(ROOT / "server")})
+        finally:
+            os.close(slave)
+        self.assertEqual(done.returncode, 130, done.stderr[-500:])
+        self.assertIn("the code no longer works", done.stdout)
+        self.assertEqual([c.get("state", "open") for c in store._read()["codes"]], ["denied"])
+
+    def test_right_after_the_code_is_made(self):
+        self.interrupt_at("new_code", "return")
+
+    def test_as_the_wait_loop_is_entered(self):
+        self.interrupt_at("confirm_phone", "call")
+
+
+class NameFitsTheQr(unittest.TestCase):
+
+    def test_a_short_name_is_kept_and_a_long_turkish_one_is_cut_at_a_letter(self):
+        self.assertEqual(fit_name({**QR_ENDPOINT, "name": "Demo"}), "Demo")
+        self.assertEqual(fit_name({**QR_ENDPOINT, "name": "Çalışma Odası"}), "Çalışma Odası")
+        for long in ("İstanbul Çalışma İstasyonu", "Ş" * 64):
+            with self.subTest(name=long):
+                name = fit_name({**QR_ENDPOINT, "name": long})
+                self.assertTrue(long.startswith(name) and 0 < len(name) < len(long), name)
+                QR(pairing_link({**QR_ENDPOINT, "name": name}, "A" * CODE_LENGTH).encode("utf-8"))
+
+    @unittest.skipUnless(SWIFT, "NOT RUN: swift (macOS QR decoder) not found")
+    def test_the_cut_link_decodes_with_every_pairing_field_whole(self):
+        tmp = short_tmp("kaqn-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        endpoint = {**QR_ENDPOINT, "name": "İstanbul Çalışma İstasyonu"}
+        endpoint["name"] = fit_name(endpoint)
+        code = Store(tmp / "state").new_code()[0]
+        link = pairing_link(endpoint, code)
+        self.assertEqual(decode_png(QR(link.encode("utf-8")).png(), tmp), [link])
+        fields = {k: v[0] for k, v in parse_qs(urlsplit(link).query).items()}
+        self.assertEqual((fields["host"], fields["port"], fields["fp"], fields["code"], fields["name"]),
+                         ("100.101.102.103", "65535", "0" * 64, code, endpoint["name"]))
+
+
+    @unittest.skipUnless(KOVAN and os.path.isabs(KOVAN), "NOT RUN: set KOVAN_BIN to an installed kovan")
+    def test_serve_advertises_the_name_the_qr_can_hold(self):
+        tmp = short_tmp("kasn-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        long = "İstanbul Çalışma İstasyonu"
+        serve = subprocess.Popen([sys.executable, "-B", str(ROOT / "server" / "kovan-app"), "--state-dir",
+                                  str(tmp / "state"), "serve", "--host", "127.0.0.1", "--port", "0", "--kovan", KOVAN,
+                                  "--name", long], env={"PATH": "/usr/bin:/bin", "HOME": str(tmp)},
+                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        self.addCleanup(serve.stdout.close)
+        self.addCleanup(serve.wait, 10)
+        self.addCleanup(serve.terminate)
+        self.assertIn("serving https://127.0.0.1:", serve.stdout.readline())
+        endpoint = json.loads((tmp / "state" / "endpoint.json").read_text(encoding="utf-8"))
+        self.assertTrue(long.startswith(endpoint["name"]) and endpoint["name"] != long, endpoint["name"])
+        self.assertIn(f'shortened to "{endpoint["name"]}"', serve.stdout.readline())
+        QR(pairing_link(endpoint, "A" * CODE_LENGTH).encode("utf-8"))
+
+
+class SessionErrorStaysOnTheComputer(unittest.TestCase):
+    """A real program in KOVAN's place: `inbox` names one session, `list` fails with a message naming a local path."""
+
+    def test_the_phone_gets_a_fixed_text_and_the_terminal_gets_kovans(self):
+        tmp = short_tmp("kase-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        program = tmp / "kovan"
+        program.write_text("#!/bin/sh\n"
+                           "case \"$*\" in\n"
+                           "  *inbox*) echo '{\"sessions\": [{\"name\": \"work\", \"id\": \"$1\"}]}' ;;\n"
+                           "  *list*) echo 'kovan: cannot read /Users/someone/private/socket' >&2; exit 1 ;;\n"
+                           "esac\n")
+        program.chmod(0o700)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rows = Kovan(str(program)).sessions()
+        self.assertEqual([(r["session"], r["unavailable"], r["error"]) for r in rows],
+                         [("work", True, SESSION_UNAVAILABLE)])
+        self.assertNotIn("someone", json.dumps(rows))
+        self.assertIn("session work: kovan: cannot read /Users/someone/private/socket", err.getvalue())
 
 
 class TlsCertificate(unittest.TestCase):
@@ -401,6 +736,31 @@ class LiveServer(LiveBase):
             with self.subTest(path=path):
                 self.assertEqual(self.request("GET", path, token=token)[0], 400)
         self.assertEqual(self.kovan.calls, [])
+
+    def watch(self, host):
+        gone, err = threading.Event(), io.StringIO()
+        with contextlib.redirect_stderr(err):
+            watcher = watch_address(self.server, host, self.port, gone, check_s=0.05, grace_s=0.3)
+            watcher.join(3)
+        return gone, watcher, err.getvalue()
+
+    def test_serve_keeps_running_while_its_address_is_here(self):
+        gone, watcher, said = self.watch("127.0.0.1")
+        self.assertTrue(watcher.is_alive())
+        self.assertFalse(gone.is_set())
+        self.assertEqual(said, "")
+        self.assertEqual(self.request("GET", "/v1/health")[0], 401)   # still answering
+        gone.set()   # ends the watcher
+        watcher.join(3)
+
+    def test_serve_stops_and_says_so_when_its_address_is_gone(self):
+        gone, watcher, said = self.watch(ABSENT)
+        self.assertFalse(watcher.is_alive())
+        self.assertTrue(gone.is_set())
+        serving = [t for t in threading.enumerate() if t.name == "kovan-app-https" and t.is_alive()]
+        self.assertEqual(serving, [], "the serve loop has ended")
+        self.assertIn(f"{ABSENT} is no longer an address of this computer", said)
+        self.assertIn("LAN address is now", said)
 
     def test_every_read_needs_a_token(self):
         for path in ("/v1/health", "/v1/sessions", "/v1/inbox", "/v1/preview?session=demo&pane=%250", "/v1/flow?project=demo",
@@ -689,6 +1049,23 @@ class CommandLineEndToEnd(unittest.TestCase):
             self.fail("pair without a terminal waited for an answer nobody can give")
         self.assertEqual(done.returncode, 2)
         self.assertIn("needs a terminal", done.stderr)
+
+class ServeRefusesAnAbsentAddress(unittest.TestCase):
+    def test_serve_exits_at_once_and_writes_no_endpoint(self):
+        host = "192.168.255.254"
+        if address_is_here(host):
+            self.skipTest(f"NOT RUN: {host} is configured on this computer")
+        tmp = short_tmp("kaab-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        done = subprocess.run([sys.executable, "-B", str(ROOT / "server" / "kovan-app"), "--state-dir",
+                               str(tmp / "state"), "serve", "--host", host, "--port", "0"],
+                              env={"PATH": "/usr/bin:/bin", "HOME": str(tmp)}, capture_output=True, text=True,
+                              timeout=30, check=False)
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertIn(f"{host} is not an address of this computer", done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
+        self.assertFalse((tmp / "state" / "endpoint.json").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

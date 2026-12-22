@@ -108,6 +108,8 @@ public struct Health: Decodable, Sendable {
 public struct InboxReport: Decodable, Sendable {
     public let capturedMS: Int64
     public let items: [InboxItem]
+    /// The reply had no `items` array (missing or null): the report is incomplete whatever `complete` says.
+    public let itemsMissing: Bool
     public let errors: [String]
     public let complete: Bool
     public let working: Int
@@ -122,9 +124,13 @@ public struct InboxReport: Decodable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         capturedMS = try c.decodeIfPresent(Int64.self, forKey: .capturedMS) ?? 0
-        items = try c.decodeIfPresent([InboxItem].self, forKey: .items) ?? []
+        // A missing or null `items` is an incomplete report, never an empty one: an empty Inbox says
+        // "Nothing needs you", which must come only from a real empty array.
+        let listed = try c.decodeIfPresent([InboxItem].self, forKey: .items)
+        items = listed ?? []
+        itemsMissing = listed == nil
         errors = try c.decodeIfPresent([String].self, forKey: .errors) ?? []
-        complete = (try? c.decodeIfPresent(Bool.self, forKey: .complete)) == true
+        complete = (try? c.decodeIfPresent(Bool.self, forKey: .complete)) == true && !itemsMissing
         working = try c.decodeIfPresent(Int.self, forKey: .working) ?? 0
         idle = try c.decodeIfPresent(Int.self, forKey: .idle) ?? 0
         unknown = try c.decodeIfPresent(Int.self, forKey: .unknown) ?? 0
@@ -254,5 +260,20 @@ public struct FlowJob: Decodable, Identifiable, Sendable {
         state = try c.decodeIfPresent(String.self, forKey: .state) ?? "unknown"
         overdue = (try? c.decodeIfPresent(Bool.self, forKey: .overdue)) == true
         outcome = try c.decodeIfPresent(String.self, forKey: .outcome)
+    }
+
+    public enum Result: Equatable, Sendable {
+        /// Finished with outcome "ok".
+        case succeeded
+        /// Finished with outcome "failed" or "partial", or any outcome this app does not know.
+        case failed(String)
+        /// Not finished yet, or finished without an outcome: never shown as success.
+        case none
+    }
+
+    /// The job's result, independent of its review state: a verified job can still have failed.
+    public var result: Result {
+        guard let outcome, !outcome.isEmpty else { return .none }
+        return outcome == "ok" ? .succeeded : .failed(outcome)
     }
 }

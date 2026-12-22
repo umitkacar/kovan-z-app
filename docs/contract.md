@@ -20,7 +20,7 @@ Version 1 is read only. No endpoint types into a pane, starts a session or chang
 
 ## Pairing
 
-`kovan-app pair` shows a QR code (and the same link as text) and waits for the person at the computer. The link is:
+`kovan-app pair` shows a QR code in the terminal (or writes it to an image with `--png FILE`) and waits for the person at the computer. It does not print the link as text. The QR encodes:
 
 ```
 kovan://pair?v=1&host=<address>&port=<port>&fp=<sha256 hex>&code=<code>&name=<computer name>
@@ -39,7 +39,7 @@ The exchange (`POST /v1/pair`, JSON body, at most 4096 bytes):
 1. The phone sends `{"code": C, "device_name": N}`. The server binds the code to this phone and answers `202 {"version":1,"status":"waiting","claim":K,"confirm_code":"NNNNNN"}`. `confirm_code` is a random 6-digit number, sent only in this first reply. The phone shows it.
 2. On the computer, `kovan-app pair` shows the same 6 digits (`Check that the phone shows NNN NNN.`) and asks `Allow "N" to pair with this computer? [y/N]`. The person checks that the phone in their hand shows the same digits. Nobody is paired without this answer.
 3. The phone polls with `{"code": C, "claim": K}` (a `device_name` sent again is ignored).
-   - While the person has not answered, the reply is `202 {"status":"waiting"}`.
+   - While the person has not answered, the reply is `202 {"version":1,"status":"waiting"}`.
    - After "y": `200 {"version":1,"device_id":D,"token":T,"server_name":S}`.
    - After "N", or when the code expired: `403 {"version":1,"error":"pairing_refused"}`.
 
@@ -65,28 +65,34 @@ Every successful `GET` returns:
 {"version": 1, "captured_ms": 1766000000000, "data": <KOVAN's JSON>}
 ```
 
-- `version`: this contract's version, `1`. The app refuses a response whose `version` it does not know, and asks for the matching update. It never guesses.
+- `version`: this contract's version, `1`. The app refuses a response whose `version` it does not know and shows "Unexpected reply" with the version it got. It never guesses.
 - `captured_ms`: when the server answered, in Unix epoch milliseconds (KOVAN's convention).
 - `data`: KOVAN's output. Its shape is KOVAN's for that command, including KOVAN's own `version`/`schema` fields where present.
 
 ## Endpoints
 
-Each endpoint runs fixed `kovan` read commands with argument lists (no shell), on the KOVAN server chosen at `kovan-app serve` start (`--server` / `--socket`). The phone cannot change the server. Parameters are checked before KOVAN runs. A bad parameter returns `400` and nothing runs. KOVAN gets 15 seconds and at most 8 MiB of output.
+Each endpoint runs fixed `kovan` read commands with argument lists (no shell), on the KOVAN server chosen at `kovan-app serve` start (`-L NAME` or `-S PATH`). The phone cannot change the server. Parameters are checked before KOVAN runs. A bad parameter returns `400` and nothing runs.
+
+Limits:
+- Each `kovan` command gets 15 seconds. `/v1/sessions` runs one command plus one per session, so it can take longer in total.
+- A command's output over 8 MiB is refused after the command finished (`502`).
+- `/v1/health` does not check `kovan --version`'s exit status or size; when it prints nothing, `kovan_version` is `"unknown"`.
+- The app gives up on a request after 6 seconds without data, or after 12 seconds in total.
 
 | Endpoint | KOVAN command(s) | `data` |
 | --- | --- | --- |
 | `GET /v1/health` | `kovan --version` | `{"server_name", "kovan_version", "api"}` |
 | `GET /v1/sessions` | `kovan inbox --all --json` for session names, then `kovan -t NAME list` per session | array of `{"session", "id", "panes": [Pane...], "unavailable": bool, "error"?}` |
 | `GET /v1/inbox` | `kovan inbox --all --json` | one KOVAN Report. KOVAN's exit 1 (a partial report) is passed on as data, not as an error. |
-| `GET /v1/preview?session=S&pane=%N&lines=N` | `kovan -t S preview %N --json --lines N` | KOVAN preview object (`version` 1). `S` follows KOVAN's name rule; `pane` is `%` + digits; `lines` is 1-500, default 40. |
+| `GET /v1/preview?session=S&pane=%25N&lines=N` | `kovan -t S preview %N --json --lines N` | KOVAN preview object (`version` 1). `S` follows KOVAN's name rule; `pane` is `%` + 1-9 ASCII digits, sent URL-encoded as `%25N` (a literal `%10` would decode to another byte); `lines` is 1-500, default 40. |
 | `GET /v1/projects` | none: reads KOVAN's Flow ledger (`flow-v1.json`) without writing or locking it | array of project names; empty when there is no ledger. |
 | `GET /v1/flow?project=P` | `kovan flow P status` | KOVAN Flow Report. `P` follows KOVAN's name rule. |
 
-KOVAN's name rule: 1-48 characters of letters, digits, `_` and `-`, not starting with `-`.
+KOVAN's name rule: 1-48 characters of ASCII letters, digits, `_` and `-`, not starting with `-`.
 
 ## Errors
 
-Errors are JSON: `{"version": 1, "error": "<code>", "detail"?: "<short reason>"}`. The detail never contains KOVAN's stderr.
+Errors are JSON: `{"version": 1, "error": "<code>", "detail"?: "<short reason>"}`. `detail` is present only on `400` and `502`; the `401`, `403` and `404` bodies have none. The detail never contains KOVAN's stderr.
 
 | HTTP | `error` | When |
 | --- | --- | --- |
@@ -94,14 +100,14 @@ Errors are JSON: `{"version": 1, "error": "<code>", "detail"?: "<short reason>"}
 | 400 | `bad_request` | Body size, body not JSON or not an object, or a parameter out of range; nothing ran. |
 | 401 | `unauthorized` | Missing, unknown or revoked token. |
 | 403 | `pairing_refused` | Wrong, used or expired code; refused at the computer; too many wrong codes. |
-| 404 | `not_found` | Unknown endpoint. |
+| 404 | `not_found` | Unknown endpoint. A `POST` to any path but `/v1/pair` gets it without a token; an unknown `GET` path is checked after the token (`401` first). |
 | 502 | `kovan_failed` | KOVAN is not available, failed, or printed output that is not JSON. |
 
 ## What the app relies on
 
-- **Polling.** Poll only in the foreground, every 2-5 seconds. Pull to refresh sends one request at once.
-- **When the computer cannot be reached.** Show "Mac unreachable" with the last data dimmed and its age from `captured_ms`. Never show old data as live.
-- **Screen text is sensitive.** Previews can hold paths, tokens or customer data. In version 1 the app keeps screen data in memory only and writes none of it to disk. Any future on-disk cache must use Data Protection "complete", be excluded from backups, and be wiped on unpair, on a `401` and on revoke. The app blurs its screen whenever it is not the active app, so the app switcher shows no pane text.
+- **Polling.** The app polls `/v1/sessions` and `/v1/inbox` together every 3 seconds, only in the foreground. Pull to refresh on the Sessions or Inbox screen sends both requests at once.
+- **When the computer cannot be reached.** The app shows a "Mac unreachable" banner above the last data with the time, on the phone's clock, of the last good reading. Old data is never shown without that banner.
+- **Screen text is sensitive.** Previews can hold paths, tokens or customer data. In version 1 the app keeps screen data in memory only. The one thing it writes besides the Keychain token is the last chosen Flow project name, in the app's preferences; unpairing does not clear it. Any future on-disk cache must use Data Protection "complete", be excluded from backups, and be wiped on unpair, on a `401` and on revoke. The app blurs its screen whenever it is not the active app, so the app switcher shows no pane text.
 - **State.** Branch on KOVAN's `state`, never on `detail`: `detail`'s wording can change between KOVAN releases.
 - **Text.** Every text field is data, never markup.
 

@@ -1,0 +1,34 @@
+{
+ "about": "The key is an example. Its private number is 1797. ECDSA is not repeatable: a signer proves itself with the text, a reader with the signature.",
+ "device": "0123456789abcdef",
+ "fingerprint": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+ "nonce": "AAECAwQFBgcICQoLDA0ODw",
+ "now_ms": 1797801049282,
+ "public_key": "BG9YrJ3Xf9zqoAHNmqpfdJ232cw8PriRSJxf1q39td_TpMncsSqRDrzaWCPpmi-1lsB4FuZl79sWFG8iDBjZ0mM",
+ "requests": [
+  {
+   "body": "",
+   "method": "GET",
+   "path": "/v2/agents",
+   "query": "",
+   "signature": "MEYCIQC38AaYQv_tQ25Mzi0daMGp8Nu8DSvWkZ7nHkrkz688SwIhAPi_0pfwrZ0rp-y_rVvsOck8SAeBTYXA0ETbQxy6pdOk",
+   "text": "kovan-app-v2\n0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\nGET\n/v2/agents\n\n1797801049282\nAAECAwQFBgcICQoLDA0ODw\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "body": "",
+   "method": "GET",
+   "path": "/v2/terminal",
+   "query": "pin=4242.1797800000.0.0.0.4250&process=4260.1797800100000000",
+   "signature": "MEQCIBHZQ5BwmlKT6yHNLN9x3pCqToAqJt-HEjW5etmUJ487AiBxYxLtSxy9YV4oH4N8CYNhIwJNqKqGd87fvpe3T32mBQ",
+   "text": "kovan-app-v2\n0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\nGET\n/v2/terminal\npin=4242.1797800000.0.0.0.4250&process=4260.1797800100000000\n1797801049282\nAAECAwQFBgcICQoLDA0ODw\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "body": "{\"id\":\"6F1C2D34-5B6A-4C7D-8E9F-0123456789AB\",\"pin\":\"4242.1797800000.0.0.0.4250\",\"process\":\"4260.1797800100000000\",\"text\":\"Testleri çalıştır, sonra özetle.\"}",
+   "method": "POST",
+   "path": "/v2/say",
+   "query": "",
+   "signature": "MEUCIQCkr-JFu13MKN3ffrxCFeAJUVVMQ3GnbxP0SkmOjU865AIgHTNTNBYftSl8DKETWpBwlSUVIbOKAIuL3gF28BYkmd0",
+   "text": "kovan-app-v2\n0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\nPOST\n/v2/say\n\n1797801049282\nAAECAwQFBgcICQoLDA0ODw\nccaa01c63ff02f0b1337695f46d53141689a1e9bfcb00c591b613e286227fef8"
+  }
+ ]
+}

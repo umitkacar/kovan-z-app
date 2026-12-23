@@ -1,0 +1,80 @@
+{
+ "earlier": {
+  "query": "before=i-1&pin=4242.1797800000.0.0.0.4250&process=4260.1797800100000000"
+ },
+ "next": {
+  "query": "after=c-3&pin=4242.1797800000.0.0.0.4250&process=4260.1797800100000000"
+ },
+ "reply": {
+  "body": {
+   "captured_ms": 1797801049282,
+   "data": {
+    "cursor": "c-3",
+    "doing": {
+     "edited": 0,
+     "failed": 0,
+     "other": 0,
+     "ran": 1,
+     "read": 0,
+     "steps": [
+      {
+       "ok": null,
+       "title": "swift build",
+       "tool": "Bash"
+      }
+     ]
+    },
+    "items": [
+     {
+      "at_ms": 1797800959282,
+      "id": "i-1",
+      "said": "6F1C2D34-5B6A-4C7D-8E9F-0123456789AB",
+      "text": "Testleri çalıştır, sonra özetle.",
+      "who": "me"
+     },
+     {
+      "at_ms": 1797800989282,
+      "id": "i-2",
+      "who": "agent",
+      "work": {
+       "edited": 2,
+       "failed": 0,
+       "other": 0,
+       "ran": 1,
+       "read": 12,
+       "steps": [
+        {
+         "ok": true,
+         "title": "swift test",
+         "tool": "Bash"
+        },
+        {
+         "ok": null,
+         "title": "Hive.swift",
+         "tool": "Read"
+        }
+       ]
+      }
+     },
+     {
+      "at_ms": 1797801019282,
+      "cut": false,
+      "id": "i-3",
+      "text": "110 test geçti, hata yok.",
+      "who": "agent"
+     }
+    ],
+    "more": true,
+    "question": null,
+    "source": "s-1"
+   },
+   "version": 2
+  },
+  "status": 200
+ },
+ "request": {
+  "method": "GET",
+  "path": "/v2/talk",
+  "query": "pin=4242.1797800000.0.0.0.4250&process=4260.1797800100000000"
+ }
+}

@@ -1,0 +1,10 @@
+{
+ "reply": {
+  "body": {
+   "error": "changed",
+   "version": 2
+  },
+  "status": 409
+ },
+ "when": "the pane was closed or replaced, or the talk is another one now. Nothing was typed"
+}

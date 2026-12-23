@@ -111,13 +111,15 @@ class Store:
             self._write(data)
         return code, expires
 
-    def redeem(self, code: object, device_name: object = None, claim: object = None) -> dict | None:
+    def redeem(self, code: object, device_name: object = None, claim: object = None, key: str | None = None,
+               version: int = 1) -> dict | None:
         """One step of pairing for the phone. A code moves open -> claimed -> confirmed (or denied) -> used.
 
         First call (no claim) on an open code: bind it to this phone and answer {"status": "waiting", "claim": K};
         the person at the computer is asked. Later calls must carry K: "waiting" until the person answers, then the
         device token once (the code is used up). None = refused: unknown, expired, denied, used, or claimed by someone
-        else. A used code stays until it expires as this pairing's receipt: `pending` names the device it made."""
+        else. A used code stays until it expires as this pairing's receipt: `pending` names the device it made.
+        Contract 2 brings the phone's public key with the first call, and its phone gets no token."""
         if not isinstance(code, str) or not 1 <= len(code) <= 128:
             code = ""
         wanted = digest(code)
@@ -129,6 +131,7 @@ class Store:
             match = next((c for c in live if hmac.compare_digest(c["digest"], wanted)), None)
             state = match.get("state", "open") if match else None
             if match is None or (state == "open") != (claim is None) or (
+                    state != "open" and match.get("version", 1) != version) or (
                     state != "open" and not (isinstance(claim, str) and len(claim) <= 128
                                              and hmac.compare_digest(match["claim_digest"], digest(claim)))):
                 data["bad_codes"] += 1
@@ -142,7 +145,7 @@ class Store:
                 # one asking, not another device that saw the same QR.
                 confirm = f"{secrets.randbelow(1_000_000):06d}"
                 match.update(state="claimed", claim_digest=digest(new_claim), device_name=clean_name(device_name),
-                             confirm_code=confirm)
+                             confirm_code=confirm, version=version, key=key)
                 self._write(data)
                 return {"status": "waiting", "claim": new_claim, "confirm_code": confirm}
             if state == "claimed":
@@ -153,13 +156,13 @@ class Store:
                 live.remove(match)
                 self._write(data)
                 return None
-            token = b64url(secrets.token_bytes(32))
-            device = {"id": secrets.token_hex(8), "name": match["device_name"], "token_digest": digest(token),
-                      "paired_ms": now, "last_seen_ms": None}
+            token = b64url(secrets.token_bytes(32)) if version == 1 else None
+            device = {"id": secrets.token_hex(8), "name": match["device_name"], "token_digest": token and digest(token),
+                      "key": match.get("key"), "paired_ms": now, "last_seen_ms": None}
             data["devices"].append(device)
             match.update(state="used", device_id=device["id"])
             self._write(data)
-        return {"status": "paired", "device_id": device["id"], "token": token}
+        return {"status": "paired", "device_id": device["id"], **({"token": token} if token else {})}
 
     def pending(self, code: str) -> dict | None:
         """The computer's view of its own code while it lives, else None: {"state", "device_name", "confirm_code",
@@ -170,7 +173,8 @@ class Store:
         for c in data["codes"]:
             if c["expires_ms"] > now and hmac.compare_digest(c["digest"], wanted):
                 return {"state": c.get("state", "open"), "device_name": c.get("device_name"),
-                        "confirm_code": c.get("confirm_code"), "device_id": c.get("device_id")}
+                        "confirm_code": c.get("confirm_code"), "device_id": c.get("device_id"),
+                        "types": c.get("version", 1) > 1}
         return None
 
     def answer(self, code: str, allow: bool) -> bool:
@@ -208,9 +212,15 @@ class Store:
         wanted = digest(token)
         data = self._read()
         for device in data["devices"]:
-            if hmac.compare_digest(device["token_digest"], wanted):
+            if device["token_digest"] and hmac.compare_digest(device["token_digest"], wanted):
                 return device
         return None
+
+    def phone(self, device_id: object) -> dict | None:
+        """A phone of contract 2, known by its key."""
+        if not isinstance(device_id, str):
+            return None
+        return next((d for d in self._read()["devices"] if d["id"] == device_id and d.get("key")), None)
 
     def touch(self, device_id: str, every_ms: int = 60_000) -> None:
         """Record last use, at most once per `every_ms`, so reads do not rewrite the file each time."""

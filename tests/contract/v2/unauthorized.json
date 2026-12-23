@@ -1,0 +1,10 @@
+{
+ "reply": {
+  "body": {
+   "error": "unauthorized",
+   "version": 2
+  },
+  "status": 401
+ },
+ "when": "no signature, a wrong one, or a phone that is not on the list"
+}

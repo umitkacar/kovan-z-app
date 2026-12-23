@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.iOS(.v17), .macOS(.v14)],
     products: [.library(name: "KovanKit", targets: ["KovanKit"])],
     targets: [
-        .target(name: "KovanKit"),
+        .target(name: "KovanKit", resources: [.process("Resources")]),
         .testTarget(
             name: "KovanKitTests",
             dependencies: ["KovanKit"],

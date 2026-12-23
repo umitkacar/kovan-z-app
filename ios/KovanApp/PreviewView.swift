@@ -15,40 +15,9 @@ struct PreviewView: View {
     @State private var updated: Date?
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if let problem {
-                        Text(problem).font(.callout).foregroundStyle(.orange).padding(.bottom, 8)
-                    }
-                    if let preview {
-                        if preview.truncated {
-                            Text("… earlier lines omitted").font(.caption).foregroundStyle(.secondary)
-                        }
-                        ForEach(Array(preview.lines.enumerated()), id: \.offset) { _, line in
-                            Text(clean(line).isEmpty ? " " : clean(line))
-                                .font(.system(.footnote, design: .monospaced))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .textSelection(.enabled)
-                        }
-                        Color.clear.frame(height: 1).id("end")
-                    } else if problem == nil {
-                        ProgressView().frame(maxWidth: .infinity)
-                    }
-                }
-                .padding()
-            }
-            .onChange(of: preview?.lines.count) { _, _ in proxy.scrollTo("end", anchor: .bottom) }
-        }
+        PreviewScreen(agent: agent, preview: preview, problem: problem, updated: updated)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .status) {
-                if let updated {
-                    Text("Read only · \(updated.formatted(date: .omitted, time: .standard))").font(.caption2)
-                }
-            }
-        }
         .task {
             while !Task.isCancelled {
                 await load()
@@ -56,6 +25,14 @@ struct PreviewView: View {
             }
         }
         .refreshable { await load() }
+    }
+
+    /// The name comes from the screen that opened this one; the rest is the last reading of the sessions.
+    private var agent: PreviewScreen.Agent {
+        guard let now = model.sessions.first(where: { $0.session == session })?.panes.first(where: { $0.id == pane }) else {
+            return .init(name: title)
+        }
+        return .init(name: title, look: now.look, kind: now.workerKind, task: clean(now.task))
     }
 
     func load() async {
@@ -75,14 +52,14 @@ struct PreviewView: View {
                 order.apply(ticket) {
                 switch error {
                 case KovanError.notFound:
-                    problem = "This pane is gone."
+                    problem = String(localized: "This pane is gone.")
                 case KovanError.unreachable, KovanError.networkRefused:
-                    problem = "Mac unreachable. Showing the last reading."
+                    problem = String(localized: "Mac unreachable. Showing the last reading.")
                 case let failure as KovanError:
                     model.handle(failure)
-                    problem = "Could not read the pane."
+                    problem = String(localized: "Could not read the pane.")
                 default:
-                    problem = "Could not read the pane."
+                    problem = String(localized: "Could not read the pane.")
                 }
                 }
             }

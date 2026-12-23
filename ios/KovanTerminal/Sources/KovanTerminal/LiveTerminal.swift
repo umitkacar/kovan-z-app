@@ -1,0 +1,198 @@
+import Foundation
+import KovanKit
+import Observation
+
+/// The terminal of one agent as a screen needs it: opened when the first size is known, opened again when the line
+/// breaks, and closed for good when she is gone.
+@MainActor
+@Observable
+public final class LiveTerminal {
+    public private(set) var phase = TerminalSession.Phase.opening
+    /// Her pane on the computer, when the computer told it.
+    public private(set) var pane: TerminalSize?
+    /// The line is broken for the moment, the picture is old, and the link is trying by itself.
+    public private(set) var isWaiting = false
+    /// The line was slow, and what was typed meanwhile was not sent.
+    public private(set) var droppedKeys = false
+    /// The line broke and another try is on its way by itself.
+    public private(set) var isTryingAgain = false
+
+    @ObservationIgnored let engine: any TerminalEngine
+    @ObservationIgnored private let agent: AgentID
+    @ObservationIgnored private let source: any AgentSource
+    @ObservationIgnored private let pauses: [Duration]
+    /// How long after her end one more look is taken.
+    @ObservationIgnored private let secondLook: Duration
+    @ObservationIgnored private var hasLookedAgain = false
+    @ObservationIgnored private var session: TerminalSession?
+    @ObservationIgnored private var size: TerminalSize?
+    @ObservationIgnored private var visible = true
+    @ObservationIgnored private var tries = 0
+    @ObservationIgnored private var opening: Task<Void, Never>?
+
+    /// For the canvas.
+    @ObservationIgnored var keyPressed: (() -> Void)?
+
+    public convenience init(agent: AgentID, source: any AgentSource) {
+        self.init(agent: agent, source: source, engine: SwiftTermEngine())
+    }
+
+    init(agent: AgentID, source: any AgentSource, engine: any TerminalEngine, pauses: [Duration] = [.seconds(1), .seconds(2), .seconds(4)],
+         secondLook: Duration = .milliseconds(1500)) {
+        self.agent = agent
+        self.source = source
+        self.engine = engine
+        self.pauses = pauses
+        self.secondLook = secondLook
+#if canImport(UIKit)
+        watchLetters()
+#endif
+    }
+
+    /// False: the person can look and not type. The engine's own answers still go, or KOVAN's view would wait.
+    public var takesKeys: Bool {
+        get { engine.takesKeys }
+        set { engine.takesKeys = newValue }
+    }
+
+#if canImport(UIKit)
+    /// The ctrl of the bar.
+    public var control = ControlKey.up { didSet { (engine as? SwiftTermEngine)?.control = control.isDown } }
+
+    /// Opens or closes the phone's keyboard.
+    public func keyboard(_ open: Bool) {
+        guard let view = (engine as? SwiftTermEngine)?.view else { return }
+        _ = open ? view.becomeFirstResponder() : view.resignFirstResponder()
+    }
+
+    private func watchLetters() {
+        (engine as? SwiftTermEngine)?.letterTyped = { [weak self] in
+            guard let self else { return }
+            self.control.used()
+            self.keyPressed?()
+        }
+    }
+#endif
+
+    /// Looks back on the computer, for this view alone.
+    func turn(steps: Int, column: Int, row: Int) { engine.turn(steps: steps, column: column, row: row) }
+
+    public func press(_ key: TerminalKey) {
+        engine.press(key)
+        keyPressed?()
+    }
+
+    /// The size the screen has room for. The first one opens the terminal.
+    public func fit(_ size: TerminalSize) {
+        guard size != self.size else { return }
+        self.size = size
+        // Once her pane told its size, that one counts and not the glass.
+        if pane == nil {
+            engine.resize(columns: size.columns, rows: size.rows)
+            session?.resize(size)
+        }
+        if session == nil, opening == nil, phase == .opening { open() }
+    }
+
+    public func show(_ visible: Bool) {
+        self.visible = visible
+        session?.show(visible)
+        // What broke while nobody looked is opened when somebody does.
+        if visible, phase == .ended(.lost) { again() }
+    }
+
+    public func forgetDroppedKeys() {
+        session?.forgetDroppedKeys()
+        droppedKeys = false
+    }
+
+    /// Whether another try can help: not when the computer refuses this phone or this kind of terminal.
+    public var canOpenAgain: Bool {
+        switch phase {
+        case .ended(.lost), .ended(.other("late")), .ended(.agentEnded), .ended(.paneChanged): true
+        default: false
+        }
+    }
+
+    /// The person asks for another try.
+    public func again() {
+        guard canOpenAgain, opening == nil || isTryingAgain else { return }
+        opening?.cancel()
+        tries = 0
+        open()
+    }
+
+    /// She is gone, or the screen is.
+    public func close(_ end: TerminalEnd = .lost) {
+        opening?.cancel()
+        opening = nil
+        isTryingAgain = false
+        let last = session
+        session = nil   // first, so that its end is not taken for a broken line
+        last?.close()
+        phase = .ended(end)
+        tries = pauses.count
+        hasLookedAgain = true
+    }
+
+    private func open(after pause: Duration? = nil) {
+        guard let size else { return }
+        isTryingAgain = pause != nil
+        opening = Task { [weak self, agent, source] in
+            if let pause { try? await Task.sleep(for: pause) }
+            guard !Task.isCancelled else { return }
+            let result: Result<any TerminalLink, Error>
+            do { result = .success(try await source.terminal(of: agent, size: size)) } catch { result = .failure(error) }
+            // Closed while the computer was still thinking: nobody would ever read this line.
+            guard let self, !Task.isCancelled else {
+                if case .success(let link) = result { link.close() }
+                return
+            }
+            self.opening = nil
+            self.isTryingAgain = false
+            switch result {
+            case .success(let link): self.start(link, opened: size)
+            case .failure(KovanError.notFound): self.phase = .ended(.refused(.oldCore))
+            case .failure: self.over(.lost)
+            }
+        }
+    }
+
+    private func start(_ link: any TerminalLink, opened: TerminalSize) {
+        // The old picture stays until there is a new one: this line may only say again that she has ended.
+        let session = TerminalSession(engine: engine, clears: true)
+        self.session = session
+        session.changed = { [weak self, weak session] in
+            guard let self, let session, session === self.session else { return }
+            self.pane = session.pane ?? self.pane
+            self.droppedKeys = session.droppedKeys
+            self.isWaiting = session.isWaiting
+            switch session.phase {
+            case .opening: break
+            case .live:
+                self.tries = 0
+                self.hasLookedAgain = false
+                self.phase = .live
+            case .ended(let end):
+                self.session = nil
+                self.over(end)
+            }
+        }
+        session.run(link)
+        if pane == nil, let size, size != opened { session.resize(size) }
+        if !visible { session.show(false) }
+    }
+
+    private func over(_ end: TerminalEnd) {
+        phase = .ended(end)
+        if end == .agentEnded, visible, !hasLookedAgain {
+            // A program that stood in her place for a moment looks like an end. The computer opens only for the same
+            // program as before, so one more look can bring back nobody else.
+            hasLookedAgain = true
+            return open(after: secondLook)
+        }
+        guard end == .lost, visible, tries < pauses.count else { return }
+        tries += 1
+        open(after: pauses[tries - 1])
+    }
+}

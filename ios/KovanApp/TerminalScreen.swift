@@ -1,0 +1,243 @@
+import KovanKit
+import KovanTerminal
+import SwiftUI
+
+/// The live terminal of one agent, in the colours of the computer.
+struct TerminalScreen: View {
+    let agent: AgentID
+    /// Nil: she is gone. No terminal is opened and none stays open.
+    let reach: AgentReach?
+    let source: any AgentSource
+    /// The computer knows no live terminal: whoever shows this screen may have something older to show.
+    var isTooOld: () -> Void = {}
+    /// Another agent may be in her place by now. True: the page has turned to that one.
+    var opensAnother: () -> Bool = { false }
+
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.verticalSizeClass) private var height
+    @AppStorage("terminal.letters") private var letters = 12.0
+    @State private var live: LiveTerminal?
+    /// The last reading did not have her, and nobody else said that she ended.
+    @State private var wasMissing = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let live {
+                TerminalCanvas(live, letters: $letters, showsAllColumns: isOnItsSide,
+                               copyTitle: String(localized: "Copy", comment: "Button over marked text in the terminal"), ink: Ink.text, paper: Ink.paper, cursor: Ink.cursor)
+                    // The first letter does not touch the edge of the glass.
+                    .padding(.horizontal, isOnItsSide ? 0 : 8)
+                    .padding(.top, 4)
+                    .overlay(alignment: .top) {
+                        TerminalNotice(live: live) { if !opensAnother() { live.again() } }
+                    }
+                if let reach { foot(live, reach) }
+            } else {
+                Ink.paper
+            }
+        }
+        .background(Ink.paper)
+        .toolbar(.hidden, for: .tabBar)
+        .onChange(of: reach, initial: true) { _, now in take(now) }
+        .onChange(of: live?.phase) { _, phase in if phase == .ended(.refused(.oldCore)) { isTooOld() } }
+        .onChange(of: scenePhase) { _, phase in live?.show(phase == .active) }
+        .onAppear { Turning.allow(true) }
+        .onDisappear {
+            Turning.allow(false)
+            live?.close()
+            live = nil
+        }
+    }
+
+    @ViewBuilder private func foot(_ live: LiveTerminal, _ reach: AgentReach) -> some View {
+        if reach.canType {
+            TerminalKeyBar(live: live)
+        } else if !isOnItsSide {
+            HStack(spacing: 6) {
+                Image(systemName: "eye").imageScale(.small).foregroundStyle(Ink.cursor)
+                why(reach.refusal).lineLimit(1).minimumScaleFactor(0.75)
+            }
+            .font(.footnote)
+            .foregroundStyle(Ink.text.opacity(0.8))
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 7)
+            .background(Ink.bar)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private var isOnItsSide: Bool { height == .compact }
+
+    private func take(_ reach: AgentReach?) {
+        guard let reach else {
+            wasMissing = live != nil
+            live?.close(.agentEnded)
+            return
+        }
+        if live == nil || wasMissing {
+            wasMissing = false
+            live = LiveTerminal(agent: agent, source: source)
+        }
+        live?.takesKeys = reach.canType
+    }
+
+    private func why(_ refusal: AgentReach.Refusal?) -> Text {
+        switch refusal {
+        case .split: Text("Watching only. Her window on the computer has more than one pane.")
+        case .managed: Text("Watching only. The owner of this KOVAN allows nobody to type.")
+        case .oldPairing: Text("Watching only. To type, pair this phone once more.")
+        case .oldCore: Text("Watching only. Typing needs a newer KOVAN on the computer.")
+        case .noProcess, .unknown, nil: Text("Watching only")
+        }
+    }
+}
+
+/// A terminal is dark on the computer, and the agents choose their colours for that.
+enum Ink {
+    static let paper = Color(red: 0.063, green: 0.055, blue: 0.039)
+    static let bar = Color(red: 0.13, green: 0.105, blue: 0.065)
+    static let key = Color(red: 0.22, green: 0.18, blue: 0.11)
+    static let text = Color(red: 1, green: 0.95, blue: 0.85)
+    static let cursor = Color(red: 0.96, green: 0.65, blue: 0.14)
+}
+
+/// One line over the picture when something is to be said. The picture under it stays.
+private struct TerminalNotice: View {
+    let live: LiveTerminal
+    let again: () -> Void
+
+    var body: some View {
+        if let text {
+            HStack(spacing: 12) {
+                if live.phase == .opening || live.isTryingAgain || live.isWaiting { ProgressView().tint(Ink.cursor) }
+                text.font(.footnote.weight(.semibold))
+                if live.canOpenAgain, !live.isTryingAgain {
+                    Button("Open again", action: again)
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(Ink.cursor)
+                        .frame(minHeight: 44)
+                }
+                if live.droppedKeys, !live.isWaiting, live.phase == .live {
+                    Button("OK") { live.forgetDroppedKeys() }
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(Ink.cursor)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+            }
+            .foregroundStyle(Ink.text)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(Ink.bar, in: .rect(cornerRadius: 12))
+            .padding(8)
+            .accessibilityElement(children: .contain)
+        }
+    }
+
+    private var text: Text? {
+        switch live.phase {
+        case .opening: return Text("Opening her terminal…")
+        case .live:
+            if live.isWaiting { return Text("The line broke. Connecting again…") }
+            return live.droppedKeys ? Text("The picture was old. Your last keys were not sent.") : nil
+        case .ended(.lost): return live.isTryingAgain ? Text("The line broke. Connecting again…") : Text("The line is broken.")
+        case .ended(.agentEnded): return Text("She has ended. This is her last picture.")
+        case .ended(.paneChanged): return Text("Her window on the computer has changed. Open her again from the hive.")
+        case .ended(.revoked): return Text("The computer has taken this phone off its list.")
+        case .ended(.refused(.oldCore)): return Text("The live terminal needs a newer KOVAN on the computer.")
+        case .ended(.other("late")): return Text("Your key came too late and was not typed.")
+        case .ended(.refused), .ended(.other): return Text("The computer has closed this terminal.")
+        }
+    }
+}
+
+/// The keys that an answer needs and the ones that the phone's keyboard does not have. All of them are on the glass at
+/// once, also without the keyboard: a person who has to push the bar aside first does not know what is there.
+private struct TerminalKeyBar: View {
+    let live: LiveTerminal
+    @Environment(\.verticalSizeClass) private var height
+    @State private var typing = false
+
+    var body: some View {
+        Grid(horizontalSpacing: 5, verticalSpacing: 5) {
+            if height == .compact {
+                GridRow { escape; tab; backTab; control; numbers; left; up; down; right; enter; keyboard }
+            } else {
+                GridRow { escape; numbers; up; enter.gridCellColumns(2) }
+                GridRow { tab; backTab; control; left; down; right; keyboard }
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(Ink.bar)
+        .disabled(live.phase != .live)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
+    }
+
+    private var escape: some View { key(Text("esc"), .escape, says: Text("Escape")) }
+    private var tab: some View { key(Text("tab"), .tab, says: Text("Tab")) }
+    private var backTab: some View { key(Text("⇧tab"), .backTab, says: Text("Shift and tab")) }
+    @ViewBuilder private var numbers: some View {
+        key(Text("1"), .character("1"), says: Text("One"))
+        key(Text("2"), .character("2"), says: Text("Two"))
+        key(Text("3"), .character("3"), says: Text("Three"))
+    }
+    private var up: some View { arrow("arrow.up", .up, says: Text("Up")) }
+    private var down: some View { arrow("arrow.down", .down, says: Text("Down")) }
+    private var left: some View { arrow("arrow.left", .left, says: Text("Left")) }
+    private var right: some View { arrow("arrow.right", .right, says: Text("Right")) }
+    private var enter: some View {
+        Button { live.press(.enter) } label: { Image(systemName: "return").modifier(KeyLook()) }
+            .accessibilityLabel(Text("Enter"))
+    }
+
+    private var keyboard: some View {
+        Button {
+            typing.toggle()
+            live.keyboard(typing)
+        } label: {
+            Image(systemName: typing ? "keyboard.chevron.compact.down" : "keyboard").modifier(KeyLook(on: typing))
+        }
+        .accessibilityLabel(typing ? Text("Close the keyboard") : Text("Open the keyboard"))
+    }
+
+    private var control: some View {
+        Button { live.control.tap() } label: {
+            Text("ctrl")
+                .underline(live.control == .locked)
+                .modifier(KeyLook(on: live.control.isDown))
+        }
+        .accessibilityLabel(Text("Control"))
+        .accessibilityValue(live.control == .locked ? Text("locked") : live.control == .once ? Text("for the next key") : Text("off"))
+    }
+
+    private func key(_ label: Text, _ key: TerminalKey, says name: Text) -> some View {
+        Button { live.press(key) } label: { label.modifier(KeyLook()) }
+            .accessibilityLabel(name)
+    }
+
+    private func arrow(_ picture: String, _ key: TerminalKey, says name: Text) -> some View {
+        Button { live.press(key) } label: { Image(systemName: picture).modifier(KeyLook()) }
+            .buttonRepeatBehavior(.enabled)
+            .accessibilityLabel(name)
+    }
+}
+
+private struct KeyLook: ViewModifier {
+    var on = false
+
+    func body(content: Content) -> some View {
+        content
+            .font(.system(.callout, design: .monospaced).weight(.medium))
+            // The bar has a fixed number of places: very large letters would push keys off the glass.
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .foregroundStyle(on ? Ink.paper : Ink.text)
+            .padding(.horizontal, 3)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(on ? Ink.cursor : Ink.key, in: .rect(cornerRadius: 9))
+            .contentShape(.rect)
+    }
+}

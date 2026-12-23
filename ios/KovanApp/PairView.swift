@@ -6,86 +6,52 @@ struct PairView: View {
     @EnvironmentObject var model: AppModel
     @State private var scanning = false
     @State private var pasted = ""
+    /// Kept here: the group leaves the screen while pairing runs, and must come back open.
+    @State private var pasteOpen = false
+    @FocusState private var typing: Bool
     @State private var error: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    Text("On the Mac, run `kovan-app pair` and scan the code it shows, here or with the iPhone camera. The phone then trusts only that Mac's certificate.")
-                        .font(.callout)
-                    if let link = model.pendingLink, let offer = try? PairingOffer.parse(link) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Pair with \(clean(offer.name ?? offer.host))?").font(.headline)
-                            Text(verbatim: "\(offer.address) · certificate \(offer.fp.prefix(12))…").font(.caption.monospaced())
-                            HStack {
-                                Button("Pair") { start(link) }.buttonStyle(.borderedProminent).disabled(busy)
-                                Button("Cancel", role: .cancel) {
-                                    model.cancelPairing()
-                                    model.pendingLink = nil
-                                }
-                            }
-                        }
-                    } else if model.pendingLink != nil {
-                        Text("The opened link is not a KOVAN pairing code.").foregroundStyle(.red)
-                        Button("Dismiss") { model.pendingLink = nil }
-                    }
-                    if model.pairing != nil {
-                        Text("Pairing again replaces the current pairing on this phone.").font(.caption).foregroundStyle(.secondary)
-                    }
+            ScrollView {
+                VStack(spacing: 20) {
+                    header
+                    if busy { progress }
                     if let notice = model.notice {
-                        Text(notice).font(.callout).foregroundStyle(.orange)
+                        Label(notice, systemImage: "exclamationmark.triangle")
+                            .font(.callout).foregroundStyle(Theme.warning).waxCard()
                     }
-                }
-                Section {
-                    Button {
-                        scanning = true
-                    } label: {
-                        Label("Scan pairing code", systemImage: "qrcode.viewfinder")
-                    }
-                    .disabled(busy || !ScannerView.available)
-                    if !ScannerView.available {
-                        Text("The camera scanner is not available on this device.").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                Section("Or paste the code text") {
-                    TextField("kovan://pair?v=1&…", text: $pasted, axis: .vertical)
-                        .font(.caption.monospaced())
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    Button("Pair") { start(pasted) }
-                        .disabled(busy || pasted.isEmpty)
-                }
-                if busy {
-                    Section {
-                        if let code = model.confirmCode {
-                            VStack(spacing: 10) {
-                                Text("Confirm on your Mac").font(.headline)
-                                Text(code)
-                                    .font(.system(size: 44, weight: .semibold, design: .monospaced))
-                                    .accessibilityLabel("Confirmation code \(code.map { String($0) }.joined(separator: " "))")
-                                Text("Answer y on the Mac only if it shows this same number.")
-                                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                                ProgressView()
-                            }
-                            .frame(maxWidth: .infinity)
-                        } else if model.waitingForNetwork {
-                            VStack(alignment: .leading, spacing: 6) {
-                                ProgressView("Allow local network access, then pairing continues")
-                                Text("If iOS asks to find devices on your local network, tap Allow. KOVAN keeps trying for up to a minute.")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                        } else {
-                            ProgressView("Pairing…")
+                    if let error {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label(error, systemImage: "xmark.octagon").font(.callout).foregroundStyle(Theme.danger)
+                            HelpButton(topic: .pairing)
                         }
-                        Button("Cancel", role: .cancel) { model.cancelPairing() }
+                        .waxCard()
+                    }
+                    if !busy {
+                        if model.pendingLink != nil { opened } else { invite }
                     }
                 }
-                if let error {
-                    Section { Text(error).foregroundStyle(.red) }
-                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 32)
+                .animation(reduceMotion ? nil : Theme.arrive, value: busy)
+                .animation(reduceMotion ? nil : Theme.arrive, value: model.confirmCode)
             }
-            .navigationTitle("Pair with KOVAN")
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .bottom) {
+                // The main action is always in reach; it steps aside for the keyboard.
+                if !busy, model.pendingLink == nil, !typing { scan }
+            }
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle("Pair with your computer")
+            .navigationBarTitleDisplayMode(.inline)
+            .sensoryFeedback(.impact, trigger: model.confirmCode) { _, code in code != nil }
+            .onChange(of: model.pendingLink) { _, link in
+                // An older failure says nothing about a newly opened link.
+                if link != nil { error = nil }
+            }
             .sheet(isPresented: $scanning) {
                 ScannerView { text in
                     scanning = false
@@ -94,6 +60,102 @@ struct PairView: View {
                 .ignoresSafeArea()
             }
         }
+    }
+
+    /// The whole welcome only when nothing waits for the person. A number to compare or a link to answer
+    /// comes first: its buttons must be on a small screen without scrolling.
+    @ViewBuilder private var header: some View {
+        if !busy, model.pendingLink == nil {
+            WelcomeHeader(paused: scanning)
+        } else if !textSize.isAccessibilitySize {
+            WelcomeHive().frame(height: 130)
+        }
+    }
+
+    /// Nothing running: how to pair, and the two ways to give the code.
+    @ViewBuilder private var invite: some View {
+        PairSteps()
+        if !ScannerView.available {
+            Text("The camera scanner is not available on this device.")
+                .font(.footnote).foregroundStyle(Theme.textSecondary)
+        }
+        DisclosureGroup("Or paste the code text", isExpanded: $pasteOpen) {
+            VStack(spacing: 12) {
+                TextField(text: $pasted, axis: .vertical) { Text(verbatim: "kovan://pair?v=1&…") }
+                    .font(.footnote.monospaced())
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .focused($typing)
+                    .padding(12)
+                    .background(Theme.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                Button("Pair") { start(pasted) }
+                    .buttonStyle(HoneyButtonStyle())
+                    .disabled(pasted.isEmpty)
+            }
+            .padding(.top, 12)
+        }
+        .font(.callout)
+        .foregroundStyle(Theme.textPrimary)
+        .waxCard()
+    }
+
+    private var scan: some View {
+        Button {
+            scanning = true
+        } label: {
+            Label("Scan pairing code", systemImage: "qrcode.viewfinder")
+        }
+        .buttonStyle(HoneyButtonStyle())
+        .disabled(!ScannerView.available)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
+        .background(Theme.background.opacity(0.94).ignoresSafeArea())
+    }
+
+    /// A link opened by the camera or another app: the person decides, nothing pairs by itself.
+    @ViewBuilder private var opened: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let link = model.pendingLink, let offer = try? PairingOffer.parse(link) {
+                Text("Pair with \(clean(offer.name ?? offer.host))?").font(.title3.bold())
+                Text("\(offer.address) · certificate \(String(offer.fp.prefix(12)))…", comment: "The address of the Mac and the start of its certificate's fingerprint")
+                    .font(.footnote.monospaced()).foregroundStyle(Theme.textSecondary)
+                if model.pairing != nil {
+                    Text("Pairing again replaces the current pairing on this phone.")
+                        .font(.footnote).foregroundStyle(Theme.textSecondary)
+                }
+                Button("Pair") { start(link) }.buttonStyle(HoneyButtonStyle())
+                Button("Cancel", role: .cancel) {
+                    model.cancelPairing()
+                    model.pendingLink = nil
+                }
+                .frame(maxWidth: .infinity, minHeight: 44)
+            } else {
+                Text("The opened link is not a pairing code of your computer.").foregroundStyle(Theme.danger)
+                Button("Dismiss") { model.pendingLink = nil }.frame(minHeight: 44)
+            }
+        }
+        .foregroundStyle(Theme.textPrimary)
+        .waxCard()
+    }
+
+    private var progress: some View {
+        VStack(spacing: 14) {
+            if let code = model.confirmCode {
+                ConfirmCode(code: code)
+                ProgressView()
+            } else if model.waitingForNetwork {
+                ProgressView("Allow local network access, then pairing continues")
+                Text("If iOS asks to find devices on your local network, tap Allow. Hive-Z keeps trying for up to a minute.")
+                    .font(.footnote).foregroundStyle(Theme.textSecondary)
+            } else {
+                ProgressView("Pairing…")
+            }
+            Button("Cancel", role: .cancel) { model.cancelPairing() }.frame(minHeight: 44)
+        }
+        .frame(maxWidth: .infinity)
+        .multilineTextAlignment(.center)
+        .foregroundStyle(Theme.textPrimary)
+        .waxCard()
     }
 
     var busy: Bool { model.pairingInProgress }
@@ -108,17 +170,17 @@ struct PairView: View {
     static func message(for error: Error) -> String {
         switch error {
         case let e as PairingOffer.Invalid:
-            return "This is not a KOVAN pairing code (\(e))."
+            return String(localized: "This is not a pairing code (\(e)).")
         case KovanError.pairingRefused:
-            return "Not paired: the Mac said no, the code expired, or another phone used it. Run `kovan-app pair` again."
+            return String(localized: "Not paired: the Mac said no, the code expired, or another phone used it. Run the pair command again.")
         case KovanError.networkRefused:
-            return "Still no local network access. Turn on Settings › Privacy & Security › Local Network › KOVAN, check that the phone is on the Mac's network, then tap Pair again."
+            return String(localized: "Still no local network access. In the phone's Settings, open Privacy & Security, Local Network, and turn this app on. Check that the phone is on the computer's network, then try again.")
         case KovanError.unreachable:
-            return "No secure connection to this Mac: its certificate does not match the code, or the connection failed. Do not continue with this code; run `kovan-app pair` on the Mac and scan the new code."
+            return String(localized: "The computer did not answer, or it is not the one from this code. Check that the server window is open and that both are on the same network. Then run the pair command again and scan the new code.")
         case KovanError.badReply(let what):
-            return "Pairing failed: \(what)."
+            return String(localized: "Pairing failed: \(what).")
         default:
-            return "Pairing failed: \(error)"
+            return String(localized: "Pairing failed: \(error)")
         }
     }
 }

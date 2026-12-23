@@ -1,0 +1,81 @@
+import Foundation
+
+/// How a pane is shown: the one place that turns KOVAN's `state` and `attention` into a word,
+/// a colour tone and a bee. The hive, its accessibility label and the list all read it.
+///
+/// KOVAN's `attention` is wider than "waiting for the person": it also marks a pane that is down
+/// and an inactive agent that reported done. So the word always follows the state, and
+/// `attention` only adds the `unseen` dot to a pane that is not blocked or down.
+public struct PaneLook: Equatable, Sendable {
+    public enum Tone: Sendable { case honey, coral, leaf, wax, dim, gray }
+    public enum Bee: Sendable { case busy, calling, resting, landed, none }
+
+    /// The state's name as an identifier, in KOVAN's English. The app shows it in the person's language.
+    public let word: String
+    public let tone: Tone
+    public let bee: Bee
+    public let unseen: Bool
+
+    public init(state: PaneState, attention: Bool) {
+        switch state {
+        case .working: (word, tone, bee) = ("working", .honey, .busy)
+        case .blocked: (word, tone, bee) = ("needs you", .coral, .calling)
+        case .done: (word, tone, bee) = ("done", .leaf, .landed)
+        case .idle: (word, tone, bee) = ("standby", .wax, .resting)
+        case .down: (word, tone, bee) = ("down", .dim, .none)
+        case .unknown: (word, tone, bee) = ("unknown", .gray, .none)
+        }
+        unseen = attention && state != .blocked && state != .down
+    }
+
+    public var needsPerson: Bool { bee == .calling }
+    public var dimmed: Bool { bee == .none }
+}
+
+public extension Pane {
+    var look: PaneLook { PaneLook(state: state, attention: attention) }
+
+    /// What this pane is called by itself, whatever the other panes are called.
+    ///
+    /// Without a name set by a person, KOVAN calls a pane "COMMAND %N", which says little when every
+    /// pane runs the same agent. Such a pane takes its window's name instead ("10 docs" gives "docs").
+    var ownName: String {
+        guard hasAutomaticName else { return name }
+        let title = Self.windowTitle(window)
+        return title.isEmpty ? name : title
+    }
+
+    /// Which of the four workers she is, on every screen. It follows her own name and not the label:
+    /// a label gains a pane id when a second pane gets the same name, and she must not change for that.
+    var workerKind: WorkerKind { WorkerKind(for: ownName) }
+
+    internal var hasAutomaticName: Bool { name == id || name.hasSuffix(" " + id) }
+
+    /// `window` is "INDEX NAME": the name without its index.
+    internal static func windowTitle(_ window: String) -> String {
+        let parts = window.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: false)
+        guard parts.count == 2, !parts[0].isEmpty, parts[0].allSatisfy({ $0.isASCII && $0.isNumber }) else {
+            return window.trimmingCharacters(in: .whitespaces)
+        }
+        return parts[1].trimmingCharacters(in: .whitespaces)
+    }
+}
+
+public extension SessionGroup {
+    /// The panes that run an agent: each has a cell in the hive.
+    var agentPanes: [Pane] { panes.filter { !($0.agent ?? "").isEmpty } }
+    /// Shells and other programs: no bee and no cell, only counted under the comb.
+    var otherPaneCount: Int { panes.count - agentPanes.count }
+
+    /// The name to show for each pane id: its own name, with the pane id added when two panes of the
+    /// session would then read the same, also when a person gave two panes the same name.
+    var paneLabels: [String: String] {
+        let labels = panes.map { (id: $0.id, text: $0.ownName, automatic: $0.hasAutomaticName && $0.ownName != $0.name) }
+        let uses = Dictionary(labels.map { ($0.text, 1) }, uniquingKeysWith: +)
+        let given = Dictionary(labels.filter { !$0.automatic }.map { ($0.text, 1) }, uniquingKeysWith: +)
+        return Dictionary(labels.map { label in
+            let shared = (label.automatic ? uses : given)[label.text, default: 0] > 1
+            return (label.id, shared ? "\(label.text) \(label.id)" : label.text)
+        }, uniquingKeysWith: { first, _ in first })
+    }
+}

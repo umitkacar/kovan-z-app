@@ -1,0 +1,23 @@
+Your coding agents work on your computer. Hive-Z shows them on your iPhone as bees in one hive.
+
+ONE LOOK AT THE QUEEN
+Open the app and you know: she is calm when nobody waits, she calls when an agent needs you, and she sleeps when the computer is out of reach. She calls while the app is open; there are no notifications yet. Every worker bee is one of your agents: out flying while it works, home with honey when it is done.
+
+ANSWER WITH ONE TAP
+When Claude Code asks for permission, you read the whole command and tap Allow or Deny. Your answer goes only to that question. If it has changed meanwhile, nothing is sent.
+
+THE REAL TERMINAL
+Tap a bee and look into its terminal, live and in full colour. Type there, with Enter, the arrows, Esc and Ctrl on the glass. Turn the phone on its side for the whole width.
+
+TALK TO YOUR AGENT
+With Claude Code you also read the talk itself: what you wrote, what it answered, and its work in one line. Write the next message, or have the answer read aloud. What you have not sent is kept.
+
+NOBODY IN BETWEEN
+The phone talks to your own computer, over your Wi-Fi at home or Tailscale outside. No account, no server of ours, no ads, no tracking. A phone is paired once, with a code and six digits that you compare. Hive-Z can ask for Face ID when it opens. A lost phone is cut off with one command.
+
+WHAT YOU NEED
+A Mac or Linux computer with KOVAN, which is free and open source, and the small server that comes with this app's source code. Both run on your computer. For Allow and Deny, Claude Code gets one setting, which the server prints for you. The guide takes you through it step by step.
+
+English and Turkish. Hive-Z is open source, under Apache 2.0.
+
+Claude Code is a product of Anthropic. Hive-Z is independent of it.

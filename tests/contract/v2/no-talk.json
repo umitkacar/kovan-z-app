@@ -1,0 +1,10 @@
+{
+ "reply": {
+  "body": {
+   "error": "no_talk",
+   "version": 2
+  },
+  "status": 409
+ },
+ "when": "talk: there is no record that is this agent's for certain"
+}

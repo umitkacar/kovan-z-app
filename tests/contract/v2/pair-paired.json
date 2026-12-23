@@ -1,0 +1,18 @@
+{
+ "reply": {
+  "body": {
+   "device_id": "0123456789abcdef",
+   "server_name": "my-mac",
+   "version": 2
+  },
+  "status": 200
+ },
+ "request": {
+  "body": {
+   "claim": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+   "code": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  },
+  "method": "POST",
+  "path": "/v2/pair"
+ }
+}

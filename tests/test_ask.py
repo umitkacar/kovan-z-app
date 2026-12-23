@@ -1,0 +1,324 @@
+"""Questions of Claude Code and the answers to them. The hook is the real one, started by a stand-in in a real pane that does
+what Claude Code does: the first answer counts, and whoever loses is told. The number of answers is counted on both sides."""
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import uuid
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent.parent / "server"))
+sys.path.insert(0, str(Path(__file__).parent))
+import test_terminal  # noqa: E402
+from kovan_app import ask, signed  # noqa: E402
+
+V2 = Path(__file__).parent / "contract" / "v2"
+PROGRAM = Path(__file__).parent.parent / "server" / "kovan-app"
+
+
+def bash(command, **more):
+    return {"tool_name": "Bash", "tool_input": {"command": command, **more}}
+
+
+class Described(unittest.TestCase):
+    def test_a_command_stands_there_whole(self):
+        q = ask.described(bash("swift test\n  && rm x", description="Run the tests"))
+        self.assertEqual((q["title"], q["detail"], q["command"], q["command_cut"], q["command_altered"]),
+                         ("Run this command?", "Run the tests", "swift test\n  && rm x", False, False))
+        self.assertEqual([(c["n"], c["role"]) for c in q["choices"]], [(1, "allow"), (2, "deny")])
+        self.assertIn("dangerouslyDisableSandbox", ask.described(bash("ls", dangerouslyDisableSandbox=True))["command"])
+
+    def test_what_cannot_be_seen_whole_cannot_be_allowed(self):
+        for command, cut, altered in (("x" * 8193, True, False), ("ls \u202e txt.sh", False, True), ("a\u200bb", False, True),
+                                      ("a\rrm -r b", False, True), ("a\x1b[8mb", False, True), ("a\u2028b", False, True),
+                                      ("a\U000e0041b", False, True), ("a\ud800b", False, True)):
+            q = ask.described(bash(command))
+            self.assertEqual((q["command_cut"], q["command_altered"], [c["role"] for c in q["choices"]]), (cut, altered, ["deny"]), ascii(command))
+            json.dumps(q, ensure_ascii=False).encode()
+        self.assertEqual(ask.described(bash("ls \u202e x"))["command"], "ls \\u202e x")
+        self.assertEqual(ask.described(bash("a" + " " * 200 + "; rm b"))["command"], "a" + " " * 200 + "; rm b")
+
+    def test_files_and_other_tools(self):
+        q = ask.described({"tool_name": "Edit", "tool_input": {"file_path": "/w/a.py", "old_string": "a\nb", "new_string": "c", "replace_all": True}})
+        self.assertEqual(q["command"], "/w/a.py\n- a\n- b\n+ c\n(everywhere in the file)")
+        q = ask.described({"tool_name": "Write", "tool_input": {"file_path": "/w/a.py", "content": "x\n"}})
+        self.assertEqual((q["title"], q["command"]), ("Write this file?", "/w/a.py\nx\n"))
+        q = ask.described({"tool_name": "mcp__mail__send", "tool_input": {"to": "ü"}})
+        self.assertEqual((q["title"], json.loads(q["command"])), ("Use mcp__mail__send?", {"to": "ü"}))
+        for tool, kind in (("ExitPlanMode", "plan"), ("AskUserQuestion", "choice")):
+            q = ask.described({"tool_name": tool, "tool_input": {"plan": "1. a"}})
+            self.assertEqual((q["kind"], q["answerable"], q["choices"]), (kind, False, []))
+        for strange in ({}, {"tool_name": None, "tool_input": 5}, {"tool_name": "MultiEdit", "tool_input": {"edits": [1, {}]}}):
+            self.assertTrue(ask.described(strange)["title"])
+
+    def test_the_shape_is_that_of_the_contract(self):
+        panes = json.loads((V2 / "agents.json").read_text())["reply"]["body"]["data"]["sessions"][0]["panes"]
+        self.assertEqual({"hash", "since_ms", *ask.described(bash("x"))}, set(panes[1]["reach"]["question"]))
+
+    def test_a_number_that_was_given_again_is_another_process(self):
+        question = ask.Question(None, [(50, 7), (40, 1_000_001)], bash("x"), 0)
+        self.assertEqual([ask.belongs(question, p) for p in ("40.1000001", "40.1000002", "50.7", "41.1000001")], [True, False, True, False])
+
+    def test_a_slow_way_is_seen_whatever_the_clocks_say(self):
+        pace = signed.Pace()
+        self.assertEqual([pace.late("p", d) for d in (7_000, 6_950, 8_900, 8_951, 6_990)], [False, False, False, True, False])
+        self.assertFalse(pace.late("another", 60_000))
+
+
+STAND_IN = r'''
+import json, os, select, signal, subprocess, sys, termios, time, tty
+command, script, gap = json.loads(sys.argv[1]), json.loads(sys.argv[2]), float(sys.argv[3])
+tty.setraw(0)
+def log(*what): open("log", "a").write(json.dumps(what) + "\n")
+for event in script:
+    os.write(1, b"\x1b[H\x1b[2J Do you want to proceed?\r\n 1. Yes\r\n 2. No\r\nREADY")
+    hook = subprocess.Popen(command, shell=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    hook.stdin.write(json.dumps({"hook_event_name": "PermissionRequest", **event}).encode()); hook.stdin.close()
+    while True:
+        ready = select.select([0, hook.stdout] if hook else [0], [], [])[0]
+        if 0 in ready:
+            key = os.read(0, 100).decode()
+            log("desk", key[0])
+            if hook: time.sleep(0.1); hook.send_signal(signal.SIGTERM); hook.wait()   # as late as Claude Code does it
+            break
+        said = hook.stdout.read(); hook.wait(); hook = None
+        if said:
+            log("hook", json.loads(said)["hookSpecificOutput"]["decision"]["behavior"])
+            break
+    time.sleep(gap); termios.tcflush(0, termios.TCIFLUSH)   # a key that came too late is for no question
+os.write(1, b"\r\nALL ANSWERED"); time.sleep(300)
+'''
+
+
+class Asking(test_terminal.Live):
+    def setUp(self):
+        super().setUp()
+        self.phones = self.tmp / "phones"
+
+    def agent(self, *script, name="work", gap=0):
+        (self.tmp / "stand_in.py").write_text(STAND_IN)
+        hook = f"exec {sys.executable} -B {PROGRAM} --state-dir {self.phones} hook claude"
+        import shlex
+        return self.pane(name, "exec " + shlex.join([sys.executable, "-I", str(self.tmp / "stand_in.py"), json.dumps(hook), json.dumps(script), str(gap)]))
+
+    def question(self, name="work", other=None, wait=5):
+        """The question of this pane, when there is one that is not `other`."""
+        end = time.monotonic() + wait
+        while time.monotonic() < end:
+            data = self.phone.ask("GET", "/v2/agents")[1]["data"]
+            pane = next((s["panes"][0] for s in data["sessions"] if s["session"] == name), None)
+            q = pane and pane["reach"]["question"]
+            if q and q["hash"] != other:
+                return q
+            time.sleep(0.05)
+        return None
+
+    def answer(self, who, hash, n, id=None, phone=None, **headers):
+        return (phone or self.phone).ask("POST", "/v2/answer", {
+            "id": id or str(uuid.uuid4()), "pin": who[0], "process": who[1], "hash": hash, "n": n}, **headers)
+
+    def heard(self, *want, wait=4):
+        """What the agent took, all of it and in this order."""
+        file, end = self.tmp / "log", time.monotonic() + wait
+        got = None
+        while time.monotonic() < end and got != list(want):
+            got = [tuple(json.loads(line)) for line in file.read_text().splitlines()] if file.exists() else []
+            time.sleep(0.05)
+        time.sleep(0.2)
+        self.assertEqual([tuple(json.loads(line)) for line in file.read_text().splitlines()] if file.exists() else [], list(want))
+
+    SENT = (200, {"version": 2, "result": "sent"})
+
+    def changed(self, by=None):
+        return 409, {"version": 2, "error": "question_changed", **({"by": by} if by else {})}
+
+    def test_yes_and_no_each_once(self):
+        who = self.agent(bash("one"), bash("two"))
+        first = self.question()
+        self.assertEqual((first["command"], first["source"], first["answerable"]), ("one", "hook", True))
+        id = str(uuid.uuid4())
+        self.assertEqual(self.answer(who, first["hash"], 2, id), self.SENT)
+        second = self.question(other=first["hash"])
+        self.assertEqual(self.answer(who, first["hash"], 2, id), self.SENT, "the same id again")
+        for n, hash in ((1, first["hash"]), (2, second["hash"])):
+            self.assertEqual(self.answer(who, hash, n, id)[0], 400, "the same id for something else")
+        self.assertEqual(self.answer(who, first["hash"], 2), self.changed("phone"))
+        self.assertEqual(self.answer(who, second["hash"], 1), self.SENT)
+        self.heard(("hook", "deny"), ("hook", "allow"))
+        self.assertIsNone(self.question(wait=0.3))
+
+    def test_the_same_words_again_are_another_question(self):
+        who = self.agent(bash("swift test"), bash("swift test"))
+        first = self.question()
+        self.tmux("send-keys", "-t", "work", "1")
+        second = self.question(other=first["hash"])
+        self.assertEqual(second["command"], first["command"])
+        self.assertEqual(self.answer(who, first["hash"], 1), self.changed("desk"))
+        self.heard(("desk", "1"))
+        self.assertEqual(self.question()["hash"], second["hash"], "the second one still waits")
+
+    def test_a_tap_that_was_long_on_its_way(self):
+        who = self.agent(bash("x"))
+        q = self.question()
+        path, body = "/v2/answer", {"id": str(uuid.uuid4()), "pin": who[0], "process": who[1], "hash": q["hash"], "n": 1}
+        headers = self.phone.headers("POST", path, json.dumps(body).encode())
+        time.sleep(2.3)
+        self.assertEqual(self.phone.ask("POST", path, body, headers=headers), self.changed())
+        self.heard()
+
+    def test_the_desk_and_the_phone_at_the_same_moment(self):
+        rounds, results, other = 24, [], None
+        who = self.agent(*[bash(f"n{n}") for n in range(rounds)], gap=0.5)
+        for n in range(rounds):
+            other, got, id = self.question(other=other)["hash"], [], str(uuid.uuid4())
+            tap = threading.Thread(target=lambda h=other, got=got, id=id: got.append(self.answer(who, h, 2, id)))
+            tap.start()
+            time.sleep((n % 12) * 0.03)
+            self.tmux("send-keys", "-t", "work", "y")
+            tap.join()
+            results.append(got[0])
+            self.assertEqual(self.answer(who, other, 2, id), got[0], "the same id hears the same")
+        self.assertIsNone(self.question(wait=0.5))
+        took = [json.loads(line)[0] for line in (self.tmp / "log").read_text().splitlines()]
+        self.assertEqual(len(took), rounds, "each question was answered once")
+        self.assertEqual([t == "hook" for t in took], [r == self.SENT for r in results], list(zip(took, results, strict=True)))
+        self.assertEqual([r for r in results if r not in (self.SENT, self.changed("desk"))], [])
+        self.assertTrue(3 <= took.count("hook") <= rounds - 3, took)
+
+    def test_the_same_id_twice_at_once(self):
+        who = self.agent(bash("x"))
+        q, id, got = self.question(), str(uuid.uuid4()), []
+        taps = [threading.Thread(target=lambda: got.append(self.answer(who, q["hash"], 2, id))) for _ in range(3)]
+        for tap in taps:
+            tap.start()
+        for tap in taps:
+            tap.join()
+        self.assertEqual(got, [self.SENT] * 3)
+        self.heard(("hook", "deny"))
+
+    def test_two_phones(self):
+        other = self.paired()
+        who = self.agent(bash("x"))
+        q, got = self.question(), {}
+        taps = [threading.Thread(target=lambda p=p, n=n: got.update({n: self.answer(who, q["hash"], n, phone=p)}))
+                for p, n in ((self.phone, 1), (other, 2))]
+        for tap in taps:
+            tap.start()
+        for tap in taps:
+            tap.join()
+        self.assertEqual(sorted(got.values(), key=lambda a: a[0]), [self.SENT, self.changed("phone")])
+        self.heard(("hook", "allow" if got[1] == self.SENT else "deny"))
+
+    def test_a_host_that_stopped_in_between_never_gives_it_again(self):
+        who = self.agent(bash("x"))
+        q, id = self.question(), str(uuid.uuid4())
+        self.server.RequestHandlerClass.answered.begin(self.phone.id, id, f"{q['hash']} 1", who[1])
+        self.assertEqual(self.answer(who, q["hash"], 1, id), (200, {"version": 2, "result": "unknown"}))
+        self.heard()
+        # The hook finds the next host by itself, and its question gets another name there.
+        desk = self.server.desk
+        desk.close()
+        for one in list(desk.waiting.values()):
+            one.line.shutdown(socket.SHUT_RDWR)
+        self.assertEqual(self.answer(who, q["hash"], 1), self.changed())
+        desk.open()
+        again = self.question(other=q["hash"])
+        self.assertEqual(self.answer(who, again["hash"], 2), self.SENT)
+        self.heard(("hook", "deny"))
+
+    def test_another_agent_or_none(self):
+        who, other = self.agent(bash("x")), self.pane("other", "exec cat")
+        q = self.question()
+        self.assertEqual(self.answer(other, q["hash"], 1), self.changed(), "a question of somebody else")
+        self.assertEqual(self.answer((who[0], other[1]), q["hash"], 1), (409, {"version": 2, "error": "agent_ended"}))
+        self.tmux("kill-session", "-t", "work")
+        self.assertEqual(self.answer(who, q["hash"], 1), (409, {"version": 2, "error": "changed"}))
+        self.heard()
+
+    def test_only_a_choice_that_stands_there(self):
+        who = self.agent(bash("x" * 9000))
+        q = self.question()
+        self.assertEqual((q["command_cut"], len(q["command"])), (True, 8192))
+        for n in (0, -1, 99, "1", 1.0, True, None, 1):   # 1 would allow what nobody has seen whole
+            self.assertEqual(self.answer(who, q["hash"], n)[0], 400, n)
+        self.assertEqual(self.answer(who, "zz", 2)[0], 400)
+        self.assertEqual(self.answer(who, q["hash"], 2, headers={})[0], 401)
+        self.heard()
+
+    def test_the_screen_makes_no_question(self):
+        self.pane("work", "printf 'Bash command\\n\\n Do you want to proceed?\\n 1. Yes\\n 2. No\\nREADY'; exec cat")
+        self.assertIsNone(self.question(wait=0.5))
+
+    def test_a_program_outside_the_pane_asks_nothing_for_her(self):
+        self.pane("work", "exec cat")
+        path = self.phones / ask.SOCKET
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        with socket.socket(socket.AF_UNIX) as line:
+            line.connect(str(path))
+            line.sendall(json.dumps(bash("x")).encode() + b"\n")
+            self.assertIsNone(self.question(wait=0.5))
+            self.assertEqual(len(self.server.desk.waiting), 1, "it is there, and belongs to nobody in a pane")
+        for rubbish in (b"\n", b"[]\n", b"no json\n", b"5\n"):
+            with socket.socket(socket.AF_UNIX) as line:
+                line.connect(str(path))
+                line.sendall(rubbish)
+                self.assertEqual(line.recv(10), b"")
+        self.assertEqual(len(self.server.desk.waiting), 0)
+
+    def test_a_hook_that_does_not_confirm(self):
+        """Nobody knows whether she took it, and no second answer goes out."""
+        wait = ask.GIVEN_S
+        self.addCleanup(setattr, ask, "GIVEN_S", wait)
+        ask.GIVEN_S = 0.5
+        (self.tmp / "mute.py").write_text(
+            "import json, socket, sys, time\ns = socket.socket(socket.AF_UNIX); s.connect(sys.argv[1])\n"
+            "s.sendall(json.dumps({'tool_name': 'Bash', 'tool_input': {'command': 'x'}}).encode() + b'\\n')\n"
+            "while True: open('log', 'a').write(json.dumps(['bytes', s.recv(100).decode()]) + '\\n')\n")
+        who = self.pane("work", f"exec {sys.executable} -I {self.tmp}/mute.py {self.phones}/{ask.SOCKET}")
+        q, id = self.question(), str(uuid.uuid4())
+        for _ in range(2):
+            self.assertEqual(self.answer(who, q["hash"], 2, id), (200, {"version": 2, "result": "unknown"}))
+        self.assertEqual(self.answer(who, q["hash"], 1), self.changed("phone"))
+        self.assertIsNone(self.question(wait=0.3), "it is not shown again")
+        self.heard(("bytes", "deny\n"))
+
+    def test_two_hosts_do_not_share_the_door(self):
+        with self.assertRaises(OSError):
+            ask.Desk(self.phones, lambda: 0).open()
+        self.assertIsNotNone(self.server.desk.door)
+
+
+class Hook(unittest.TestCase):
+    def test_without_a_host_it_says_nothing(self):
+        with tempfile.TemporaryDirectory(dir="/tmp") as folder:
+            program = subprocess.Popen([sys.executable, "-B", str(PROGRAM), "--state-dir", folder, "hook", "claude"],
+                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            program.stdin.write(json.dumps({"hook_event_name": "PermissionRequest", **bash("x")}).encode())
+            program.stdin.close()
+            time.sleep(1)
+            self.assertIsNone(program.poll(), "it waits for a host")
+            program.terminate()
+            self.assertEqual((program.wait(3), program.stdout.read(), program.stderr.read()), (0, b"", b""))
+            program.stdout.close(), program.stderr.close()
+            for other in (b"", b"no json", b"[]", b'{"hook_event_name":"Stop"}'):
+                done = subprocess.run([sys.executable, "-B", str(PROGRAM), "--state-dir", folder, "hook", "claude"], input=other,
+                                      capture_output=True, timeout=5)
+                self.assertEqual((done.returncode, done.stdout, done.stderr), (0, b"", b""), other)
+
+    def test_the_settings_are_only_shown(self):
+        with tempfile.TemporaryDirectory() as home:
+            done = subprocess.run([sys.executable, "-B", str(PROGRAM), "--state-dir", home + "/a b", "hook", "--print", "claude"],
+                                  capture_output=True, text=True, env={**os.environ, "HOME": home}, timeout=10)
+            said = json.loads(done.stdout)["hooks"]["PermissionRequest"][0]["hooks"][0]
+            self.assertIn("'" + home + "/a b'", said["command"])
+            self.assertFalse((Path(home) / ".claude").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

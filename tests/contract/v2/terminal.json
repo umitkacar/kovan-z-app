@@ -1,0 +1,89 @@
+{
+ "about": "Binary messages are terminal bytes, both ways, cut anywhere. One from the phone begins with 8 bytes, its time in milliseconds since 1970, big endian. Text messages are the ones below. An unknown t is ignored on both sides.",
+ "before_the_upgrade": [
+  400,
+  401
+ ],
+ "end_why": [
+  "agent_ended",
+  "changed",
+  "revoked",
+  "refused",
+  "late"
+ ],
+ "host_to_phone": [
+  {
+   "columns": 200,
+   "rows": 50,
+   "t": "open"
+  },
+  {
+   "columns": 180,
+   "rows": 50,
+   "t": "pane"
+  },
+  {
+   "bytes": 20480,
+   "t": "present"
+  },
+  {
+   "t": "end",
+   "why": "agent_ended"
+  },
+  {
+   "refusal": "managed",
+   "t": "end",
+   "why": "refused"
+  },
+  {
+   "t": "end",
+   "why": "late"
+  }
+ ],
+ "keys": {
+  "about": "ls and Enter. The host knows the difference of the two clocks from the signed opening. Older than 2 seconds: nothing is typed, the terminal ends with late.",
+  "at_ms": 1797801049282,
+  "message_hex": "000001a2954afcc26c730d",
+  "terminal_hex": "6c730d"
+ },
+ "limits": {
+  "columns": [
+   20,
+   500
+  ],
+  "late_ms": 2000,
+  "message_bytes": 65536,
+  "per_phone": 4,
+  "ping_s": 5,
+  "rows": [
+   5,
+   300
+  ],
+  "silent_s": 15,
+  "text_bytes": 4096,
+  "undrawn_bytes": 262144
+ },
+ "phone_to_host": [
+  {
+   "columns": 60,
+   "rows": 30,
+   "t": "size"
+  },
+  {
+   "seen": false,
+   "t": "seen"
+  },
+  {
+   "bytes": 123456,
+   "t": "drawn"
+  }
+ ],
+ "request": {
+  "method": "GET",
+  "path": "/v2/terminal",
+  "query": "pin=4242.1797800000.0.0.0.4250&process=4260.1797800100000000"
+ },
+ "with_size": {
+  "query": "columns=60&pin=4242.1797800000.0.0.0.4250&process=4260.1797800100000000&rows=30"
+ }
+}

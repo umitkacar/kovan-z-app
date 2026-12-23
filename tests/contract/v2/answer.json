@@ -1,0 +1,25 @@
+{
+ "about": "sent: Claude Code has taken the answer. unknown: the computer does not know whether she did; the person looks at the terminal. The same id again gives the stored result and answers nothing.",
+ "reply": {
+  "body": {
+   "result": "sent",
+   "version": 2
+  },
+  "status": 200
+ },
+ "request": {
+  "body": {
+   "hash": "5d41402abc4b2a76",
+   "id": "7A2B3C4D-5E6F-4071-8293-A4B5C6D7E8F9",
+   "n": 2,
+   "pin": "4242.1797800000.0.1.1.4251",
+   "process": "4271.1797800200000000"
+  },
+  "method": "POST",
+  "path": "/v2/answer"
+ },
+ "result": [
+  "sent",
+  "unknown"
+ ]
+}

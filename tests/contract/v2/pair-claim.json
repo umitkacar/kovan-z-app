@@ -1,0 +1,26 @@
+{
+ "about": "The claim is signed with the key that it brings, without Kovan-Device: the phone has the key, and both sides build the text the same way.",
+ "reply": {
+  "body": {
+   "claim": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+   "confirm_code": "482913",
+   "status": "waiting",
+   "version": 2
+  },
+  "status": 202
+ },
+ "request": {
+  "body": {
+   "code": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "device_name": "My iPhone",
+   "key": "BG9YrJ3Xf9zqoAHNmqpfdJ232cw8PriRSJxf1q39td_TpMncsSqRDrzaWCPpmi-1lsB4FuZl79sWFG8iDBjZ0mM"
+  },
+  "method": "POST",
+  "path": "/v2/pair"
+ },
+ "signed": {
+  "body": "{\"code\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"device_name\":\"My iPhone\",\"key\":\"BG9YrJ3Xf9zqoAHNmqpfdJ232cw8PriRSJxf1q39td_TpMncsSqRDrzaWCPpmi-1lsB4FuZl79sWFG8iDBjZ0mM\"}",
+  "signature": "MEUCIQC84wY1f_cN2YoklMAmNl_o1J0txRCloqAtAls6LYq2OgIgMgoOjyCLMGB7jMKd6WYf0of6LQJNKIoeHYya8LEzZg0",
+  "text": "kovan-app-v2\n0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\nPOST\n/v2/pair\n\n1797801049282\nAAECAwQFBgcICQoLDA0ODw\n3987005a6b416f6a730073b440dc5b708fc0d3075c541e021c7b8c902e0cdd98"
+ }
+}

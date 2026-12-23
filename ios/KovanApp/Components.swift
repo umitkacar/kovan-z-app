@@ -4,29 +4,31 @@ import SwiftUI
 struct StateBadge: View {
     let state: String
 
-    init(_ state: PaneState) { self.state = state.rawValue }
     init(text: String) { state = text }
 
     var body: some View {
-        Text(state.uppercased())
+        Text(verbatim: Words.capitals(Words.state(state)))
             .font(.caption2.weight(.semibold).monospaced())
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .foregroundStyle(color)
-            .background(color.opacity(0.15), in: RoundedRectangle(cornerRadius: 4))
-            .accessibilityLabel("State \(state)")
+            // On the plain ground, not on a tint of itself: light tones stay above 4.5:1.
+            .background(Theme.background, in: RoundedRectangle(cornerRadius: 5))
+            .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(color.opacity(0.45)) }
+            .accessibilityLabel(Text("State: \(Words.state(state))", comment: "VoiceOver. The argument is a state, for example working"))
     }
 
-    var color: Color {
+    var color: Color { Self.color(of: state) }
+
+    static func color(of state: String) -> Color {
         switch state {
-        case "working", "running", "accepted": return .blue
-        case "blocked", "needs_input", "unsent input": return .orange
-        case "down", "failed", "expired", "orphaned", "offline": return .red
-        case "done", "ok": return .green
-        case "verified", "result": return .blue
-        case "partial": return .orange
-        case "idle", "waiting", "pending": return .secondary
-        default: return .gray
+        case "working", "running", "accepted", "verified", "result": return Theme.color(.honey)
+        case "blocked", "needs you", "needs_input": return Theme.color(.coral)
+        case "partial", "unsent input": return Theme.warning
+        case "failed", "turn failed", "expired", "orphaned", "offline": return Theme.danger
+        case "done", "ok": return Theme.color(.leaf)
+        case "standby", "idle", "waiting", "pending": return Theme.color(.wax)
+        default: return Theme.color(.gray) // also "down": the hive's dim tone is too faint for a word
         }
     }
 }
@@ -40,29 +42,31 @@ struct LinkBanner: View {
         case .live, .starting:
             EmptyView()
         case .unreachable:
-            banner("Mac unreachable", detail: since, systemImage: "wifi.exclamationmark", color: .red)
+            banner(String(localized: "Mac unreachable"), detail: since, systemImage: "wifi.exclamationmark", color: Theme.danger, help: .unreachable)
         case .failing(let text):
-            banner(text, detail: since, systemImage: "exclamationmark.triangle", color: .orange)
+            banner(text, detail: since, systemImage: "exclamationmark.triangle", color: Theme.warning)
         }
     }
 
     var since: String {
-        guard let t = model.lastGood else { return "No data yet." }
-        return "Showing the last reading from \(t.formatted(date: .omitted, time: .standard))."
+        guard let t = model.lastGood else { return String(localized: "No data yet.") }
+        return String(localized: "Showing the last reading from \(t.timeText(.standard)).", comment: "The argument is a time")
     }
 
-    func banner(_ title: String, detail: String, systemImage: String, color: Color) -> some View {
+    func banner(_ title: String, detail: String, systemImage: String, color: Color, help: HelpView.Topic? = nil) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: systemImage).foregroundStyle(color)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline.weight(.semibold))
-                Text(detail).font(.caption).foregroundStyle(.secondary)
+                Text(verbatim: title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textPrimary)
+                Text(verbatim: detail).font(.caption).foregroundStyle(Theme.textSecondary)
+                if let help { HelpButton(topic: help) }
             }
             Spacer()
         }
         .padding(10)
-        .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
-        .accessibilityElement(children: .combine)
+        .background(Theme.cellFill, in: RoundedRectangle(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(color.opacity(0.6)) }
+        .accessibilityElement(children: .contain)
     }
 }
 

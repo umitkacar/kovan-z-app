@@ -1,0 +1,15 @@
+{
+ "by": [
+  "desk",
+  "phone"
+ ],
+ "reply": {
+  "body": {
+   "by": "desk",
+   "error": "question_changed",
+   "version": 2
+  },
+  "status": 409
+ },
+ "when": "answer: this question does not wait any more, or the tap is older than 2 seconds. Nothing was answered. by says desk or phone when somebody else was first, and is missing when nobody knows"
+}

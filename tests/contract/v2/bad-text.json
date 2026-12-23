@@ -1,0 +1,10 @@
+{
+ "reply": {
+  "body": {
+   "error": "bad_text",
+   "version": 2
+  },
+  "status": 400
+ },
+ "when": "say: more than 16384 bytes, or signs that are not writing"
+}

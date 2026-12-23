@@ -33,15 +33,10 @@ sys.path.insert(0, str(ROOT / "server"))
 from kovan_app import tls  # noqa: E402
 from kovan_app.cli import (  # noqa: E402
     CODE_LENGTH,
-    EXIT_ADDRESS_GONE,
-    address_gone_message,
     fit_name,
     pairing_link,
-    serve_until_stopped,
-    watch_address,
 )
 from kovan_app.http import (  # noqa: E402
-    AddressWatch,
     address_is_here,
     bind_error_means_gone,
     check_bind_address,
@@ -111,6 +106,13 @@ def decode_png(png: bytes, tmp: Path) -> list[str]:
     return done.stdout.splitlines() if done.returncode == 0 else []
 
 
+def setUpModule():
+    """A shell starts a background job with Ctrl-C ignored, and every child inherits that: the tests that press
+    Ctrl-C would wait until their time is over. A handler of our own is not inherited, so the children get the default."""
+    before = signal.signal(signal.SIGINT, signal.default_int_handler)
+    unittest.addModuleCleanup(signal.signal, signal.SIGINT, before)
+
+
 @unittest.skipUnless(SWIFT, "NOT RUN: swift (macOS CoreImage decoder) not found")
 class QrDecodes(unittest.TestCase):
     def setUp(self):
@@ -149,7 +151,7 @@ class StoreRules(unittest.TestCase):
         self.assertEqual(first["status"], "waiting")
         self.assertRegex(first["confirm_code"], r"^[0-9]{6}$")
         self.assertEqual(self.store.pending(code), {"state": "claimed", "device_name": "phone",
-                                                    "confirm_code": first["confirm_code"], "device_id": None})
+                                                    "confirm_code": first["confirm_code"], "device_id": None, "types": False})
         self.assertEqual(self.store.redeem(code, claim=first["claim"]), {"status": "waiting"})
         self.assertEqual(self.store.devices(), [], "nothing is paired while the question is open")
         self.assertIsNone(self.store.redeem(code, "other phone"), "a second phone cannot take a claimed code")
@@ -263,49 +265,6 @@ class AddressStillHere(unittest.TestCase):
                               "PYTHONPATH": str(ROOT / "server")}, capture_output=True, text=True, timeout=30,
                               check=False)
         self.assertEqual((done.returncode, done.stdout.split()), (0, ["EMFILE", "True"]), done.stderr)
-
-    def test_lost_only_after_missing_for_the_whole_grace(self):
-        watch = AddressWatch(grace_s=60)
-        self.assertFalse(watch.lost(False, 1000))   # first miss starts the clock
-        self.assertFalse(watch.lost(False, 1059))
-        self.assertFalse(watch.lost(True, 1060))    # back (Wi-Fi rejoined with the same address): clock reset
-        self.assertFalse(watch.lost(False, 1061))
-        self.assertFalse(watch.lost(False, 1120))
-        self.assertTrue(watch.lost(False, 1121))
-
-    def test_serve_returns_3_when_its_address_is_gone(self):
-        """A real HTTPS server on loopback, watched on an address this computer does not have (bind refuses it with
-        EADDRNOTAVAIL): serve's own loop must end with exit code 3. One serve loop only: a second serve_forever on
-        the same server would share its shutdown flag."""
-        tmp = short_tmp("kax3-")
-        self.addCleanup(shutil.rmtree, tmp, True)
-        store = Store(tmp / "state")   # makes the private state folder the certificate goes into
-        cert, key = tls.ensure_certificate(tmp / "state")
-        server = make_server("127.0.0.1", 0, store, Kovan("/usr/bin/false"),
-                             tls.server_context(cert, key), "test-mac")
-        err, result = io.StringIO(), []
-        with contextlib.redirect_stderr(err):
-            runner = threading.Thread(target=lambda: result.append(
-                serve_until_stopped(server, ABSENT, server.server_address[1], check_s=0.05, grace_s=0.3)), daemon=True)
-            runner.start()
-            self.addCleanup(lambda: runner.is_alive() and server.shutdown())   # a failing run must not keep serving
-            runner.join(10)
-        self.assertFalse(runner.is_alive())
-        self.assertEqual(result, [EXIT_ADDRESS_GONE])
-        self.assertEqual(EXIT_ADDRESS_GONE, 3, "docs/run-on-mac.md promises exit code 3")
-        self.assertIn(f"{ABSENT} is no longer an address of this computer", err.getvalue())
-
-    def test_the_message_says_what_happened_and_what_to_do(self):
-        text = address_gone_message("192.168.255.254", 8765, running=True)
-        self.assertIn("192.168.255.254 is no longer an address of this computer", text)
-        self.assertIn("LAN address is now", text)
-        self.assertIn("The Tailscale address does not change", text)
-        self.assertNotIn("Tailscale looks stopped", text)
-        tailnet = address_gone_message("100.100.1.2", 8765, running=True)   # not this computer's tailnet address
-        self.assertIn("100.100.1.2 is no longer an address of this computer", tailnet)
-        self.assertIn("keep working", tailnet)
-        self.assertNotIn("pair each phone again", tailnet)
-        self.assertNotIn("LAN address is now", tailnet)
 
 
 CONFIRM_CHILD = """
@@ -737,31 +696,6 @@ class LiveServer(LiveBase):
                 self.assertEqual(self.request("GET", path, token=token)[0], 400)
         self.assertEqual(self.kovan.calls, [])
 
-    def watch(self, host):
-        gone, err = threading.Event(), io.StringIO()
-        with contextlib.redirect_stderr(err):
-            watcher = watch_address(self.server, host, self.port, gone, check_s=0.05, grace_s=0.3)
-            watcher.join(3)
-        return gone, watcher, err.getvalue()
-
-    def test_serve_keeps_running_while_its_address_is_here(self):
-        gone, watcher, said = self.watch("127.0.0.1")
-        self.assertTrue(watcher.is_alive())
-        self.assertFalse(gone.is_set())
-        self.assertEqual(said, "")
-        self.assertEqual(self.request("GET", "/v1/health")[0], 401)   # still answering
-        gone.set()   # ends the watcher
-        watcher.join(3)
-
-    def test_serve_stops_and_says_so_when_its_address_is_gone(self):
-        gone, watcher, said = self.watch(ABSENT)
-        self.assertFalse(watcher.is_alive())
-        self.assertTrue(gone.is_set())
-        serving = [t for t in threading.enumerate() if t.name == "kovan-app-https" and t.is_alive()]
-        self.assertEqual(serving, [], "the serve loop has ended")
-        self.assertIn(f"{ABSENT} is no longer an address of this computer", said)
-        self.assertIn("LAN address is now", said)
-
     def test_every_read_needs_a_token(self):
         for path in ("/v1/health", "/v1/sessions", "/v1/inbox", "/v1/preview?session=demo&pane=%250", "/v1/flow?project=demo",
                      "/v1/projects", "/v1/nothing"):
@@ -848,6 +782,94 @@ def same_shape(vector, live, where="body"):
     kinds = {int: (int,), float: (int, float), str: (str,)}
     return [] if isinstance(live, kinds.get(type(vector), (type(vector),))) else \
         [f"{where}: {type(live).__name__} != {type(vector).__name__}"]
+
+
+class LiveScreen(LiveBase):
+    """GET /v1/screen on the same real KOVAN: a pane with colours, live, and nothing on the computer moves."""
+
+    def tmux(self, *args):
+        done = subprocess.run([str(CORE), "-S", self.socket, *args], env=self.env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.strip()
+
+    def shell(self, script):
+        """A pane of its own that runs `script` and stays."""
+        pane = self.tmux("new-window", "-d", "-P", "-F", "#{pane_id}", "-t", "=demo:", "/bin/sh", "-c", script + "; exec cat")
+        time.sleep(0.6)
+        return pane
+
+    def screen(self, token, pane, **query):
+        extra = "".join(f"&{key}={value}" for key, value in query.items())
+        return self.request("GET", f"/v1/screen?session=demo&pane={pane.replace('%', '%25')}{extra}", token=token)
+
+    def test_colours_size_and_cursor(self):
+        token, _, _ = self.pair()
+        pane = self.shell(r"printf 'plain \033[31mred\nstill red\033[0m \303\274\304\237\304\261 end\n> '")
+        status, body = self.screen(token, pane)
+        self.assertEqual(status, 200, body)
+        data = body["data"]
+        self.assertEqual(f'{data["columns"]}x{data["rows"]}', self.tmux("display", "-p", "-t", pane, "#{pane_width}x#{pane_height}"))
+        self.assertEqual(len(data["lines"]), data["rows"])
+        self.assertTrue(data["lines"][0].startswith("plain \x1b[31mred"), data["lines"][0])
+        self.assertTrue(data["lines"][1].startswith("\x1b[31mstill red"), "every line carries its own colours")
+        self.assertIn("üğı end", data["lines"][1])
+        self.assertEqual(data["cursor"], {"x": 2, "y": 2, "visible": True})
+
+    def test_it_waits_for_a_change_and_brings_the_lines_that_scrolled_away(self):
+        token, _, _ = self.pair()
+        pane = self.shell("echo first")
+        seen = self.screen(token, pane)[1]["data"]
+        begin = time.monotonic()
+        same = self.screen(token, pane, since=seen["mark"], history=seen["history"], wait=700)[1]["data"]
+        self.assertEqual(same, {"mark": seen["mark"], "unchanged": True})
+        self.assertGreater(time.monotonic() - begin, 0.6)
+        count = seen["rows"] + 5
+        threading.Timer(0.3, lambda: self.tmux("send-keys", "-t", pane, "-l", "\n".join(f"n{i}" for i in range(count)) + "\n")).start()
+        begin, lines, history = time.monotonic(), [], seen["history"]
+        mark = seen["mark"]
+        while time.monotonic() - begin < 5 and not any(line.rstrip() == f"n{count - 1}" for line in lines):
+            now = self.screen(token, pane, since=mark, history=history, wait=1500)[1]["data"]
+            if "unchanged" in now:
+                continue
+            lines = [line for line in lines[:len(lines) - (seen["rows"] if lines else 0)]] + now["scrolled"] + now["lines"]
+            mark, history = now["mark"], now["history"]
+        text = [line.rstrip() for line in lines if line.rstrip()]
+        self.assertEqual(text[0], "first")
+        self.assertIn(f"n{count - 1}", text)
+        self.assertEqual(sorted({int(t[1:]) for t in text if t[1:].isdigit()}), list(range(count)), "no line is missing")
+
+    def test_looking_changes_nothing_on_the_computer(self):
+        token, _, _ = self.pair()
+        pane = self.shell("echo hello")
+        look = lambda: self.tmux("list-panes", "-a", "-F", "#{pane_id} #{pane_width}x#{pane_height} #{pane_active} #{window_active} #{pane_in_mode}")  # noqa: E731
+        before, clients = look(), self.tmux("list-clients")
+        for _ in range(20):
+            self.assertEqual(self.screen(token, pane)[0], 200)
+        self.assertEqual((look(), self.tmux("list-clients")), (before, clients))
+
+    def test_a_pane_that_is_gone_or_of_another_session_says_so(self):
+        token, _, _ = self.pair()
+        pane = self.shell("echo hello")
+        other = self.tmux("new-session", "-d", "-P", "-F", "#{pane_id}", "-s", "other", "cat")
+        self.assertEqual(self.screen(token, other), (410, {"version": 1, "error": "pane_gone"}))
+        self.tmux("kill-pane", "-t", pane)
+        self.assertEqual(self.screen(token, pane), (410, {"version": 1, "error": "pane_gone"}))
+        self.assertEqual(self.request("GET", "/v1/screen?session=demo&pane=%251")[0], 401)
+
+    def test_a_link_and_a_title_stay_on_the_computer(self):
+        token, _, _ = self.pair()
+        pane = self.shell(r"printf '\033]8;;https://example.invalid/x\033\\here\033]8;;\033\\ \033]52;c;aGk=\a done\n'")
+        text = json.dumps(self.screen(token, pane)[1]["data"]["lines"])
+        self.assertIn("here", text)
+        self.assertNotIn("example.invalid", text)
+        self.assertNotIn("]8;", text)
+        self.assertNotIn("]52;", text)
+
+    def test_bad_parameters_run_nothing(self):
+        token, _, _ = self.pair()
+        for query in ("session=-x&pane=%251", "session=demo&pane=1", "session=demo&pane=%251&since=xyz",
+                      "session=demo&pane=%251&wait=-1", "session=demo&pane=%251&history=no", "session=demo&pane=%251&wait=99999999"):
+            self.assertEqual(self.request("GET", f"/v1/screen?{query}", token=token)[0], 400, query)
 
 
 class ContractVectors(LiveBase):

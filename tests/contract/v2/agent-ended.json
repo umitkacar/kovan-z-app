@@ -1,0 +1,10 @@
+{
+ "reply": {
+  "body": {
+   "error": "agent_ended",
+   "version": 2
+  },
+  "status": 409
+ },
+ "when": "the program that the phone means has ended. Nothing was typed"
+}

@@ -9,7 +9,8 @@ Version 1 is read only. No endpoint types into a pane, starts a session or chang
 ## Transport
 
 - **HTTPS only.** By default the server listens on this computer's Tailscale address (100.64.0.0/10).
-  - Without Tailscale, `--host` must name a private IPv4 address: loopback, 10/8, 172.16/12 or 192.168/16.
+  - Without Tailscale, `--host` must name a private IPv4 address: loopback, 10/8, 172.16/12 or 192.168/16. `--host lan` is the one of the network now.
+  - More than one `--host` is good: `--host lan --host <Tailscale address>` answers a phone at home and outside, with one memory behind both. When the router gives the computer another address, that door follows, but only behind the same router: in a strange network no port opens by itself.
   - A public or wildcard address (0.0.0.0) is refused.
   - Prefer Tailscale: every device on a LAN can reach the pairing endpoint.
 - **The certificate is self-signed**, created once with the system `openssl` (EC P-256 named curve, valid 3650 days). The server needs Python 3.11+ built with OpenSSL; the launcher refuses another Python, such as macOS `/usr/bin/python3`.
@@ -67,6 +68,7 @@ Every successful `GET` returns:
 
 - `version`: this contract's version, `1`. The app refuses a response whose `version` it does not know and shows "Unexpected reply" with the version it got. It never guesses.
 - `captured_ms`: when the server answered, in Unix epoch milliseconds (KOVAN's convention).
+- `addresses` (only when there is one that a phone can use): where this computer answers now, `[{"host": "192.168.1.20", "port": 8765}, ...]`, in this version and in version 2. The certificate is the same at each. An answer without it says nothing about addresses.
 - `data`: KOVAN's output. Its shape is KOVAN's for that command, including KOVAN's own `version`/`schema` fields where present.
 
 ## Endpoints

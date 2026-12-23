@@ -1,0 +1,11 @@
+{
+ "reply": {
+  "body": {
+   "error": "clock",
+   "now_ms": 1797801049282,
+   "version": 2
+  },
+  "status": 401
+ },
+ "when": "the time of the request is more than 30 seconds away from the computer's"
+}

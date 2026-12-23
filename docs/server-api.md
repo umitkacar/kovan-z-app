@@ -1,8 +1,10 @@
 # Server API (version 1)
 
+This page is about version 1, which only reads. The live terminal and typing are [version 2](contract-v2.md).
+
 Run it from a clone (there is no installed `kovan-app` command): `/opt/homebrew/bin/python3 server/kovan-app serve -L kovan` (Tailscale address by default, or `--host` with a LAN address; `-L NAME` or `-S SOCKET` picks the KOVAN server: use the one that lists your sessions, `kovan` for sessions made by a plain `kovan start`), then `/opt/homebrew/bin/python3 server/kovan-app pair` in another terminal and scan the QR. `server/kovan-app devices` and `server/kovan-app revoke ID` manage phones. `--state-dir DIR` goes before the subcommand. Python 3.11+ built with OpenSSL (not macOS's `/usr/bin/python3`, which is 3.9 with LibreSSL: the launcher refuses it; use for example `/opt/homebrew/bin/python3 server/kovan-app ...`) and the system `openssl`; no other dependency.
 
-`kovan-app serve` runs on the computer where KOVAN runs. It serves KOVAN's own JSON to paired phones over HTTPS. It only reads: it runs a fixed set of `kovan` commands with fixed arguments and never sends keys to a pane.
+`kovan-app serve` runs on the computer where KOVAN runs. It serves KOVAN's own JSON to paired phones over HTTPS. Version 1 only reads: it runs a fixed set of `kovan` commands with fixed arguments and never sends keys to a pane.
 
 ## Transport and trust
 

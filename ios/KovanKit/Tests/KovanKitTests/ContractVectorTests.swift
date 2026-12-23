@@ -73,7 +73,7 @@ final class ContractVectorTests: XCTestCase {
         XCTAssertEqual(try status("pair-paired"), 200)
         let paired = try JSONDecoder().decode(KovanClient.PairReply.self, from: try replyBody("pair-paired"))
         XCTAssertEqual(paired.version, 1)
-        XCTAssertFalse(paired.token.isEmpty)
+        XCTAssertEqual(paired.token?.isEmpty, false)
         XCTAssertEqual(paired.deviceID.count, 16)
         XCTAssertEqual(try status("pair-refused"), 403)
         XCTAssertEqual(try JSONDecoder().decode(ErrorEnvelope.self, from: try replyBody("pair-refused")).error, "pairing_refused")

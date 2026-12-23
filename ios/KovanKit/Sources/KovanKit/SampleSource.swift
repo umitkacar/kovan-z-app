@@ -1,0 +1,339 @@
+import Foundation
+
+/// The sample hive as a source, so that every screen works before a computer is connected. It keeps the rules of
+/// a real one: nothing is typed over a question or into work, and the same message is never taken twice.
+/// Everything follows from what the visitor did and what time it is; nothing leaves the phone.
+public actor SampleSource: AgentSource {
+    static let thinking: TimeInterval = 3
+    static let process = "sample.1"
+
+    /// The screens say "Sample" while this one runs: every reply in it is prepared.
+    public nonisolated let isSample = true
+
+    private struct Said {
+        let id: UUID, text: String, at: Date
+    }
+    private struct Visit {
+        var said: [Said] = []
+        var answer: (n: Int, at: Date)?
+        var opened: Date?
+        var composer: [UInt8] = []
+    }
+
+    private let script: SampleScript
+    private let language: SampleScript.Language
+    private let agents: [SampleScript.Agent]
+    private let start: Date
+    private let now: @Sendable () -> Date
+    private var visits: [String: Visit] = [:]
+    /// Of all agents: what became of a message does not change when its agent is gone.
+    private var results: [UUID: SayResult] = [:]
+    private var answered: Set<UUID> = []
+
+    /// `extras`: also the ended agent, the one without a talk and the cut text, for tests and pictures.
+    public init(_ script: SampleScript, language: SampleScript.Language, extras: Bool = false,
+                now: @escaping @Sendable () -> Date = { Date() }) {
+        self.script = script
+        self.language = language
+        self.now = now
+        agents = script.agents + (extras ? script.extras : [])
+        start = now()
+    }
+
+    // MARK: What the screens ask
+
+    public func read() async throws -> AgentReading {
+        let moment = now()
+        let panes = agents.enumerated().map { index, agent in pane(agent, "%\(index + 1)", at: moment) }
+        return AgentReading(sessions: [SessionGroup(session: script.computer[language], panes: panes)],
+                            inbox: try inbox(panes, at: moment))
+    }
+
+    public func talk(with id: AgentID, _ part: TalkPart) async throws -> TalkPage {
+        guard let agent = agent(id), agent.hasTalk else { throw TalkError.noTalk }
+        let items = items(of: agent, at: now()), doing = doing(of: agent, at: now())
+        let source = "sample.\(agent.name)"
+        func page(_ items: ArraySlice<TalkItem>, cursor: String? = nil) -> TalkPage {
+            TalkPage(source: source, cursor: items.last?.id ?? cursor ?? "", items: Array(items), more: false, doing: doing)
+        }
+        switch part {
+        case .latest: return page(items[...])
+        case .newer(let after):
+            guard let index = items.firstIndex(where: { $0.id == after }) else { throw TalkError.changed }
+            return page(items[(index + 1)...], cursor: after)
+        case .older(let before):
+            guard let index = items.firstIndex(where: { $0.id == before }) else { throw TalkError.changed }
+            return page(items[..<index])
+        }
+    }
+
+    public func say(_ text: String, to id: AgentID, id message: UUID) async -> SayResult { take(text, to: id, message) }
+
+    private func take(_ text: String, to id: AgentID, _ message: UUID) -> SayResult {
+        if let known = results[message] { return known }
+        guard let agent = agent(id) else { return .agentEnded }
+        // A line break is part of a message; any other control character would be a key.
+        guard text.utf8.count <= 16_384,
+              !text.unicodeScalars.contains(where: { $0.properties.generalCategory == .control && $0 != "\n" && $0 != "\t" }) else { return .badText }
+        let result = refusal(agent, at: now())
+        // Only what was typed is kept: a message that waited may go later under its own id.
+        if result == .sent {
+            visits[agent.name, default: Visit()].said.append(Said(id: message, text: text, at: now()))
+            results[message] = result
+        }
+        return result
+    }
+
+    public func answer(_ n: Int, to hash: String, of id: AgentID, id message: UUID) async -> AnswerResult {
+        if answered.contains(message) { return .sent }
+        guard let agent = agent(id) else { return .agentEnded }
+        guard question(of: agent, at: now())?.hash == hash else { return .questionChanged }
+        guard answer(n, to: id, hash: hash) else { return .notPossible }
+        answered.insert(message)
+        return .sent
+    }
+
+    /// Answers the question with this hash. False when it is not the one that stands there now.
+    @discardableResult
+    public func answer(_ n: Int, to id: AgentID, hash: String) -> Bool {
+        guard let agent = agent(id), question(of: agent, at: now())?.hash == hash,
+              agent.question?.outcome(of: n) != nil else { return false }
+        visits[agent.name, default: Visit()].answer = (n, now())
+        return true
+    }
+
+    public func terminal(of id: AgentID, size: TerminalSize) async throws -> any TerminalLink {
+        guard let agent = agent(id) else { throw KovanError.notFound }
+        if visits[agent.name]?.opened == nil { visits[agent.name, default: Visit()].opened = now() }
+        return SampleTerminalLink(source: self, agent: id, ended: agent.state == .down)
+    }
+
+    // MARK: Now
+
+    private func agent(_ id: AgentID) -> SampleScript.Agent? {
+        guard id.process == Self.process else { return nil }
+        return agents.first { Self.pin($0) == id.pin }
+    }
+
+    private static func pin(_ agent: SampleScript.Agent) -> String { "sample.\(agent.name)" }
+
+    /// The outcome that is running or over: the answer to her question, or the end of her work.
+    private func outcome(of agent: SampleScript.Agent) -> (SampleScript.Outcome, begins: Date, ends: Date)? {
+        if let answer = visits[agent.name]?.answer, let outcome = agent.question?.outcome(of: answer.n) {
+            return (outcome, answer.at, answer.at + Self.thinking)
+        }
+        if let outcome = agent.finishes {
+            let end = start + TimeInterval(outcome.afterS ?? 0)
+            return (outcome, end, end)
+        }
+        return nil
+    }
+
+    private func state(of agent: SampleScript.Agent, at moment: Date) -> (state: PaneState, task: String) {
+        if let last = visits[agent.name]?.said.last {
+            return (moment < last.at + Self.thinking ? .working : .done, last.text)
+        }
+        guard let (outcome, begins, ends) = outcome(of: agent), moment >= begins else {
+            return (agent.state, agent.task[language])
+        }
+        return moment < ends ? (.working, agent.task[language]) : (outcome.state, outcome.task[language])
+    }
+
+    private func question(of agent: SampleScript.Agent, at moment: Date) -> Question? {
+        guard let question = agent.question, visits[agent.name]?.answer == nil else { return nil }
+        return Question(hash: "\(Self.pin(agent)).question", title: question.title[language], command: question.command,
+                        choices: question.choices.map { choice in
+                            Question.Choice(n: choice.n, label: choice.label[language], role: .init(rawValue: choice.role) ?? .other)
+                        })
+    }
+
+    private func refusal(_ agent: SampleScript.Agent, at moment: Date) -> SayResult {
+        switch agent.refusal {
+        case "agent_ended": return .agentEnded
+        case .some: return .notReady(.unknown)
+        case nil: break
+        }
+        switch state(of: agent, at: moment).state {
+        case .idle, .done: return visits[agent.name]?.composer.isEmpty == false ? .notReady(.draft) : .sent
+        case .blocked: return .notReady(.question)
+        case .working: return .notReady(.working)
+        case .down: return .agentEnded
+        case .unknown: return .notReady(.unknown)
+        }
+    }
+
+    private func pane(_ agent: SampleScript.Agent, _ id: String, at moment: Date) -> Pane {
+        let (state, task) = state(of: agent, at: moment)
+        let program = ["Claude Code": "claude", "Codex": "codex"][agent.program]
+        return Pane(id: id, name: agent.name, window: agent.name, agent: program, state: state,
+                    attention: state == .blocked, task: task,
+                    reach: AgentReach(agent: AgentID(pin: Self.pin(agent), process: Self.process), talk: agent.hasTalk,
+                                      question: question(of: agent, at: moment)))
+    }
+
+    private func items(of agent: SampleScript.Agent, at moment: Date) -> [TalkItem] {
+        var items = agent.talk.enumerated().map { index, line in
+            item(line, id: "\(agent.name).\(index)", at: start - TimeInterval(line.agoS))
+        }
+        if let (outcome, _, ends) = outcome(of: agent) {
+            items += outcome.talk.enumerated().map { index, line in item(line, id: "\(agent.name).then.\(index)", at: ends) }
+        }
+        for said in visits[agent.name]?.said ?? [] {
+            items.append(TalkItem(id: "\(agent.name).me.\(said.id)", at: said.at, who: .me, body: .text(said.text, cut: false), said: said.id))
+            if let reply = agent.reply {
+                items.append(TalkItem(id: "\(agent.name).re.\(said.id)", at: said.at + Self.thinking, who: .agent, body: .text(reply[language], cut: false)))
+            }
+        }
+        // Already in order: a message goes only when nothing else is running.
+        return items.filter { $0.at <= moment }
+    }
+
+    /// The work that her script will finish.
+    private func doing(of agent: SampleScript.Agent, at moment: Date) -> TalkWork? {
+        guard state(of: agent, at: moment).state == .working, let outcome = agent.finishes,
+              let work = outcome.talk.lazy.compactMap(\.work).first else { return nil }
+        return TalkWork(read: work.read, edited: work.edited, ran: work.ran, other: work.other,
+                        steps: work.steps.map { .init(tool: $0.tool, title: $0.title[language]) })
+    }
+
+    private func item(_ line: SampleScript.Line, id: String, at date: Date) -> TalkItem {
+        let body: TalkItem.Body
+        if let work = line.work {
+            body = .work(TalkWork(read: work.read, edited: work.edited, ran: work.ran, other: work.other,
+                                  steps: work.steps.map { .init(tool: $0.tool, title: $0.title[language], ok: true) }))
+        } else {
+            body = .text(line.text?[language] ?? "", cut: line.isCut)
+        }
+        return TalkItem(id: id, at: date, who: line.who == .me ? .me : .agent, body: body)
+    }
+
+    private func inbox(_ panes: [Pane], at moment: Date) throws -> InboxReport {
+        let waiting = panes.filter { $0.state == .blocked || $0.state == .done }
+        let ms = { (date: Date) in Int64(date.timeIntervalSince1970 * 1000) }
+        let items: [[String: Any]] = waiting.map { pane in
+            let agent = agents.first { $0.name == pane.name }
+            let last = agent.flatMap { items(of: $0, at: moment).last?.at } ?? start
+            return ["kind": "pane", "state": pane.state.rawValue, "session": script.computer[language], "id": pane.id,
+                    "name": pane.name, "window": pane.window, "task": pane.task ?? "", "age_ms": max(0, ms(moment) - ms(last))]
+        }
+        let report: [String: Any] = ["captured_ms": ms(moment), "items": items, "complete": true, "errors": [String](),
+                                     "working": panes.filter { $0.state == .working }.count,
+                                     "idle": panes.filter { $0.state == .idle }.count, "unknown": 0]
+        return try JSONDecoder().decode(InboxReport.self, from: JSONSerialization.data(withJSONObject: report))
+    }
+
+    // MARK: Her terminal
+
+    func frame(of id: AgentID) -> SampleTerminal.Frame {
+        guard let agent = agent(id) else { return .init() }
+        let moment = now(), visit = visits[agent.name] ?? Visit()
+        let terminal = SampleTerminal(agent, in: script, language: language)
+        // What she printed by herself comes before everything that followed: once something did, it is complete.
+        let isOver = !visit.said.isEmpty || outcome(of: agent).map { moment >= $0.begins } ?? false
+        var frame = terminal.frame(at: isOver ? .greatestFiniteMagnitude : moment.timeIntervalSince(visit.opened ?? moment))
+        if isOver { frame.moving = "" }
+        let clear = SampleTerminal.clearLine
+        func prints(_ line: TalkItem) {
+            switch line.body {
+            case .text(let text, _):
+                let shown = text.replacingOccurrences(of: "\n", with: "\r\n")
+                frame.printed += line.who == .me ? "\(clear)\u{1B}[2m> \(shown)\u{1B}[0m\r\n" : "\(clear)● \(shown)\r\n"
+            case .work(let work):
+                for step in work.steps { frame.printed += "\(clear)● \u{1B}[1m\(step.tool)\u{1B}[0m(\(step.title))\r\n" }
+            case .other: break // the script has none
+            }
+        }
+        if let answer = visit.answer, let label = agent.question?.choices.first(where: { $0.n == answer.n })?.label[language] {
+            frame.printed += "\(clear)\u{1B}[2m> \(label)\u{1B}[0m\r\n"
+        }
+        // What was said before the visit is in her talk, not on this screen.
+        items(of: agent, at: moment).dropFirst(agent.talk.count).forEach(prints)
+        if !visit.composer.isEmpty { frame.moving = "\(clear)> \(String(decoding: visit.composer, as: UTF8.self))" }
+        return frame
+    }
+
+    /// Keys of the visitor. A number answers her question; a line with Enter is a message.
+    func type(_ bytes: Data, to id: AgentID) {
+        guard let agent = agent(id), bytes.first != 0x1B || bytes.count == 1 else { return } // arrows and the engine's own answers
+        for byte in bytes {
+            if let question = question(of: agent, at: now()) {
+                switch byte {
+                case 0x0D: answer(1, to: id, hash: question.hash)
+                case 0x1B: answer(question.choices.last { $0.role == .deny }?.n ?? 0, to: id, hash: question.hash)
+                default: answer(Int(byte) - 0x30, to: id, hash: question.hash)
+                }
+                return // the rest of a paste was not meant for what comes next
+            }
+            var composer = visits[agent.name]?.composer ?? []
+            switch byte {
+            case 0x0D:
+                let text = String(decoding: composer, as: UTF8.self)
+                visits[agent.name]?.composer = []
+                if text.isEmpty { continue }
+                // She works: the line stays where it is, as in a real one.
+                if take(text, to: id, UUID()) != .sent { visits[agent.name]?.composer = composer }
+                continue
+            case 0x7F:
+                while let last = composer.popLast(), last & 0xC0 == 0x80 {}
+            case 0x20...0x7E, 0x80...0xFF:
+                if refusal(agent, at: now()) != .agentEnded, composer.count < 4096 { composer.append(byte) }
+            default: continue
+            }
+            visits[agent.name, default: Visit()].composer = composer
+        }
+    }
+}
+
+/// One open sample terminal. It sends only what changed.
+final class SampleTerminalLink: TerminalLink, @unchecked Sendable {
+    let events: AsyncStream<TerminalEvent>
+    private let out: AsyncStream<TerminalEvent>.Continuation
+    private let source: SampleSource
+    private let agent: AgentID
+    private let state = NSLock()
+    private var visible = true, again = true
+    private var clock: Task<Void, Never>?
+
+    init(source: SampleSource, agent: AgentID, ended: Bool) {
+        self.source = source
+        self.agent = agent
+        (events, out) = AsyncStream.makeStream()
+        let clock = Task { [weak self, source, agent, out] in
+            out.yield(.opened)
+            var shown = SampleTerminal.Frame()
+            while !Task.isCancelled {
+                let next = await source.frame(of: agent)
+                guard let (visible, again) = self?.turn() else { return }
+                if again {
+                    // From an empty screen: also after a new size, as a real one draws it.
+                    out.yield(.bytes(Data("\u{1B}[H\u{1B}[2J".utf8) + Data(next.bytes(after: .init()))))
+                } else if next != shown {
+                    out.yield(.bytes(Data(next.bytes(after: shown))))
+                }
+                shown = next
+                if ended {
+                    out.yield(.ended(.agentEnded))
+                    out.finish()
+                    return
+                }
+                try? await Task.sleep(for: visible ? .milliseconds(100) : .seconds(2))
+            }
+        }
+        state.withLock { self.clock = clock }
+    }
+
+    deinit { close() }
+
+    private func turn() -> (visible: Bool, again: Bool) {
+        state.withLock { defer { again = false }; return (visible, again) }
+    }
+
+    func type(_ bytes: Data) async { await source.type(bytes, to: agent) }
+    func resize(_ size: TerminalSize) async { state.withLock { again = true } }
+    func show(_ visible: Bool) async { state.withLock { self.visible = visible } }
+    func drawn(_ total: Int) async {}
+    func close() {
+        state.withLock { clock }?.cancel()
+        out.finish()
+    }
+}

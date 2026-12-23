@@ -1,0 +1,126 @@
+"""Who sent a request of contract 2: the phone's own signature over everything that matters in it."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import os
+import re
+import subprocess
+import threading
+import time
+from collections import deque
+
+from . import tls
+
+PURPOSE = "kovan-app-v2"
+WINDOW_MS = 30_000
+NONCES_MAX = 20_000   # for one phone inside the window; more is no person
+# Of P-256 (FIPS 186): the prime and b. The curve is y² = x³ - 3x + b.
+P = 0xFFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF
+B = 0x5AC635D8AA3A93E7B3EBBD55769886BC651D06B0CC53B0F63BCE3C3E27D2604B
+SPKI = bytes.fromhex("3059301306072a8648ce3d020106082a8648ce3d030107034200")   # what stands before the point
+
+
+class Pace:
+    """Whether a call was long on its way. The clocks of the two may differ and a way can only add to the difference, so the
+    smallest one of the last minutes is the best."""
+
+    LATE_MS, WINDOW_S = 2_000, 300
+
+    def __init__(self):
+        self.seen: dict[str, deque[tuple[float, int]]] = {}
+        self.lock = threading.Lock()
+
+    def late(self, who: str, difference_ms: int) -> bool:
+        now = time.monotonic()
+        with self.lock:
+            mine = self.seen.setdefault(who, deque(maxlen=64))
+            mine.append((now, difference_ms))
+            return difference_ms - min(ms for at, ms in mine if now - at <= self.WINDOW_S) > self.LATE_MS
+
+
+class Refused(Exception):
+    """The word for the phone, and whether it may know the time of this computer."""
+
+    def __init__(self, word: str = "unauthorized"):
+        super().__init__(word)
+        self.word = word
+
+
+def raw(text: object, longest: int = 128) -> bytes | None:
+    """base64url without "=", and nothing else."""
+    if not isinstance(text, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,%d}" % longest, text) or len(text) % 4 == 1:
+        return None
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def point(key: object) -> bytes | None:
+    """The 65 bytes of a public key that lies on P-256."""
+    data = raw(key)
+    if data is None or len(data) != 65 or data[0] != 4:
+        return None
+    x, y = int.from_bytes(data[1:33], "big"), int.from_bytes(data[33:], "big")
+    return data if x < P and y < P and (y * y - (x * x * x - 3 * x + B)) % P == 0 else None
+
+
+def signed_text(fingerprint: str, method: str, path: str, query: str, at: str, nonce: str, body: bytes) -> bytes:
+    return "\n".join([PURPOSE, fingerprint, method, path, query, at, nonce, hashlib.sha256(body).hexdigest()]).encode()
+
+
+def verify(key: bytes, text: bytes, signature: bytes) -> bool:
+    """The system's openssl decides. Key and signature go through pipes, so nothing is written to a disk."""
+    pem = b"-----BEGIN PUBLIC KEY-----\n" + base64.encodebytes(SPKI + key) + b"-----END PUBLIC KEY-----\n"
+    ends = []
+    try:
+        for data in (pem, signature):   # far less than a pipe holds
+            read, write = os.pipe()
+            ends.append(read)
+            with os.fdopen(write, "wb") as pipe:
+                pipe.write(data)
+        done = subprocess.run([tls.openssl(), "dgst", "-sha256", "-verify", f"/dev/fd/{ends[0]}", "-signature",
+                               f"/dev/fd/{ends[1]}"], input=text, capture_output=True, pass_fds=ends, timeout=10)
+        return done.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    finally:
+        for end in ends:
+            os.close(end)
+
+
+class Gate:
+    """Checks each request once: the phone, then the signature, then the time, then the random word."""
+
+    def __init__(self, fingerprint: str, clock=lambda: int(time.time() * 1000)):
+        self.fingerprint = fingerprint
+        self.clock = clock
+        self.started = clock()
+        self.lock = threading.Lock()
+        self.words: dict[str, dict[str, int]] = {}
+
+    def check(self, who: str | None, key: bytes | None, headers, method: str, target: str, body: bytes) -> int:
+        """The time that the phone gave, in milliseconds. `target` is the request line's own, never rebuilt.
+        `who` is None for a claim: anybody can sign one with a key of his own, so no word is kept for it. Its code works
+        only once."""
+        at, nonce = headers.get("Kovan-Time", ""), headers.get("Kovan-Nonce", "")
+        signature = raw(headers.get("Kovan-Signature", ""))
+        word = raw(nonce, 22)
+        if key is None or signature is None or word is None or len(word) != 16 or not re.fullmatch(r"[0-9]{1,15}", at):
+            raise Refused()
+        path, _, query = target.partition("?")
+        if not verify(key, signed_text(self.fingerprint, method, path, query, at, nonce, body), signature):
+            raise Refused()
+        now, given = self.clock(), int(at)
+        if abs(now - given) > WINDOW_MS:
+            raise Refused("clock")
+        if who is None:
+            return given
+        with self.lock:
+            words = self.words.setdefault(who, {})
+            for old in [w for w, when in words.items() if when < now - WINDOW_MS]:
+                del words[old]
+            # What came before the start could have been used before it: that memory is gone.
+            if given < self.started or nonce in words or len(words) >= NONCES_MAX:
+                raise Refused("repeated")
+            words[nonce] = given
+        return given

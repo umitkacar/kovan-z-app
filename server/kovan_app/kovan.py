@@ -1,7 +1,9 @@
-"""The only commands the server runs: fixed `kovan` argument lists that read JSON. Nothing here types into a pane."""
+"""The only commands the server runs: fixed `kovan` argument lists that read JSON, and the two reading tmux commands
+of screen.py. Nothing here types into a pane."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -12,11 +14,38 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import say, talk
+from .screen import PaneGone, Screen
+from .terminal import Ended
+
 NAME_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,47}")   # KOVAN's name rule: 1-48, not starting with '-'; fullmatch only
 PANE_RE = re.compile(r"%[0-9]{1,9}")
 TIMEOUT_S = 15
+VIEW_FLAGS = {"--sight", "--present", "--last"}   # what a phone needs of KOVAN's own view
+QUESTION_LINES = 14   # of a waiting agent's screen
 OUTPUT_LIMIT = 8 * 1024 * 1024
 SESSION_UNAVAILABLE = "KOVAN could not list this session"   # the only text a phone gets for it
+
+
+PIN_RE = re.compile(r"[0-9]{1,10}\.[0-9]{1,20}(?:\.[0-9]{1,10}){4}")
+PROCESS_RE = re.compile(r"[0-9]{1,10}\.[0-9]{1,20}")
+
+
+def pin_text(pin: object) -> str | None:
+    """KOVAN's own way to write a pin, as `machine-join` takes it."""
+    names = ("server", "started", "session", "window", "pane", "pid")
+    return ".".join(str(pin[name]) for name in names) if isinstance(pin, dict) and all(name in pin for name in names) else None
+
+
+def process_text(process: object) -> str | None:
+    return f"{process['pid']}.{process['started']}" if isinstance(process, dict) else None
+
+
+def has_talk(process: str | None) -> bool:
+    try:
+        return process is not None and bool(talk.record(process))
+    except talk.NoTalk:
+        return False
 
 
 class KovanError(Exception):
@@ -68,9 +97,9 @@ class Kovan:
         # Exit 1 = a full but partial report (KOVAN docs/json-api.md, Conventions).
         return self.run([*self.route(), "inbox", "--all", "--json"], ok=(0, 1))
 
-    def sessions(self) -> list[dict]:
+    def sessions(self, report: object = None) -> list[dict]:
         """Every session of the server with its panes: names from `inbox --all`, panes from `list` per session."""
-        report = self.inbox()
+        report = report or self.inbox()
         rows = []
         for session in report.get("sessions", []) if isinstance(report, dict) else []:
             name = session.get("name") if isinstance(session, dict) else None
@@ -91,6 +120,120 @@ class Kovan:
         if not NAME_RE.fullmatch(session) or not PANE_RE.fullmatch(pane) or not 1 <= lines <= 500:
             raise ValueError("session, pane or lines out of range")
         return self.run([*self.route(), "-t", session, "preview", pane, "--json", "--lines", str(lines)])
+
+    def screen(self, session: str, pane: str, since: str, history: int | None, wait_ms: int) -> dict:
+        """The pane as a live picture, with colours. See screen.py."""
+        if not NAME_RE.fullmatch(session) or not PANE_RE.fullmatch(pane) or not re.fullmatch(r"[0-9a-f]{0,64}", since) \
+                or not 0 <= wait_ms <= 60_000 or (history is not None and not 0 <= history <= 10**9):
+            raise ValueError("session, pane, since, history or wait out of range")
+        try:
+            return Screen(self.program, self.route()).read(session, pane, since, history, wait_ms)
+        except (OSError, subprocess.TimeoutExpired):
+            raise KovanError("the terminal core did not answer") from None
+
+    def agents(self) -> dict:
+        """The sessions of contract 1 and the inbox, and for each pane what a phone can do with it (`reach`)."""
+        inbox = self.inbox()
+        sessions = self.sessions(inbox)
+        seen = self.run([*self.route(), "snapshot", "--views"])
+        rows = {f"%{p['pin']['pane']}": p for p in seen.get("panes", []) if pin_text(p.get("pin"))}
+        sizes = self._sizes()
+        for session in sessions:
+            for pane in session["panes"]:
+                row, size = rows.get(pane.get("id")), sizes.get(pane.get("id"))
+                # Not in all three readings: it has just come or gone, and nobody can reach it yet.
+                if row and size and size[0] == row["pin"]["server"] and row.get("state") != "down":
+                    pane["reach"] = self._reach(session["session"], pane, row, size, seen)
+        return {"sessions": sessions, "inbox": inbox}
+
+    def _reach(self, session: str, pane: dict, row: dict, size: tuple[int, int, int, int], seen: dict) -> dict:
+        process = process_text(row.get("process"))
+        if not VIEW_FLAGS <= set(seen.get("own_view", [])):
+            refusal = "old_core"
+        elif process is None:
+            refusal = "no_process"
+        elif size[3] != 1 or row.get("synchronized"):
+            refusal = "split"
+        else:
+            refusal = None
+        lines = []
+        if pane.get("state") == "blocked":
+            # The question as it stands there, until KOVAN can name it.
+            with contextlib.suppress(KovanError, ValueError):
+                lines = self.preview(session, pane["id"], QUESTION_LINES).get("lines", [])
+        return {"pin": pin_text(row["pin"]), "process": process, "refusal": refusal, "talk": has_talk(process), "question": None,
+                "screen": lines, "columns": size[1], "rows": size[2]}
+
+    def reached(self, pin: str, process: str) -> None:
+        """Raises Ended when this process does not run in this pane any more."""
+        self._who(pin, process, typing=False)
+
+    def talk(self, pin: str, process: str, after: str | None, before: str | None) -> dict:
+        self._who(pin, process, typing=False)
+        return talk.page(*talk.record(process), after, before)
+
+    def say(self, pin: str, process: str, text: str, begin) -> bool:
+        """Types one message for this agent, see say.Speaker."""
+        pane, screen = "%" + pin.split(".")[4], Screen(self.program, self.route())
+
+        def state():
+            row = self._who(pin, process)
+            try:
+                return row.get("state"), talk.note(process).get("status")
+            except talk.NoTalk:
+                return row.get("state"), None
+        speaker = say.Speaker(lambda: self.view(pin, process), lambda: self.still(pin, process), state, lambda: screen.now(pane))
+        return speaker.say(text, begin)
+
+    def _sizes(self) -> dict[str, tuple[int, int, int, int]]:
+        """pane: (server, columns, rows, panes beside each other in its window; KOVAN's own sidebar does not count)."""
+        try:
+            text = Screen(self.program, self.route())._run(
+                "list-panes", "-a", "-F", "#{pane_id} #{pid} #{pane_width} #{pane_height} #{P:#{?@kovan-sidebar,,x}}")
+        except (OSError, PaneGone, subprocess.TimeoutExpired):
+            raise KovanError("the terminal core did not answer") from None
+        found = {}
+        for line in text.splitlines():
+            pane, server, columns, rows, beside = (line + " ").split(" ")[:5]
+            found[pane] = int(server), int(columns), int(rows), len(beside)
+        return found
+
+    def _who(self, pin: str, process: str, typing: bool = True) -> dict:
+        """The snapshot, when this program runs in this pane now. Else Ended says why not."""
+        seen = self.run([*self.route(), "snapshot", "--views"])
+        rows = [p for p in seen.get("panes", []) if pin_text(p.get("pin")) == pin]
+        if not rows or rows[0].get("state") == "down":
+            raise Ended("changed")
+        if typing and not VIEW_FLAGS <= set(seen.get("own_view", [])):
+            raise Ended("refused", "old_core")
+        if rows[0].get("process") is None:
+            raise Ended("refused", "no_process")
+        if process_text(rows[0]["process"]) != process:
+            raise Ended("agent_ended")
+        return rows[0]
+
+    def view(self, pin: str, process: str) -> tuple[list[str], int, int]:
+        """The command of KOVAN's own view of this agent, and the size of its pane."""
+        self._who(pin, process)
+        size = self.pane_size(pin)
+        if size is None:
+            raise Ended("changed")
+        return ([self.program, *self.route(), "machine-join", pin, "--interactive", "--own-window", *sorted(VIEW_FLAGS)],
+                *size)
+
+    def still(self, pin: str, process: str) -> None:
+        """The view binds itself to whoever runs in the pane when it starts. This look comes after that and before the
+        first key, so no key reaches a program that came in between."""
+        self._who(pin, process)
+
+    def pane_size(self, pin: str) -> tuple[int, int] | None:
+        try:
+            text = Screen(self.program, self.route())._run("display-message", "-p", "-t", "%" + pin.split(".")[4],
+                                                           "#{pid} #{pane_width} #{pane_height}")
+            server, columns, rows = (int(part) for part in text.split())
+            return (columns, rows) if server == int(pin.split(".")[0]) else None
+        except (OSError, ValueError, PaneGone, subprocess.TimeoutExpired):
+            return None
 
     def flow(self, project: str) -> object:
         if not NAME_RE.fullmatch(project):

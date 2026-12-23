@@ -1,0 +1,162 @@
+{
+ "reply": {
+  "body": {
+   "captured_ms": 1797801049282,
+   "data": {
+    "inbox": {
+     "captured_ms": 1797801049288,
+     "complete": true,
+     "errors": [],
+     "idle": 0,
+     "items": [],
+     "scope": "all",
+     "sessions": [
+      {
+       "id": "$0",
+       "name": "demo"
+      }
+     ],
+     "unknown": 1,
+     "working": 0
+    },
+    "sessions": [
+     {
+      "id": "$0",
+      "panes": [
+       {
+        "active": true,
+        "activity_observed_at": null,
+        "activity_status": "disabled",
+        "agent": "claude",
+        "attention": false,
+        "codename": null,
+        "detail": "active turn",
+        "id": "%0",
+        "job_count": null,
+        "kind": "agent",
+        "lane": "",
+        "name": "claude %0",
+        "pane_state": "working",
+        "reach": {
+         "columns": 200,
+         "pin": "4242.1797800000.0.0.0.4250",
+         "process": "4260.1797800100000000",
+         "question": null,
+         "refusal": null,
+         "rows": 50,
+         "screen": [],
+         "talk": true
+        },
+        "report": null,
+        "state": "working",
+        "state_reason": "active turn",
+        "state_source": "screen",
+        "task": "",
+        "window": "0 work"
+       },
+       {
+        "active": false,
+        "activity_observed_at": null,
+        "activity_status": "disabled",
+        "agent": "claude",
+        "attention": true,
+        "codename": null,
+        "detail": "needs permission",
+        "id": "%1",
+        "job_count": null,
+        "kind": "agent",
+        "lane": "",
+        "name": "claude %1",
+        "pane_state": "blocked",
+        "reach": {
+         "columns": 200,
+         "pin": "4242.1797800000.0.1.1.4251",
+         "process": "4271.1797800200000000",
+         "question": {
+          "answerable": true,
+          "choices": [
+           {
+            "label": "Yes",
+            "n": 1,
+            "role": "allow"
+           },
+           {
+            "label": "No",
+            "n": 2,
+            "role": "deny"
+           }
+          ],
+          "command": "swift test",
+          "command_altered": false,
+          "command_cut": false,
+          "detail": "Run the tests",
+          "hash": "5d41402abc4b2a76",
+          "kind": "permission",
+          "since_ms": 1797800989282,
+          "source": "hook",
+          "title": "Run this command?",
+          "tool": "Bash"
+         },
+         "refusal": null,
+         "rows": 50,
+         "screen": [
+          "Do you want to run this command?",
+          "  swift test",
+          "❯ 1. Yes",
+          "  2. No"
+         ],
+         "talk": false
+        },
+        "report": null,
+        "state": "blocked",
+        "state_reason": "approval or input prompt",
+        "state_source": "screen",
+        "task": "",
+        "window": "0 work"
+       },
+       {
+        "active": false,
+        "activity_observed_at": null,
+        "activity_status": "disabled",
+        "agent": null,
+        "attention": false,
+        "codename": null,
+        "detail": "terminal process",
+        "id": "%2",
+        "job_count": null,
+        "kind": "terminal",
+        "lane": "",
+        "name": "zsh %2",
+        "pane_state": "unknown",
+        "reach": {
+         "columns": 200,
+         "pin": "4242.1797800000.0.2.2.4252",
+         "process": null,
+         "question": null,
+         "refusal": "no_process",
+         "rows": 50,
+         "screen": [],
+         "talk": false
+        },
+        "report": null,
+        "state": "unknown",
+        "state_reason": "terminal process",
+        "state_source": "pane",
+        "task": "",
+        "window": "0 work"
+       }
+      ],
+      "session": "demo",
+      "unavailable": false
+     }
+    ]
+   },
+   "version": 2
+  },
+  "status": 200
+ },
+ "request": {
+  "method": "GET",
+  "path": "/v2/agents"
+ }
+}

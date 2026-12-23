@@ -1,0 +1,10 @@
+{
+ "reply": {
+  "body": {
+   "error": "kovan_failed",
+   "version": 2
+  },
+  "status": 502
+ },
+ "when": "KOVAN does not answer on the computer, for example because no server runs"
+}

@@ -1,0 +1,57 @@
+import XCTest
+@testable import KovanKit
+
+final class HiveCallTests: XCTestCase {
+    private func pane(_ id: String, _ state: PaneState, asks: String? = nil, screen: [String] = []) -> Pane {
+        let question = asks.map { Question(hash: "h" + id, title: $0, choices: []) }
+        return Pane(id: id, name: "agent" + id.dropFirst(), agent: "claude", state: state,
+                    reach: AgentReach(agent: AgentID(pin: "p" + id, process: "1.1"), talk: true, question: question, screen: screen))
+    }
+
+    func testNobodyWaitsNobodyCalls() {
+        XCTAssertNil(HiveCall.next(after: nil, in: []))
+        XCTAssertNil(HiveCall.next(after: nil, in: [SessionGroup(session: "work", panes: [pane("%1", .working), pane("%2", .down)])]))
+    }
+
+    func testTheFirstOneWhoWaitsCallsWithHerOwnQuestion() {
+        let call = HiveCall.next(after: nil, in: [SessionGroup(session: "work", panes: [
+            pane("%1", .working), pane("%2", .blocked, asks: "Open the pull request?"), pane("%3", .blocked, asks: "Delete it?")])])
+        XCTAssertEqual(call?.pane, "%2")
+        XCTAssertEqual(call?.name, "agent2")
+        XCTAssertEqual(call?.asks, "Open the pull request?")
+        XCTAssertEqual(call?.others, 1)
+    }
+
+    /// The question on the screen must not change under the thumb.
+    func testTheOneShownStaysWhileSheWaits() {
+        let both = [SessionGroup(session: "work", panes: [pane("%2", .blocked, asks: "A?"), pane("%3", .blocked, asks: "B?")])]
+        let shown = HiveCall.next(after: nil, in: [SessionGroup(session: "work", panes: [pane("%2", .idle), pane("%3", .blocked, asks: "B?")])])
+        XCTAssertEqual(shown?.pane, "%3")
+        XCTAssertEqual(HiveCall.next(after: shown, in: both)?.pane, "%3")
+        let answered = [SessionGroup(session: "work", panes: [pane("%2", .blocked, asks: "A?"), pane("%3", .working)])]
+        XCTAssertEqual(HiveCall.next(after: shown, in: answered)?.pane, "%2")
+    }
+
+    /// `%N` alone is not a place: the same number in another session is somebody else.
+    func testTheSameNumberInAnotherSessionIsSomebodyElse() {
+        let shown = HiveCall.next(after: nil, in: [SessionGroup(session: "one", panes: [pane("%2", .blocked, asks: "A?")])])
+        let now = [SessionGroup(session: "zero", panes: [pane("%5", .blocked, asks: "C?")]), SessionGroup(session: "two", panes: [pane("%2", .blocked, asks: "B?")])]
+        XCTAssertEqual(HiveCall.next(after: shown, in: now)?.asks, "C?")
+    }
+
+    func testWithoutANamedQuestionTheLastAskingLineOfHerScreenSpeaks() {
+        func asks(_ screen: [String]) -> String? {
+            HiveCall.next(after: nil, in: [SessionGroup(session: "work", panes: [pane("%1", .blocked, screen: screen)])])?.asks
+        }
+        XCTAssertEqual(asks(["Bash(make)", "│ Do you want to proceed?   │", "│ ❯ 1. Yes │", "╰──────╯", ""]), "Do you want to proceed?")
+        XCTAssertEqual(asks(["? Run the tests now?"]), "? Run the tests now?")
+        XCTAssertNil(asks(["Press any key", "?"]))
+        XCTAssertNil(asks([]))
+    }
+
+    func testASessionThatCannotBeReadCallsNobody() throws {
+        let json = #"[{"session":"work","unavailable":true,"panes":[{"id":"%1","agent":"claude","state":"blocked"}]}]"#
+        let groups = try JSONDecoder().decode([SessionGroup].self, from: Data(json.utf8))
+        XCTAssertNil(HiveCall.next(after: nil, in: groups))
+    }
+}

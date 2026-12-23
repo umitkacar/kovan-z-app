@@ -4,11 +4,21 @@ import Foundation
 public struct Envelope<T: Decodable>: Decodable {
     public let version: Int
     public let capturedMS: Int64?
+    /// Where the computer listens now. Nil from one that does not say it.
+    public let addresses: [Address]?
     public let data: T
 
     enum CodingKeys: String, CodingKey {
-        case version, data
+        case version, data, addresses
         case capturedMS = "captured_ms"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decode(Int.self, forKey: .version)
+        capturedMS = try c.decodeIfPresent(Int64.self, forKey: .capturedMS)
+        addresses = try? c.decodeIfPresent([Address].self, forKey: .addresses) // a strange list hides no reading
+        data = try c.decode(T.self, forKey: .data)
     }
 }
 
@@ -41,10 +51,19 @@ public struct Pane: Decodable, Identifiable, Sendable, Equatable {
     public let task: String?
     public let report: String?
     public let workMode: String?
+    /// Contract version 2 only: how a phone reaches this agent.
+    public let reach: AgentReach?
 
     enum CodingKeys: String, CodingKey {
-        case id, name, window, agent, kind, state, detail, active, attention, task, report
+        case id, name, window, agent, kind, state, detail, active, attention, task, report, reach
         case workMode = "work_mode"
+    }
+
+    public init(id: String, name: String, window: String = "", agent: String?, state: PaneState, detail: String? = nil,
+                attention: Bool = false, task: String? = nil, reach: AgentReach? = nil) {
+        (self.id, self.name, self.window, self.agent, self.state) = (id, name, window, agent, state)
+        (self.detail, self.attention, self.task, self.reach) = (detail, attention, task, reach)
+        (kind, active, report, workMode) = (nil, false, nil, nil)
     }
 
     public init(from decoder: Decoder) throws {
@@ -62,6 +81,8 @@ public struct Pane: Decodable, Identifiable, Sendable, Equatable {
         task = try c.decodeIfPresent(String.self, forKey: .task)
         report = try c.decodeIfPresent(String.self, forKey: .report)
         workMode = try c.decodeIfPresent(String.self, forKey: .workMode)
+        // A reach that cannot be read opens nothing; the pane still shows its state.
+        reach = try? c.decodeIfPresent(AgentReach.self, forKey: .reach)
     }
 }
 
@@ -74,6 +95,10 @@ public struct SessionGroup: Decodable, Identifiable, Sendable {
     public let error: String?
 
     public var id: String { sessionID ?? session }
+
+    public init(session: String, panes: [Pane]) {
+        (self.session, sessionID, self.panes, unavailable, error) = (session, nil, panes, false, nil)
+    }
 
     enum CodingKeys: String, CodingKey {
         case session, panes, unavailable, error

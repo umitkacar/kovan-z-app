@@ -1,0 +1,24 @@
+{
+ "about": "The same id again gives the stored result and types nothing. unknown: the computer stopped between the id and the key, and does not know.",
+ "reply": {
+  "body": {
+   "result": "sent",
+   "version": 2
+  },
+  "status": 200
+ },
+ "request": {
+  "body": {
+   "id": "6F1C2D34-5B6A-4C7D-8E9F-0123456789AB",
+   "pin": "4242.1797800000.0.0.0.4250",
+   "process": "4260.1797800100000000",
+   "text": "Testleri çalıştır, sonra özetle."
+  },
+  "method": "POST",
+  "path": "/v2/say"
+ },
+ "result": [
+  "sent",
+  "unknown"
+ ]
+}

@@ -1,0 +1,405 @@
+"""A message for an agent. The parts first; then a stand-in that draws the field of Claude Code and can be disturbed; then
+Claude Code itself, in a home of its own, with a key that is none and an API that runs in this test."""
+
+import contextlib
+import io
+import json
+import os
+import secrets
+import shutil
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent.parent / "server"))
+sys.path.insert(0, str(Path(__file__).parent))
+import test_terminal  # noqa: E402
+from kovan_app import ask, cli, say  # noqa: E402
+from kovan_app.store import Store  # noqa: E402
+
+RULE = "\x1b[38;5;244m" + "─" * 40
+CLAUDE = shutil.which(os.environ.get("CLAUDE_BIN", "claude"))
+
+
+class Field(unittest.TestCase):
+    def rows(self, *inside, name=""):
+        return ["⏺ said", "", RULE + name, *inside, RULE, "\x1b[39m  ⏵⏵ mode"]
+
+    def test_what_somebody_wrote_and_what_is_only_proposed(self):
+        for inside, want in (
+                (["\x1b[39m❯\xa0"], ""), (["\x1b[38;5;248m❯\xa0\x1b[39m   "], ""),
+                (["❯\xa0\x1b[2mrun the tests\x1b[0m   "], ""), (["❯\xa0\x1b[2mrun\x1b[22m x"], "x"),
+                (["❯\xa0\x1b[2;38;5;244mrun the", "  tests\x1b[0m x"], "x"),
+                (["❯\xa0\x1b[38;2;1;2;3mred"], "red"), (["❯\xa0\x1b[38;5;2mgreen"], "green"), (["❯\xa0\x1b[48;2;2;2;2mx"], "x"),
+                (["❯ one", "  two"], "one\ntwo")):
+            self.assertEqual(say.field(self.rows(*inside, name=" ada ─")), (3, want), inside)
+
+    def test_no_field(self):
+        for rows in ([], ["❯ x"], [RULE, RULE], [RULE, " Do you want to proceed?", " ❯ 1. Yes", RULE], [RULE, "! ls", RULE],
+                     [RULE, " Bash command", "", " ❯ 1. Yes", "   2. No"]):
+            self.assertIsNone(say.field(rows), rows)
+
+    def test_only_this_text_and_nothing_else(self):
+        for text, written, want in (
+                ("one two", "one two", True), ("one\ntwo", "one\ntwo", True), ("one two", "one two3", False), ("one two", "x one two", False),
+                ("one two", "one", False), ("one two", "", False), ("a\nb", "[Pasted text #1 +1 lines]", True),
+                ("a\nb", "[Pasted text #12]", True), ("a\nb", "[Pasted text #1 +1 lines]y", False),
+                ("a" * 500 + "b" * 300, "b" * 300, True), ("a" * 500 + "b" * 300, "b" * 299 + "c", False), ("ab" * 50, "ab" * 40, False)):
+            self.assertEqual(say.stands(text, written), want, (text[:20], written[:20]))
+
+    def test_what_is_writing(self):
+        self.assertEqual(say.checked("  Günaydın,\r\n\tşğüİı 🐝 \n"), "Günaydın,\n\tşğüİı 🐝")
+        self.assertEqual(len(say.checked("ş" * 8192)), 8192)
+        for text in ("", " \n ", None, 5, "a\x1b[A", "a\rb", "a\x00", "a\x1d", "a\x03", "\u202eabc", "a\ud800", "ş" * 8193):
+            with self.assertRaises(say.BadText, msg=repr(text)[:20]):
+                say.checked(text)
+
+
+class Remembered(unittest.TestCase):
+    def setUp(self):
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        self.dir, self.now = Path(holder.name), 1_000_000
+        self.said = say.Said(self.dir, lambda: self.now)
+
+    def test_an_id_begins_once_and_outlives_the_host(self):
+        self.assertIsNone(self.said.known("p", "a"))
+        self.assertTrue(self.said.begin("p", "a", "secret words", "1.2"))
+        again = say.Said(self.dir, lambda: self.now)
+        self.assertEqual(again.known("p", "a")["result"], "unknown", "the host stopped behind the id")
+        self.assertFalse(again.begin("p", "a", "secret words", "1.2"))
+        again.sent("p", "a")
+        self.assertEqual(self.said.known("p", "a")["result"], "sent")
+        self.assertIsNone(self.said.known("q", "a"), "another phone has its own")
+        file = self.dir / "said.json"
+        self.assertNotIn("secret", file.read_text())
+        self.assertEqual(file.stat().st_mode & 0o777, 0o600)
+
+    def test_a_phone_that_is_taken_off_leaves_nothing(self):
+        for phone in ("p", "q"):
+            self.said.begin(phone, "a", "words", "1.2")
+        self.said.forget("p")
+        self.said.forget("nobody")
+        self.assertIsNone(self.said.known("p", "a"))
+        self.assertIsNotNone(self.said.known("q", "a"), "the other phone keeps its own")
+
+    def test_the_command_that_takes_a_phone_off_forgets_what_it_said(self):
+        store = Store(self.dir)
+        phone = secrets.token_hex(8)
+        store._write({"devices": [{"id": phone, "name": "A phone", "token_digest": None, "key": "k", "paired_ms": 1,
+                                   "last_seen_ms": None}], "codes": []})
+        answered = say.Said(self.dir, lambda: self.now, "answered")
+        for remembered in (self.said, answered):
+            remembered.begin(phone, "a", "words", "1.2")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(["--state-dir", str(self.dir), "revoke", phone]), 0)
+        self.assertEqual([self.said.known(phone, "a"), answered.known(phone, "a")], [None, None])
+        self.assertEqual(store.devices(), [])
+
+    def test_the_newest_are_kept(self):
+        for n in range(say.KEPT + 3):
+            self.now += 1
+            self.said.begin("p", str(n), "x", "1.2")
+        self.assertEqual([self.said.known("p", str(n)) is None for n in (0, 2, 3, say.KEPT + 2)], [True, True, False, False])
+
+    def test_the_talk_names_what_a_phone_said(self):
+        for id, words, at in (("a", "go  on", 10_000), ("b", "go on", 20_000), ("c", "other", 20_000)):
+            self.now = at
+            self.said.begin("p", id, words, "1.2")
+        self.said.begin("p", "d", "go on", "3.4")
+        items = [{"who": who, "text": text, "at_ms": at} for who, text, at in
+                 (("me", "go on", 5_000), ("me", "go on", 10_300), ("agent", "go on", 20_100), ("me", "go\non", 20_100),
+                  ("me", "typed there", 20_200), ("me", "go on", 9_000_000))]
+        say.named([*items, {"who": "agent", "work": {}, "at_ms": 0}], self.said.of("1.2"))
+        self.assertEqual([i.get("said") for i in items], [None, "a", None, "b", None, None])
+
+
+STAND_IN = r'''
+import json, os, sys, time, tty
+kind, note = sys.argv[1], "%s/%d.json" % (sys.argv[2], os.getpid())
+tty.setraw(0)
+text, log = {"home": "a draft", "blanks": "   "}.get(kind, ""), open("log", "ab", 0)
+def status(word):
+    d = json.load(open(note)); d["status"] = word; open(note + "x", "w").write(json.dumps(d)); os.rename(note + "x", note)
+def draw():
+    rows = text.split("\n")
+    os.write(1, ("\x1b[?2004h\x1b[H\x1b[2J" + "─" * 60 + "\r\n❯\xa0" + "\r\n  ".join(rows) + "\r\n" + "─" * 60 + "\r\n  READY"
+                 + "\x1b[%d;%dH" % (1 + len(rows), 3 if kind == "home" else 3 + len(rows[-1]))).encode())
+draw()
+while True:
+    data = os.read(0, 65536)
+    log.write(data)
+    while not data.endswith(b"\x1b[201~") and b"\x1b[200~" in data:
+        more = os.read(0, 65536); log.write(more); data += more
+    if b"\x1b[200~" in data:
+        text += data.replace(b"\x1b[200~", b"").replace(b"\x1b[201~", b"").decode()
+        if kind == "meddle": text += "y"
+        if kind == "slow": time.sleep(1.8)
+        if kind == "quit": sys.exit()
+        if kind == "deaf": text = ""
+    elif data == b"\r" and kind != "keeps":
+        text = ""
+        status("busy")
+    draw()
+'''
+
+
+class Disturbed(test_terminal.Live):
+
+    def agent(self, kind="good", status="idle"):
+        folder = self.tmp / ".claude" / "sessions"
+        folder.mkdir(parents=True, exist_ok=True)
+        (self.tmp / "stand_in.py").write_text(STAND_IN)
+        who = self.pane("work", f"exec {sys.executable} -I {self.tmp}/stand_in.py {kind} {folder}")
+        self.note = folder / f"{who[1].split('.')[0]}.json"
+        self.note.write_text(json.dumps(test_terminal.note(who[1], str(uuid.uuid4()), status)))
+        return who
+
+    def say(self, who, text="Günaydın", id=None):
+        body = {"id": id or str(uuid.uuid4()), "pin": who[0], "process": who[1], "text": text}
+        return self.phone.ask("POST", "/v2/say", body)
+
+    def log(self):
+        return (self.tmp / "log").read_bytes()
+
+    def refused(self, answer, why):
+        self.assertEqual(answer, (409, {"version": 2, "error": "not_ready", "why": why}))
+        self.assertEqual(self.log(), b"")
+
+    def test_it_is_typed_once_and_then_sent(self):
+        who, id = self.agent(), str(uuid.uuid4())
+        text = "Günaydın, şğüİı 🐝\nikinci satır"
+        sent = (200, {"version": 2, "result": "sent"})
+        self.assertEqual(self.say(who, text, id), sent)
+        typed = b"\x1b[200~" + text.encode() + b"\x1b[201~\r"
+        self.assertEqual(self.log(), typed)
+        self.assertEqual(self.say(who, text, id), sent, "the same id again")
+        self.assertEqual(self.say(who, "another text", id)[0], 400)
+        self.assertEqual(self.say(who, "at work now")[1]["why"], "working")
+        self.assertEqual(self.log(), typed)
+        self.assertEqual(self.tmux("display-message", "-p", "-t", "work", "#{pane_width}x#{pane_height}"), "100x30")
+
+    def test_two_phones_at_once_do_not_mix(self):
+        who, got = self.agent(), []
+        threads = [threading.Thread(target=lambda n=n: got.append(self.say(who, f"text {n}"))) for n in range(3)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(sorted(status for status, _ in got), [200, 409, 409], got)   # each waits for the one before it
+        self.assertEqual(self.log().count(b"\r"), 1)
+
+    def test_the_same_message_while_it_is_still_typed(self):
+        """The line broke and the phone asks again, but the first request goes on, slowly. "Nothing was typed" would be wrong."""
+        wait = say.TURN_S
+        self.addCleanup(setattr, say, "TURN_S", wait)
+        say.TURN_S = 0.3
+        who, id, got = self.agent("slow"), str(uuid.uuid4()), []
+        first = threading.Thread(target=lambda: got.append(self.say(who, "hello", id)))
+        first.start()
+        time.sleep(0.5)
+        self.assertEqual(self.say(who, "another"), (409, {"version": 2, "error": "not_ready", "why": "unknown"}))
+        self.assertEqual(self.say(who, "hello", id), (503, {"version": 2, "error": "busy"}))
+        first.join()
+        sent = (200, {"version": 2, "result": "sent"})
+        self.assertEqual((got, self.say(who, "hello", id)), ([sent], sent))
+        self.assertEqual(self.log(), b"\x1b[200~hello\x1b[201~\r")
+
+    def test_somebody_at_the_computer_types_in_between(self):
+        who, id = self.agent("meddle"), str(uuid.uuid4())
+        for _ in range(2):
+            self.assertEqual(self.say(who, "hello", id), (200, {"version": 2, "result": "unknown"}))
+        self.assertEqual(self.log(), b"\x1b[200~hello\x1b[201~", "no Enter, and not a second time")
+        self.assertEqual(self.say(who, "more")[1]["why"], "draft")
+
+    def test_a_draft_at_the_computer_is_left_alone(self):
+        for kind in ("home", "blanks"):   # the cursor stands before the draft; only blanks are typed
+            with self.subTest(kind):
+                self.refused(self.say(self.agent(kind)), "draft")
+                self.tmux("kill-session", "-t", "work")
+
+    def test_what_nobody_sees_is_not_called_sent(self):
+        for kind, typed in (("deaf", b""), ("keeps", b"\r"), ("quit", b"")):
+            with self.subTest(kind):
+                who = self.agent(kind)
+                with contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(self.say(who, "hello"), (200, {"version": 2, "result": "unknown"}))
+                self.assertEqual(self.log(), b"\x1b[200~hello\x1b[201~" + typed)
+                self.tmux("kill-session", "-t", "work")
+                (self.tmp / "log").unlink()
+
+    def test_who_is_not_ready_gets_nothing(self):
+        who = self.agent(status="busy")
+        self.refused(self.say(who), "working")
+        for status, why in (("waiting", "question"), ("something new", "unknown"), (None, "unknown")):
+            self.note.write_text(json.dumps({**json.loads(self.note.read_text()), "status": status}))
+            self.refused(self.say(who), why)
+        self.note.write_text(json.dumps({**json.loads(self.note.read_text()), "status": "shell"}))
+        self.tmux("copy-mode", "-t", "work")
+        self.refused(self.say(who), "scrolled")
+        self.tmux("send-keys", "-t", "work", "-X", "cancel")
+        text = self.note.read_text()
+        self.note.unlink()
+        self.refused(self.say(who), "unknown")
+        self.note.write_text(text)
+        self.assertEqual(self.say(who)[1], {"version": 2, "result": "sent"})
+
+    def test_what_is_refused_types_nothing(self):
+        who = self.agent()
+        other = self.pane("other", "exec cat")
+        for text in ("", "a\x1b[A", "ş" * 8193, None):
+            self.assertEqual(self.say(who, text), (400, {"version": 2, "error": "bad_text"}))
+        self.assertEqual(self.say(who, id="x"), (400, {"version": 2, "error": "bad_request"}))
+        self.assertEqual(self.say((who[0], other[1])), (409, {"version": 2, "error": "agent_ended"}))
+        self.assertEqual(self.say(other), (409, {"version": 2, "error": "not_ready", "why": "unknown"}))
+        body = {"id": str(uuid.uuid4()), "pin": who[0], "process": who[1], "text": "x"}
+        self.assertEqual(self.phone.ask("POST", "/v2/say", body, headers={})[0], 401)
+        self.tmux("kill-session", "-t", "work")
+        self.assertEqual(self.say(who), (409, {"version": 2, "error": "changed"}))
+        self.assertEqual(self.log(), b"")
+
+
+class Api(BaseHTTPRequestHandler):
+    """As much of the API as Claude Code needs for an answer, and for a command that she must ask for."""
+
+    def log_message(self, format, *args):
+        pass
+
+    def do_HEAD(self):   # noqa: N802
+        self.send_response(200)
+        self.end_headers()
+
+    do_GET = do_HEAD
+
+    def do_POST(self):   # noqa: N802
+        said = json.loads(self.rfile.read(int(self.headers["Content-Length"])) or b"{}")
+        self.send_response(200)
+        self.end_headers()
+        if "messages" not in said or "count_tokens" in self.path:
+            self.wfile.write(b'{"input_tokens":1}')
+            return
+        last = said["messages"][-1]["content"]
+        text = last if isinstance(last, str) else " ".join(b.get("text", "") for b in last if b["type"] == "text")
+        tool = "please ring" in text and any(t["name"] == "Bash" for t in said.get("tools", []))
+        block = {"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": {}} if tool else {"type": "text", "text": ""}
+        given = json.dumps({"command": "touch rung", "description": "Ring"})
+        delta = {"type": "input_json_delta", "partial_json": given} if tool else {"type": "text_delta", "text": "Three tests pass."}
+        for event in (
+                {"type": "message_start", "message": {
+                    "id": "msg_1", "type": "message", "role": "assistant", "model": said.get("model"), "content": [],
+                    "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}}},
+                {"type": "content_block_start", "index": 0, "content_block": block},
+                {"type": "content_block_delta", "index": 0, "delta": delta}, {"type": "content_block_stop", "index": 0},
+                {"type": "message_delta", "delta": {"stop_reason": "tool_use" if tool else "end_turn", "stop_sequence": None},
+                 "usage": {"output_tokens": 5}}, {"type": "message_stop"}):
+            self.wfile.write(f"event: {event['type']}\ndata: {json.dumps(event)}\n\n".encode())
+
+
+@unittest.skipUnless(CLAUDE, "NOT RUN: no Claude Code here (CLAUDE_BIN)")
+class ClaudeCode(test_terminal.Live):
+    def status(self):
+        return [json.loads(f.read_text()).get("status") for f in (self.tmp / ".claude" / "sessions").glob("*.json")]
+
+    def until(self, *status):
+        end = time.monotonic() + 20
+        while time.monotonic() < end and self.status() not in [[s] for s in status]:
+            time.sleep(0.1)
+        self.assertIn(self.status(), [[s] for s in status], self.tmux("capture-pane", "-p", "-t", "work"))
+        time.sleep(0.7)
+
+    def start(self, **settings):
+        api = ThreadingHTTPServer(("127.0.0.1", 0), Api)
+        threading.Thread(target=api.serve_forever, daemon=True).start()
+        self.addCleanup(api.server_close)
+        self.addCleanup(api.shutdown)
+        work, key = (self.tmp / "w").resolve(), "none-" + "0" * 40
+        work.mkdir()
+        (self.tmp / ".claude").mkdir()
+        (self.tmp / ".claude" / "settings.json").write_text(json.dumps(
+            {"permissions": {"defaultMode": "default"}, **settings}))
+        (self.tmp / ".claude.json").write_text(json.dumps({
+            "hasCompletedOnboarding": True, "theme": "dark", "customApiKeyResponses": {"approved": [key[-20:]], "rejected": []},
+            "projects": {str(work): {"hasTrustDialogAccepted": True, "hasCompletedProjectOnboarding": True}}}))
+        who = self.pane("work", f"cd {work}; exec env -i HOME={self.tmp} PATH=/usr/bin:/bin TERM=xterm-256color LANG=en_US.UTF-8 "
+                        f"ANTHROPIC_API_KEY={key} ANTHROPIC_BASE_URL=http://127.0.0.1:{api.server_port} DISABLE_AUTOUPDATER=1 "
+                        f"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 {os.path.realpath(CLAUDE)}", 110, 32)
+        self.until("idle", "waiting")
+        return who, work
+
+    def test_a_talk_with_her(self):
+        who, work = self.start()
+        ids = []
+
+        def tell(text):
+            ids.append(str(uuid.uuid4()))
+            return self.phone.ask("POST", "/v2/say", {"id": ids[-1], "pin": who[0], "process": who[1], "text": text})
+
+        def talk(**more):
+            query = "&".join(f"{k}={v}" for k, v in sorted({"pin": who[0], "process": who[1], **more}.items()))
+            return self.phone.ask("GET", f"/v2/talk?{query}")
+        if self.status() == ["waiting"]:   # some versions begin with a question of their own
+            self.assertEqual(tell("hello")[1].get("why"), "question")
+            self.tmux("send-keys", "-t", "work", "Escape")
+            self.until("idle")
+        empty = talk()[1]["data"]
+        self.assertEqual((empty["items"], empty["more"]), ([], False))
+        ids.clear()
+        texts = ["Günaydın, şğüİı 🐝\nikinci satır", "\n".join(f"line {n} " + "x" * 60 for n in range(40)), "word " * 150, "! wichtig"]
+        for text in texts:
+            self.assertEqual(tell(text), (200, {"version": 2, "result": "sent"}), self.tmux("capture-pane", "-p", "-t", "work"))
+            self.until("idle")
+        self.assertEqual(talk(after=empty["cursor"])[1]["error"], "changed", "with the first word begins the record")
+        self.assertEqual(tell("please ring")[0], 200)
+        self.until("waiting")
+        self.assertEqual(tell("yes")[1], {"version": 2, "error": "not_ready", "why": "question"})
+        time.sleep(0.5)
+        self.assertFalse((work / "rung").exists(), "the words of a phone answered a question")
+        data = talk()[1]["data"]
+        mine = [i for i in data["items"] if i["who"] == "me"]
+        self.assertEqual([i["text"] for i in mine], [t.strip() for t in texts] + ["please ring"])
+        self.assertEqual([i.get("said") for i in mine], ids[:5])
+        self.assertEqual({i["text"] for i in data["items"] if i["who"] == "agent"}, {"Three tests pass."})
+        self.assertEqual(data["doing"]["steps"], [{"tool": "Bash", "title": "Ring", "ok": None}])
+
+    def test_no_from_the_phone_and_no_at_the_desk(self):
+        """The hook inside Claude Code itself. A yes is for a person: no test may give it to her."""
+        program = Path(__file__).parent.parent / "server" / "kovan-app"
+        command = f"{sys.executable} -B {program} --state-dir {self.tmp}/phones hook claude"
+        who, work = self.start(**ask.settings(command))
+        if self.status() == ["waiting"]:
+            self.tmux("send-keys", "-t", "work", "Escape")
+            self.until("idle")
+
+        def post(path, **body):
+            return self.phone.ask("POST", path, {"id": str(uuid.uuid4()), "pin": who[0], "process": who[1], **body})
+
+        def question():
+            self.assertEqual(post("/v2/say", text="please ring")[1].get("result"), "sent")
+            end = time.monotonic() + 10
+            while time.monotonic() < end:
+                q = self.phone.ask("GET", "/v2/agents")[1]["data"]["sessions"][0]["panes"][0]["reach"]["question"]
+                if q:
+                    self.until("waiting")
+                    return q
+            self.fail(self.tmux("capture-pane", "-p", "-t", "work"))
+        self.assertEqual(post("/v2/say", text="hello")[0], 200)
+        self.until("idle")
+        q = question()
+        self.assertEqual((q["command"], q["detail"], q["answerable"]), ("touch rung", "Ring", True))
+        self.assertEqual(post("/v2/answer", hash=q["hash"], n=2), (200, {"version": 2, "result": "sent"}))
+        self.until("idle")
+        self.assertIn("No, answered on the phone.", self.tmux("capture-pane", "-p", "-t", "work"))
+        q = question()
+        self.tmux("send-keys", "-t", "work", "Escape")
+        time.sleep(0.5)
+        self.assertEqual(post("/v2/answer", hash=q["hash"], n=2), (409, {"version": 2, "error": "question_changed", "by": "desk"}))
+        self.assertFalse((work / "rung").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

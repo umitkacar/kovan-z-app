@@ -7,12 +7,16 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		4ED229F6365248D863AA0399 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F204A4AEF4A3B066E85B3289 /* Assets.xcassets */; };
 		798BB9649C285CED30C65E11 /* KovanKit in Frameworks */ = {isa = PBXBuildFile; productRef = 0305FFCD8AF43FAAA584F047 /* KovanKit */; };
+		811DB0E15D87A324EF5F59E7 /* KovanTerminal in Frameworks */ = {isa = PBXBuildFile; productRef = EED472C33ECA7245BE04D2BD /* KovanTerminal */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		83CAF3396936924AA2BB3EAA /* KovanTerminal */ = {isa = PBXFileReference; lastKnownFileType = folder; name = KovanTerminal; path = KovanTerminal; sourceTree = SOURCE_ROOT; };
 		C36FFDC95D90370C69763BEA /* KovanApp.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = KovanApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E270A973D477C0DEF3570559 /* KovanKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = KovanKit; path = KovanKit; sourceTree = SOURCE_ROOT; };
+		F204A4AEF4A3B066E85B3289 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -33,6 +37,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				798BB9649C285CED30C65E11 /* KovanKit in Frameworks */,
+				811DB0E15D87A324EF5F59E7 /* KovanTerminal in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -43,6 +48,7 @@
 			isa = PBXGroup;
 			children = (
 				E270A973D477C0DEF3570559 /* KovanKit */,
+				83CAF3396936924AA2BB3EAA /* KovanTerminal */,
 			);
 			name = Packages;
 			sourceTree = "<group>";
@@ -50,6 +56,7 @@
 		41B50E10422996F7F21DF240 = {
 			isa = PBXGroup;
 			children = (
+				F204A4AEF4A3B066E85B3289 /* Assets.xcassets */,
 				F6C29EB37E1F2F847B367F1D /* KovanApp */,
 				2D30897184D829848D66FC99 /* Packages */,
 				9EA1267C0DB5C9E074395756 /* Products */,
@@ -72,6 +79,7 @@
 			buildConfigurationList = 7C8EB0447271A205D6A933DD /* Build configuration list for PBXNativeTarget "KovanApp" */;
 			buildPhases = (
 				1E5B807E194223AB3240837F /* Sources */,
+				13D50322A64CE04013B4687B /* Resources */,
 				D285196F4F9428188554AE76 /* Frameworks */,
 			);
 			buildRules = (
@@ -84,6 +92,7 @@
 			name = KovanApp;
 			packageProductDependencies = (
 				0305FFCD8AF43FAAA584F047 /* KovanKit */,
+				EED472C33ECA7245BE04D2BD /* KovanTerminal */,
 			);
 			productName = KovanApp;
 			productReference = C36FFDC95D90370C69763BEA /* KovanApp.app */;
@@ -116,6 +125,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				532527F755CEC516EAC5F969 /* XCLocalSwiftPackageReference "KovanKit" */,
+				82ED4D5293566ECF8E811059 /* XCLocalSwiftPackageReference "KovanTerminal" */,
 			);
 			preferredProjectObjectVersion = 77;
 			projectDirPath = "";
@@ -125,6 +135,17 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		13D50322A64CE04013B4687B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4ED229F6365248D863AA0399 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		1E5B807E194223AB3240837F /* Sources */ = {
@@ -207,22 +228,24 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "KovanApp-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = KOVAN;
-				INFOPLIST_KEY_NSCameraUsageDescription = "KOVAN scans the pairing QR code shown on your Mac.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "KOVAN connects to the KOVAN server on your Mac over your local network.";
+				INFOPLIST_KEY_CFBundleDisplayName = "Hive-Z";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Hive-Z scans the pairing QR code shown on your computer.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Hive-Z opens only for you, because this phone may type on your computer.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Hive-Z connects to your own computer over your local network.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				KOVAN_APP_ID = dev.kovan.app;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.kovan.app;
+				MARKETING_VERSION = 0.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(KOVAN_APP_ID)";
 				PRODUCT_NAME = KOVAN;
 				SDKROOT = iphoneos;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -235,22 +258,24 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "KovanApp-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = KOVAN;
-				INFOPLIST_KEY_NSCameraUsageDescription = "KOVAN scans the pairing QR code shown on your Mac.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "KOVAN connects to the KOVAN server on your Mac over your local network.";
+				INFOPLIST_KEY_CFBundleDisplayName = "Hive-Z";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Hive-Z scans the pairing QR code shown on your computer.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Hive-Z opens only for you, because this phone may type on your computer.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Hive-Z connects to your own computer over your local network.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				KOVAN_APP_ID = dev.kovan.app;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.kovan.app;
+				MARKETING_VERSION = 0.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(KOVAN_APP_ID)";
 				PRODUCT_NAME = KOVAN;
 				SDKROOT = iphoneos;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -344,12 +369,20 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = KovanKit;
 		};
+		82ED4D5293566ECF8E811059 /* XCLocalSwiftPackageReference "KovanTerminal" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = KovanTerminal;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		0305FFCD8AF43FAAA584F047 /* KovanKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = KovanKit;
+		};
+		EED472C33ECA7245BE04D2BD /* KovanTerminal */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = KovanTerminal;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

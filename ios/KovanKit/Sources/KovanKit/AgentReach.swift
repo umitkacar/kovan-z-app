@@ -1,0 +1,153 @@
+import Foundation
+
+/// Which agent: KOVAN's pin of the pane and the program that runs in it. A pane outlives its agents, so only both
+/// together name one. The two texts are the computer's own; the phone compares them and sends them back unread.
+public struct AgentID: Hashable, Codable, Sendable {
+    public let pin: String
+    /// Nil: the computer is not certain which program runs there. Then nothing is typed.
+    public let process: String?
+
+    public init(pin: String, process: String?) {
+        self.pin = pin
+        self.process = process
+    }
+}
+
+/// What a phone can do with an agent beside seeing her state. Contract version 2 adds it to a pane as `reach`;
+/// a version 1 pane has none.
+public struct AgentReach: Equatable, Sendable, Decodable {
+    /// Why nobody can type to her from here. A word this app does not know reads as `.unknown`.
+    public enum Refusal: String, Sendable, Decodable {
+        /// Her window has more panes, and keys could reach another one.
+        case split
+        /// The owner of the server allows nobody to type.
+        case managed
+        /// The program in the pane is not certain.
+        case noProcess = "no_process"
+        /// The KOVAN on the computer is too old for it.
+        case oldCore = "old_core"
+        /// This phone was paired only to look (contract version 1). The phone says it, no computer sends it.
+        case oldPairing = "old_pairing"
+        case unknown
+
+        public init(from decoder: Decoder) throws {
+            self = Refusal(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+        }
+    }
+
+    public let agent: AgentID
+    /// Her own record of the talk was found, and it is hers for certain.
+    public let talk: Bool
+    /// Nil: typing is possible.
+    public let refusal: Refusal?
+    /// A question stands on her screen: a message now would answer it. True also when it could not be read.
+    public let asks: Bool
+    /// The question itself, when the computer can name it and this app can read it.
+    public let question: Question?
+    /// The last lines of her screen while she waits, for a question that nobody could name.
+    public let screen: [String]
+
+    /// Keys can go to her terminal. A message needs more: see `asks`.
+    public var canType: Bool { refusal == nil && !agent.pin.isEmpty && !(agent.process ?? "").isEmpty }
+
+    public init(agent: AgentID, talk: Bool, refusal: Refusal? = nil, asks: Bool = false, question: Question? = nil, screen: [String] = []) {
+        self.agent = agent
+        self.talk = talk
+        self.refusal = refusal
+        self.asks = asks || question != nil
+        self.question = question
+        self.screen = screen
+    }
+
+    enum CodingKeys: String, CodingKey { case pin, process, talk, refusal, question, screen }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        agent = AgentID(pin: try c.decode(String.self, forKey: .pin), process: try c.decodeIfPresent(String.self, forKey: .process))
+        // Only a JSON true opens a talk.
+        talk = (try? c.decodeIfPresent(Bool.self, forKey: .talk)) == true
+        // A refusal that cannot be read is still a refusal.
+        refusal = c.contains(.refusal) && !((try? c.decodeNil(forKey: .refusal)) ?? false)
+            ? (try? c.decode(Refusal.self, forKey: .refusal)) ?? .unknown : nil
+        // A question that is there and cannot be read is still a question: nobody writes a message over it.
+        asks = c.contains(.question) && !((try? c.decodeNil(forKey: .question)) ?? false)
+        question = try? c.decodeIfPresent(Question.self, forKey: .question)
+        screen = (try? c.decodeIfPresent([String].self, forKey: .screen)) ?? []
+    }
+}
+
+/// A question an agent asks, as data. An answer names its `hash`, so it can never reach another question.
+public struct Question: Equatable, Sendable, Decodable, Identifiable {
+    public struct Choice: Equatable, Sendable, Decodable, Identifiable {
+        public enum Role: String, Sendable, Decodable {
+            case allow, always, deny, other
+            public init(from decoder: Decoder) throws {
+                self = Role(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .other
+            }
+        }
+        public let n: Int
+        public let label: String
+        public let role: Role
+        public var id: Int { n }
+
+        public init(n: Int, label: String, role: Role) {
+            self.n = n
+            self.label = label
+            self.role = role
+        }
+    }
+
+    public let hash: String
+    public let title: String
+    /// Her own words about it. She can write anything over any command, so it is never the head of a question.
+    public let detail: String?
+    /// The command she wants to run, whole. An allowed command is one the person could read.
+    public let command: String?
+    /// The computer sent only the beginning of the command.
+    public let isCut: Bool
+    /// The computer put something else in the place of signs that cannot be shown.
+    public let isAltered: Bool
+    /// False: the computer cannot carry an answer to this question. Only the terminal can.
+    public let isAnswerable: Bool
+    public let choices: [Choice]
+    public var id: String { hash }
+
+    /// Everything on the glass is, sign for sign, what she asked. A text with hidden signs looks different from what it
+    /// says, and nobody can allow what cannot be read.
+    public var canBeAllowed: Bool {
+        guard !isCut, !isAltered else { return false }
+        return ([title, detail, command].compactMap { $0 } + choices.map(\.label)).allSatisfy {
+            TalkText.clean($0) == $0.replacingOccurrences(of: "\t", with: "    ")
+        }
+    }
+
+    /// The choices that may go from here. To a question that nobody can read whole there is only a no: a choice of a
+    /// kind that this app does not know could be a yes.
+    public var open: [Choice] { !isAnswerable ? [] : canBeAllowed ? choices : choices.filter { $0.role == .deny } }
+
+    public init(hash: String, title: String, detail: String? = nil, command: String? = nil, isCut: Bool = false, isAltered: Bool = false, isAnswerable: Bool = true,
+                choices: [Choice]) {
+        (self.isCut, self.isAltered, self.isAnswerable) = (isCut, isAltered, isAnswerable)
+        self.hash = hash
+        self.title = title
+        self.detail = detail
+        self.command = command
+        self.choices = choices
+    }
+
+    enum CodingKeys: String, CodingKey { case hash, title, detail, command, choices, answerable, isAltered = "command_altered", isCut = "command_cut" }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        hash = try c.decode(String.self, forKey: .hash)
+        title = try c.decode(String.self, forKey: .title)
+        detail = try c.decodeIfPresent(String.self, forKey: .detail)
+        command = try c.decodeIfPresent(String.self, forKey: .command)
+        choices = try c.decode([Choice].self, forKey: .choices)
+        // A command is whole and as she wrote it only when the computer says both.
+        isCut = command != nil && (try? c.decode(Bool.self, forKey: .isCut)) != false
+        isAltered = command != nil && (try? c.decode(Bool.self, forKey: .isAltered)) != false
+        // Only a computer that says so takes an answer.
+        isAnswerable = (try? c.decodeIfPresent(Bool.self, forKey: .answerable)) == true
+    }
+}

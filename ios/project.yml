@@ -11,6 +11,8 @@ options:
 packages:
   KovanKit:
     path: KovanKit
+  KovanTerminal:
+    path: KovanTerminal
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -23,22 +25,30 @@ targets:
     sources:
       - path: KovanApp
         type: syncedFolder
+      # Named here so that the target gets a Resources phase. Without one, every asset catalog,
+      # also those inside KovanApp/, is left out of the app and the build still succeeds.
+      - path: Assets.xcassets
     dependencies:
       - package: KovanKit
+      - package: KovanTerminal
     settings:
       base:
         PRODUCT_NAME: KOVAN
-        PRODUCT_BUNDLE_IDENTIFIER: dev.kovan.app
-        MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        # Two identities: the one of a build over the cable, and the one of the stores (scripts/archive-ios.sh). A name of
+        # our own, because PRODUCT_BUNDLE_IDENTIFIER on the command line would give every package the same one.
+        KOVAN_APP_ID: dev.kovan.app
+        PRODUCT_BUNDLE_IDENTIFIER: $(KOVAN_APP_ID)
+        MARKETING_VERSION: "0.2.0"
+        CURRENT_PROJECT_VERSION: "2"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: KovanApp-Info.plist
-        INFOPLIST_KEY_CFBundleDisplayName: KOVAN
+        INFOPLIST_KEY_CFBundleDisplayName: Hive-Z
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
-        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
-        INFOPLIST_KEY_NSCameraUsageDescription: "KOVAN scans the pairing QR code shown on your Mac."
-        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "KOVAN connects to the KOVAN server on your Mac over your local network."
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_NSCameraUsageDescription: "Hive-Z scans the pairing QR code shown on your computer."
+        INFOPLIST_KEY_NSFaceIDUsageDescription: "Hive-Z opens only for you, because this phone may type on your computer."
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Hive-Z connects to your own computer over your local network."
         TARGETED_DEVICE_FAMILY: "1"
         ENABLE_PREVIEWS: YES
         SWIFT_EMIT_LOC_STRINGS: YES

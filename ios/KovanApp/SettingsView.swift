@@ -3,44 +3,162 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject var model: AppModel
+    @EnvironmentObject private var language: LanguageChoice
+    @AppStorage(Owner.asks) private var asks = false
+    @AppStorage(Sounds.areOn) private var sounds = true
+    @AppStorage(Appearance.key) private var appearance = Appearance.phone
+    private static let privacyPolicy = URL(string: "https://github.com/umitkacar/kovan-app/blob/main/docs/privacy.md")!
+
+    var body: some View {
+        Form {
+            if let p = model.pairing {
+                Section {
+                    ComputerCard(pairing: p)
+                    NavigationLink { ConnectionDetails() } label: { Text("Connection details") }
+                }
+                .waxRows()
+            }
+            if model.pairing?.canType == true {
+                Section {
+                    Toggle("Ask who it is when Hive-Z opens", isOn: Binding(get: { asks }, set: { wanted in
+                        guard !wanted else { return asks = true }
+                        // Only the owner takes the door away.
+                        Task { if await Owner.isThere() { asks = false } }
+                    }))
+                } footer: {
+                    Text("Face ID or the passcode of this phone. So a phone that somebody else picks up writes nothing on your computer.")
+                }
+                .waxRows()
+            }
+            Section {
+                Toggle("Sounds", isOn: $sounds)
+                    .onChange(of: sounds) { _, on in if on { Sounds.shared.play(.honey) } }
+            } footer: {
+                Text("While the app is open, the hive calls when an agent needs you. The silent switch of the phone counts.")
+            }
+            .waxRows()
+            Section {
+                Picker("Language", selection: $language.language) {
+                    Text("As the phone").tag(AppLanguage.phone)
+                    // Each language by its own name, so that a person finds it in any other.
+                    Text(verbatim: "English").tag(AppLanguage.english)
+                    Text(verbatim: "Türkçe").tag(AppLanguage.turkish)
+                }
+                Picker(selection: $appearance) {
+                    Text("Automatic").tag(Appearance.phone)
+                    Text("Day").tag(Appearance.day)
+                    Text("Night").tag(Appearance.night)
+                } label: {
+                    Text("Appearance")
+                }
+            }
+            .waxRows()
+            Section {
+                NavigationLink { HelpView() } label: { Text("Help") }
+                Link("Privacy policy", destination: Self.privacyPolicy)
+            }
+            .waxRows()
+        }
+        .hiveGround()
+        .navigationTitle("Settings")
+    }
+}
+
+/// The computer this phone belongs to: awake or asleep, seen when, and what the phone may do there.
+private struct ComputerCard: View {
+    @EnvironmentObject var model: AppModel
+    let pairing: Pairing
+
+    private var isLive: Bool { model.link == .live }
+
+    var body: some View {
+        HStack(spacing: 14) {
+            BeeCharacterView(character: isLive ? .queen : .queenAsleep, kind: .scout, still: true)
+                .frame(width: 84, height: 84)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: clean(pairing.name))
+                    .font(.system(.title3, design: .rounded).weight(.bold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(2)
+                HStack(spacing: 6) {
+                    Circle().fill(Theme.color(isLive ? .leaf : .coral)).frame(width: 8, height: 8).accessibilityHidden(true)
+                    Text(verbatim: [model.linkText, model.lastGood?.timeText(.shortened)].compactMap { $0 }.joined(separator: " · "))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.color(isLive ? .leaf : .coral))
+                }
+                typing.font(.footnote).foregroundStyle(Theme.textSecondary)
+            }
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// What this phone may do is decided at the pairing: only a phone with a key can type.
+    private var typing: Text {
+        pairing.key == nil
+            ? Text("This phone only watches. To type, it needs a newer server on the computer and a new pairing.")
+            : Text("This phone reads and types. What you type goes to the agent on your computer.")
+    }
+}
+
+/// Numbers for the day something is wrong, and the way out.
+struct ConnectionDetails: View {
+    @EnvironmentObject var model: AppModel
     @State private var confirm = false
 
     var body: some View {
         Form {
             if let p = model.pairing {
-                Section("Paired Mac") {
-                    LabeledContent("Name", value: clean(p.name))
-                    LabeledContent("Address", value: p.address)
-                    LabeledContent("Certificate") {
-                        Text(p.fp.prefix(16) + "…").font(.caption.monospaced())
+                Group {
+                    Section {
+                        LabeledContent("Address", value: model.way?.text ?? p.address)
+                        if let way = model.way {
+                            LabeledContent("Way") { way.kind.words.foregroundStyle(Theme.textSecondary) }
+                        }
+                        LabeledContent("Certificate") {
+                            Text(verbatim: p.fp.prefix(16) + "…").font(.caption.monospaced())
+                        }
+                        LabeledContent("Device ID", value: clean(p.deviceID))
+                        LabeledContent("Connection", value: model.linkText)
+                        if let t = model.lastGood {
+                            LabeledContent("Last reading", value: t.timeText(.standard))
+                        }
                     }
-                    LabeledContent("Device ID", value: clean(p.deviceID))
-                }
-                Section("Status") {
-                    LabeledContent("Link", value: linkText)
-                    if let t = model.lastGood {
-                        LabeledContent("Last reading", value: t.formatted(date: .omitted, time: .standard))
+                    Section {
+                        Button("Unpair this phone", role: .destructive) { confirm = true }
+                    } footer: {
+                        Text("To cut this phone off on the Mac as well, run `kovan-app revoke` there.")
                     }
                 }
-                Section {
-                    Text("This app only reads. It never types into a pane.").font(.caption).foregroundStyle(.secondary)
-                    Button("Unpair this phone", role: .destructive) { confirm = true }
-                } footer: {
-                    Text("To cut this phone off on the Mac as well, run `kovan-app revoke` there.")
-                }
+                .waxRows()
             }
         }
-        .navigationTitle("Settings")
+        .hiveGround()
+        .navigationTitle("Connection details")
+        .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("Forget the pairing on this phone?", isPresented: $confirm, titleVisibility: .visible) {
             Button("Unpair", role: .destructive) { model.unpair() }
         }
     }
+}
 
+private extension Address.Kind {
+    var words: Text {
+        switch self {
+        case .wifi: Text("Wi-Fi")
+        case .tailscale: Text(verbatim: "Tailscale")
+        case .other: Text("Direct", comment: "The way to the computer: neither Wi-Fi nor Tailscale")
+        }
+    }
+}
+
+private extension AppModel {
     var linkText: String {
-        switch model.link {
-        case .starting: return "Connecting"
-        case .live: return "Live"
-        case .unreachable: return "Mac unreachable"
+        switch link {
+        case .starting: return String(localized: "Connecting")
+        case .live: return String(localized: "Live", comment: "The connection to the Mac works now")
+        case .unreachable: return String(localized: "Mac unreachable")
         case .failing(let t): return t
         }
     }

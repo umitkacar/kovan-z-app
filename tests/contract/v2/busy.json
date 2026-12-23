@@ -1,0 +1,10 @@
+{
+ "reply": {
+  "body": {
+   "error": "busy",
+   "version": 2
+  },
+  "status": 503
+ },
+ "when": "say: this very message is still being typed. Ask again with the same id"
+}

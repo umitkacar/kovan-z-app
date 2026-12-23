@@ -1,0 +1,10 @@
+{
+ "reply": {
+  "body": {
+   "error": "repeated",
+   "version": 2
+  },
+  "status": 401
+ },
+ "when": "the same random word again, or a request from before the start of the host"
+}

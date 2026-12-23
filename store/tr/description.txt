@@ -1,0 +1,23 @@
+Kod yazan ajanlarınız bilgisayarınızda çalışır. Kovan-Z onları iPhone'unuzda tek kovanın arıları olarak gösterir.
+
+KRALİÇEYE BİR BAKIŞ YETER
+Uygulamayı açar açmaz bilirsiniz: bekleyen yoksa sakindir, bir ajan sizi bekliyorsa çağırır, bilgisayara ulaşılamıyorsa uyur. Uygulama açıkken çağırır; bildirimler henüz yok. Her işçi arı bir ajanınızdır: çalışırken uçar, işi bitince balla döner.
+
+TEK DOKUNUŞLA YANITLAYIN
+Claude Code izin istediğinde komutun tamamını okur, İzin ver ya da Reddet düğmesine dokunursunuz. Yanıtınız yalnız o soruya gider. Soru bu arada değiştiyse hiçbir şey gönderilmez.
+
+GERÇEK TERMİNAL
+Bir arıya dokunun, terminaline bakın: canlı ve kendi renkleriyle. Oradan yazın; Enter, oklar, Esc ve Ctrl ekranda hazır. Bütün genişlik için telefonu yan çevirin.
+
+AJANINIZLA KONUŞUN
+Claude Code ile yaptığınız konuşmayı da okursunuz: yazdıklarınızı, yanıtlarını ve tek satırda yaptığı işi. Sıradaki mesajı yazın ya da yanıtı sesli dinleyin. Göndermedikleriniz saklanır.
+
+ARADA KİMSE YOK
+Telefon kendi bilgisayarınızla konuşur: evde Wi-Fi, dışarıda Tailscale üzerinden. Hesap yok, bize ait bir sunucu yok, reklam yok, izleme yok. Telefon bir kez, bir kod ve karşılaştırdığınız altı rakamla eşleşir. Kovan-Z açılırken Face ID sorabilir. Kaybolan telefonun erişimi tek komutla kesilir.
+
+GEREKENLER
+Ücretsiz ve açık kaynaklı KOVAN'ın kurulu olduğu bir Mac ya da Linux bilgisayar ve bu uygulamanın kaynak koduyla gelen küçük sunucu. İkisi de bilgisayarınızda çalışır. İzin ver ve Reddet için Claude Code'a bir ayar eklenir; sunucu onu sizin için yazar. Rehber sizi adım adım götürür.
+
+Türkçe ve İngilizce. Kovan-Z açık kaynaklıdır, Apache 2.0 lisansıyla sunulur.
+
+Claude Code, Anthropic'in ürünüdür. Kovan-Z ondan bağımsızdır.

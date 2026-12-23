@@ -1,0 +1,349 @@
+import KovanKit
+import SwiftUI
+
+/// What I wrote, in honey, at the right.
+struct MyWords: View {
+    let text: String
+
+    var body: some View {
+        HStack {
+            Spacer(minLength: 56)
+            Text(verbatim: TalkText.clean(text))
+                .font(.body)
+                .foregroundStyle(Color(red: 0.16, green: 0.10, blue: 0.03))
+                .lineSpacing(3)
+                .textSelection(.enabled)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(
+                    LinearGradient(colors: [Color(red: 0.96, green: 0.65, blue: 0.14), Color(red: 0.87, green: 0.56, blue: 0.08)],
+                                   startPoint: .top, endPoint: .bottom),
+                    in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6,
+                                               topTrailingRadius: 20, style: .continuous))
+        }
+    }
+}
+
+/// Her work in one line; a tap opens the steps.
+struct WorkLine: View {
+    let work: TalkWork
+    @State private var open = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if work.steps.isEmpty {
+                line
+            } else {
+                Button { withAnimation(reduceMotion ? nil : Theme.arrive) { open.toggle() } } label: { line }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(open ? Text("Hides the steps") : Text("Shows the steps"))
+            }
+            if open {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(Array(work.steps.enumerated()), id: \.offset) { _, step in
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(verbatim: clean(step.tool)).fontWeight(.semibold)
+                                .foregroundStyle(step.ok == false ? Theme.danger : Theme.textPrimary)
+                            Text(verbatim: clean(step.title)).foregroundStyle(Theme.textSecondary).lineLimit(3)
+                        }
+                        .font(.system(.footnote, design: .monospaced))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                .padding(.leading, 46)
+                .padding(.trailing, 16)
+                .padding(.bottom, 14)
+                .transition(.opacity)
+            }
+        }
+        .background(Theme.cellFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.cellStroke.opacity(0.6)))
+    }
+
+    private var line: some View {
+        HStack(spacing: 12) {
+            Image(systemName: work.failed > 0 ? "exclamationmark" : "checkmark")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(work.failed > 0 ? Theme.danger : Theme.color(.leaf))
+                .frame(width: 18)
+                .accessibilityHidden(true)
+            Text(verbatim: work.summary)
+                .font(.subheadline)
+                .foregroundStyle(Theme.textPrimary)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if !work.steps.isEmpty {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.textSecondary)
+                    .rotationEffect(.degrees(open ? 90 : 0))
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+    }
+
+}
+
+private extension TalkWork {
+    /// "12 files read · 2 edited"
+    var summary: String {
+        let work = self
+        var parts: [String] = []
+        if work.read > 0 { parts.append(String(localized: "\(work.read) files read", comment: "What an agent did, in one line")) }
+        if work.edited > 0 { parts.append(String(localized: "\(work.edited) edited", comment: "Files. What an agent did, in one line")) }
+        if work.ran > 0 { parts.append(String(localized: "\(work.ran) commands run", comment: "What an agent did, in one line")) }
+        if work.other > 0 { parts.append(String(localized: "\(work.other) other steps", comment: "What an agent did, in one line")) }
+        if work.failed > 0 { parts.append(String(localized: "\(work.failed) failed", comment: "Steps. What an agent did, in one line")) }
+        return parts.isEmpty ? String(localized: "At work", comment: "An agent's work without numbers yet") : parts.joined(separator: " · ")
+    }
+}
+
+/// What she does at this moment: the step that runs, and what she has done before it. It moves a little, because it
+/// is alive; at the next reading it may be gone.
+struct NowLine: View {
+    let activity: TalkRoom.Activity
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Pulse()
+            VStack(alignment: .leading, spacing: 2) {
+                switch activity {
+                case .thinking:
+                    Text("She is thinking").font(.subheadline.weight(.medium)).foregroundStyle(Theme.textPrimary)
+                case .work(let work):
+                    if let step = work.steps.last(where: { $0.ok == nil }) ?? work.steps.last {
+                        Text(verbatim: "\(clean(step.tool))  \(clean(step.title))")
+                            .font(.system(.footnote, design: .monospaced).weight(.medium))
+                            .foregroundStyle(Theme.textPrimary)
+                            .lineLimit(2)
+                    }
+                    // One step alone is still running: "1 command run" would be too early.
+                    if work.steps.count != 1 {
+                        Text(verbatim: work.summary).font(.footnote).monospacedDigit().foregroundStyle(Theme.textSecondary)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 4)
+        .frame(minHeight: 44)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.updatesFrequently)
+    }
+
+    /// Three cells that light up one after the other, twice a second. Still under Reduce Motion and in Low Power Mode.
+    private struct Pulse: View {
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            let still = reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled
+            TimelineView(.periodic(from: .now, by: still ? 3600 : 0.5)) { time in
+                let lit = still ? nil : Int(time.date.timeIntervalSinceReferenceDate * 2) % 3
+                HStack(spacing: 3) {
+                    ForEach(0..<3, id: \.self) { cell in
+                        Hexagon().fill(Theme.accent.opacity(lit == nil || lit == cell ? 1 : 0.3)).frame(width: 9, height: 10.4)
+                    }
+                }
+            }
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+/// Everything below this line is new to me.
+struct UnreadMark: View {
+    var body: some View {
+        HStack(spacing: 10) {
+            line
+            Text("New").font(.caption.weight(.semibold)).foregroundStyle(Theme.color(.honey))
+            line
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("New from here")
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private var line: some View { Rectangle().fill(Theme.accent.opacity(0.5)).frame(height: 1) }
+}
+
+struct TimeMark: View {
+    let date: Date
+
+    var body: some View {
+        Text(date, format: Calendar.current.isDateInToday(date) ? .dateTime.hour().minute() : .dateTime.day().month().hour().minute())
+            .font(.footnote)
+            .monospacedDigit()
+            .foregroundStyle(Theme.textSecondary)
+            .frame(maxWidth: .infinity)
+    }
+}
+
+/// She stands still until somebody answers, and the app cannot do it from here: nobody could name the question, or the
+/// reading is old. It shows what is known and leads to the terminal.
+struct WaitingCard: View {
+    let question: Question?
+    /// The last lines of her screen, for a question that nobody could name.
+    let screen: [String]
+    let openTerminal: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(verbatim: question.map { TalkText.clean($0.title) } ?? String(localized: "She waits for your answer."))
+                .font(.system(.title3, design: .rounded).weight(.semibold))
+                .foregroundStyle(Theme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if let detail = question?.detail, !detail.isEmpty {
+                Text(verbatim: TalkText.clean(detail)).font(.subheadline).foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let command = question?.command, !command.isEmpty {
+                CodeCard(text: TalkText.clean(command), command: true)
+            } else if question == nil, !screen.isEmpty {
+                CodeCard(text: screen.map(clean).joined(separator: "\n"))
+            }
+            Button(action: openTerminal) { Text("Answer in the terminal") }.buttonStyle(HoneyButtonStyle())
+        }
+        .padding(16)
+        .background(Theme.color(.coral).opacity(0.16), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(Theme.cellFill, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.color(.coral), lineWidth: 1.5))
+    }
+}
+
+/// My message between the phone and the agent. It says "sent" only when the computer said so.
+struct OutgoingWords: View {
+    let text: String
+    let fate: TalkRoom.Fate
+    let takeBack: () -> Void
+    let openTerminal: () -> Void
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 6) {
+            MyWords(text: text).opacity(fate == .sending ? 0.75 : 1)
+            Label { Text(verbatim: words).multilineTextAlignment(.trailing) } icon: { Image(systemName: symbol) }
+                .font(.footnote)
+                .foregroundStyle(failed ? Theme.danger : Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 20) {
+                if fate == .uncertain { action(Text("Open the terminal"), openTerminal) }
+                switch fate {
+                case .waiting: action(Text("Take back"), takeBack)
+                case .failed, .uncertain: action(Text("Back to the text field"), takeBack)
+                case .sending, .unsure, .sent: EmptyView()
+                }
+            }
+            .padding(.top, -6)
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    private func action(_ title: Text, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            title.font(.footnote.weight(.semibold)).foregroundStyle(Theme.color(.honey)).frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var failed: Bool { if case .failed = fate { return true } else { return false } }
+
+    private var symbol: String {
+        switch fate {
+        case .waiting: return "clock"
+        case .sending: return "arrow.up"
+        case .sent: return "checkmark"
+        case .unsure, .uncertain: return "questionmark.circle"
+        case .failed: return "exclamationmark.triangle.fill"
+        }
+    }
+
+    private var words: String {
+        switch fate {
+        case .waiting(.question): return String(localized: "Goes when her question is answered")
+        case .waiting(.draft): return String(localized: "Waits: somebody is writing at the computer")
+        case .waiting(.scrolled): return String(localized: "Waits: somebody is looking back at the computer")
+        case .waiting: return String(localized: "Goes when she is ready")
+        case .sending: return String(localized: "On its way", comment: "My message is being handed over")
+        case .sent: return String(localized: "Sent")
+        case .unsure: return String(localized: "Not sure yet whether it arrived")
+        case .uncertain: return String(localized: "It may have arrived. Look at the terminal before you send it again.")
+        case .failed(.ended): return String(localized: "Nothing was sent. This agent has ended.")
+        case .failed(.changed): return String(localized: "Nothing was sent. Something else runs there now.")
+        case .failed(.badText): return String(localized: "Nothing was sent. The text is too long or holds signs that cannot be typed.")
+        case .failed(.notKept): return String(localized: "Nothing was sent. The phone could not save the message first.")
+        case .failed(.clock): return String(localized: "Nothing was sent. The clocks of the phone and the computer are too far apart.")
+        }
+    }
+}
+
+/// The field at the bottom. Closed, it says why; the draft stays.
+struct TalkField: View {
+    @Binding var draft: String
+    let gate: TalkRoom.Gate
+    /// Another message is still on its way: one after the other.
+    let ready: Bool
+    var focus: FocusState<Bool>.Binding
+    let send: () -> Void
+
+    var body: some View {
+        Group {
+            if gate == .open {
+                HStack(alignment: .bottom, spacing: 8) {
+                    TextField("Write to her", text: $draft, axis: .vertical)
+                        .lineLimit(1...6)
+                        .font(.body)
+                        .foregroundStyle(Theme.textPrimary)
+                        .textFieldStyle(.plain)
+                        .focused(focus)
+                        .padding(.leading, 18)
+                        .padding(.vertical, 13)
+                    Button(action: send) {
+                        Image(systemName: "arrow.up")
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(Color(red: 0.16, green: 0.10, blue: 0.03))
+                            .frame(width: 38, height: 38)
+                            .background(Theme.accent.gradient, in: Circle())
+                            .frame(width: 48, height: 48)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!ready)
+                    .opacity(ready ? 1 : 0.4)
+                    .accessibilityLabel("Send")
+                }
+            } else {
+                Label { Text(verbatim: words).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: symbol) }
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 2)
+            }
+        }
+        .background(Theme.cellFill, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Theme.cellStroke.opacity(0.7)))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Theme.background)
+    }
+
+    private var symbol: String { gate == .question ? "hand.raised.fill" : "eye" }
+
+    private var words: String {
+        switch gate {
+        case .open: return ""
+        case .question: return String(localized: "Answer the question first")
+        case .ended: return String(localized: "This agent has ended. You can still read.")
+        case .readOnly(.split): return String(localized: "Reading only: her window is split, and keys could reach another pane.")
+        case .readOnly(.managed): return String(localized: "Reading only: this computer lets nobody type from outside.")
+        case .readOnly(.oldCore): return String(localized: "Reading only: KOVAN on the computer is too old.")
+        case .readOnly: return String(localized: "Reading only: it is not certain which program runs there.")
+        }
+    }
+}

@@ -1,0 +1,219 @@
+@testable import KovanKit
+import XCTest
+
+@MainActor
+final class AnsweringTests: XCTestCase {
+    private final class Watch: @unchecked Sendable {
+        private let lock = NSLock()
+        private var date = Date(timeIntervalSince1970: 1_800_000_000)
+        var now: Date { lock.withLock { date } }
+        func pass(_ seconds: TimeInterval) { lock.withLock { date += seconds } }
+    }
+
+    /// A computer whose answers are written down before. It remembers what it was asked.
+    private actor Computer: AgentSource {
+        struct Asked: Equatable { let n: Int, hash: String, id: UUID }
+        var results: [AnswerResult]
+        var asked: [Asked] = []
+        var meanwhile: (@MainActor @Sendable () -> Void)?
+        init(_ results: [AnswerResult]) { self.results = results }
+        func before(_ act: @escaping @MainActor @Sendable () -> Void) { meanwhile = act }
+        func answer(_ n: Int, to hash: String, of agent: AgentID, id: UUID) async -> AnswerResult {
+            asked.append(Asked(n: n, hash: hash, id: id))
+            await meanwhile?()
+            return results.isEmpty ? .noAnswer : results.removeFirst()
+        }
+        func read() async throws -> AgentReading { AgentReading(sessions: [], inbox: nil) }
+        func talk(with agent: AgentID, _ part: TalkPart) async throws -> TalkPage { throw TalkError.noTalk }
+        func say(_ text: String, to agent: AgentID, id: UUID) async -> SayResult { .notReady(.unknown) }
+        func terminal(of agent: AgentID, size: TerminalSize) async throws -> any TerminalLink { throw KovanError.notFound }
+    }
+
+    private let watch = Watch()
+    private let her = AgentID(pin: "1.2.3", process: "70.99")
+    private func question(_ hash: String) -> Question {
+        Question(hash: hash, title: "May I run this?", command: "swift test",
+                 choices: [.init(n: 1, label: "Yes", role: .allow), .init(n: 2, label: "No", role: .deny)])
+    }
+    private func answering(_ hash: String = "a") -> Answering {
+        let answering = Answering(now: { [watch] in watch.now }, pause: .milliseconds(1))
+        answering.show(question(hash), of: her)
+        watch.pass(Answering.settling)
+        return answering
+    }
+
+    func testOneTapIsOneAnswer() async {
+        let computer = Computer([.sent]), answering = answering()
+        let took = await answering.answer(1, to: "a", from: computer)
+        XCTAssertTrue(took)
+        XCTAssertEqual(answering.phase, .sent(1))
+        let again = await answering.answer(2, to: "a", from: computer)
+        XCTAssertFalse(again, "the word has been given")
+        let asked = await computer.asked
+        XCTAssertEqual(asked.map(\.n), [1])
+    }
+
+    func testAThumbOnItsWayDoesNotMeetTheNextQuestion() async {
+        let computer = Computer([.sent]), answering = answering()
+        answering.show(question("b"), of: her)
+        let old = await answering.answer(1, to: "a", from: computer)
+        watch.pass(Answering.settling - 0.01)
+        let tooSoon = await answering.answer(1, to: "b", from: computer)
+        XCTAssertFalse(old || tooSoon)
+        watch.pass(0.01)
+        let late = await answering.answer(1, to: "a", from: computer)
+        XCTAssertFalse(late, "a yes to the question before is no yes to this one")
+        let now = await answering.answer(1, to: "b", from: computer)
+        XCTAssertTrue(now)
+        let asked = await computer.asked
+        XCTAssertEqual(asked.map(\.hash), ["b"])
+    }
+
+    func testTheSameQuestionAgainKeepsWhatWasDone() async {
+        let computer = Computer([.sent]), answering = answering()
+        await answering.answer(1, to: "a", from: computer)
+        answering.show(question("a"), of: her)
+        XCTAssertEqual(answering.phase, .sent(1), "a reading that is a moment old still has it")
+        answering.show(nil, of: her)
+        XCTAssertEqual(answering.phase, .ready)
+        XCTAssertNil(answering.question)
+    }
+
+    func testTheSameWordsOfAnotherAgentAreAnotherQuestion() async {
+        let answering = answering()
+        answering.show(question("a"), of: AgentID(pin: "other", process: "1.1"))
+        let took = await answering.answer(1, to: "a", from: Computer([.sent]))
+        XCTAssertFalse(took)
+    }
+
+    func testALostWordIsAskedForAgainWithTheSameID() async {
+        let computer = Computer([.noAnswer, .noAnswer, .sent]), answering = answering()
+        await answering.answer(1, to: "a", from: computer)
+        XCTAssertEqual(answering.phase, .sent(1))
+        let asked = await computer.asked
+        XCTAssertEqual(asked.count, 3)
+        XCTAssertEqual(Set(asked.map(\.id)).count, 1)
+    }
+
+    func testWhatNobodyKnowsIsNotCalledSent() async {
+        for (results, calls) in [([AnswerResult.uncertain], 1), ([], Answering.tries)] {
+            let computer = Computer(results), answering = answering()
+            await answering.answer(1, to: "a", from: computer)
+            XCTAssertEqual(answering.phase, .unsure)
+            let again = await answering.answer(1, to: "a", from: computer)
+            XCTAssertFalse(again, "never a second try by itself or by the thumb")
+            let asked = await computer.asked
+            XCTAssertEqual(asked.count, calls)
+        }
+    }
+
+    func testABrokenLineDoesNotForgetAnAnswerOnItsWay() async {
+        let computer = Computer([]), answering = answering()
+        await computer.before { [her] in answering.show(nil, of: her, isCertain: false) }
+        await answering.answer(1, to: "a", from: computer)
+        XCTAssertEqual(answering.phase, .unsure, "the person reads that nobody knows")
+        XCTAssertEqual(answering.underway?.hash, "a")
+        answering.show(question("a"), of: her) // the line is back, and the question still stands
+        XCTAssertEqual(answering.phase, .unsure)
+        answering.show(nil, of: her) // a good reading: it is gone
+        XCTAssertEqual(answering.phase, .ready)
+        XCTAssertNil(answering.underway)
+    }
+
+    func testABrokenLineTakesTheButtonsAway() async {
+        let computer = Computer([.clock]), answering = answering()
+        XCTAssertNil(answering.underway, "nothing has left the phone")
+        await answering.answer(1, to: "a", from: computer)
+        XCTAssertEqual(answering.phase, .failed(.clock)) // here the person may try again, so buttons stand there
+        XCTAssertNil(answering.underway)
+        answering.show(nil, of: her, isCertain: false)
+        let took = await answering.answer(1, to: "a", from: computer)
+        XCTAssertFalse(took)
+    }
+
+    func testANoSaysWhyAndOnlyTheClockMayBeTriedAgain() async {
+        for why in [AnswerResult.questionChanged, .agentEnded, .changed, .notPossible] {
+            let computer = Computer([why, .sent]), answering = answering()
+            await answering.answer(1, to: "a", from: computer)
+            XCTAssertEqual(answering.phase, .failed(why))
+            let again = await answering.answer(1, to: "a", from: computer)
+            XCTAssertFalse(again)
+        }
+        let computer = Computer([.clock, .sent]), answering = answering()
+        await answering.answer(1, to: "a", from: computer)
+        await answering.answer(1, to: "a", from: computer)
+        XCTAssertEqual(answering.phase, .sent(1))
+    }
+
+    func testAResultForTheQuestionBeforeSaysNothingAboutThisOne() async {
+        let computer = Computer([.sent]), answering = answering(), next = question("b"), her = her
+        await computer.before { answering.show(next, of: her) }
+        await answering.answer(1, to: "a", from: computer)
+        XCTAssertEqual(answering.question?.hash, "b")
+        XCTAssertEqual(answering.phase, .ready)
+    }
+
+    func testAChoiceThatTheQuestionDoesNotHave() async {
+        let took = await answering().answer(3, to: "a", from: Computer([.sent]))
+        XCTAssertFalse(took)
+    }
+
+    func testToWhatCannotBeReadThereIsOnlyANo() async {
+        let choices: [Question.Choice] = [.init(n: 1, label: "Yes", role: .allow), .init(n: 2, label: "Always", role: .always),
+                                          .init(n: 3, label: "Something new", role: .other), .init(n: 4, label: "No", role: .deny)]
+        for bad in [Question(hash: "a", title: "?", command: "ls", isCut: true, choices: choices),
+                    Question(hash: "a", title: "?", command: "ls", isAltered: true, choices: choices),
+                    Question(hash: "a", title: "?\u{202E}", command: "ls", choices: choices),
+                    Question(hash: "a", title: "?", detail: "a\u{200B}b", choices: choices)] {
+            for n in 1...4 {
+                let answering = Answering(now: { [watch] in watch.now }, pause: .milliseconds(1)), computer = Computer([.sent])
+                answering.show(bad, of: her)
+                watch.pass(1)
+                let went = await answering.answer(n, to: "a", from: computer)
+                XCTAssertEqual(went, n == 4, "\(n)")
+                let asked = await computer.asked
+                XCTAssertEqual(asked.count, n == 4 ? 1 : 0)
+            }
+        }
+        XCTAssertEqual(Question(hash: "a", title: "?", isAnswerable: false, choices: choices).open, [], "and no word at all to a computer that takes none")
+        XCTAssertFalse(Question(hash: "a", title: "?", choices: [.init(n: 1, label: "Yes\u{200B}", role: .allow)]).canBeAllowed)
+        XCTAssertEqual(Question(hash: "a", title: "?", command: "ls", choices: choices).open, choices)
+    }
+
+    func testACommandWithHiddenSignsCannotBeAllowed() {
+        func ask(_ command: String?) -> Bool { Question(hash: "a", title: "?", command: command, choices: []).canBeAllowed }
+        for fine in [nil, "swift test", "for f in *; do\n\techo $f\ndone", "echo 'İzmir 👩‍💻'"] { XCTAssertTrue(ask(fine), fine ?? "nil") }
+        XCTAssertFalse(Question(hash: "a", title: "?", command: "ls", isCut: true, choices: []).canBeAllowed, "the end of it is not on the glass")
+        for hidden in ["ls\u{202E}gpj.exe", "ls\u{200B}x", "ls\rrm x", "ls\u{1B}[8m; rm x", "ls\u{E0041}"] { XCTAssertFalse(ask(hidden), hidden) }
+    }
+
+    func testWhatTheComputerDoesNotSayIsNotAssumed() throws {
+        func read(_ more: String) throws -> Question {
+            try JSONDecoder().decode(Question.self, from: Data(#"{"hash":"a","title":"?","choices":[]\#(more)}"#.utf8))
+        }
+        XCTAssertFalse(try read("").isAnswerable, "a computer from before answers")
+        XCTAssertTrue(try read(#","answerable":true"#).isAnswerable)
+        XCTAssertTrue(try read("").canBeAllowed, "no command, nothing to mark")
+        let marks = [#","command_cut":false,"command_altered":false"#: true, #","command_cut":false"#: false, #","command_altered":false"#: false,
+                     "": false, #","command_cut":true,"command_altered":false"#: false, #","command_cut":false,"command_altered":true"#: false,
+                     #","command_cut":0,"command_altered":false"#: false, #","command_cut":false,"command_altered":null"#: false]
+        for (more, can) in marks { XCTAssertEqual(try read(#","command":"ls""# + more).canBeAllowed, can, more) }
+        XCTAssertFalse(try read(#","answerable":"yes""#).isAnswerable)
+    }
+
+    func testOnTheSampleHive() async throws {
+        let source = try SampleSource(.bundled(), language: .en, now: { [watch] in watch.now })
+        func pane() async throws -> Pane? { try await source.read().sessions[0].panes.first { $0.name == "release-notes" } }
+        let reach = try await pane()?.reach, answering = Answering(now: { [watch] in watch.now }, pause: .milliseconds(1))
+        answering.show(reach?.question, of: reach?.agent)
+        watch.pass(1)
+        await answering.answer(1, to: try XCTUnwrap(reach?.question?.hash), from: source)
+        XCTAssertEqual(answering.phase, .sent(1))
+        let id = UUID(), agent = try XCTUnwrap(reach?.agent)
+        let late = await source.answer(2, to: "sample.release-notes.question", of: agent, id: id)
+        XCTAssertEqual(late, .questionChanged)
+        watch.pass(SampleSource.thinking)
+        let after = try await pane()?.state
+        XCTAssertEqual(after, .done)
+    }
+}

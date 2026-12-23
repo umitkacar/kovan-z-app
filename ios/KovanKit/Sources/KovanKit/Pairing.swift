@@ -84,8 +84,25 @@ public struct Pairing: Codable, Equatable, Sendable {
     public let token: String
     public let deviceID: String
     public let name: String
+    /// Contract version 2: the handle of this phone's key in the Secure Enclave. Then there is no token.
+    public let key: Data?
+    /// Other addresses of the same computer, as it has named them. Nil from a pairing before they were learned.
+    public private(set) var learned: [Address]?
 
-    public init(offer: PairingOffer, token: String, deviceID: String, serverName: String?) {
+    public var firstAddress: Address { Address(host: host, port: port) }
+
+    /// The same pairing that knows these addresses.
+    public func knowing(_ addresses: [Address]) -> Pairing {
+        var pairing = self
+        pairing.learned = addresses.filter { $0 != firstAddress }
+        return pairing
+    }
+
+    /// A phone paired by version 1 watches; one with a key may also type.
+    public var canType: Bool { key != nil }
+
+    public init(offer: PairingOffer, token: String, deviceID: String, serverName: String?, key: Data? = nil) {
+        self.key = key
         host = offer.host
         port = offer.port
         fp = offer.fp

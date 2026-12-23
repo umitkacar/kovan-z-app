@@ -1,0 +1,10 @@
+{
+ "reply": {
+  "body": {
+   "error": "not_found",
+   "version": 2
+  },
+  "status": 404
+ },
+ "when": "a call that this host does not know"
+}

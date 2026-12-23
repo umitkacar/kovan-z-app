@@ -1,0 +1,18 @@
+{
+ "reply": {
+  "body": {
+   "error": "not_ready",
+   "version": 2,
+   "why": "question"
+  },
+  "status": 409
+ },
+ "when": "say: the agent cannot take a message now. Nothing was typed",
+ "why": [
+  "question",
+  "working",
+  "draft",
+  "scrolled",
+  "unknown"
+ ]
+}

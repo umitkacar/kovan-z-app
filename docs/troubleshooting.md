@@ -1,0 +1,50 @@
+# Troubleshooting
+
+[Türkçe](tr/troubleshooting.md) · Find what you see, do what stands beside it.
+
+**First, three quick looks.** They solve most of it.
+1. Is the computer awake, and is the window with `kovan-app serve` still open?
+2. Are the phone and the computer on the same Wi-Fi, or is Tailscale on at both?
+3. Pull the hive down to read again.
+
+## On the phone
+
+| You see | What it means | What to do |
+|---|---|---|
+| `Mac unreachable` | The server window is closed, the computer sleeps, or the phone left the network. What you see is the last reading, with its time. | The three quick looks above. The app also tries again by itself. |
+| `The computer did not answer, or it is not the one from this code.` | The server is not running, or the code is from another start. | Look at the server window, run `kovan-app pair` again and scan the new code. |
+| `Not paired: the Mac said no, the code expired, or another phone used it.` | A code works once, for 5 minutes. | Run `kovan-app pair` again. |
+| `Allow local network access, then pairing continues` | iOS is asking whether the app may talk to your computer. | Tap Allow. If you tapped no: Settings, Privacy & Security, Local Network, and turn the app on. |
+| `No KOVAN sessions on this Mac.` | The server reads another KOVAN than your agents use. | Start it with the name your sessions use, usually `kovan-app serve -L kovan`. `kovan -L kovan inbox --all --json` must show them. |
+| `The live terminal needs a newer KOVAN on the computer.` | The computer's KOVAN or the server is older than the app. | Update KOVAN, run `git -C ~/kovan-app pull`, and start the server again. |
+| `Watching only. Her window on the computer has more than one pane.` | In a split window a key could reach the wrong agent. | Give the agent a window of her own, or look and write at the computer. |
+| `She waits for your answer.` and no Allow or Deny | Claude Code does not hand its questions over yet, or this session is older than the setting. | [Add the setting](start.md#allow-and-deny-on-the-phone) and start a new session. Until then answer in the terminal. Other agents have no such buttons yet. |
+| `This question can only be answered in the terminal.` | It is not a yes or no: she shows a plan, or asks you to choose. | Tap to open the terminal and answer there. |
+| Letters too small, or lines cut off | The window on the computer is wider than the phone. | Spread two fingers, drag, or turn the phone on its side. |
+
+## On the computer
+
+| You see | What it means | What to do |
+|---|---|---|
+| `command not found: kovan-app` | This window does not know the short name yet. | Open a new terminal window, or do [step 1](start.md#1-get-the-small-server) again. |
+| `needs Python 3.11+ built with OpenSSL` | This is the old Python that comes with macOS. | `brew install python`, then a new terminal window. |
+| `no Tailscale address found` | Tailscale is off. | Start Tailscale, or add `--host` with the computer's own address. |
+| `only a private IPv4 address` | `--host` names an address that the whole internet could reach. | Use the address in your own network, such as `192.168.1.20`. |
+| `is no address of this computer for the moment` | The computer has left that network, or Tailscale is off. | Nothing. The address opens again by itself when it is back. Phones that are paired stay paired. If the computer has a new address for good and there is no Tailscale, pair once more. |
+| `runs already with this state folder` | `serve` runs in another window. | Use that one, or stop it there with Ctrl-C. |
+| ``start `kovan-app serve` first`` | `pair` needs the server. | Start `kovan-app serve -L kovan` in another window. |
+| `the pairing code expired` | More than 5 minutes have passed. | Run `kovan-app pair` again. |
+| The QR code does not fit | The window is too small: it needs about 61 columns and 32 rows. | Enlarge the window, or run `kovan-app pair --png code.png` and open the picture. Delete it afterwards. |
+
+## My phone is lost
+
+```sh
+kovan-app devices            # your phones, each with its ID
+kovan-app revoke DEVICE_ID   # this one is out at once
+```
+
+Your agents keep running.
+
+## Nothing here fits
+
+[Open an issue](https://github.com/umitkacar/kovan-app/issues) with the message you see, your iOS version and the output of `kovan --version`. Leave out addresses, codes and anything private.

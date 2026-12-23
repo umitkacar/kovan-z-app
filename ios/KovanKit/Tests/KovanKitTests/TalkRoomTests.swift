@@ -1,0 +1,449 @@
+@testable import KovanKit
+import XCTest
+
+/// One agent on a computer that keeps the rules of the contract: it types an id only once and remembers what
+/// became of it. The tests decide how she is and when the line breaks.
+private actor OneAgent: AgentSource {
+    private(set) var typed: [String] = []
+    private(set) var asked = 0
+    private var results: [UUID: SayResult] = [:]
+    private var items: [TalkItem] = []
+    private var record = "r1"
+    private var next: [SayResult] = []
+    private var loseAnswers = 0
+    private var error: Error?
+    private var pageSize = 100
+    private var doing: TalkWork?
+    private var saysChanged = true
+
+    func add(_ text: String, who: TalkItem.Who = .agent, said: UUID? = nil) {
+        items.append(TalkItem(id: "\(record)-\(items.count)", at: .now, who: who, body: .text(text, cut: false), said: said))
+    }
+    func does(_ work: TalkWork?) { doing = work }
+    func newRecord(_ name: String) { record = name; items = [] }
+    func refuseNext(_ result: SayResult) { next.append(result) }
+    func loseNextAnswers(_ count: Int) { loseAnswers = count }
+    func fail(_ error: Error?) { self.error = error }
+    func changeQuietly() { saysChanged = false }
+    func setPageSize(_ size: Int) { pageSize = size }
+
+    func read() async throws -> AgentReading { AgentReading(sessions: [], inbox: nil) }
+
+    func talk(with agent: AgentID, _ part: TalkPart) async throws -> TalkPage {
+        if let error { throw error }
+        switch part {
+        case .latest:
+            return TalkPage(source: record, cursor: "\(record):\(items.count)", items: items.suffix(pageSize), more: items.count > pageSize, doing: doing)
+        case .newer(let cursor):
+            let place = cursor.split(separator: ":")
+            guard place[0] == record else {
+                if saysChanged { throw TalkError.changed }
+                return TalkPage(source: record, cursor: "\(record):\(items.count)", items: items, more: false)
+            }
+            return TalkPage(source: record, cursor: "\(record):\(items.count)", items: Array(items.dropFirst(Int(place[1])!)), more: false, doing: doing)
+        case .older(let id):
+            let before = items.prefix { $0.id != id }
+            return TalkPage(source: record, cursor: "", items: before.suffix(pageSize), more: before.count > pageSize)
+        }
+    }
+
+    func say(_ text: String, to agent: AgentID, id: UUID) async -> SayResult {
+        asked += 1
+        if results[id] == nil {
+            if !next.isEmpty { return next.removeFirst() }
+            typed.append(text)
+            results[id] = .sent
+        }
+        if loseAnswers > 0 { loseAnswers -= 1; return .noAnswer }
+        return results[id]!
+    }
+
+    func terminal(of agent: AgentID, size: TerminalSize) async throws -> any TerminalLink { throw KovanError.notFound }
+}
+
+@MainActor
+final class TalkRoomTests: XCTestCase {
+    private let agent = AgentID(pin: "1.2.3", process: "70.99")
+    private var folder: URL!
+    private var her: OneAgent!
+
+    override func setUp() async throws {
+        folder = FileManager.default.temporaryDirectory.appending(path: "room-\(UUID().uuidString)", directoryHint: .isDirectory)
+        her = OneAgent()
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    private func room(_ state: PaneState = .idle) -> TalkRoom {
+        let room = TalkRoom(agent: agent, source: her, memory: TalkMemory(folder: folder))
+        room.update(reach: reach(), state: state)
+        return room
+    }
+
+    private func reach(refusal: AgentReach.Refusal? = nil, asks: Bool = false) -> AgentReach {
+        AgentReach(agent: agent, talk: true, refusal: refusal, asks: asks)
+    }
+
+    func testWhatGoesOnIsShownOnlyWhenItIsCertain() async throws {
+        let work = TalkWork(ran: 1, steps: [.init(tool: "Bash", title: "swift build")])
+        await her.add("one")
+        await her.does(work)
+        let room = room(.working)
+        XCTAssertNil(room.activity, "nothing was read yet")
+        await room.look()
+        XCTAssertEqual(room.activity, .work(work))
+        await her.does(nil)
+        await room.look()
+        XCTAssertEqual(room.activity, .thinking)
+        await her.does(work)
+        await room.look()
+        room.update(reach: reach(), state: .idle) // stopped in the middle: the record still ends with it
+        XCTAssertNil(room.activity)
+        room.update(reach: reach(asks: true), state: .working)
+        XCTAssertNil(room.activity, "she waits for an answer")
+        room.update(reach: nil, state: nil)
+        XCTAssertNil(room.activity)
+        room.update(reach: reach(), state: .working)
+        await her.fail(KovanError.unreachable("no route"))
+        await room.look()
+        XCTAssertNil(room.activity, "an old reading is not now")
+        XCTAssertEqual(room.doing, work)
+    }
+
+    /// On the sample hive: her work is seen while it goes on, and is gone when it has become an item.
+    func testWhatSheDoesNowIsSeenAndGoesAway() async throws {
+        final class Watch: @unchecked Sendable { var now = Date(timeIntervalSince1970: 1_800_000_000) }
+        let watch = Watch(), agent = AgentID(pin: "sample.ios-builder", process: "sample.1")
+        let source = try SampleSource(.bundled(), language: .en) { watch.now }
+        let room = TalkRoom(agent: agent, source: source, memory: TalkMemory(folder: folder))
+        await room.look()
+        XCTAssertEqual(room.doing?.steps.map(\.title), ["xcodebuild test"])
+        let before = room.items.count
+        watch.now += 25
+        await room.look()
+        XCTAssertNil(room.doing)
+        XCTAssertEqual(room.items.count, before + 2)
+    }
+
+    // MARK: writing
+
+    func testAMessageGoesToAReadyAgentAndDisappearsWhenItIsInTheTalk() async {
+        let room = room()
+        await room.look()
+        room.draft = "  Şu işi bitir, İzmir'i de ekle \n"
+        await room.send()
+        XCTAssertEqual(room.fate, .sent)
+        XCTAssertEqual(room.draft, "")
+        let id = room.outgoing!.id
+        await her.add("Şu işi bitir, İzmir'i de ekle", who: .me, said: id)
+        await room.look()
+        XCTAssertNil(room.outgoing)
+        XCTAssertNil(room.fate)
+        let typed = await her.typed
+        XCTAssertEqual(typed, ["Şu işi bitir, İzmir'i de ekle"])
+    }
+
+    func testWhileSheWorksTheMessageWaitsAndThenGoesOnce() async {
+        let room = room(.working)
+        room.draft = "later"
+        await room.send()
+        XCTAssertEqual(room.fate, .waiting(.working))
+        await room.look()
+        var asked = await her.asked
+        XCTAssertEqual(asked, 0, "nothing is even tried while she works")
+        room.update(reach: reach(), state: .idle)
+        await room.look()
+        XCTAssertEqual(room.fate, .sent)
+        await room.look()
+        asked = await her.asked
+        XCTAssertEqual(asked, 1)
+    }
+
+    func testAQuestionClosesTheFieldAndHoldsAWaitingMessage() async {
+        let room = room(.working)
+        room.draft = "please wait, do not publish yet"
+        await room.send()
+        for (reach, state) in [(reach(asks: true), PaneState.idle), (reach(), .blocked)] {
+            room.update(reach: reach, state: state)
+            XCTAssertEqual(room.gate, .question)
+            await room.look()
+            XCTAssertEqual(room.fate, .waiting(.question))
+            room.draft = "more"
+            XCTAssertFalse(room.canSend)
+        }
+        let asked = await her.asked
+        XCTAssertEqual(asked, 0)
+    }
+
+    func testTheComputerCanSayNotNowAndNothingIsLost() async {
+        let room = room()
+        await her.refuseNext(.notReady(.draft))
+        room.draft = "hello"
+        await room.send()
+        XCTAssertEqual(room.fate, .waiting(.draft))
+        XCTAssertTrue(room.canTakeBack)
+        await room.look()
+        XCTAssertEqual(room.fate, .sent)
+        let typed = await her.typed
+        XCTAssertEqual(typed, ["hello"])
+    }
+
+    func testALostAnswerIsAskedForAgainAndNeverTypedTwice() async {
+        let room = room()
+        await her.loseNextAnswers(3)
+        room.draft = "once"
+        await room.send()
+        XCTAssertEqual(room.fate, .unsure)
+        XCTAssertFalse(room.canTakeBack, "it may have arrived")
+        for _ in 0..<3 { await room.look() }
+        XCTAssertEqual(room.fate, .sent)
+        let typed = await her.typed, asked = await her.asked
+        XCTAssertEqual(typed, ["once"])
+        XCTAssertEqual(asked, 4)
+    }
+
+    func testAfterEnoughTriesThePersonLooks() async {
+        let room = room()
+        await her.loseNextAnswers(1000)
+        room.draft = "x"
+        await room.send()
+        for _ in 0..<(TalkRoom.patience + 5) { await room.look() }
+        XCTAssertEqual(room.fate, .uncertain)
+        let asked = await her.asked
+        XCTAssertEqual(asked, TalkRoom.patience + 1)
+    }
+
+    func testARefusalKeepsTheText() async {
+        for (result, failure) in [(SayResult.agentEnded, TalkRoom.Failure.ended), (.changed, .changed), (.badText, .badText), (.clock, .clock)] {
+            let room = room()
+            await her.refuseNext(result)
+            room.draft = "my text"
+            await room.send()
+            XCTAssertEqual(room.fate, .failed(failure))
+            await room.look()
+            XCTAssertEqual(room.fate, .failed(failure), "no second try by itself")
+            room.draft = "and more"
+            room.takeBack()
+            XCTAssertEqual(room.draft, "my text\nand more")
+            XCTAssertNil(room.outgoing)
+            room.draft = ""
+            room.save()
+        }
+        let typed = await her.typed
+        XCTAssertEqual(typed, [])
+    }
+
+    func testARoomThatKnowsNothingYetIsClosed() async {
+        let room = TalkRoom(agent: agent, source: her, memory: TalkMemory(folder: folder))
+        room.draft = "too early"
+        XCTAssertFalse(room.canSend)
+        await room.send()
+        let asked = await her.asked
+        XCTAssertEqual(asked, 0)
+        XCTAssertEqual(room.draft, "too early")
+    }
+
+    func testAMessageThatCannotBeNotedIsNotSent() async throws {
+        let room = room()
+        await room.look()
+        try Data().write(to: folder) // a file stands where the folder should be: nothing can be saved
+        room.draft = "typed, and forgotten after a restart"
+        await room.send()
+        XCTAssertEqual(room.fate, .failed(.notKept))
+        await room.look()
+        var asked = await her.asked
+        XCTAssertEqual(asked, 0)
+        try FileManager.default.removeItem(at: folder)
+        room.takeBack()
+        XCTAssertEqual(room.draft, "typed, and forgotten after a restart")
+        await room.send()
+        XCTAssertEqual(room.fate, .sent)
+        asked = await her.asked
+        XCTAssertEqual(asked, 1)
+    }
+
+    func testWhenSheIsGoneNothingIsSent() async {
+        let room = room(.working)
+        room.draft = "too late"
+        await room.send()
+        room.update(reach: nil, state: nil)
+        XCTAssertEqual(room.gate, .ended)
+        await room.look()
+        XCTAssertEqual(room.fate, .failed(.ended))
+        room.update(reach: reach(refusal: .split), state: .idle)
+        XCTAssertEqual(room.gate, .readOnly(.split))
+        room.update(reach: AgentReach(agent: .init(pin: "1.2.3", process: nil), talk: true), state: .idle)
+        XCTAssertEqual(room.gate, .readOnly(.noProcess))
+        let asked = await her.asked
+        XCTAssertEqual(asked, 0)
+    }
+
+    // MARK: after a restart
+
+    func testTheDraftIsThereAfterARestart() async {
+        let first = room()
+        first.draft = "half a sen"
+        first.save()
+        XCTAssertEqual(room().draft, "half a sen")
+    }
+
+    func testAMessageThatNeverLeftComesBackAsADraft() async {
+        let first = room(.working)
+        first.draft = "yesterday"
+        await first.send()
+        let second = room()
+        XCTAssertEqual(second.draft, "yesterday")
+        XCTAssertNil(second.outgoing)
+        await second.look()
+        let asked = await her.asked
+        XCTAssertEqual(asked, 0, "it does not go by itself on another day")
+    }
+
+    func testAMessageWithAnOpenFateIsNotSentAgainAfterARestart() async {
+        let first = room()
+        await her.loseNextAnswers(1)
+        first.draft = "once"
+        await first.send()
+        XCTAssertEqual(first.fate, .unsure)
+        let second = room()
+        XCTAssertEqual(second.fate, .uncertain)
+        await second.look()
+        let asked = await her.asked
+        XCTAssertEqual(asked, 1)
+        await her.add("once", who: .me, said: second.outgoing!.id)
+        await second.look()
+        XCTAssertNil(second.outgoing, "the talk shows that it arrived")
+        XCTAssertNil(room().outgoing)
+    }
+
+    func testAnotherRunHasItsOwnDraft() async {
+        let first = room()
+        first.draft = "for her"
+        first.save()
+        let other = TalkRoom(agent: .init(pin: "1.2.3", process: "71.5"), source: her, memory: TalkMemory(folder: folder))
+        XCTAssertEqual(other.draft, "")
+    }
+
+    /// The rights of the file stand for the locked phone.
+    func testALockedPhoneLosesNothing() async throws {
+        let first = room()
+        first.draft = "first"
+        first.save()
+        let file = folder.appending(path: try FileManager.default.contentsOfDirectory(atPath: folder.path)[0]).path
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file)
+        let second = room()
+        second.draft = "second"
+        await second.look()
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file)
+        await second.look()
+        XCTAssertEqual(second.draft, "first\nsecond")
+        XCTAssertEqual(room().draft, "first\nsecond")
+    }
+
+    /// Loaded behind the lock, unlocked, and saved before the next look: the open message must survive.
+    func testASaveRightAfterTheUnlockKeepsTheOldNote() async throws {
+        let first = room()
+        await her.loseNextAnswers(1)
+        first.draft = "on its way"
+        await first.send()
+        let file = folder.appending(path: try FileManager.default.contentsOfDirectory(atPath: folder.path)[0]).path
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file)
+        let second = room()
+        second.draft = "second"
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file)
+        second.save()
+        let third = room()
+        XCTAssertEqual(third.outgoing?.id, first.outgoing?.id)
+        XCTAssertEqual(third.fate, .uncertain)
+        XCTAssertEqual(third.draft, "second")
+    }
+
+    // MARK: reading
+
+    func testItOpensAtTheFirstThingIHaveNotRead() async {
+        await her.add("one")
+        let first = room()
+        await first.look()
+        XCTAssertNil(first.firstUnread, "a first visit has no mark")
+        first.seen("r1-0")
+        first.save()
+        await her.add("mine", who: .me)
+        await her.add("two")
+        await her.add("three")
+        let second = room()
+        await second.look()
+        XCTAssertEqual(second.firstUnread, "r1-2", "my own words are not news to me")
+        second.seen("r1-3")
+        second.seen("r1-1")
+        second.save()
+        await her.add("four")
+        await second.look()
+        XCTAssertEqual(second.firstUnread, "r1-2", "the mark keeps its place while the talk is open")
+        let third = room()
+        await third.look()
+        XCTAssertEqual(third.firstUnread, "r1-4", "scrolling back does not make read things new")
+    }
+
+    func testTwoTalksAreNeverJoined() async {
+        await her.add("old")
+        let room = room()
+        await room.look()
+        room.seen("r1-0")
+        await her.newRecord("r2")
+        await her.add("new")
+        await room.look()
+        XCTAssertEqual(room.items.map(\.id), ["r2-0"])
+        XCTAssertNil(room.firstUnread)
+        await her.changeQuietly() // a page of another record, without the error
+        await her.newRecord("r3")
+        await her.add("newest")
+        await room.look()
+        XCTAssertEqual(room.items.map(\.id), ["r3-0"])
+    }
+
+    func testOlderItemsComeBeforeWithoutRepeats() async {
+        await her.setPageSize(2)
+        for text in ["1", "2", "3", "4", "5"] { await her.add(text) }
+        let room = room()
+        await room.look()
+        XCTAssertEqual(room.items.map(\.id), ["r1-3", "r1-4"])
+        XCTAssertTrue(room.more)
+        await room.readOlder()
+        await room.readOlder()
+        XCTAssertEqual(room.items.map(\.id), ["r1-0", "r1-1", "r1-2", "r1-3", "r1-4"])
+        XCTAssertFalse(room.more)
+    }
+
+    func testABrokenLineKeepsWhatWasReadWithItsTime() async {
+        await her.add("one")
+        let room = room()
+        await room.look()
+        let time = room.readAt
+        await her.fail(KovanError.unreachable("no route"))
+        await room.look()
+        guard case .broken = room.phase else { return XCTFail("\(room.phase)") }
+        XCTAssertEqual(room.items.count, 1)
+        XCTAssertEqual(room.readAt, time)
+        await her.fail(nil)
+        await room.look()
+        XCTAssertEqual(room.phase, .ready)
+        await her.fail(TalkError.noTalk)
+        await room.look()
+        XCTAssertEqual(room.phase, .noTalk)
+    }
+
+    func testTwoLooksNeverRunAtOnceAndASendWaitsForThem() async {
+        let room = room()
+        room.draft = "one"
+        async let a: Void = room.look()
+        async let b: Void = room.look()
+        async let c: Void = room.send()
+        _ = await (a, b, c)
+        await room.look()
+        let typed = await her.typed
+        XCTAssertEqual(typed, ["one"])
+        XCTAssertEqual(room.fate, .sent)
+    }
+}

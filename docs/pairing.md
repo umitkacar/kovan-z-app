@@ -1,6 +1,8 @@
 # Pairing a phone with your computer
 
-The KOVAN app shows your KOVAN sessions, inbox, pane previews and Flow on an iPhone. It reads only; it never types into a terminal. Pairing takes about a minute and is done once per phone.
+In a hurry? [Start](start.md) has the four steps, [Troubleshooting](troubleshooting.md) every message. This page explains how pairing works.
+
+Hive-Z, the phone app for KOVAN (Kovan-Z in Turkish), shows your KOVAN sessions, inbox and live terminals on an iPhone, and types into them when you allow it. Pairing takes about a minute and is done once per phone. A phone that was paired before typing came only watches: pair it once more to type.
 
 ## Before you start
 
@@ -27,11 +29,11 @@ The KOVAN app shows your KOVAN sessions, inbox, pane previews and Flow on an iPh
 
    A QR code appears. It is valid once, for 5 minutes. It needs a window of about 61 by 32 characters; if it does not fit, enlarge the window or use `pair --png FILE` and open the image (keep it private). `pair` does not check that the server answers: the window from step 1 must still be open.
 
-3. **On the phone, open the KOVAN app, tap Scan pairing code and scan the QR code.** (A pairing link pasted into the app's text field works too, with Pair.) The phone shows a 6-digit code, and the computer shows:
+3. **On the phone, open Hive-Z, tap Scan pairing code and scan the QR code.** (A pairing link pasted into the app's text field works too, with Pair.) The phone shows a 6-digit code, and the computer shows:
 
    ```
    A phone asks to pair: "<phone name>". Check that the phone shows 123 456.
-   Allow "<phone name>" to pair with this computer? [y/N]
+   Allow "<phone name>" to read and type? [y/N]
    ```
 
    If the digits on both screens match and the name is your phone, answer `y`. The app opens your sessions.
@@ -45,7 +47,7 @@ Nobody can pair without that answer at the computer, and the matching digits sho
 /opt/homebrew/bin/python3 ~/kovan-app/server/kovan-app revoke DEVICE_ID   # that phone loses access at once
 ```
 
-On the phone, Settings, then Unpair, forgets the computer and deletes its token.
+On the phone, Settings, then Unpair, forgets the computer and deletes what the phone needs to reach it.
 
 ## When something goes wrong
 

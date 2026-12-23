@@ -1,9 +1,10 @@
-"""kovan-app: serve KOVAN's JSON to paired phones, read only.
+"""kovan-app: your agents on your phone. A phone that you allowed to type can also type into them.
 
-  kovan-app serve [--host IP] [--port N] [--kovan PATH] [-L NAME | -S SOCKET] [--name NAME]
-  kovan-app pair [--png FILE]        one-time QR for a phone; you confirm the phone here (serve must run)
+  kovan-app serve [--host IP]... [--port N] [--kovan PATH] [-L NAME | -S SOCKET] [--name NAME]
+  kovan-app pair [--png FILE]        one-time QR for a phone; you say here whether it may connect (serve must run)
   kovan-app devices [--json]         paired phones
   kovan-app revoke DEVICE_ID         unpair one phone; its next request is refused
+  kovan-app hook --print claude      the settings that let a phone answer the questions of Claude Code
 
 Every command takes --state-dir DIR (default: $XDG_STATE_HOME/kovan-app or ~/.local/state/kovan-app)."""
 
@@ -13,6 +14,7 @@ import argparse
 import ipaddress
 import json
 import os
+import shlex
 import socket
 import ssl
 import sys
@@ -22,23 +24,14 @@ import time
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
-from . import tls
-from .http import (
-    AddressWatch,
-    address_is_here,
-    check_bind_address,
-    lan_address,
-    make_server,
-    tailnet_address,
-)
+from . import ask, say, tls
+from .doors import Doors, OneServer, is_home
+from .http import address_is_here, check_bind_address, lan_address, make_handler, open_desk, tailnet_address
 from .kovan import Kovan, KovanError
 from .qr import QR, version_for
 from .store import Store, default_state_dir, private_dir
 
 DEFAULT_PORT = 8765
-ADDRESS_CHECK_S = 15     # how often serve checks that its address is still on this computer
-ADDRESS_GRACE_S = 60     # how long the address may be missing before serve stops (a Wi-Fi rejoin is shorter)
-EXIT_ADDRESS_GONE = 3
 
 
 def _write_private(path: Path, text: str) -> None:
@@ -55,56 +48,30 @@ def pairing_link(endpoint: dict, code: str) -> str:
     return f"kovan://pair?{query}"
 
 
-def address_gone_message(host: str, port: int, running: bool) -> str:
-    """What happened, where this computer can be reached now, and what the person does next."""
-    head = (f"kovan-app: {host} is no longer an address of this computer; phones cannot reach https://{host}:{port}."
-            if running else f"kovan-app: {host} is not an address of this computer.")
+def nothing_here_message(hosts: list[str]) -> str:
+    """No address that was named is on this computer: what it has now, and what the person does next."""
+    lines = [f"kovan-app: {host} is not an address of this computer." for host in hosts]
     tailnet, lan = tailnet_address(), lan_address()
-    if ipaddress.IPv4Address(host) in ipaddress.ip_network("100.64.0.0/10"):
-        if tailnet:
-            return (f"{head}\nThis computer's Tailscale address is {tailnet}: run `kovan-app serve` without --host "
-                    "to use it; phones paired with that address keep working.")
-        return (f"{head}\nTailscale looks stopped on this computer. Start it and run `kovan-app serve` again: "
-                "the Tailscale address does not change, so paired phones keep working.")
-    lines = [head, (f"This computer's LAN address is now {lan or 'unknown (not on a LAN)'}: "
-                    "the network gave it a new one (DHCP).")]
-    if lan:
-        lines.append(f"To keep using the LAN: `kovan-app serve --host {lan}`, then pair each phone again "
-                     "(`kovan-app pair`): a phone keeps the address it was paired with.")
-    lines.append("The Tailscale address does not change: `kovan-app serve` without --host uses it"
-                 + (f" ({tailnet})" if tailnet else " (Tailscale is not running now)")
-                 + ". A DHCP reservation in the router also keeps the LAN address fixed.")
+    lines.append(f"Its address in this network is {lan}: use --host {lan}, or --host lan for whatever it is."
+                 if lan else "It is in no private network now.")
+    lines.append(f"Its Tailscale address is {tailnet}; it never changes. Both together: --host lan --host {tailnet}"
+                 if tailnet else "Tailscale does not run here now.")
     return "\n".join(lines)
 
 
-def watch_address(server, host: str, port: int, gone: threading.Event, check_s: float = ADDRESS_CHECK_S,
-                  grace_s: float = ADDRESS_GRACE_S) -> threading.Thread:
-    """Stop the server when its address has been gone for grace_s: a listening socket outlives its address, and the
-    phone would only time out while this window says nothing."""
-    def run():
-        watch = AddressWatch(grace_s)
-        while not gone.wait(check_s):
-            if watch.lost(address_is_here(host), time.monotonic()):
-                print(address_gone_message(host, port, running=True), file=sys.stderr, flush=True)
-                gone.set()
-                server.shutdown()
-    thread = threading.Thread(target=run, name="kovan-app-address", daemon=True)
-    thread.start()
-    return thread
-
-
-def serve_until_stopped(server, host: str, port: int, check_s: float = ADDRESS_CHECK_S,
-                        grace_s: float = ADDRESS_GRACE_S) -> int:
-    """Serve until Ctrl-C (0) or until `host` has left this computer (EXIT_ADDRESS_GONE)."""
-    gone = threading.Event()
-    watch_address(server, host, port, gone, check_s, grace_s)
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        server.server_close()
-    return EXIT_ADDRESS_GONE if gone.is_set() else 0
+def named_hosts(asked: list[str] | None) -> list[str]:
+    """The addresses to serve on. Without --host it is Tailscale's; `lan` is the one of the network now."""
+    if not asked:
+        tailnet = tailnet_address()
+        return [tailnet] if tailnet else []
+    hosts = []
+    for host in asked:
+        if host == "lan":
+            host = lan_address()
+            if host is None:
+                raise ValueError("--host lan: this computer is in no private network now")
+        hosts.append(check_bind_address(host))
+    return hosts
 
 
 CODE_LENGTH = 43   # a pairing code: b64url of 32 random bytes (Store.new_code)
@@ -121,31 +88,65 @@ def fit_name(endpoint: dict) -> str:
 
 
 def cmd_serve(args, state: Path) -> int:
-    host = args.host or tailnet_address()
-    if not host:
-        print("kovan-app: no Tailscale address found; pass --host with this computer's LAN address", file=sys.stderr)
-        return 2
     try:
-        check_bind_address(host)
-        if not address_is_here(host):
-            print(address_gone_message(host, args.port, running=False), file=sys.stderr)
+        hosts = named_hosts(args.host)
+        if not hosts:
+            print("kovan-app: no Tailscale address found; pass --host with this computer's LAN address", file=sys.stderr)
+            return 2
+        if not any(address_is_here(host) for host in hosts):
+            print(nothing_here_message(hosts), file=sys.stderr)
             return 2
         kovan = Kovan(Kovan.find(args.kovan), server=args.server, socket=args.socket)
-    except (ValueError, KovanError) as error:
+        one = OneServer(state)
+    except (ValueError, RuntimeError, KovanError) as error:
         print(f"kovan-app: {error}", file=sys.stderr)
         return 2
+    try:
+        return _serve(args, state, hosts, kovan)
+    finally:
+        one.leave()
+
+
+def _serve(args, state: Path, hosts: list[str], kovan: Kovan) -> int:
     cert, key = tls.ensure_certificate(state)
+    pin = tls.fingerprint(cert)
     wanted = args.name or socket.gethostname().split(".")[0][:64] or "computer"
-    name = fit_name({"host": host, "port": 65535, "fingerprint": tls.fingerprint(cert), "name": wanted})
-    server = make_server(host, args.port, Store(state), kovan, tls.server_context(cert, key), name)
-    port = server.server_address[1]
-    endpoint = {"host": host, "port": port, "fingerprint": tls.fingerprint(cert), "name": name, "pid": os.getpid()}
-    _write_private(state / "endpoint.json", json.dumps(endpoint) + "\n")
-    print(f"kovan-app: serving https://{host}:{port} (certificate SHA-256 {endpoint['fingerprint']})", flush=True)
+    name = fit_name({"host": max(hosts, key=len), "port": 65535, "fingerprint": pin, "name": wanted})
+    handler = make_handler(Store(state), kovan, name, pin)
+    doors = Doors(hosts, args.port, handler, tls.server_context(cert, key))
+
+    def write_endpoint() -> None:
+        # The address in the next pairing code. A phone learns the others with its first reading.
+        if doors.hosts():
+            endpoint = {"host": doors.hosts()[0], "port": doors.port, "fingerprint": pin, "name": name, "pid": os.getpid()}
+            _write_private(state / "endpoint.json", json.dumps(endpoint) + "\n")
+
+    doors.changed = write_endpoint
+    try:
+        if not doors.open():
+            print(nothing_here_message(hosts), file=sys.stderr)
+            return 2
+    except OSError as error:
+        doors.close()
+        print(f"kovan-app: port {args.port} cannot be opened: {error.strerror or error}", file=sys.stderr)
+        return 2
+    write_endpoint()
+    open_desk(handler)
+    for host in hosts:
+        print(f"kovan-app: serving https://{host}:{doors.port} (certificate SHA-256 {pin})" if host in doors.hosts()
+              else f"kovan-app: {host} is not an address of this computer now; "
+                   + ("start serve again when it is" if is_home(host) else "it opens when it is"), flush=True)
     if name != wanted:
         print(f"kovan-app: the name is shortened to \"{name}\" so that the pairing QR can hold it", flush=True)
     print("kovan-app: run `kovan-app pair` in another terminal to add a phone; Ctrl-C stops", flush=True)
-    return serve_until_stopped(server, host, port)
+    try:
+        doors.serve_until(threading.Event())
+    except KeyboardInterrupt:
+        pass
+    finally:
+        doors.close()
+        handler.desk.close()
+    return 0
 
 
 def cmd_pair(args, state: Path) -> int:
@@ -213,7 +214,7 @@ def confirm_phone(store: Store, code: str, poll_s: float = 0.3) -> int:
                 print(f"A phone asks to pair: \"{name}\". Check that the phone shows {confirm[:3]} {confirm[3:]}.",
                       flush=True)
                 discard_typeahead()
-                reply = input(f"Allow \"{name}\" to pair with this computer? [y/N] ").strip().lower()
+                reply = input(f"Allow \"{name}\" to {'read and type' if pending['types'] else 'pair with this computer'}? [y/N] ").strip().lower()
                 allowed = reply in ("y", "yes")
                 if not store.answer(code, allowed):
                     print("kovan-app: the pairing code expired; run `kovan-app pair` again")
@@ -251,7 +252,10 @@ def cmd_devices(args, state: Path) -> int:
 
 
 def cmd_revoke(args, state: Path) -> int:
-    if Store(state).revoke(args.device_id):
+    store = Store(state)
+    if store.revoke(args.device_id):
+        for name in ("said", "answered"):
+            say.Said(store.dir, store.clock, name).forget(args.device_id)   # after the phone is out: nothing new can come
         print(f"kovan-app: revoked {args.device_id}")
         return 0
     print(f"kovan-app: no paired phone {args.device_id}", file=sys.stderr)
@@ -267,6 +271,18 @@ def runtime_problem(version_info=sys.version_info, openssl_version: str = ssl.OP
     return None
 
 
+def cmd_hook(args, state: Path) -> int:
+    if not args.show:
+        return ask.hook(state)
+    program = Path(sys.argv[0]).resolve()
+    command = [sys.executable, *([] if program.suffix else ["-B"]), str(program), "--state-dir", str(state), "hook", "claude"]
+    print(json.dumps(ask.settings(shlex.join(command)), indent=2))
+    print("Add this to ~/.claude/settings.json yourself, beside what stands there. A new session of Claude Code uses it. Then "
+          "a phone that may type can answer her questions once: yes or no. Without it she asks at the computer only.",
+          file=sys.stderr)
+    return 0
+
+
 def main(argv=None) -> int:
     problem = runtime_problem()
     if problem:
@@ -276,7 +292,8 @@ def main(argv=None) -> int:
     parser.add_argument("--state-dir", default=None)
     sub = parser.add_subparsers(dest="command", required=True)
     serve = sub.add_parser("serve")
-    serve.add_argument("--host")
+    serve.add_argument("--host", action="append", metavar="IP|lan",
+                       help="an address to answer on; more than one is good: --host lan --host 100.x.y.z")
     serve.add_argument("--port", type=int, default=DEFAULT_PORT)
     serve.add_argument("--kovan")
     serve.add_argument("--name")
@@ -289,13 +306,16 @@ def main(argv=None) -> int:
     devices.add_argument("--json", action="store_true")
     revoke = sub.add_parser("revoke")
     revoke.add_argument("device_id")
+    hook = sub.add_parser("hook")
+    hook.add_argument("agent", choices=["claude"])
+    hook.add_argument("--print", action="store_true", dest="show")
     args = parser.parse_args(argv)
     try:
         state = private_dir(Path(args.state_dir) if args.state_dir else default_state_dir())
     except PermissionError as error:
         print(f"kovan-app: {error}", file=sys.stderr)
         return 2
-    return {"serve": cmd_serve, "pair": cmd_pair, "devices": cmd_devices, "revoke": cmd_revoke}[args.command](
+    return {"serve": cmd_serve, "pair": cmd_pair, "devices": cmd_devices, "revoke": cmd_revoke, "hook": cmd_hook}[args.command](
         args, state)
 
 

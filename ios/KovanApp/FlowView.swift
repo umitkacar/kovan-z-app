@@ -11,64 +11,68 @@ struct FlowView: View {
 
     var body: some View {
         List {
-            Section("Project") {
-                if let projects, !projects.isEmpty {
-                    Picker("Project", selection: $project) {
-                        ForEach(projects, id: \.self) { Text(clean($0)).tag($0) }
-                    }
-                } else {
-                    HStack {
-                        TextField("project name", text: $typed)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        Button("Show") { project = typed.trimmingCharacters(in: .whitespaces) }
-                            .disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty)
-                    }
-                }
-            }
-            if selection.project == project, let problem {
-                Text(problem).foregroundStyle(.orange)
-            }
-            if let report = selection.report, report.project == project {
-                Section("Quiet hours") {
-                    Text(quietText(report.quietWindow))
-                }
-                Section("Workers") {
-                    if report.workers.isEmpty { Text("No workers.").foregroundStyle(.secondary) }
-                    ForEach(report.workers) { w in
+            Group {
+                Section("Project") {
+                    if let projects, !projects.isEmpty {
+                        Picker("Project", selection: $project) {
+                            ForEach(projects, id: \.self) { Text(clean($0)).tag($0) }
+                        }
+                    } else {
                         HStack {
-                            VStack(alignment: .leading) {
-                                Text(clean(w.name)).font(.body.weight(.medium))
-                                Text("\(clean(w.skill)) · \(clean(w.pane))\(w.enabled ? "" : " · paused")\(w.stale ? " · stale" : "")")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if w.unread > 0 { Text("\(w.unread)").font(.caption.bold()).padding(4).background(.orange.opacity(0.2), in: Capsule()) }
-                            StateBadge(text: w.state)
+                            TextField("project name", text: $typed)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                            Button("Show") { project = typed.trimmingCharacters(in: .whitespaces) }
+                                .disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty)
                         }
                     }
                 }
-                Section("Handoffs") {
-                    if report.jobs.isEmpty { Text("No handoffs.").foregroundStyle(.secondary) }
-                    ForEach(report.jobs) { j in
-                        VStack(alignment: .leading, spacing: 2) {
+                if selection.project == project, let problem {
+                    Text(problem).foregroundStyle(Theme.warning)
+                }
+                if let report = selection.report, report.project == project {
+                    Section("Quiet hours") {
+                        Text(quietText(report.quietWindow))
+                    }
+                    Section("Workers") {
+                        if report.workers.isEmpty { Text("No workers.").foregroundStyle(Theme.textSecondary) }
+                        ForEach(report.workers) { w in
                             HStack {
-                                Text(clean(j.title.isEmpty ? j.id : j.title)).font(.body.weight(.medium)).lineLimit(2)
-                                Spacer()
-                                StateBadge(text: j.state)
-                                switch j.result {
-                                case .succeeded: StateBadge(text: "ok")
-                                case .failed(let outcome): StateBadge(text: outcome == "partial" ? "partial" : "failed")
-                                case .none: EmptyView()
+                                VStack(alignment: .leading) {
+                                    Text(clean(w.name)).font(.body.weight(.medium))
+                                    Text("\(clean(w.skill)) · \(clean(w.pane))\(w.enabled ? "" : " · paused")\(w.stale ? " · stale" : "")")
+                                        .font(.caption).foregroundStyle(Theme.textSecondary)
                                 }
+                                Spacer()
+                                if w.unread > 0 { Text("\(w.unread)").font(.caption.bold()).padding(4).background(Theme.accent.opacity(0.25), in: Capsule()) }
+                                StateBadge(text: w.state)
                             }
-                            Text("\(clean(j.id)) · \(j.worker.isEmpty ? "unassigned" : clean(j.worker)) · attempt \(j.attempt)\(j.overdue ? " · overdue" : "")")
-                                .font(.caption.monospaced()).foregroundStyle(.secondary)
+                        }
+                    }
+                    Section("Handoffs") {
+                        if report.jobs.isEmpty { Text("No handoffs.").foregroundStyle(Theme.textSecondary) }
+                        ForEach(report.jobs) { j in
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack {
+                                    Text(clean(j.title.isEmpty ? j.id : j.title)).font(.body.weight(.medium)).lineLimit(2)
+                                    Spacer()
+                                    StateBadge(text: j.state)
+                                    switch j.result {
+                                    case .succeeded: StateBadge(text: "ok")
+                                    case .failed(let outcome): StateBadge(text: outcome == "partial" ? "partial" : "failed")
+                                    case .none: EmptyView()
+                                    }
+                                }
+                                Text("\(clean(j.id)) · \(j.worker.isEmpty ? "unassigned" : clean(j.worker)) · attempt \(j.attempt)\(j.overdue ? " · overdue" : "")")
+                                    .font(.caption.monospaced()).foregroundStyle(Theme.textSecondary)
+                            }
                         }
                     }
                 }
             }
+            .waxRows()
         }
+        .hiveGround()
         .navigationTitle("Flow")
         .refreshable { await load() }
         .task(id: project) {

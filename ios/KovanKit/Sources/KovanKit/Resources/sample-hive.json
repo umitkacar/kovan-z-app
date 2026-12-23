@@ -1,0 +1,1041 @@
+{
+ "version": 1,
+ "computer": {
+  "en": "Sample hive",
+  "tr": "Örnek kovan"
+ },
+ "session": "sample",
+ "extras": [
+  {
+   "name": "old-task",
+   "program": "Claude Code",
+   "state": "down",
+   "task": {
+    "en": "Ended",
+    "tr": "Kapandı"
+   },
+   "talk": [
+    {
+     "ago_s": 7200,
+     "who": "me",
+     "text": {
+      "en": "Close the old branch.",
+      "tr": "Eski dalı kapat."
+     }
+    },
+    {
+     "ago_s": 7100,
+     "who": "agent",
+     "text": {
+      "en": "Closed. I end here.",
+      "tr": "Kapattım. Burada bitiriyorum."
+     }
+    }
+   ],
+   "sends": "agent_ended",
+   "recap": {
+    "line": {
+     "en": "Finished and closed.",
+     "tr": "Bitirdi ve kapandı."
+    },
+    "bar": [
+     [
+      "working",
+      20
+     ],
+     [
+      "down",
+      228
+     ]
+    ]
+   },
+   "terminal": [
+    [
+     0,
+     "$ "
+    ]
+   ]
+  },
+  {
+   "name": "plain-shell",
+   "program": "Shell",
+   "state": "idle",
+   "talk_available": false,
+   "task": {
+    "en": "No talk here",
+    "tr": "Burada sohbet yok"
+   },
+   "talk": [],
+   "sends": "not_ready",
+   "recap": {
+    "line": {
+     "en": "A plain terminal.",
+     "tr": "Düz bir terminal."
+    },
+    "bar": [
+     [
+      "idle",
+      248
+     ]
+    ]
+   },
+   "terminal": [
+    [
+     0,
+     "$ "
+    ]
+   ]
+  },
+  {
+   "name": "long-answer",
+   "program": "Codex",
+   "state": "done",
+   "task": {
+    "en": "Long report",
+    "tr": "Uzun rapor"
+   },
+   "talk": [
+    {
+     "ago_s": 600,
+     "who": "me",
+     "text": {
+      "en": "Tell me everything you found.",
+      "tr": "Bulduğun her şeyi anlat."
+     }
+    },
+    {
+     "ago_s": 500,
+     "who": "agent",
+     "text": {
+      "en": "Finding 1: this file is fine. Finding 2: this file is fine. Finding 3: this file is fine. Finding 4: this file is fine. Finding 5: this file is fine. Finding 6: this file is fine. Finding 7: this file is fine. Finding 8: this file is fine. Finding 9: this file is fine. Finding 10: this file is fine. Finding 11: this file is fine. Finding 12: this file is fine. Finding 13: this file is fine. Finding 14: this file is fine. Finding 15: this file is fine. Finding 16: this file is fine. Finding 17: this file is fine. Finding 18: this file is fine. Finding 19: this file is fine. Finding 20: this file is fine. Finding 21: this file is fine. Finding 22: this file is fine. Finding 23: this file is fine. Finding 24: this file is fine. Finding 25: this file is fine. Finding 26: this file is fine. Finding 27: this file is fine. Finding 28: this file is fine. Finding 29: this file is fine. Finding 30: this file is fine. Finding 31: this file is fine. Finding 32: this file is fine. Finding 33: this file is fine. Finding 34: this file is fine. Finding 35: this file is fine. Finding 36: this file is fine. Finding 37: this file is fine. Finding 38: this file is fine. Finding 39: this file is fine. Finding 40: this file is fine. Finding 41: this file is fine. Finding 42: this file is fine. Finding 43: this file is fine. Finding 44: this file is fine. Finding 45: this file is fine. Finding 46: this file is fine. Finding 47: this file is fine. Finding 48: this file is fine. Finding 49: this file is fine. Finding 50: this file is fine. Finding 51: this file is fine. Finding 52: this file is fine. Finding 53: this file is fine. Finding 54: this file is fine. Finding 55: this file is fine. Finding 56: this file is fine. Finding 57: this file is fine. Finding 58: this file is fine. Finding 59: this file is fine. Finding 60: this file is fine. Finding 61: this file is fine. Finding 62: this file is fine. Finding 63: this file is fine. Finding 64: this file is fine. Finding 65: this file is fine. Finding 66: this file is fine. Finding 67: this file is fine. Finding 68: this file is fine. Finding 69: this file is fine. Finding 70: this file is fine. Finding 71: this file is fine. Finding 72: this file is fine. Finding 73: this file is fine. Finding 74: this file is fine. Finding 75: this file is fine. Finding 76: this file is fine. Finding 77: this file is fine. Finding 78: this file is fine. Finding 79: this file is fine. Finding 80: this file is fine.",
+      "tr": "Bulgu 1: bu dosyada sorun yok. Bulgu 2: bu dosyada sorun yok. Bulgu 3: bu dosyada sorun yok. Bulgu 4: bu dosyada sorun yok. Bulgu 5: bu dosyada sorun yok. Bulgu 6: bu dosyada sorun yok. Bulgu 7: bu dosyada sorun yok. Bulgu 8: bu dosyada sorun yok. Bulgu 9: bu dosyada sorun yok. Bulgu 10: bu dosyada sorun yok. Bulgu 11: bu dosyada sorun yok. Bulgu 12: bu dosyada sorun yok. Bulgu 13: bu dosyada sorun yok. Bulgu 14: bu dosyada sorun yok. Bulgu 15: bu dosyada sorun yok. Bulgu 16: bu dosyada sorun yok. Bulgu 17: bu dosyada sorun yok. Bulgu 18: bu dosyada sorun yok. Bulgu 19: bu dosyada sorun yok. Bulgu 20: bu dosyada sorun yok. Bulgu 21: bu dosyada sorun yok. Bulgu 22: bu dosyada sorun yok. Bulgu 23: bu dosyada sorun yok. Bulgu 24: bu dosyada sorun yok. Bulgu 25: bu dosyada sorun yok. Bulgu 26: bu dosyada sorun yok. Bulgu 27: bu dosyada sorun yok. Bulgu 28: bu dosyada sorun yok. Bulgu 29: bu dosyada sorun yok. Bulgu 30: bu dosyada sorun yok. Bulgu 31: bu dosyada sorun yok. Bulgu 32: bu dosyada sorun yok. Bulgu 33: bu dosyada sorun yok. Bulgu 34: bu dosyada sorun yok. Bulgu 35: bu dosyada sorun yok. Bulgu 36: bu dosyada sorun yok. Bulgu 37: bu dosyada sorun yok. Bulgu 38: bu dosyada sorun yok. Bulgu 39: bu dosyada sorun yok. Bulgu 40: bu dosyada sorun yok. Bulgu 41: bu dosyada sorun yok. Bulgu 42: bu dosyada sorun yok. Bulgu 43: bu dosyada sorun yok. Bulgu 44: bu dosyada sorun yok. Bulgu 45: bu dosyada sorun yok. Bulgu 46: bu dosyada sorun yok. Bulgu 47: bu dosyada sorun yok. Bulgu 48: bu dosyada sorun yok. Bulgu 49: bu dosyada sorun yok. Bulgu 50: bu dosyada sorun yok. Bulgu 51: bu dosyada sorun yok. Bulgu 52: bu dosyada sorun yok. Bulgu 53: bu dosyada sorun yok. Bulgu 54: bu dosyada sorun yok. Bulgu 55: bu dosyada sorun yok. Bulgu 56: bu dosyada sorun yok. Bulgu 57: bu dosyada sorun yok. Bulgu 58: bu dosyada sorun yok. Bulgu 59: bu dosyada sorun yok. Bulgu 60: bu dosyada sorun yok. Bulgu 61: bu dosyada sorun yok. Bulgu 62: bu dosyada sorun yok. Bulgu 63: bu dosyada sorun yok. Bulgu 64: bu dosyada sorun yok. Bulgu 65: bu dosyada sorun yok. Bulgu 66: bu dosyada sorun yok. Bulgu 67: bu dosyada sorun yok. Bulgu 68: bu dosyada sorun yok. Bulgu 69: bu dosyada sorun yok. Bulgu 70: bu dosyada sorun yok. Bulgu 71: bu dosyada sorun yok. Bulgu 72: bu dosyada sorun yok. Bulgu 73: bu dosyada sorun yok. Bulgu 74: bu dosyada sorun yok. Bulgu 75: bu dosyada sorun yok. Bulgu 76: bu dosyada sorun yok. Bulgu 77: bu dosyada sorun yok. Bulgu 78: bu dosyada sorun yok. Bulgu 79: bu dosyada sorun yok. Bulgu 80: bu dosyada sorun yok."
+     },
+     "cut": true
+    }
+   ],
+   "reply": {
+    "en": "Here is the short version.",
+    "tr": "Kısa hâli burada."
+   },
+   "recap": {
+    "line": {
+     "en": "Wrote a long report.",
+     "tr": "Uzun bir rapor yazdı."
+    },
+    "bar": [
+     [
+      "working",
+      60
+     ],
+     [
+      "done",
+      188
+     ]
+    ]
+   },
+   "terminal": [
+    [
+     0,
+     "$ "
+    ]
+   ]
+  }
+ ],
+ "spin_text": {
+  "en": "Thinking",
+  "tr": "Düşünüyor"
+ },
+ "count_text": {
+  "en": "tests passed",
+  "tr": "test geçti"
+ },
+ "agents": [
+  {
+   "name": "release-notes",
+   "program": "Claude Code",
+   "state": "blocked",
+   "task": {
+    "en": "Wants to open the PR",
+    "tr": "PR'ı açmak istiyor"
+   },
+   "talk": [
+    {
+     "ago_s": 1740,
+     "who": "me",
+     "text": {
+      "en": "Write the notes for 0.2, then open the pull request.",
+      "tr": "0.2 sürüm notlarını yaz, sonra PR'ı aç."
+     }
+    },
+    {
+     "ago_s": 1500,
+     "who": "agent",
+     "work": {
+      "read": 12,
+      "edited": 2,
+      "ran": 0,
+      "other": 0,
+      "steps": [
+       {
+        "tool": "Read",
+        "title": {
+         "en": "CHANGELOG.md",
+         "tr": "CHANGELOG.md"
+        }
+       },
+       {
+        "tool": "Read",
+        "title": {
+         "en": "docs/",
+         "tr": "docs/"
+        }
+       },
+       {
+        "tool": "Edit",
+        "title": {
+         "en": "CHANGELOG.md",
+         "tr": "CHANGELOG.md"
+        }
+       },
+       {
+        "tool": "Edit",
+        "title": {
+         "en": "README.md",
+         "tr": "README.md"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "ago_s": 1380,
+     "who": "agent",
+     "text": {
+      "en": "The notes are done: 3 headings, 14 points. The three changes people will notice come first.",
+      "tr": "Notları yazdım: 3 başlık, 14 madde. Kullanıcının fark edeceği üç değişikliği başa aldım."
+     }
+    },
+    {
+     "ago_s": 900,
+     "who": "me",
+     "text": {
+      "en": "Say it so that somebody who never saw KOVAN understands it.",
+      "tr": "KOVAN'ı hiç görmemiş biri de anlasın."
+     }
+    },
+    {
+     "ago_s": 840,
+     "who": "agent",
+     "work": {
+      "read": 0,
+      "edited": 1,
+      "ran": 0,
+      "other": 0,
+      "steps": [
+       {
+        "tool": "Edit",
+        "title": {
+         "en": "CHANGELOG.md",
+         "tr": "CHANGELOG.md"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "ago_s": 780,
+     "who": "agent",
+     "text": {
+      "en": "Done. The first lines now say:\n\n- Each agent has her own bee\n- The queen calls when one needs you\n- You see the real terminal, live\n\nI run all tests once more before I ask you.",
+      "tr": "Yaptım. İlk satırlar artık şöyle:\n\n- Her ajanın kendi arısı var\n- Biri sizi bekleyince kraliçe çağırıyor\n- Gerçek terminali canlı görüyorsunuz\n\nSize sormadan önce bütün testleri bir kez daha koşuyorum."
+     }
+    },
+    {
+     "ago_s": 60,
+     "who": "agent",
+     "work": {
+      "read": 0,
+      "edited": 0,
+      "ran": 1,
+      "other": 0,
+      "steps": [
+       {
+        "tool": "Bash",
+        "title": {
+         "en": "swift test",
+         "tr": "swift test"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "question": {
+    "title": {
+     "en": "Tests passed. May I open the pull request?",
+     "tr": "Testler geçti. PR'ı açayım mı?"
+    },
+    "command": "gh pr create --title \"0.2.0: the hive\"",
+    "choices": [
+     {
+      "n": 1,
+      "role": "allow",
+      "label": {
+       "en": "Allow",
+       "tr": "İzin ver"
+      },
+      "then": {
+       "state": "done",
+       "task": {
+        "en": "Pull request open",
+        "tr": "PR açıldı"
+       },
+       "talk": [
+        {
+         "ago_s": 0,
+         "who": "agent",
+         "work": {
+          "read": 0,
+          "edited": 0,
+          "ran": 1,
+          "other": 0,
+          "steps": [
+           {
+            "tool": "Bash",
+            "title": {
+             "en": "gh pr create --title \"0.2.0: the hive\"",
+             "tr": "gh pr create --title \"0.2.0: the hive\""
+            }
+           }
+          ]
+         }
+        },
+        {
+         "ago_s": 0,
+         "who": "agent",
+         "text": {
+          "en": "The pull request is open. I wrote the test result into it. Nothing else is waiting for you.",
+          "tr": "PR açıldı. Test sonucunu da içine yazdım. Sizi bekleyen başka bir şey yok."
+         }
+        }
+       ]
+      }
+     },
+     {
+      "n": 2,
+      "role": "always",
+      "label": {
+       "en": "Always allow in this session",
+       "tr": "Bu oturumda hep izin ver"
+      },
+      "then": {
+       "same_as": 1
+      }
+     },
+     {
+      "n": 3,
+      "role": "deny",
+      "label": {
+       "en": "Deny",
+       "tr": "Reddet"
+      },
+      "then": {
+       "state": "idle",
+       "task": {
+        "en": "Waiting for your word",
+        "tr": "Yanıtınızı bekliyor"
+       },
+       "talk": [
+        {
+         "ago_s": 0,
+         "who": "agent",
+         "text": {
+          "en": "Okay, I won't open it. The notes are saved. What should I change?",
+          "tr": "Tamam, açmıyorum. Notlar kayıtlı. Neyi değiştireyim?"
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "reply": {
+    "en": "I'll add that to the notes and run the tests again.",
+    "tr": "Bunu notlara ekliyorum ve testleri yeniden çalıştırıyorum."
+   },
+   "recap": {
+    "line": {
+     "en": "Wrote the notes, 110 tests passed. Wants to open the pull request.",
+     "tr": "Notları yazdı, 110 test geçti. PR için izin istiyor."
+    },
+    "bar": [
+     [
+      "idle",
+      45
+     ],
+     [
+      "working",
+      130
+     ],
+     [
+      "blocked",
+      73
+     ]
+    ]
+   },
+   "terminal": [
+    [
+     0,
+     "\u001b[1m●\u001b[0m ",
+     {
+      "en": "I read what has changed since 0.1 and sort it by what a person notices.",
+      "tr": "0.1'den beri değişenleri okuyup, kullanıcının fark edeceği sıraya diziyorum."
+     },
+     "\r\n\r\n"
+    ],
+    [
+     0,
+     "\u001b[1m●\u001b[0m \u001b[1mRead\u001b[0m(CHANGELOG.md)\r\n  ⎿  \u001b[2m",
+     {
+      "en": "86 lines read",
+      "tr": "86 satır okundu"
+     },
+     "\u001b[0m\r\n\r\n"
+    ],
+    [
+     0,
+     "\u001b[1m●\u001b[0m \u001b[1mBash\u001b[0m(git log --oneline v0.1..HEAD)\r\n  ⎿  \u001b[2m4f1c2aa Bees fly for every agent\r\n     9be07d3 The queen calls for you\r\n     1d55e60 Turkish and English\r\n     … +38\u001b[0m\r\n\r\n"
+    ],
+    [
+     0,
+     "\u001b[1m●\u001b[0m \u001b[1mUpdate\u001b[0m(CHANGELOG.md)\r\n  ⎿  \u001b[2m",
+     {
+      "en": "14 lines added, 2 removed",
+      "tr": "14 satır eklendi, 2 satır silindi"
+     },
+     "\u001b[0m\r\n"
+    ],
+    [
+     0,
+     "\u001b[48;2;92;33;40m  8 - ## Unreleased\u001b[K\u001b[0m\r\n\u001b[48;2;28;74;38m  8 + ## 0.2.0: the hive\u001b[K\u001b[0m\r\n\u001b[48;2;28;74;38m  9 + - Bees fly for every agent\u001b[K\u001b[0m\r\n\u001b[48;2;28;74;38m 10 + - The queen calls for you\u001b[K\u001b[0m\r\n\r\n"
+    ],
+    [
+     900,
+     "\u001b[1m●\u001b[0m \u001b[1mBash\u001b[0m(swift test)\r\n"
+    ],
+    [
+     1400,
+     "  ⎿  \u001b[32m110 tests, 0 failures\u001b[0m\r\n\r\n"
+    ],
+    [
+     600,
+     "\u001b[34m\u001b[1mBash command\u001b[0m\r\n  gh pr create --title \"0.2.0: the hive\"\r\n\r\n"
+    ],
+    [
+     0,
+     "",
+     {
+      "en": "May I run this?",
+      "tr": "İzin veriyor musunuz?"
+     },
+     "\r\n\u001b[33m❯ 1. ",
+     {
+      "en": "Yes",
+      "tr": "Evet"
+     },
+     "\u001b[0m\r\n  2. ",
+     {
+      "en": "Yes, do not ask again in this session",
+      "tr": "Evet, bu oturumda bir daha sorma"
+     },
+     "\r\n  3. ",
+     {
+      "en": "No, I'll say what to do",
+      "tr": "Hayır, ne yapacağını ben söyleyeyim"
+     },
+     "\r\n"
+    ]
+   ]
+  },
+  {
+   "name": "team-planner",
+   "program": "Claude Code",
+   "state": "working",
+   "task": {
+    "en": "Splitting the work",
+    "tr": "İşi bölüyor"
+   },
+   "talk": [
+    {
+     "ago_s": 5400,
+     "who": "me",
+     "text": {
+      "en": "Plan the search feature. Small steps, please.",
+      "tr": "Arama özelliğini planla. Adımlar küçük olsun."
+     }
+    },
+    {
+     "ago_s": 5100,
+     "who": "agent",
+     "text": {
+      "en": "Six steps. The first two change no screen, so they can go in today.",
+      "tr": "Altı adım çıkardım. İlk ikisi hiçbir ekranı değiştirmiyor, bugün girebilir."
+     }
+    },
+    {
+     "ago_s": 1200,
+     "who": "agent",
+     "work": {
+      "read": 0,
+      "edited": 0,
+      "ran": 0,
+      "other": 4,
+      "steps": [
+       {
+        "tool": "Task",
+        "title": {
+         "en": "Name index",
+         "tr": "Adların dizini"
+        }
+       },
+       {
+        "tool": "Task",
+        "title": {
+         "en": "Result order",
+         "tr": "Sonuçların sırası"
+        }
+       },
+       {
+        "tool": "Task",
+        "title": {
+         "en": "Empty state",
+         "tr": "Boş ekran"
+        }
+       },
+       {
+        "tool": "Task",
+        "title": {
+         "en": "Turkish letters",
+         "tr": "Türkçe harfler"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "ago_s": 240,
+     "who": "agent",
+     "text": {
+      "en": "I'm on step five: search while typing.",
+      "tr": "Beşinci adımdayım: yazarken arama."
+     }
+    }
+   ],
+   "finishes": {
+    "after_s": 150,
+    "state": "done",
+    "task": {
+     "en": "Plan finished",
+     "tr": "Plan bitti"
+    },
+    "talk": [
+     {
+      "ago_s": 0,
+      "who": "agent",
+      "text": {
+       "en": "All six steps are finished. Search works while you type.",
+       "tr": "Altı adımın hepsi bitti. Arama siz yazarken çalışıyor."
+      }
+     }
+    ]
+   },
+   "reply": {
+    "en": "Good, I'll add that as its own step.",
+    "tr": "Tamam, bunu ayrı bir adım olarak ekliyorum."
+   },
+   "recap": {
+    "line": {
+     "en": "Split the work into 6 parts, 4 are finished.",
+     "tr": "İşi 6 parçaya böldü, 4'ü bitti."
+    },
+    "bar": [
+     [
+      "idle",
+      75
+     ],
+     [
+      "working",
+      65
+     ],
+     [
+      "blocked",
+      22
+     ],
+     [
+      "working",
+      86
+     ]
+    ]
+   },
+   "terminal": [
+    [
+     0,
+     "\u001b[1m●\u001b[0m ",
+     {
+      "en": "Step five: search while typing",
+      "tr": "Beşinci adım: yazarken arama"
+     },
+     "\r\n\r\n"
+    ],
+    [
+     "spin",
+     8
+    ]
+   ]
+  },
+  {
+   "name": "ios-builder",
+   "program": "Codex",
+   "state": "working",
+   "task": {
+    "en": "Running the tests",
+    "tr": "Testleri koşuyor"
+   },
+   "talk": [
+    {
+     "ago_s": 3000,
+     "who": "me",
+     "text": {
+      "en": "The inbox jumps when a new line arrives. Fix it.",
+      "tr": "Yeni satır gelince gelen kutusu zıplıyor. Düzelt."
+     }
+    },
+    {
+     "ago_s": 2700,
+     "who": "agent",
+     "text": {
+      "en": "Found it: the list was rebuilt on every update. Now only the new line moves.",
+      "tr": "Buldum: her güncellemede liste baştan kuruluyordu. Artık yalnız yeni satır hareket ediyor."
+     }
+    },
+    {
+     "ago_s": 90,
+     "who": "agent",
+     "work": {
+      "read": 0,
+      "edited": 3,
+      "ran": 0,
+      "other": 0,
+      "steps": [
+       {
+        "tool": "Edit",
+        "title": {
+         "en": "InboxView.swift",
+         "tr": "InboxView.swift"
+        }
+       },
+       {
+        "tool": "Edit",
+        "title": {
+         "en": "InboxRow.swift",
+         "tr": "InboxRow.swift"
+        }
+       },
+       {
+        "tool": "Edit",
+        "title": {
+         "en": "InboxTests.swift",
+         "tr": "InboxTests.swift"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "finishes": {
+    "after_s": 25,
+    "state": "done",
+    "task": {
+     "en": "Tests passed",
+     "tr": "Testler geçti"
+    },
+    "talk": [
+     {
+      "ago_s": 0,
+      "who": "agent",
+      "work": {
+       "read": 0,
+       "edited": 0,
+       "ran": 1,
+       "other": 0,
+       "steps": [
+        {
+         "tool": "Bash",
+         "title": {
+          "en": "xcodebuild test",
+          "tr": "xcodebuild test"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "ago_s": 0,
+      "who": "agent",
+      "text": {
+       "en": "The inbox stands still now. All 110 tests pass.",
+       "tr": "Gelen kutusu artık zıplamıyor. 110 testin hepsi geçti."
+      }
+     }
+    ]
+   },
+   "reply": {
+    "en": "I'll look at that as soon as the tests finish.",
+    "tr": "Testler biter bitmez ona bakıyorum."
+   },
+   "recap": {
+    "line": {
+     "en": "Rewriting the inbox.",
+     "tr": "Gelen kutusunu yeniden yazıyor."
+    },
+    "bar": [
+     [
+      "working",
+      60
+     ],
+     [
+      "idle",
+      20
+     ],
+     [
+      "working",
+      168
+     ]
+    ]
+   },
+   "terminal": [
+    [
+     0,
+     "$ \u001b[1mxcodebuild test\u001b[0m\r\n"
+    ],
+    [
+     "count",
+     110
+    ],
+    [
+     300,
+     "\u001b[32m** TEST SUCCEEDED **\u001b[0m\r\n"
+    ]
+   ]
+  },
+  {
+   "name": "code-review",
+   "program": "Claude Code",
+   "state": "working",
+   "task": {
+    "en": "Reading a change",
+    "tr": "Bir değişikliği okuyor"
+   },
+   "talk": [
+    {
+     "ago_s": 900,
+     "who": "me",
+     "text": {
+      "en": "Review ios-builder's change. Look for what can go wrong.",
+      "tr": "ios-builder'ın değişikliğini incele. Neyin ters gidebileceğine bak."
+     }
+    },
+    {
+     "ago_s": 600,
+     "who": "agent",
+     "work": {
+      "read": 3,
+      "edited": 0,
+      "ran": 0,
+      "other": 0,
+      "steps": [
+       {
+        "tool": "Read",
+        "title": {
+         "en": "InboxView.swift",
+         "tr": "InboxView.swift"
+        }
+       },
+       {
+        "tool": "Read",
+        "title": {
+         "en": "InboxRow.swift",
+         "tr": "InboxRow.swift"
+        }
+       },
+       {
+        "tool": "Read",
+        "title": {
+         "en": "InboxTests.swift",
+         "tr": "InboxTests.swift"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "ago_s": 300,
+     "who": "agent",
+     "text": {
+      "en": "One question so far: what if two lines arrive in the same second? I'm trying it now.",
+      "tr": "Şimdilik tek sorum var: aynı saniyede iki satır gelirse ne olur? Onu deniyorum."
+     }
+    }
+   ],
+   "finishes": {
+    "after_s": 75,
+    "state": "done",
+    "task": {
+     "en": "Review finished",
+     "tr": "İnceleme bitti"
+    },
+    "talk": [
+     {
+      "ago_s": 0,
+      "who": "agent",
+      "text": {
+       "en": "Read it all. Two lines in the same second keep their order. Nothing speaks against it.",
+       "tr": "Hepsini okudum. Aynı saniyede gelen iki satır sırasını koruyor. Bir sakınca görmedim."
+      }
+     }
+    ]
+   },
+   "reply": {
+    "en": "I'll check that too and put both in one note.",
+    "tr": "Ona da bakıyorum, ikisini tek notta yazarım."
+   },
+   "recap": {
+    "line": {
+     "en": "Reading the inbox change, one open question.",
+     "tr": "Gelen kutusu değişikliğini okuyor, bir açık sorusu var."
+    },
+    "bar": [
+     [
+      "idle",
+      200
+     ],
+     [
+      "working",
+      48
+     ]
+    ]
+   },
+   "terminal": [
+    [
+     0,
+     "\u001b[1m●\u001b[0m \u001b[1mRead\u001b[0m(InboxRow.swift)\r\n\r\n"
+    ],
+    [
+     "spin",
+     8
+    ]
+   ]
+  },
+  {
+   "name": "test-runner",
+   "program": "Claude Code",
+   "state": "done",
+   "task": {
+    "en": "110 tests",
+    "tr": "110 test"
+   },
+   "talk": [
+    {
+     "ago_s": 9000,
+     "who": "me",
+     "text": {
+      "en": "Three tests have been red since yesterday. Find out why.",
+      "tr": "Dünden beri üç test kırmızı. Nedenini bul."
+     }
+    },
+    {
+     "ago_s": 8400,
+     "who": "agent",
+     "work": {
+      "read": 9,
+      "edited": 1,
+      "ran": 0,
+      "other": 0,
+      "steps": [
+       {
+        "tool": "Read",
+        "title": {
+         "en": "ClockTests.swift",
+         "tr": "ClockTests.swift"
+        }
+       },
+       {
+        "tool": "Edit",
+        "title": {
+         "en": "Clock.swift",
+         "tr": "Clock.swift"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "ago_s": 8100,
+     "who": "agent",
+     "text": {
+      "en": "It was the clock: the tests failed only between midnight and one. Fixed, all 110 pass.",
+      "tr": "Sebep saatmiş: testler yalnız 00.00 ile 01.00 arasında hata veriyordu. Düzelttim, 110 testin hepsi geçiyor."
+     }
+    }
+   ],
+   "reply": {
+    "en": "I'll run them once more and let you know.",
+    "tr": "Bir kez daha çalıştırıp size yazarım."
+   },
+   "recap": {
+    "line": {
+     "en": "Fixed three failing tests.",
+     "tr": "Hata veren üç testi düzeltti."
+    },
+    "bar": [
+     [
+      "working",
+      109
+     ],
+     [
+      "done",
+      139
+     ]
+    ]
+   },
+   "terminal": [
+    [
+     0,
+     "$ \u001b[1mswift test\u001b[0m\r\n\u001b[32m110 tests, 0 failures\u001b[0m\r\n$ "
+    ]
+   ]
+  },
+  {
+   "name": "docs-writer",
+   "program": "Claude Code",
+   "state": "done",
+   "task": {
+    "en": "Guide finished",
+    "tr": "Rehber bitti"
+   },
+   "talk": [
+    {
+     "ago_s": 12000,
+     "who": "me",
+     "text": {
+      "en": "Write a first page for newcomers. One minute to read.",
+      "tr": "Yeni gelenler için bir ilk sayfa yaz. Okuması bir dakika sürsün."
+     }
+    },
+    {
+     "ago_s": 11400,
+     "who": "agent",
+     "work": {
+      "read": 5,
+      "edited": 1,
+      "ran": 0,
+      "other": 0,
+      "steps": [
+       {
+        "tool": "Write",
+        "title": {
+         "en": "docs/first-steps.md",
+         "tr": "docs/first-steps.md"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "ago_s": 11100,
+     "who": "agent",
+     "text": {
+      "en": "Done: 180 words and one picture. A newcomer is running in three steps.\n\n- Install it\n- Start one agent\n- Talk to it\n\n```\nkovan start\n```",
+      "tr": "Hazır: 180 kelime ve bir resim. Yeni gelen biri üç adımda başlıyor.\n\n- Kur\n- Bir ajan başlat\n- Onunla konuş\n\n```\nkovan start\n```"
+     }
+    }
+   ],
+   "reply": {
+    "en": "Gladly. I'll make it shorter.",
+    "tr": "Memnuniyetle. Kısaltıyorum."
+   },
+   "recap": {
+    "line": {
+     "en": "Wrote the first page of the guide.",
+     "tr": "Rehberin ilk sayfasını yazdı."
+    },
+    "bar": [
+     [
+      "working",
+      58
+     ],
+     [
+      "done",
+      190
+     ]
+    ]
+   },
+   "terminal": [
+    [
+     0,
+     "\u001b[1m●\u001b[0m \u001b[1mWrite\u001b[0m(docs/first-steps.md)\r\n  ⎿  \u001b[2m",
+     {
+      "en": "41 lines written",
+      "tr": "41 satır yazıldı"
+     },
+     "\u001b[0m\r\n"
+    ]
+   ]
+  },
+  {
+   "name": "help-desk",
+   "program": "Codex",
+   "state": "idle",
+   "task": {
+    "en": "Free",
+    "tr": "Boşta"
+   },
+   "talk": [
+    {
+     "ago_s": 15000,
+     "who": "agent",
+     "text": {
+      "en": "I'm free. Type or talk, and I'll start right away.",
+      "tr": "Boştayım. Yazın ya da konuşun, hemen başlarım."
+     }
+    }
+   ],
+   "reply": {
+    "en": "Got it. Starting now.",
+    "tr": "Anladım. Hemen başlıyorum."
+   },
+   "recap": {
+    "line": {
+     "en": "Waiting for new work.",
+     "tr": "Yeni iş bekliyor."
+    },
+    "bar": [
+     [
+      "working",
+      27
+     ],
+     [
+      "idle",
+      221
+     ]
+    ]
+   },
+   "terminal": [
+    [
+     0,
+     "$ "
+    ]
+   ]
+  }
+ ]
+}

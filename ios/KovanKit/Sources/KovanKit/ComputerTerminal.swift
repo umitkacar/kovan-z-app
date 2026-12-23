@@ -111,6 +111,7 @@ public final class ComputerTerminal: TerminalLink, @unchecked Sendable {
         let why: String?
         let refusal: AgentReach.Refusal?
         let columns: Int?, rows: Int?, bytes: Int?
+        let fits: Bool?, on: Bool?
 
         /// The size of her pane. A strange one is left out: the screen then keeps what it has.
         var size: TerminalSize? {
@@ -132,6 +133,10 @@ public final class ComputerTerminal: TerminalLink, @unchecked Sendable {
             case "open", "pane":
                 if word.t == "open" { out.yield(.opened) }
                 if let size = word.size { out.yield(.size(size)) }
+                if word.t == "open", word.fits == true { out.yield(.fit(.possible)) }
+            case "fitted":
+                guard let on = word.on else { break }
+                out.yield(.fit(on ? .on : .off(word.why.map { TerminalFit.Why(rawValue: $0) ?? .refused })))
             case "present":
                 if let bytes = word.bytes, bytes >= 0 { out.yield(.present(bytes: bytes)) }
             case "end":
@@ -190,6 +195,10 @@ public final class ComputerTerminal: TerminalLink, @unchecked Sendable {
     public func resize(_ size: TerminalSize) async {
         let size = Self.taken(size)
         await say(["t": "size", "columns": size.columns, "rows": size.rows])
+    }
+    public func fit(_ size: TerminalSize?) async {
+        guard let size else { return await say(["t": "fit"]) }
+        await say(["t": "fit", "columns": min(max(size.columns, 40), 300), "rows": min(max(size.rows, 10), 200)])
     }
     public func show(_ visible: Bool) async { await say(["t": "seen", "seen": visible]) }
     public func drawn(_ total: Int) async { await say(["t": "drawn", "bytes": total]) }

@@ -116,7 +116,7 @@ struct AgentHeader: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let updated {
-                    Label("Read only · \(updated.timeText(.standard))", systemImage: "eye")
+                    Label("Read only · \(updated.momentText(.standard))", systemImage: "eye")
                         .font(.caption)
                         .monospacedDigit()
                         .foregroundStyle(Theme.textSecondary)

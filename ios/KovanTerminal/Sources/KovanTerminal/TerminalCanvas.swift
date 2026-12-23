@@ -46,6 +46,7 @@ public struct TerminalCanvas: UIViewRepresentable {
             view.showsAllColumns = showsAllColumns
             if !showsAllColumns { view.letters = letters.wrappedValue }
         }
+        view.preferred = letters.wrappedValue
         view.pane = terminal.pane
     }
 }
@@ -150,10 +151,24 @@ public final class TerminalScroller: UIScrollView, UIScrollViewDelegate, UIGestu
         super.layoutSubviews()
         guard bounds.width > 0, bounds.height > 0 else { return }
         if pane == nil { live.fit(plan.grid) }
+        measureGlass()
         fitColumns()
         let isNew = glass != bounds.size || placed != plan.grid
         (glass, placed) = (bounds.size, plan.grid)
         place(follow: isNew)
+    }
+
+    /// The letters that the person chose. On its side the ones on the glass can be others.
+    var preferred: Double = SwiftTermEngine.letters { didSet { if preferred != oldValue { setNeedsLayout() } } }
+    private var tallest = CGSize.zero
+
+    /// The keyboard takes a part of the glass and gives it back. Her window does not change its size for that: for each
+    /// width the largest height counts.
+    private func measureGlass() {
+        guard let cell = engine?.cell, cell.width > 0 else { return }
+        tallest = tallest.width == bounds.width ? CGSize(width: bounds.width, height: max(tallest.height, bounds.height)) : bounds.size
+        let size = min(max(preferred, TerminalCanvas.sizes.lowerBound), TerminalCanvas.sizes.upperBound) / SwiftTermEngine.letters
+        live.glass(TerminalLayout(cell: .init(width: cell.width * size, height: cell.height * size), visible: tallest, pane: nil).grid)
     }
 
     /// The lines above the picture, in the engine's own points.

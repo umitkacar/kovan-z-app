@@ -1,5 +1,6 @@
 import CryptoKit
 @testable import KovanKit
+import ImageIO
 import XCTest
 
 /// tests/contract/v2: what the computer answers under contract 2, read with the types of this app.
@@ -32,6 +33,98 @@ final class ContractTwoVectorTests: XCTestCase {
         XCTAssertNoThrow(try JSONDecoder().decode(InboxReport.self, from: JSONSerialization.data(withJSONObject: all["inbox"]!)))
     }
 
+    func testEveryNoHasItsMeaning() throws {
+        func answer(_ name: String) throws -> ComputerSource.Answer {
+            let reply = try XCTUnwrap(try vector(name)["reply"] as? [String: Any])
+            return .init(status: try XCTUnwrap(reply["status"] as? Int), body: try JSONSerialization.data(withJSONObject: XCTUnwrap(reply["body"])))
+        }
+        XCTAssertEqual(ComputerSource.given(try answer("too-many")), .tooMany)
+        XCTAssertEqual(ComputerSource.given(try answer("no-project")), .noProject)
+        XCTAssertEqual(ComputerSource.given(try answer("bad-request")), .badText, "nothing was kept, and asking again does not help")
+        let refused = try answer("pair-refused")
+        XCTAssertEqual([refused.status == 403, refused.refusal?.error == "pairing_refused"], [true, true])
+    }
+
+    func testEveryAnswerToAFileHasItsMeaning() throws {
+        func answer(_ name: String, why: String? = nil) throws -> ComputerSource.Answer {
+            let reply = try XCTUnwrap(try vector(name)["reply"] as? [String: Any])
+            var body = try XCTUnwrap(reply["body"] as? [String: Any])
+            if let why { body["why"] = why }
+            return .init(status: try XCTUnwrap(reply["status"] as? Int), body: try JSONSerialization.data(withJSONObject: body))
+        }
+        let id = try XCTUnwrap(UUID(uuidString: "0B2E9C54-6D1A-4F0E-9A57-3C1D2E4F5A6B"))
+        XCTAssertEqual(ComputerSource.put(try answer("file")), .there(SentFile(id: id, name: "Garden.jpg", kind: .jpeg)))
+        XCTAssertEqual(ComputerSource.put(try answer("bad-file")), .hasPlace)
+        XCTAssertEqual(ComputerSource.put(try answer("bad-file", why: "kind")), .wrongKind)
+        XCTAssertEqual(ComputerSource.put(try answer("bad-file", why: "broken")), .noAnswer, "the same bytes once more")
+        XCTAssertEqual(ComputerSource.put(try answer("too-long")), .tooLong)
+        XCTAssertEqual(ComputerSource.put(try answer("no-room")), .noRoom)
+        XCTAssertEqual(try answer("no-file").refusal?.error, "no_file")
+        let limits = try JSONDecoder().decode(FileLimits.self, from: try answer("file-limits").body)
+        XCTAssertEqual([limits.largest(.text), limits.largest(.other), limits.withWords], [250_000, nil, 4])
+    }
+
+    func testTheSignatureOfAFileCoversItsBytes() throws {
+        var signer = RequestSigner(device: "d", fingerprint: "f", key: PhoneKey(publicKey: Data()) { $0 })
+        signer.word = { Data(0..<16) }
+        var request = URLRequest(url: try XCTUnwrap(URL(string: "https://192.0.2.1:1/v2/file?id=1&name=a")))
+        (request.httpMethod, request.httpBody) = ("POST", Data("hello".utf8))
+        try signer.sign(&request)
+        XCTAssertNil(request.value(forHTTPHeaderField: "Kovan-Body"), "only a file says it")
+        request.setValue("", forHTTPHeaderField: "Kovan-Body")
+        try signer.sign(&request)
+        let hash = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Kovan-Body"), hash)
+        let signed = try XCTUnwrap(request.value(forHTTPHeaderField: "Kovan-Signature"))
+        XCTAssertEqual(signed, RequestSigner.base64url(Data(RequestSigner.text(
+            fingerprint: "f", method: "POST", path: "/v2/file", query: "id=1&name=a", time: try XCTUnwrap(request.value(forHTTPHeaderField: "Kovan-Time")),
+            word: RequestSigner.base64url(Data(0..<16)), body: Data("hello".utf8)).utf8)))
+    }
+
+    static func facts(_ data: Data) throws -> [CFString: Any] {
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+        return try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+    }
+
+    /// Taken upright, with the place, the time and the phone inside.
+    static func photoWithAPlace(_ type: String) throws -> Data {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 3000, height: 1500, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        let data = NSMutableData()
+        let target = try XCTUnwrap(CGImageDestinationCreateWithData(data, type as CFString, 1, nil), type)
+        CGImageDestinationAddImage(target, try XCTUnwrap(context.makeImage()), [
+            kCGImagePropertyOrientation: 6,
+            kCGImagePropertyGPSDictionary: [kCGImagePropertyGPSLatitude: 41.0, kCGImagePropertyGPSLatitudeRef: "N"],
+            kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFModel: "A phone"],
+            kCGImagePropertyExifDictionary: [kCGImagePropertyExifDateTimeOriginal: "2026:01:01 10:00:00"],
+        ] as [CFString: Any] as CFDictionary)
+        XCTAssertTrue(CGImageDestinationFinalize(target))
+        XCTAssertNotNil(try facts(data as Data)[kCGImagePropertyGPSDictionary], "the photo of the test has a place")
+        return data as Data
+    }
+
+    func testAPhotoLeavesItsPlaceOnThePhone() throws {
+        let made = try XCTUnwrap(FileForm.photo(try Self.photoWithAPlace("public.jpeg")))
+        let now = try Self.facts(made)
+        XCTAssertNil(now[kCGImagePropertyGPSDictionary])
+        XCTAssertNil((now[kCGImagePropertyTIFFDictionary] as? [CFString: Any])?[kCGImagePropertyTIFFModel])
+        XCTAssertNil((now[kCGImagePropertyExifDictionary] as? [CFString: Any])?[kCGImagePropertyExifDateTimeOriginal])
+        XCTAssertEqual([now[kCGImagePropertyPixelWidth] as? Int, now[kCGImagePropertyPixelHeight] as? Int], [1000, 2000], "smaller, and upright")
+        XCTAssertEqual(FileForm.kind(of: made), .jpeg)
+        XCTAssertNil(FileForm.photo(Data("no picture".utf8)))
+    }
+
+    func testAStateOfTomorrowIsNeverDeleted() throws {
+        let all = try XCTUnwrap(try data("tasks")["tasks"] as? [[String: Any]])
+        var one = try XCTUnwrap(all.first { $0["state"] as? String == "working" })
+        for (state, isFree) in [("resting", false), ("working", false), ("done", true), ("unknown", true)] {
+            one["state"] = state
+            let task = try JSONDecoder().decode(HiveTask.self, from: JSONSerialization.data(withJSONObject: one))
+            XCTAssertEqual(task.canBeForgotten, isFree, state)
+            XCTAssertFalse(task.canBeDropped, state)
+        }
+    }
+
     func testATalk() throws {
         let page = try JSONDecoder().decode(TalkPage.self, from: JSONSerialization.data(withJSONObject: try data("talk")))
         XCTAssertEqual([page.source, page.cursor], ["s-1", "c-3"])
@@ -60,5 +153,26 @@ final class ContractTwoVectorTests: XCTestCase {
             XCTAssertTrue(key.isValidSignature(signature, for: Data(text.utf8)))
             XCTAssertFalse(key.isValidSignature(signature, for: Data((text + "x").utf8)))
         }
+    }
+
+    func testProjectsAndTasksAreRead() throws {
+        struct Folders: Decodable { let projects: [Project] }
+        struct List: Decodable { let tasks: [HiveTask] }
+        let projects = try read(Folders.self, "projects").projects
+        XCTAssertEqual(projects.map(\.name), ["garden", "letters"])
+        XCTAssertEqual(projects[0].place, "~/work/garden")
+        let tasks = try read(List.self, "tasks").tasks
+        XCTAssertEqual(tasks.map(\.state), [.waiting, .working, .needsYou, .done, .unknown])
+        XCTAssertEqual(tasks.map(\.why), [.busy, nil, nil, nil, .ended])
+        XCTAssertEqual(tasks[3].result, "All 110 tests pass.")
+        XCTAssertEqual(tasks[0].agent?.name, "ada")
+        XCTAssertNil(tasks[4].agent)
+        XCTAssertEqual(tasks.map(\.canBeDropped), [true, false, false, false, false])
+        XCTAssertEqual(tasks.map(\.canBeForgotten), [false, false, false, true, true])
+    }
+
+    private func read<T: Decodable>(_ type: T.Type, _ name: String) throws -> T {
+        let reply = try XCTUnwrap(vector(name)["reply"] as? [String: Any])
+        return try JSONDecoder().decode(Envelope<T>.self, from: JSONSerialization.data(withJSONObject: XCTUnwrap(reply["body"]))).data
     }
 }

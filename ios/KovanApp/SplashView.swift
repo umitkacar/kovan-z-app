@@ -211,12 +211,16 @@ struct HiveOpening {
 
     /// A faint honeycomb that lights up outward from the hive.
     private func comb(_ ctx: GraphicsContext, t: Double, strength: Double) {
+        guard unit > 0 else { return }   // before the first layout: the number of columns would be 0/0
         let r = 34 * unit, w = r * CGFloat(3.0.squareRoot())
         let c = CGPoint(x: floor.x, y: floor.y - 100 * unit)
-        for row in -8...9 {
-            for column in -4...4 {
+        // As far as the farthest corner, so that it does not end in the middle of a phone on its side.
+        let reach = max(520 * unit, 1.15 * hypot(size.width / 2, max(c.y, size.height - c.y)))
+        let columns = Int((size.width / 2 / w).rounded(.up)), above = Int((c.y / (r * 1.5)).rounded(.up)), below = Int(((size.height - c.y) / (r * 1.5)).rounded(.up))
+        for row in -above...below {
+            for column in -columns...columns {
                 let p = CGPoint(x: c.x + (CGFloat(column) + (row % 2 == 0 ? 0 : 0.5)) * w, y: c.y + CGFloat(row) * r * 1.5)
-                let d = Double(hypot(p.x - c.x, p.y - c.y) / (390 * unit))
+                let d = Double(hypot(p.x - c.x, p.y - c.y) / (0.75 * reach))
                 let wave = Self.ramp(t, 0.15 + d * 0.9, 0.55 + d * 0.9)
                 let opacity = (0.1 * wave + 0.3 * sin(wave * .pi)) * max(0, 1 - d * 0.75) * strength
                 guard opacity > 0.01 else { continue }

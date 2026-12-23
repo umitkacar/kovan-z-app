@@ -1,0 +1,119 @@
+{
+ "about": "Newest first. query project leaves the others out.",
+ "project": {
+  "query": "project=3f2a9c1e5b7d4860"
+ },
+ "reply": {
+  "body": {
+   "captured_ms": 1797801049282,
+   "data": {
+    "tasks": [
+     {
+      "agent": {
+       "name": "ada",
+       "pin": "4242.1797800000.0.0.0.4250",
+       "process": "4260.1797800100000000"
+      },
+      "id": "9B8C7D6E-5F40-4132-8A9B-0C1D2E3F4051",
+      "made_ms": 1797800749282,
+      "project": "3f2a9c1e5b7d4860",
+      "result": null,
+      "result_cut": false,
+      "since_ms": 1797801044282,
+      "state": "waiting",
+      "text": "Run the tests and tell me the result in one sentence.",
+      "why": "busy"
+     },
+     {
+      "agent": {
+       "name": "ada",
+       "pin": "4242.1797800000.0.0.0.4250",
+       "process": "4260.1797800100000000"
+      },
+      "id": "9B8C7D6E-5F40-4132-8A9B-0C1D2E3F4052",
+      "made_ms": 1797800749282,
+      "project": "3f2a9c1e5b7d4860",
+      "result": null,
+      "result_cut": false,
+      "since_ms": 1797800929282,
+      "state": "working",
+      "text": "Run the tests and tell me the result in one sentence.",
+      "why": null
+     },
+     {
+      "agent": {
+       "name": "ada",
+       "pin": "4242.1797800000.0.0.0.4250",
+       "process": "4260.1797800100000000"
+      },
+      "id": "9B8C7D6E-5F40-4132-8A9B-0C1D2E3F4053",
+      "made_ms": 1797800749282,
+      "project": "3f2a9c1e5b7d4860",
+      "result": null,
+      "result_cut": false,
+      "since_ms": 1797800929282,
+      "state": "needs_you",
+      "text": "Run the tests and tell me the result in one sentence.",
+      "why": null
+     },
+     {
+      "agent": {
+       "name": "ada",
+       "pin": "4242.1797800000.0.0.0.4250",
+       "process": "4260.1797800100000000"
+      },
+      "id": "9B8C7D6E-5F40-4132-8A9B-0C1D2E3F4054",
+      "made_ms": 1797800749282,
+      "project": "3f2a9c1e5b7d4860",
+      "result": "All 110 tests pass.",
+      "result_cut": false,
+      "since_ms": 1797800929282,
+      "state": "done",
+      "text": "Run the tests and tell me the result in one sentence.",
+      "why": null
+     },
+     {
+      "agent": null,
+      "id": "9B8C7D6E-5F40-4132-8A9B-0C1D2E3F4055",
+      "made_ms": 1797800749282,
+      "project": "3f2a9c1e5b7d4860",
+      "result": null,
+      "result_cut": false,
+      "since_ms": 1797800929282,
+      "state": "unknown",
+      "text": "Run the tests and tell me the result in one sentence.",
+      "why": "ended"
+     }
+    ]
+   },
+   "version": 2
+  },
+  "status": 200
+ },
+ "request": {
+  "method": "GET",
+  "path": "/v2/tasks"
+ },
+ "state": [
+  "waiting",
+  "working",
+  "needs_you",
+  "done",
+  "unknown"
+ ],
+ "why": {
+  "unknown": [
+   "ended",
+   "late",
+   "uncertain",
+   "refused"
+  ],
+  "waiting": [
+   "busy",
+   "draft",
+   "starting",
+   "trust",
+   "full"
+  ]
+ }
+}

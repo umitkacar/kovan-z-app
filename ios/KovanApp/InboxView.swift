@@ -36,7 +36,9 @@ struct InboxView: View {
         .navigationTitle("Inbox")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink { FlowView() } label: { Label("Flow", systemImage: "arrow.triangle.branch") }
+                if model.pairing?.canType == true, let source = model.source {
+                    NavigationLink { TasksView(source: source).heardOpening() } label: { Label("Tasks", systemImage: "checklist") }
+                }
             }
         }
         .refreshable { await model.refresh() }

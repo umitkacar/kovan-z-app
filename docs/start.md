@@ -5,7 +5,7 @@
 About ten minutes, once. After that, opening the app is enough.
 
 **You need**
-- a Mac or a Linux computer with [KOVAN](https://github.com/umitkacar/KOVAN#quick-start) and an agent running in it;
+- a Mac or a Linux computer with [KOVAN](https://github.com/umitkacar/kovan-z#quick-start) and an agent running in it;
 - Python 3.11 or later on that computer (on a Mac: `brew install python`);
 - an iPhone with iOS 17 or later. The app is not in the App Store yet: [put it on your phone](develop.md#put-the-app-on-a-phone) from a Mac with Xcode;
 - both on the same Wi-Fi, or both on [Tailscale](https://tailscale.com). Tailscale also works away from home.
@@ -15,7 +15,7 @@ About ten minutes, once. After that, opening the app is enough.
 It runs on your computer and answers only your own phones.
 
 ```sh
-git clone https://github.com/umitkacar/kovan-app.git ~/kovan-app
+git clone https://github.com/umitkacar/kovan-z-app.git ~/kovan-app
 echo 'alias kovan-app="python3 ~/kovan-app/server/kovan-app"' >> ~/.zshrc
 ```
 
@@ -56,6 +56,12 @@ kovan-app hook --print claude
 This prints a few lines and changes nothing. Put them into `~/.claude/settings.json` on the computer, beside what stands there. If the file has a `hooks` part already, add only the inner part, `PermissionRequest`. Sessions of Claude Code that you start after that show **Allow** and **Deny** on the phone. The question stands at the computer too, and the first answer counts.
 
 Without this setting you answer in the terminal, also from the phone.
+
+## Send a photo or a file
+
+In the talk with an agent, tap the paper clip beside the field, choose up to four photos, PDFs or text files, and write one sentence to go with them. The phone takes the place, the time and the camera out of a photo; a PDF goes as it is.
+
+The agent reads what you send. Send only files whose origin you know: a PDF, and even a picture that somebody sent you, can hold written orders for the agent. [What stays on your computer](privacy.md)
 
 ## At home and outside
 

@@ -5,12 +5,16 @@ piece of it, so the ear knows the app from one note. The opening follows HiveOpe
 second; change them together.
 
     python3 sounds.py OUT-FOLDER        writes WAV files, 48 kHz (numpy only)
+
+What the bees say is in voices.py, the songs are in music.py.
 """
 import sys
 import wave
 from pathlib import Path
 
 import numpy as np
+
+from wings import chirp
 
 RATE = 48_000
 D4, Fs4, A4, B4, D5, Fs5, A5, B5, D6 = (440 * 2 ** (n / 12) for n in (-7, -3, 0, 2, 5, 9, 12, 14, 17))
@@ -110,11 +114,56 @@ def opening():
     return finish(room(track, 0.42), 0.60, 0.7)
 
 
+def firework(at, side, size, track):
+    """Far away over the hive: a soft thump, then sparks that fall like small bells. Never a bang."""
+    t = seconds(0.35)
+    place(track, 0.30 * size * np.sin(2 * np.pi * (120 + 70 * np.exp(-t / 0.03)) * t) * np.exp(-t / 0.07) * np.minimum(1, t / 0.005), at, side)
+    t = seconds(0.9)
+    place(track, 0.05 * size * soft(random.normal(size=len(t)), 1500, 5200) / 0.3 * np.exp(-t / 0.18) * np.minimum(1, t / 0.01), at, side)
+    for i in range(9):
+        spark = kalimba(random.choice([A5, B5, D6, Fs5 * 2, A5 * 2]), 0.7, 0.35)
+        place(track, 0.13 * size * spark * np.exp(-i / 5), at + 0.06 + 0.055 * i + random.uniform(0, 0.03), np.clip(side + random.uniform(-0.5, 0.5), -1, 1))
+
+
+def dance():
+    """An agent has finished: the motif skips in three, two workers turn around each other, three fireworks go up."""
+    track = np.zeros((int(3.2 * RATE), 2))
+    step = 0.15
+    for i, (pitch, strength) in enumerate(((D5, 0.8), (A5, 0.45), (Fs5, 0.45), (A5, 0.8), (D6, 0.5), (B5, 0.45), (Fs5, 0.75), (A5, 0.45), (B5, 0.45), (D6, 0.95))):
+        place(track, 0.50 * kalimba(pitch, 1.4, strength), 0.04 + step * i, 0.35 * np.sin(i * np.pi / 3))
+    for beat, low in ((0, D4), (3, Fs4), (6, B4 / 2), (9, D4)):
+        place(track, 0.42 * kalimba(low, 1.2, 0.8), 0.04 + step * beat, 0)
+    t = seconds(1.7)
+    for turn in (0, np.pi):
+        place(track, wings(236 + 14 * np.cos(turn), 250, 1.7, 0.045), 0.05, 0.9 * np.sin(2 * np.pi * 1.1 * t + turn))
+    for at, side, size in ((0.95, -0.6, 0.8), (1.39, 0.6, 0.9), (1.85, 0.0, 1.1)):
+        firework(at, side, size, track)
+    return finish(room(track, 0.40), 0.52, 0.6)
+
+
 def short(notes, length, wet=0.30, peak=0.5):
     track = np.zeros((int(length * RATE), 2))
     for at, pitch, strength, side in notes:
         place(track, kalimba(pitch, length, strength), at, side)
     return finish(room(track, wet, 0.8), peak, 0.25)
+
+
+def tap(pitch, body, length=0.075, peak=0.16):
+    """A finger on a wooden key: the knock of the wood, the touch, and a breath of the motif. No room: keys come fast."""
+    t = seconds(length)
+    knock = np.sin(2 * np.pi * (body + 0.6 * body * np.exp(-t / 0.004)) * t) * np.exp(-t / 0.012)
+    touch = soft(random.normal(size=len(t)), 1200, 5200) * np.exp(-t / 0.0025)
+    ring = 0.18 * np.sin(2 * np.pi * pitch * t) * np.exp(-t / 0.018)
+    track = np.zeros((len(t), 2))
+    place(track, (knock + 0.45 * touch + ring) * np.minimum(1, t / 0.0008), 0)
+    return finish(track, peak, 0.02)
+
+
+def touch(pitch, up, peak=0.24):
+    """A finger on a button: a knock on wood, and a bee that flicks her wings, upwards to go on, downwards to go back."""
+    t = seconds(0.085)
+    knock = np.sin(2 * np.pi * (430 * t - 1.0 * np.exp(-t / 0.004))) * np.exp(-t / 0.010) * np.minimum(1, t / 0.0008)
+    return finish(np.stack([0.65 * knock + 0.55 * chirp(pitch, up)[: len(t)]] * 2, axis=1), peak, 0.02)
 
 
 SOUNDS = {
@@ -127,6 +176,14 @@ SOUNDS = {
     "sent": lambda: short([(0, B5, 0.45, 0), (0.06, D6, 0.6, 0.1)], 0.9, wet=0.22, peak=0.34),
     # It did not go: two low notes down. It says "look", not "wrong".
     "failed": lambda: short([(0, A4, 0.7, 0), (0.16, Fs4, 0.75, 0)], 1.1, peak=0.30),
+    # A key of the terminal: short and dry, so that fast fingers are heard one by one. Enter is deeper and a little rounder.
+    "key": lambda: tap(D6, 420, peak=0.26),
+    "enter": lambda: tap(A5, 260, 0.11, 0.30),
+    # After the others, so that their noise stays the same. What follows has its own.
+    "dance": dance,
+    # A button, a tab, a switch; and the way back.
+    "tap": lambda: touch(D5, 5),
+    "back": lambda: touch(A4, -5),
 }
 
 if __name__ == "__main__":

@@ -1,0 +1,11 @@
+{
+ "reply": {
+  "body": {
+   "error": "bad_file",
+   "version": 2,
+   "why": "place"
+  },
+  "status": 400
+ },
+ "when": "file: why is kind (none of the four), place (a photo that says where it was taken) or broken (other bytes than were signed, the line broke, or no whole photo). Nothing was kept"
+}

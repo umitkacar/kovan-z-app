@@ -61,11 +61,17 @@ public struct RequestSigner: Sendable {
         let time = String(Int64((now().timeIntervalSince1970 * 1000).rounded(.down))), word = Self.base64url(word())
         let text = Self.text(fingerprint: fingerprint, method: request.httpMethod ?? "GET", path: parts.percentEncodedPath,
                              query: parts.percentEncodedQuery ?? "", time: time, word: word, body: request.httpBody ?? Data())
+        // A file: the computer checks who sends it before it reads a single byte of it.
+        if request.value(forHTTPHeaderField: Self.bodyHeader) != nil {
+            request.setValue(Fingerprint.sha256Hex(request.httpBody ?? Data()), forHTTPHeaderField: Self.bodyHeader)
+        }
         request.setValue(device, forHTTPHeaderField: "Kovan-Device")
         request.setValue(time, forHTTPHeaderField: "Kovan-Time")
         request.setValue(word, forHTTPHeaderField: "Kovan-Nonce")
         request.setValue(Self.base64url(try key.sign(Data(text.utf8))), forHTTPHeaderField: "Kovan-Signature")
     }
+
+    static let bodyHeader = "Kovan-Body"
 
     static func base64url(_ data: Data) -> String {
         data.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")

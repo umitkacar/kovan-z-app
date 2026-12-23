@@ -59,6 +59,8 @@ struct HiveCluster: View {
     let group: SessionGroup
     /// False while the Mac is not answering: the bees rest, because nothing on screen is news.
     var live = true
+    /// What the story knows of these agents: who has just changed.
+    var workers: [HiveStory.Worker] = []
     let open: (HiveTarget) -> Void
     var columns = 3
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -82,7 +84,8 @@ struct HiveCluster: View {
         }
         .overlay {
             GeometryReader { geo in
-                BeeLayer(panes: panes, comb: Honeycomb(columns: columns, width: geo.size.width), still: reduceMotion || lowPower || !live)
+                BeeLayer(panes: panes, workers: Dictionary(workers.filter { $0.session == group.id }.map { ($0.pane, $0) }, uniquingKeysWith: { first, _ in first }),
+                         comb: Honeycomb(columns: columns, width: geo.size.width), still: reduceMotion || lowPower || !live)
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -197,6 +200,7 @@ struct WordPlate: ViewModifier {
 /// Everything is a function of time, so a frame never depends on the one before it.
 struct BeeLayer: View {
     let panes: [Pane]
+    var workers: [String: HiveStory.Worker] = [:]
     let comb: Honeycomb
     let still: Bool
     @Environment(\.scenePhase) private var phase
@@ -209,15 +213,24 @@ struct BeeLayer: View {
             .onDisappear { visible = false }
     }
 
+    /// Room around the comb: who takes off from the first row, and a firework there, is not cut at its edge.
+    private var margin: CGFloat { comb.cellWidth * 0.45 }
+
     @ViewBuilder private var bees: some View {
-        let choreography = BeeChoreography(panes: panes, comb: comb)
+        let choreography = BeeChoreography(panes: panes, workers: workers, comb: comb)
         if still {
-            Canvas { ctx, _ in choreography.draw(&ctx, time: 0, still: true) }
+            Canvas { ctx, _ in
+                ctx.translateBy(x: margin, y: margin)
+                choreography.draw(&ctx, time: 0, still: true)
+            }
+            .padding(-margin)
         } else {
             TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !visible || phase != .active || MeasuringSwitch.stopsComb)) { timeline in
                 Canvas { ctx, _ in
+                    ctx.translateBy(x: margin, y: margin)
                     choreography.draw(&ctx, time: timeline.date.timeIntervalSinceReferenceDate, still: false)
                 }
+                .padding(-margin)
             }
         }
     }
@@ -225,7 +238,11 @@ struct BeeLayer: View {
 
 struct BeeChoreography {
     let panes: [Pane]
+    var workers: [String: HiveStory.Worker] = [:]
     let comb: Honeycomb
+
+    /// Honey, violet and teal: the colours of the fireworks in the dance.
+    private static let tones = [Color(red: 1, green: 0.68, blue: 0.16), Color(red: 0.66, green: 0.55, blue: 0.98), Color(red: 0.18, green: 0.77, blue: 0.75)]
 
     /// Her body length: as large as the room above the words allows.
     var size: CGFloat { comb.cellWidth * 0.34 }
@@ -234,12 +251,27 @@ struct BeeChoreography {
         let pictures = Pictures()
         for (index, pane) in panes.enumerated() {
             let look = pane.look
-            guard let character = look.character else { continue } // down, unknown: an empty, dimmed cell
+            guard var character = look.character else { continue } // down, unknown: an empty, dimmed cell
             // Her own rhythm, so that no two bees move in step.
             let time = t + Double(index) * 1.7
             var p = comb.nest(index)
             var heading = Angle.zero, scale = 1.0, resting = still
-            if !still {
+            if !still, let worker = workers[pane.id], let moment = BeeMoment(of: worker, now: Date(timeIntervalSinceReferenceDate: t)) {
+                // Her state has just changed: this first, on the wing, then her usual way.
+                character = moment.kind == .celebrates ? .workerWithHoney : .worker
+                let nest = p
+                p.x += moment.offset.x * comb.cellWidth
+                p.y += moment.offset.y * comb.cellWidth
+                heading = moment.looksBack ? .radians(.pi) : .zero
+                scale = moment.scale
+                for spark in moment.sparks {
+                    let at = CGPoint(x: nest.x + spark.x * comb.cellWidth, y: nest.y + spark.y * comb.cellWidth), r = spark.size * comb.cellWidth
+                    let tone = Self.tones[spark.tone]
+                    ctx.fill(Path(ellipseIn: CGRect(x: at.x - 2.4 * r, y: at.y - 2.4 * r, width: 4.8 * r, height: 4.8 * r)),
+                             with: .radialGradient(Gradient(colors: [tone.opacity(0.55 * spark.light), tone.opacity(0)]), center: at, startRadius: 0, endRadius: 2.4 * r))
+                    ctx.fill(Path(ellipseIn: CGRect(x: at.x - r, y: at.y - r, width: 2 * r, height: 2 * r)), with: .color(tone.opacity(spark.light)))
+                }
+            } else if !still {
                 switch look.bee {
                 case .busy:
                     // Hovering over her work, from one side of the cell to the other and back.

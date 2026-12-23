@@ -5,16 +5,18 @@ struct SettingsView: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject private var language: LanguageChoice
     @AppStorage(Owner.asks) private var asks = false
-    @AppStorage(Sounds.areOn) private var sounds = true
+    @AppStorage(Sounds.haveSong) private var hasMusic = true
+    @AppStorage(Song.key) private var song = Song.first
+    @AppStorage(Dance.isOn) private var dances = true
     @AppStorage(Appearance.key) private var appearance = Appearance.phone
-    private static let privacyPolicy = URL(string: "https://github.com/umitkacar/kovan-app/blob/main/docs/privacy.md")!
+    private static let privacyPolicy = URL(string: "https://github.com/umitkacar/kovan-z-app/blob/main/docs/privacy.md")!
 
     var body: some View {
         Form {
             if let p = model.pairing {
                 Section {
                     ComputerCard(pairing: p)
-                    NavigationLink { ConnectionDetails() } label: { Text("Connection details") }
+                    NavigationLink { ConnectionDetails().heardOpening() } label: { Text("Connection details") }
                 }
                 .waxRows()
             }
@@ -31,10 +33,16 @@ struct SettingsView: View {
                 .waxRows()
             }
             Section {
-                Toggle("Sounds", isOn: $sounds)
-                    .onChange(of: sounds) { _, on in if on { Sounds.shared.play(.honey) } }
+                NavigationLink { SoundPage().heardOpening() } label: {
+                    LabeledContent("Music and sounds", value: hasMusic ? song.title : String(localized: "No music", comment: "Settings, beside Music and sounds"))
+                }
+            }
+            .waxRows()
+            Section {
+                Toggle("Dance for finished work", isOn: $dances)
+                    .onChange(of: dances) { _, on in if on { Dance.shared.rehearse() } }
             } footer: {
-                Text("While the app is open, the hive calls when an agent needs you. The silent switch of the phone counts.")
+                Text("When an agent has finished, the bees dance under fireworks. Not with Reduce Motion or in Low Power Mode.")
             }
             .waxRows()
             Section {
@@ -52,9 +60,11 @@ struct SettingsView: View {
                     Text("Appearance")
                 }
             }
+            .onChange(of: language.language) { Sounds.shared.touch() }
+            .onChange(of: appearance) { Sounds.shared.touch() }
             .waxRows()
             Section {
-                NavigationLink { HelpView() } label: { Text("Help") }
+                NavigationLink { HelpView().heardOpening() } label: { Text("Help") }
                 Link("Privacy policy", destination: Self.privacyPolicy)
             }
             .waxRows()
@@ -83,7 +93,7 @@ private struct ComputerCard: View {
                     .lineLimit(2)
                 HStack(spacing: 6) {
                     Circle().fill(Theme.color(isLive ? .leaf : .coral)).frame(width: 8, height: 8).accessibilityHidden(true)
-                    Text(verbatim: [model.linkText, model.lastGood?.timeText(.shortened)].compactMap { $0 }.joined(separator: " · "))
+                    Text(verbatim: [model.linkText, model.lastGood?.momentText(.shortened)].compactMap { $0 }.joined(separator: " · "))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.color(isLive ? .leaf : .coral))
                 }
@@ -122,13 +132,13 @@ struct ConnectionDetails: View {
                         LabeledContent("Device ID", value: clean(p.deviceID))
                         LabeledContent("Connection", value: model.linkText)
                         if let t = model.lastGood {
-                            LabeledContent("Last reading", value: t.timeText(.standard))
+                            LabeledContent("Last reading", value: t.momentText(.standard))
                         }
                     }
                     Section {
                         Button("Unpair this phone", role: .destructive) { confirm = true }
                     } footer: {
-                        Text("To cut this phone off on the Mac as well, run `kovan-app revoke` there.")
+                        Text("To cut this phone off on the computer as well, run `kovan-app revoke` there.")
                     }
                 }
                 .waxRows()
@@ -158,7 +168,7 @@ private extension AppModel {
         switch link {
         case .starting: return String(localized: "Connecting")
         case .live: return String(localized: "Live", comment: "The connection to the Mac works now")
-        case .unreachable: return String(localized: "Mac unreachable")
+        case .unreachable: return String(localized: "Computer unreachable")
         case .failing(let t): return t
         }
     }

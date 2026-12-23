@@ -46,20 +46,24 @@ public struct AgentReach: Equatable, Sendable, Decodable {
     public let question: Question?
     /// The last lines of her screen while she waits, for a question that nobody could name.
     public let screen: [String]
+    /// The name of the turn in which she works now. Nil while she does not, and with a computer that cannot stop her.
+    public let turn: String?
 
     /// Keys can go to her terminal. A message needs more: see `asks`.
     public var canType: Bool { refusal == nil && !agent.pin.isEmpty && !(agent.process ?? "").isEmpty }
 
-    public init(agent: AgentID, talk: Bool, refusal: Refusal? = nil, asks: Bool = false, question: Question? = nil, screen: [String] = []) {
+    public init(agent: AgentID, talk: Bool, refusal: Refusal? = nil, asks: Bool = false, question: Question? = nil, screen: [String] = [],
+                turn: String? = nil) {
         self.agent = agent
         self.talk = talk
         self.refusal = refusal
         self.asks = asks || question != nil
         self.question = question
         self.screen = screen
+        self.turn = turn
     }
 
-    enum CodingKeys: String, CodingKey { case pin, process, talk, refusal, question, screen }
+    enum CodingKeys: String, CodingKey { case pin, process, talk, refusal, question, screen, turn }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -73,6 +77,7 @@ public struct AgentReach: Equatable, Sendable, Decodable {
         asks = c.contains(.question) && !((try? c.decodeNil(forKey: .question)) ?? false)
         question = try? c.decodeIfPresent(Question.self, forKey: .question)
         screen = (try? c.decodeIfPresent([String].self, forKey: .screen)) ?? []
+        turn = ((try? c.decodeIfPresent(String.self, forKey: .turn)) ?? nil).flatMap { $0.isEmpty ? nil : $0 }
     }
 }
 

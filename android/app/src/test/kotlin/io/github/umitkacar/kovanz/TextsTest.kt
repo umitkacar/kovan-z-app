@@ -1,0 +1,103 @@
+package io.github.umitkacar.kovanz
+
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.w3c.dom.Element
+
+/** Every text exists in English and in Turkish, in the words of the iPhone app. */
+@RunWith(RobolectricTestRunner::class)
+class TextsTest {
+    private val main = File(System.getProperty("kovanz.main")!!)
+    private val english = texts("values")
+    private val turkish = texts("values-tr")
+    private val iPhone = iPhoneTexts(File(System.getProperty("kovanz.texts")!!).readText())
+
+    /** Name, or name and plural form, to text, of every file in the folder; as written there, before Android can fall back to English. */
+    private fun texts(folder: String): Map<String, String> {
+        val files = main.resolve("res/$folder").listFiles { file -> file.extension == "xml" }!!
+        val roots = files.map { DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(it).documentElement }
+        fun children(of: Element) = (0 until of.childNodes.length).map { of.childNodes.item(it) }.filterIsInstance<Element>()
+        return roots.flatMap(::children).flatMap { entry ->
+            when (entry.tagName) {
+                "string" -> listOf(entry.getAttribute("name") to entry.textContent)
+                "plurals" -> children(entry).map { "${entry.getAttribute("name")}.${it.getAttribute("quantity")}" to it.textContent }
+                "style", "color" -> emptyList()
+                else -> error("${entry.tagName} is not known here")
+            }
+        }.toMap()
+    }
+
+    /** The pairs of English and Turkish in the iPhone app's catalog, with Android's signs for arguments. */
+    private fun iPhoneTexts(catalog: String): Set<Pair<String, String>> {
+        val strings = JSONObject(catalog).getJSONObject("strings")
+        fun JSONObject.value() = getJSONObject("stringUnit").getString("value")
+        fun forms(side: JSONObject?, key: String): Map<String, String> {
+            val plural = side?.optJSONObject("variations")?.getJSONObject("plural")
+            return when {
+                side == null -> mapOf("" to key)
+                plural != null -> plural.keys().asSequence().associateWith { plural.getJSONObject(it).value() }
+                else -> mapOf("" to side.value())
+            }
+        }
+        fun android(text: String) = text.replace("lld", "d").replace('@', 's')
+        return strings.keys().asSequence().flatMap { key ->
+            val sides = strings.getJSONObject(key).optJSONObject("localizations")
+            val tr = forms(sides?.optJSONObject("tr"), key)
+            forms(sides?.optJSONObject("en"), key).map { (form, en) -> android(en) to android(tr[form] ?: "") }
+        }.toSet()
+    }
+
+    /** Everything that would show a person the wrong language. Empty when all is well. */
+    private fun problems(en: Map<String, String>, tr: Map<String, String>): List<String> = buildList {
+        val argument = Regex("""%(?:\d+\$)?[a-z]""")
+        fun arguments(text: String) = argument.findAll(text).map { it.value }.sorted().toList()
+        (en.keys - tr.keys).forEach { add("no Turkish: $it") }
+        (tr.keys - en.keys).forEach { add("no English: $it") }
+        (en.entries + tr.entries).filter { it.value.isBlank() }.forEach { add("empty: ${it.key}") }
+        for (name in en.keys intersect tr.keys) {
+            if (arguments(en.getValue(name)) != arguments(tr.getValue(name))) add("other arguments: $name")
+            if (name != "language" && en.getValue(name) to tr.getValue(name) !in iPhone) add("not the words of the iPhone app: $name")
+        }
+    }
+
+    @Test fun everyTextIsThereInBothLanguages() {
+        assertTrue("next to nothing was read", english.size > 10 && iPhone.size > 200)
+        assertEquals(emptyList<String>(), problems(english, turkish))
+        assertEquals("en" to "tr", english["language"] to turkish["language"])
+    }
+
+    @Test fun theCheckSeesEachKindOfFault() {
+        assertEquals(listOf("no Turkish: hive"), problems(english, turkish - "hive"))
+        assertEquals(listOf("no Turkish: agents_need_you.other"), problems(english, turkish - "agents_need_you.other"))
+        assertEquals(listOf("no English: old"), problems(english, turkish + ("old" to "Eski")))
+        assertTrue("empty: hive" in problems(english, turkish + ("hive" to " ")))
+        assertTrue("other arguments: count_done" in problems(english, turkish + ("count_done" to "bitti")))
+        assertEquals(listOf("not the words of the iPhone app: hive"), problems(english, turkish + ("hive" to "Arı kovanı")))
+    }
+
+    @Test fun theAppHasOneNameInEachLanguage() {
+        assertEquals("Hive-Z" to "Kovan-Z", english["app_name"] to turkish["app_name"])
+        assertTrue("""android:label="@string/app_name"""" in main.resolve("AndroidManifest.xml").readText())
+    }
+
+    /** A sentence in the code cannot be translated. Two words in a row are a text for a person, and so is one that is drawn; those of a crash are not. */
+    @Test fun noSentenceStandsInTheCode() {
+        val literal = Regex(""""((?:[^"\\]|\\.)*)"""")
+        val sentence = Regex("""\p{L}{2,} +\p{L}{2,}""")
+        val sources = main.resolve("kotlin").walk().filter { it.extension == "kt" }.toList()
+        assertTrue(sources.size > 5)
+        val found = sources.flatMap { file ->
+            file.readLines().filterNot { "error(" in it || "check(" in it }.flatMap { line -> literal.findAll(line).map { it.groupValues[1] } }
+                .filter(sentence::containsMatchIn).map { "${file.name}: $it" }
+        }
+        assertEquals(emptyList<String>(), found)
+        val drawn = Regex("""\b(Text|Word)\(\s*(\w+ = )?"\p{L}|contentDescription = "\p{L}""")
+        assertEquals(emptyList<String>(), sources.filter { drawn.containsMatchIn(it.readText()) }.map { it.name })
+    }
+}

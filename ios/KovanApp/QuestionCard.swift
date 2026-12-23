@@ -74,7 +74,7 @@ struct QuestionCard: View {
             }
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(Theme.color(.coral))
-            Text(verbatim: TalkText.clean(question.title))
+            Text(verbatim: Words.question(TalkText.clean(question.title)))
                 .font(.system(.title3, design: .rounded).weight(.semibold))
                 .foregroundStyle(Theme.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -127,7 +127,9 @@ struct QuestionCard: View {
             } else {
                 ForEach(question.open) { choice in
                     Button { answer(choice) } label: {
-                        Text(verbatim: TalkText.clean(choice.label)).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                        // The computer writes "No" for a no: the person reads it in the own language.
+                        Text(verbatim: choice.role == .deny ? String(localized: "Deny") : TalkText.clean(choice.label))
+                            .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .buttonStyle(WaxButtonStyle())
                 }
@@ -218,5 +220,6 @@ struct WaxButtonStyle: ButtonStyle {
             .background(Theme.cellLight, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.cellStroke))
             .opacity(enabled ? (configuration.isPressed ? 0.7 : 1) : 0.45)
+            .onChange(of: configuration.isPressed) { _, isDown in if isDown { Sounds.shared.touch() } }
     }
 }

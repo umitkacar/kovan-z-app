@@ -28,6 +28,7 @@ struct SessionsView: View {
                 .fixedSize()
             }
         }
+        .onChange(of: layout) { Sounds.shared.touch() }
         .navigationDestination(item: $target) { t in
             // A page belongs to one agent. Another target is another page, never the old terminal under a new name.
             AgentPage(target: t).id(t)
@@ -40,7 +41,7 @@ struct SessionsView: View {
             LazyVStack(alignment: .leading, spacing: 20) {
                 LinkBanner()
                 if model.sessions.isEmpty, model.link == .live {
-                    Text("No KOVAN sessions on this Mac.").foregroundStyle(Theme.textSecondary)
+                    Text("No KOVAN sessions on this computer.").foregroundStyle(Theme.textSecondary)
                 }
                 if !model.sessions.isEmpty {
                     HiveHero(bees: model.story.workers, mood: model.story.mood, tally: model.story.tally) { $0.name }
@@ -71,7 +72,7 @@ struct SessionsView: View {
                                 .font(.subheadline)
                                 .foregroundStyle(Theme.warning)
                         }
-                        HiveCluster(group: group, live: model.link == .live) { target = $0 }
+                        HiveCluster(group: group, live: model.link == .live, workers: model.story.workers) { target = $0 }
                         if group.otherPaneCount > 0 {
                             Button {
                                 unfolded.insert(group.id)
@@ -99,7 +100,7 @@ struct SessionsView: View {
         List {
             Section { LinkBanner() }.listRowBackground(Color.clear).listRowInsets(EdgeInsets())
             if model.sessions.isEmpty, model.link == .live {
-                Text("No KOVAN sessions on this Mac.").foregroundStyle(Theme.textSecondary)
+                Text("No KOVAN sessions on this computer.").foregroundStyle(Theme.textSecondary)
             }
             ForEach(model.sessions) { group in
                 Section {

@@ -1,0 +1,20 @@
+{
+ "reply": {
+  "body": {
+   "limits": {
+    "jpeg": 10000000,
+    "pdf": 10000000,
+    "png": 10000000,
+    "text": 250000
+   },
+   "version": 2,
+   "with_words": 4
+  },
+  "status": 200
+ },
+ "request": {
+  "method": "GET",
+  "path": "/v2/file"
+ },
+ "when": "file: what this computer takes, in bytes for each kind, and how many files go with one message. An older one says 404"
+}

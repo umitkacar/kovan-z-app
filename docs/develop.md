@@ -6,6 +6,7 @@
 | `ios/KovanApp/` | The SwiftUI app. An Xcode synchronized folder: files added there are built without editing the project. |
 | `ios/KovanKit/` | Data, pairing and rules, without a screen. Its tests run on a Mac. |
 | `ios/KovanTerminal/` | The live terminal. [Its own page](../ios/KovanTerminal/README.md) |
+| `android/` | The Android app, today with the sample hive only. [Its own page](../android/README.md) |
 | `tests/` | Tests of the server against a real KOVAN, of the texts in both languages, and of these pages. |
 
 ## Put the app on a phone
@@ -21,7 +22,8 @@ The script builds the app, signs it with your Apple Development identity and ins
 ## Test
 
 ```sh
-cd ios/KovanKit && swift test
+(cd ios/KovanKit && swift test)
+(cd android && ./gradlew testDebugUnitTest lintDebug)
 KOVAN_BIN=/absolute/path/to/kovan python3 -m unittest discover -s tests -t .
 ```
 

@@ -1,0 +1,529 @@
+"""Projects and tasks: a real host, real panes, a stand-in with the field of Claude Code, and Claude Code itself for one whole
+task. Time is not faked; the limits are made short."""
+
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import uuid
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent.parent / "server"))
+sys.path.insert(0, str(Path(__file__).parent))
+import test_say  # noqa: E402
+from kovan_app import say, talk, tasks  # noqa: E402
+
+V2 = Path(__file__).parent / "contract" / "v2"
+
+
+class Projects(unittest.TestCase):
+    def setUp(self):
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        self.home = Path(holder.name).resolve()
+        temporary = tasks.TEMPORARY
+        self.addCleanup(setattr, tasks, "TEMPORARY", temporary)
+        tasks.TEMPORARY = ()
+
+    def used(self, path, n=[0]):
+        n[0] += 1
+        place = self.home / ".claude" / "projects" / f"p{n[0]}"
+        place.mkdir(parents=True)
+        (place / "a.jsonl").write_text('{"cwd":"/old"}\n' + json.dumps({"cwd": str(path)}) + "\n")
+
+    def test_only_real_folders_of_this_user(self):
+        good = self.home / "w" / 'a "b" ü'
+        good.mkdir(parents=True)
+        file = self.home / "file"
+        file.touch()
+        for path in (good, file, self.home / "gone", "/", "relative", "", f"{good}/../../w"):
+            self.used(path)
+        self.assertEqual(list(tasks.folders(self.home)), [str(good)])
+        trash = self.home / ".Trash" / "x"
+        trash.mkdir(parents=True)
+        self.assertFalse(tasks.is_project(str(trash)))
+        tasks.TEMPORARY = (str(self.home) + "/",)
+        self.assertFalse(tasks.is_project(str(good)))
+
+    @unittest.skipUnless(os.path.realpath("/tmp") == "/private/tmp", "NOT RUN: /tmp is no link on this system")
+    def test_a_way_through_a_link_is_refused(self):
+        """With the link that macOS itself has. No test makes one."""
+        with tempfile.TemporaryDirectory(dir="/tmp") as folder:
+            self.assertFalse(tasks.is_project(folder))
+            self.assertTrue(tasks.is_project(os.path.realpath(folder)))
+
+    def test_whether_a_new_agent_asks(self):
+        project = self.home / "w"
+        (project / ".claude").mkdir(parents=True)
+        (self.home / ".claude").mkdir()
+        mine, its = self.home / ".claude" / "settings.json", project / ".claude" / "settings.local.json"
+        ask = lambda: tasks.asks(str(project), self.home)   # noqa: E731
+        self.assertTrue(ask())
+        for mode, want in (("default", True), ("plan", True), ("acceptEdits", False), ("auto", False), ("bypassPermissions", False)):
+            mine.write_text(json.dumps({"permissions": {"defaultMode": mode}}))
+            self.assertEqual(ask(), want, mode)
+        its.write_text(json.dumps({"permissions": {"defaultMode": "default"}}))
+        self.assertTrue(ask(), "the nearer one counts")
+        its.write_text("no json")
+        self.assertFalse(ask(), "the other file says enough")
+        mine.unlink()
+        self.assertIsNone(ask(), "nobody knows")
+        for rules, want in ((["Bash"], False), (["Bash(*)"], False), (["Bash(:*)"], False), (["Read", "Write"], False), (["Edit(**)"], False),
+                            (["*"], False), (["Bash(git status:*)", "Read", "WebFetch(domain:x)"], True), ([5], None),
+                            (["Edit(//**)"], None), (["Write(~/**)"], None), (["Edit(/**)"], None), (["Edit(docs/**)"], True),
+                            (["Bash(bash:*)"], None), (["Bash(/bin/zsh -c:*)"], None), (["Bash(python3.14 *)"], None),
+                            (["Bash(sudo:*)"], None), (["Bash(* --help)"], None), (["Bash(shasum:*)", "Bash(node-gyp:*)"], True),
+                            ("Bash", None), (["Bash(bash:*)", "Bash"], False)):
+            its.write_text(json.dumps({"permissions": {"allow": rules}}))
+            self.assertIs(ask(), want, rules)
+        its.write_text(json.dumps({"sandbox": {"autoAllowBashIfSandboxed": True}}))
+        self.assertIs(ask(), False)
+        for strange in ('{"permissions":{"defaultMode":["x"]}}', '{"permissions":{"defaultMode":{}}}', '{"permissions":["x"]}', "[]", "7",
+                        '{"sandbox":"x"}', "[" * 200000, '{"a":"' + "x" * (1 << 20) + '"}', "\x00"):
+            its.write_text(strange)
+            self.assertIsNone(ask(), strange[:40])
+        its.unlink()
+        os.mkfifo(its)   # reading it would never end
+        said = []
+        reader = threading.Thread(target=lambda: said.append(ask()), daemon=True)
+        reader.start()
+        reader.join(5)
+        self.assertEqual(said, [None])
+        its.unlink()
+        its.write_text(json.dumps({"permissions": {"defaultMode": "a mode of tomorrow"}}))
+        self.assertIs(ask(), False)
+        its.unlink()
+        self.assertIs(ask(), True)
+        managed = tasks.MANAGED
+        self.addCleanup(setattr, tasks, "MANAGED", managed)
+        tasks.MANAGED = (self.home,)
+        self.assertIsNone(ask(), "a company may have said something else")
+
+
+class Book(unittest.TestCase):
+    def setUp(self):
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        self.dir = Path(holder.name)
+        self.book = tasks.Book(self.dir, lambda: 7)
+
+    def fill(self, *states):
+        with self.book.open() as data:
+            data["tasks"] = [{"id": str(n), "state": s} for n, s in enumerate(states)]
+
+    def test_only_finished_ones_make_room(self):
+        self.fill(*(["done"] * 5 + ["waiting"] + ["done"] * tasks.KEPT))
+        ids = [t["id"] for t in self.book.tasks()]
+        self.assertEqual((len(ids), ids[0]), (tasks.KEPT, "5"))
+        self.assertEqual((self.dir / "tasks.json").stat().st_mode & 0o777, 0o600)
+
+    def test_a_change_needs_the_state_that_was_read(self):
+        self.fill("waiting")
+        self.assertTrue(self.book.change("0", ("waiting",), state="typing"))
+        self.assertFalse(self.book.change("0", ("waiting",), state="working"))
+        self.assertFalse(self.book.change("9", ("waiting",), state="working"))
+        self.assertEqual(self.book.tasks(), [{"id": "0", "state": "typing", "since_ms": 7}])
+
+
+class Given(test_say.Disturbed):
+    for name in dir(test_say.Disturbed):
+        if name.startswith("test_"):
+            locals()[name] = None
+    del name
+
+    def setUp(self):
+        super().setUp()
+        for name, value in (("TEMPORARY", ()), ("PACE_S", 0.2), ("KNOWN_S", 0)):
+            self.addCleanup(setattr, tasks, name, getattr(tasks, name))
+            setattr(tasks, name, value)
+        self.garden = (self.tmp / "garden").resolve()
+        self.garden.mkdir()
+        self.tasks = self.server.tasks
+        self.tasks.claude = str(self.tmp / "claude")
+
+    def known(self, folder=None):
+        folder = folder or self.garden
+        place = self.tmp / ".claude" / "projects" / folder.name
+        place.mkdir(parents=True, exist_ok=True)
+        (place / "a.jsonl").write_text(json.dumps({"cwd": str(folder)}) + "\n")
+        return tasks.project_id(str(folder))
+
+    def worker(self, kind="works", status="idle", folder=None):
+        """An agent of the project: the stand-in, with a note that names its folder."""
+        who = self.agent(kind, status=status)
+        self.change(cwd=str(folder or self.garden), statusUpdatedAt=1)
+        self.known(folder)
+        return who
+
+    def change(self, **what):
+        self.note.write_text(json.dumps({**json.loads(self.note.read_text()), **what}))
+
+    def new(self, text="Run the tests.", agent=None, id=None, project=None, phone=None, **headers):
+        return (phone or self.phone).ask("POST", "/v2/tasks", {
+            "id": id or str(uuid.uuid4()).upper(), "project": project or tasks.project_id(str(self.garden)), "text": text,
+            "agent": agent and {"pin": agent[0], "process": agent[1]}}, **headers)
+
+    def task(self, id, *states, why=None, wait=8):
+        """The task, when it has come to one of these states."""
+        end = time.monotonic() + wait
+        found = None
+        while time.monotonic() < end:
+            found = next((t for t in self.phone.ask("GET", "/v2/tasks")[1]["data"]["tasks"] if t["id"] == id), None)
+            if (found is None and not states) or (found and found["state"] in states and why in (None, found["why"])):
+                return found
+            time.sleep(0.05)
+        self.fail(f"{found} and not {states} {why}")
+
+    def ends(self, verb, id):
+        return self.phone.ask("POST", f"/v2/tasks/{verb}", {"id": id})
+
+    TYPED = b"\x1b[200~Run the tests.\x1b[201~\r"
+
+    def test_the_agent_of_the_project_gets_it_and_ends_it(self):
+        who = self.worker()
+        status, body = self.new(agent=who)
+        id = body["task"]["id"]
+        self.assertEqual((status, body["task"]["state"], body["task"]["agent"]["process"]), (200, "waiting", who[1]))
+        task = self.task(id, "working")
+        self.assertEqual((task["agent"]["name"], self.log()), ("work", self.TYPED))
+        self.assertEqual(self.ends("drop", id), (409, {"version": 2, "error": "begun"}))
+        self.assertEqual(self.ends("forget", id), (409, {"version": 2, "error": "open"}))
+        self.change(status="waiting")
+        self.task(id, "needs_you")
+        self.change(status="busy")
+        self.task(id, "working")
+        self.change(status="idle", statusUpdatedAt=1)
+        time.sleep(0.7)
+        self.task(id, "working", wait=0.2)   # idle since before the text: she has not begun yet
+        self.change(statusUpdatedAt=int(time.time() * 1000))
+        self.task(id, "done")
+        want = json.loads((V2 / "tasks.json").read_text())["reply"]["body"]["data"]["tasks"][3]
+        self.assertEqual(set(self.task(id, "done")), set(want))
+        self.assertNotIn(str(self.garden), json.dumps(self.phone.ask("GET", "/v2/tasks")[1]))
+        self.assertEqual(self.ends("forget", id), (200, {"version": 2, "result": "forgotten"}))
+        self.assertNotIn("Run the tests", (self.tmp / "phones" / "tasks.json").read_text())
+
+    def test_it_waits_until_she_is_free_and_can_be_taken_back(self):
+        who = self.worker(status="busy")
+        first, second = (self.new(agent=who)[1]["task"]["id"] for _ in range(2))
+        self.task(first, "waiting", why="busy")
+        self.assertEqual(self.ends("drop", second), (200, {"version": 2, "result": "dropped"}))
+        self.task(second)
+        self.change(status="waiting")
+        time.sleep(0.8)
+        self.assertEqual(self.log(), b"", "never into a question")
+        self.change(status="idle")
+        self.task(first, "working")
+        self.assertEqual(self.log(), self.TYPED)
+
+    def test_a_draft_at_the_computer(self):
+        who = self.worker("home")
+        id = self.new(agent=who)[1]["task"]["id"]
+        self.task(id, "waiting", why="draft")
+        self.assertEqual(self.log(), b"")
+
+    def test_a_phone_that_was_taken_off_gives_no_orders(self):
+        lost = self.paired()
+        who = self.worker(status="busy")
+        id = self.new(agent=who, phone=lost)[1]["task"]["id"]
+        self.task(id, "waiting", why="busy")
+        self.store.revoke(lost.id)
+        self.change(status="idle")
+        self.task(id)
+        time.sleep(0.6)
+        self.assertEqual(self.log(), b"")
+
+    def test_a_phone_that_is_taken_off_in_the_last_moment(self):
+        """After the first look at the list, before the first key."""
+        self.tasks.close()
+        id = self.new(agent=self.worker())[1]["task"]["id"]
+        looks = []
+
+        class Leaving:
+            def phone(this, device):   # noqa: N805
+                looks.append(device)
+                return self.store.phone(device) if len(looks) == 1 else None
+        last = tasks.Tasks(self.tmp / "phones", self.store.clock, self.kovan, Leaving(), say.Turns())
+        last.look()
+        self.assertEqual((len(looks), self.log(), last.listed(None)[0]["state"]), (2, b"", "waiting"))
+        last.look()
+        self.assertEqual((self.log(), [t for t in last.listed(None) if t["id"] == id]), (b"", []))
+
+    def test_only_the_process_that_was_named(self):
+        who = self.worker(status="busy")
+        id = self.new(agent=who)[1]["task"]["id"]
+        self.tmux("respawn-pane", "-k", "-t", "work", "exec cat")
+        self.assertEqual(self.task(id, "unknown")["why"], "ended")
+        self.assertEqual(self.new(agent=who), (409, {"version": 2, "error": "agent_ended"}))
+        self.assertEqual(self.tmux("list-sessions", "-F", "#{session_name}"), "work", "nobody was started for it")
+
+    def test_she_ends_in_the_middle(self):
+        id = self.new(agent=self.worker())[1]["task"]["id"]
+        self.task(id, "working")
+        self.tmux("respawn-pane", "-k", "-t", "work", "exec cat")
+        self.assertEqual(self.task(id, "unknown")["why"], "ended")
+
+    def test_a_sentence_of_yesterday_starts_no_work(self):
+        late = tasks.LATE_MS
+        self.addCleanup(setattr, tasks, "LATE_MS", late)
+        who = self.worker(status="busy")
+        id = self.new(agent=who)[1]["task"]["id"]
+        self.task(id, "waiting", why="busy")
+        tasks.LATE_MS = 100
+        self.assertEqual(self.task(id, "unknown")["why"], "late")
+        self.change(status="idle")
+        time.sleep(0.6)
+        self.assertEqual(self.log(), b"")
+
+    def test_the_same_id_is_the_same_task(self):
+        who = self.worker()
+        id = str(uuid.uuid4()).upper()
+        for _ in range(3):
+            self.assertEqual(self.new(id=id, agent=who)[1]["task"]["id"], id)
+        self.assertEqual(self.new(id=id.lower(), agent=who)[1]["task"]["id"], id)
+        self.assertEqual(self.new("Something else.", id=id, agent=who)[0], 400)
+        self.task(id, "working")
+        self.assertEqual(self.new(id=id, agent=who)[1]["task"]["state"], "working")
+        self.assertEqual(self.log(), self.TYPED)
+
+    def test_a_host_that_stopped_between_the_word_and_the_key(self):
+        self.tasks.close()
+        id = self.new(agent=self.worker())[1]["task"]["id"]
+        self.assertTrue(self.tasks.book.change(id, ("waiting",), state="typing", agent=None, typed_ms=1))
+        again = tasks.Tasks(self.tmp / "phones", self.store.clock, self.kovan, self.store, say.Turns())
+        again.start()
+        self.addCleanup(again.close)
+        self.assertEqual(self.task(id, "unknown")["why"], "uncertain")
+        time.sleep(0.6)
+        self.assertEqual(self.log(), b"")
+
+    def starter(self, status="idle"):
+        """In the place of Claude Code: the stand-in, which writes the note of its own process."""
+        program = self.tmp / "claude"
+        (self.tmp / "stand_in.py").write_text(test_say.STAND_IN)
+        (self.tmp / "begin.py").write_text(
+            "import json, os, subprocess, sys, uuid\n"
+            f"sys.path[:0] = [{str(Path(__file__).parent)!r}, {str(Path(__file__).parent.parent / 'server')!r}]\n"
+            "import test_terminal\nfrom kovan_app import ask\n"
+            "pid, start = ask.family(os.getpid())[0]\n"
+            f"folder = {str(self.tmp / '.claude' / 'sessions')!r}\nos.makedirs(folder, exist_ok=True)\n"
+            f"note = test_terminal.note(f'{{pid}}.{{start}}', str(uuid.uuid4()), {status!r})\n"
+            "note.update(cwd=os.getcwd(), statusUpdatedAt=1)\nopen(f'{folder}/{pid}.json', 'w').write(json.dumps(note))\n"
+            f"os.execv(sys.executable, [sys.executable, '-I', {str(self.tmp / 'stand_in.py')!r}, 'works', folder])\n")
+        program.write_text(f"#!/bin/sh\nexec {sys.executable} -B {self.tmp}/begin.py\n")
+        program.chmod(0o755)
+
+    def sessions(self):
+        return sorted(s for s in self.tmux("list-sessions", "-F", "#{session_name} #{session_path}").split("\n") if s.startswith("kovan-"))
+
+    def test_nobody_is_there_so_one_is_started(self):
+        self.pane("other", "exec cat")
+        self.known()
+        self.starter()
+        id = self.new()[1]["task"]["id"]
+        task = self.task(id, "working", wait=12)
+        self.assertEqual((task["agent"]["name"], self.sessions()), ("kovan-garden", [f"kovan-garden {self.garden}"]))
+        self.assertEqual((self.garden / "log").read_bytes(), self.TYPED)
+
+    def test_a_new_one_that_asks_for_trust_waits_for_a_person(self):
+        self.pane("other", "exec cat")
+        self.known()
+        self.starter(status="waiting")
+        id = self.new()[1]["task"]["id"]
+        agent = self.task(id, "waiting", why="trust", wait=12)["agent"]
+        self.assertEqual((agent["name"], agent["process"]), ("kovan-garden", self.who("kovan-garden")[1]))
+        self.assertEqual((self.garden / "log").read_bytes(), b"")
+
+    def test_five_tasks_at_once_and_three_new_agents(self):
+        self.pane("other", "exec cat")
+        self.known()
+        self.starter()
+        ids = [self.new(f"Task {n}.")[1]["task"]["id"] for n in range(5)]
+        for id in ids[:3]:
+            self.task(id, "working", wait=15)
+        for id in ids[3:]:
+            self.task(id, "waiting", why="full", wait=5)
+        self.assertEqual(len(self.sessions()), 3)
+        typed = (self.garden / "log").read_bytes()
+        self.assertEqual([typed.count(f"Task {n}.".encode()) for n in range(5)], [1, 1, 1, 0, 0])
+        self.tmux("kill-session", "-t", "kovan-garden")
+        self.task(ids[0], "unknown", why="ended")
+        self.task(ids[3], "working", wait=12)
+
+    def record(self, note, *said):
+        """What she has in her own record: (who, text), oldest first."""
+        place = self.tmp / ".claude" / "projects" / "talk"
+        place.mkdir(parents=True, exist_ok=True)
+        rows = [{"type": "user", "origin": {"kind": "human"}, "message": {"content": text}} if who == "me" else
+                {"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}} for who, text in said]
+        now = time.strftime("%Y-%m-%dT%H:%M:%S.500Z", time.gmtime(time.time() + 1))
+        text = "".join(json.dumps({**row, "timestamp": now, "cwd": str(self.garden)}) + "\n" for row in rows)
+        (place / f"{note['sessionId']}.jsonl").write_text(text)
+
+    def test_the_agent_of_a_task_gets_the_next_one_until_a_person_speaks_to_her(self):
+        self.pane("other", "exec cat")
+        self.known()
+        self.starter()
+        first = self.new("One.")[1]["task"]["id"]
+        process = self.task(first, "working", wait=12)["agent"]["process"]
+        self.note = self.tmp / ".claude" / "sessions" / f"{process.split('.')[0]}.json"
+
+        def rests(*said):
+            self.record(json.loads(self.note.read_text()), *said)
+            self.change(status="idle", statusUpdatedAt=int(time.time() * 1000) + 1)
+        rests(("me", "One."), ("agent", "Done with one."))
+        self.assertEqual(self.task(first, "done")["result"], "Done with one.")
+        second = self.new("Two.")[1]["task"]["id"]
+        self.assertEqual(self.task(second, "working")["agent"]["process"], process)
+        rests(("me", "One."), ("agent", "Done with one."), ("me", "Two."), ("agent", "Two is done."))
+        self.assertEqual(self.task(second, "done")["result"], "Two is done.")
+        rests(("me", "Two."), ("agent", "Two is done."), ("me", "Look at the old files."), ("agent", "Shall I delete them?"))
+        third = self.new("Three.")[1]["task"]["id"]
+        self.assertNotEqual(self.task(third, "working", wait=12)["agent"]["process"], process)
+        self.assertEqual(len(self.sessions()), 2)
+
+    def test_an_agent_of_the_person_is_left_alone(self):
+        """She rests in this very folder. Perhaps she has just asked something in plain words."""
+        self.worker()
+        self.starter()
+        id = self.new()[1]["task"]["id"]
+        self.assertEqual(self.task(id, "working", wait=12)["agent"]["name"], "kovan-garden")
+        self.assertEqual(self.log(), b"")
+
+    def test_those_that_only_rest_have_a_limit_too(self):
+        self.addCleanup(setattr, tasks, "STARTED_MAX", tasks.STARTED_MAX)
+        tasks.STARTED_MAX = 1
+        self.pane("other", "exec cat")
+        self.known()
+        self.starter()
+        first = self.new("One.")[1]["task"]["id"]
+        self.task(first, "working", wait=12)
+        self.task(self.new("Two.")[1]["task"]["id"], "waiting", why="full")
+
+    def test_a_home_with_a_blank(self):
+        self.pane("other", "exec cat")
+        self.known()
+        self.starter()
+        place = self.tmp / "Ada Lovelace; touch oops"
+        place.mkdir()
+        (self.tmp / "claude").rename(place / "claude")
+        self.tasks.claude = str(place / "claude")
+        self.task(self.new()[1]["task"]["id"], "working", wait=12)
+        self.assertFalse((self.garden / "oops").exists())
+
+    def test_what_is_no_project(self):
+        self.pane("other", "exec cat")
+        project = self.known()
+        no = (409, {"version": 2, "error": "no_project"})
+        self.assertEqual(self.new(project="0" * 16), no)
+        tasks.KNOWN_S = 60   # the list is some seconds old
+        self.assertEqual(len(self.phone.ask("GET", "/v2/projects")[1]["data"]["projects"]), 1)
+        self.garden.rename(self.tmp / "moved")
+        self.assertEqual(self.new(project=project), no)
+        self.garden.touch()   # a file in the place of the folder
+        self.assertEqual(self.new(project=project), no)
+        for body in ({"id": "x"}, {"project": "../../etc"}, {"text": ""}, {"text": "a\x1b"}, {"agent": "x"}, {"agent": {"pin": "x"}}):
+            sent = {"id": str(uuid.uuid4()), "project": project, "text": "x", "agent": None, **body}
+            self.assertEqual(self.phone.ask("POST", "/v2/tasks", sent)[0], 400, body)
+        self.assertEqual(self.new(project=project, headers={})[0], 401)
+        for path in ("/v2/projects", "/v2/tasks"):
+            self.assertEqual(self.phone.ask("GET", path, headers={})[0], 401)
+        self.assertEqual(self.tasks.book.tasks(), [])
+
+    def test_the_list_of_projects(self):
+        self.worker()
+        letters = self.tmp.resolve() / "letters"
+        letters.mkdir()
+        self.known(letters)
+        found = self.phone.ask("GET", "/v2/projects")[1]["data"]["projects"]
+        want = json.loads((V2 / "projects.json").read_text())["reply"]["body"]["data"]["projects"][0]
+        self.assertEqual({p["name"]: p["agents"] for p in found}, {"garden": 1, "letters": 0})
+        self.assertEqual(set(found[0]), set(want))
+        listed = self.phone.ask("GET", f"/v2/tasks?project={tasks.project_id(str(letters))}")[1]["data"]["tasks"]
+        self.assertEqual(listed, [])
+
+
+@unittest.skipUnless(test_say.CLAUDE, "NOT RUN: no Claude Code here (CLAUDE_BIN)")
+class WithClaudeCode(test_say.ClaudeCode):
+    test_a_talk_with_her = test_she_stops_and_goes_on_with_the_next_message = test_no_from_the_phone_and_no_at_the_desk = None
+
+    def test_a_whole_task(self):
+        for name, value in (("TEMPORARY", ()), ("PACE_S", 0.3), ("KNOWN_S", 0)):
+            self.addCleanup(setattr, tasks, name, getattr(tasks, name))
+            setattr(tasks, name, value)
+        who, work = self.start()
+        if self.status() == ["waiting"]:
+            self.tmux("send-keys", "-t", "work", "Escape")
+            self.until("idle")
+
+        def new(text):
+            return self.phone.ask("POST", "/v2/tasks", {
+                "id": str(uuid.uuid4()).upper(), "project": tasks.project_id(str(work)), "text": text,
+                "agent": {"pin": who[0], "process": who[1]}})[1]["task"]["id"]
+
+        def comes(id, state, wait=20):
+            end, found = time.monotonic() + wait, None
+            while time.monotonic() < end:
+                found = next(t for t in self.phone.ask("GET", "/v2/tasks")[1]["data"]["tasks"] if t["id"] == id)
+                if found["state"] == state:
+                    return found
+                time.sleep(0.1)
+            self.fail(f"{found}\n{self.tmux('capture-pane', '-p', '-t', 'work')}")
+        first, second = new("Say hello."), new("Say it again.")
+        self.assertEqual((comes(first, "done")["result"], comes(second, "done")["result"]), ("Three tests pass.",) * 2)
+        third = new("please ring")
+        comes(third, "needs_you")
+        self.assertFalse((work / "rung").exists())
+        self.tmux("send-keys", "-t", "work", "Escape")
+        comes(third, "done")
+        items = [i for i in talk.page(*talk.record(self.who("work")[1]))["items"] if i["who"] == "me"]
+        self.assertEqual([i["text"] for i in items], ["Say hello.", "Say it again.", "please ring"])
+
+    def test_she_is_started_for_a_task(self):
+        """In a folder that she knows, and in one that nobody has opened: there she asks, and nobody answers for a person."""
+        for name, value in (("TEMPORARY", ()), ("PACE_S", 0.3), ("KNOWN_S", 0)):
+            self.addCleanup(setattr, tasks, name, getattr(tasks, name))
+            setattr(tasks, name, value)
+        api = ThreadingHTTPServer(("127.0.0.1", 0), test_say.Api)
+        threading.Thread(target=api.serve_forever, daemon=True).start()
+        self.addCleanup(api.server_close)
+        self.addCleanup(api.shutdown)
+        home, key = self.tmp.resolve(), "none-" + "0" * 40
+        folders = [home / "known", home / "never"]
+        for folder in folders:
+            folder.mkdir()
+            place = self.tmp / ".claude" / "projects" / folder.name
+            place.mkdir(parents=True)
+            (place / "a.jsonl").write_text(json.dumps({"cwd": str(folder)}) + "\n")
+        (self.tmp / ".claude.json").write_text(json.dumps({
+            "hasCompletedOnboarding": True, "theme": "dark", "customApiKeyResponses": {"approved": [key[-20:]], "rejected": []},
+            "projects": {str(folders[0]): {"hasTrustDialogAccepted": True, "hasCompletedProjectOnboarding": True}}}))
+        self.pane("other", "exec cat")
+        for name, value in {"HOME": home, "ANTHROPIC_API_KEY": key, "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{api.server_port}",
+                            "DISABLE_AUTOUPDATER": 1, "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": 1}.items():
+            self.tmux("set-environment", "-g", name, str(value))
+        self.server.tasks.claude = os.path.realpath(test_say.CLAUDE)
+        ids = [self.phone.ask("POST", "/v2/tasks", {"id": str(uuid.uuid4()).upper(), "project": tasks.project_id(str(folder)),
+                                                    "text": "Say hello.", "agent": None})[1]["task"]["id"] for folder in folders]
+
+        def now(id):
+            return next(t for t in self.phone.ask("GET", "/v2/tasks")[1]["data"]["tasks"] if t["id"] == id)
+        end, closed = time.monotonic() + 25, False
+        while time.monotonic() < end and (now(ids[0])["state"] != "done" or now(ids[1])["why"] != "trust"):
+            if now(ids[0])["why"] == "trust" and not closed:   # some versions begin with a question about their own settings
+                closed = True
+                time.sleep(1)
+                self.tmux("send-keys", "-t", "=kovan-known:", "Escape")
+            time.sleep(0.2)
+        first, second = now(ids[0]), now(ids[1])
+        self.assertEqual((first["state"], first["result"], first["agent"]["name"]), ("done", "Three tests pass.", "kovan-known"))
+        self.assertEqual((second["state"], second["why"]), ("waiting", "trust"))
+        self.assertIn("trust", self.tmux("capture-pane", "-p", "-t", "=kovan-never:"))
+
+
+if __name__ == "__main__":
+    unittest.main()

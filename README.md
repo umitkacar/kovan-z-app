@@ -1,6 +1,24 @@
-# Hive-Z
+<p align="center"><img src="docs/ui/logo.png" width="96" alt="Hive-Z: the queen bee"></p>
 
-**Your agents, one hive, in your pocket.** Hive-Z is the phone app for [KOVAN](https://github.com/umitkacar/KOVAN). In Turkish its name is Kovan-Z.
+<h1 align="center">Hive-Z</h1>
+
+<p align="center"><img src="docs/media/hero-en.gif" width="100%" alt="The hive at work: workers fly out of the gate and home again, one does the waggle dance on the comb, the queen looks on. Hive-Z, your coding agents, one hive."></p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/iPhone-iOS%2017%2B-F5A623?style=for-the-badge&logo=apple&logoColor=white" alt="iPhone, iOS 17 or later">
+  <img src="https://img.shields.io/badge/English%20%C2%B7%20T%C3%BCrk%C3%A7e-8A5200?style=for-the-badge" alt="English and Turkish">
+  <img src="https://img.shields.io/badge/no%20account-no%20server%20of%20ours-2F6B33?style=for-the-badge" alt="No account, no server of ours">
+  <img src="https://img.shields.io/badge/license-Apache%202.0-3B2212?style=for-the-badge" alt="Apache 2.0">
+</p>
+
+<p align="center">
+  <a href="docs/start.md"><img src="docs/media/card-start-en.png" width="48%" alt="Start in ten minutes"></a>
+  <a href="docs/start.md#allow-and-deny-on-the-phone"><img src="docs/media/card-answer-en.png" width="48%" alt="Answer with one tap"></a>
+  <a href="docs/privacy.md"><img src="docs/media/card-private-en.png" width="48%" alt="Yours alone"></a>
+  <a href="docs/develop.md"><img src="docs/media/card-build-en.png" width="48%" alt="Build it yourself"></a>
+</p>
+
+**Your agents, one hive, in your pocket.** Hive-Z is the phone app for [KOVAN](https://github.com/umitkacar/kovan-z). In Turkish its name is Kovan-Z.
 
 [Türkçe](README.tr.md) · [Start in ten minutes](docs/start.md) · [Something does not work](docs/troubleshooting.md)
 
@@ -32,9 +50,31 @@ Claude Code, Codex and your other agents work on your computer. You are at the k
 
 <p align="center"><sub>Pictures from the sample hive.</sub></p>
 
+<p align="center"><img src="docs/media/buzz-en.svg" width="100%" alt=""></p>
+
+## The hive speaks as bees do
+
+<img src="docs/media/dance.gif" width="300" align="right" alt="A worker bee does the waggle dance on the comb: a straight run that wiggles, a loop back, the run again.">
+
+A bee that has found flowers comes home and **dances**. The straight run tells the others where, the wiggle tells how far. Nobody has to fly out and look.
+
+Your agents tell you the same way. KOVAN reads what each one is doing, and the hive shows it:
+
+- **flying**: she works;
+- **home with honey**: she is done;
+- **resting in her cell**: standby, ready for new work;
+- **at the queen, calling**: she needs you, with the question and the whole command;
+- **the queen asleep**: the computer is out of reach, and what you see is the last reading, with its time.
+
+You read the hive in one look, as a bee reads a dance.
+
+<br clear="right">
+
+<p align="center"><img src="docs/media/buzz-en.svg" width="100%" alt=""></p>
+
 ## Start
 
-1. Run [KOVAN](https://github.com/umitkacar/KOVAN) and your agents on your Mac or Linux computer.
+1. Run [KOVAN](https://github.com/umitkacar/kovan-z) and your agents on your Mac or Linux computer.
 2. Start the small server there: `kovan-app serve -L kovan`
 3. Show a code: `kovan-app pair`
 4. Scan it with the iPhone and compare six digits.

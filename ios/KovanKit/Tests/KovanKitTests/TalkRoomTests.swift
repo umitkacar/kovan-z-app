@@ -1,4 +1,5 @@
 @testable import KovanKit
+import ImageIO
 import XCTest
 
 /// One agent on a computer that keeps the rules of the contract: it types an id only once and remembers what
@@ -15,6 +16,38 @@ private actor OneAgent: AgentSource {
     private var pageSize = 100
     private var doing: TalkWork?
     private var saysChanged = true
+    private(set) var kept: [UUID: Data] = [:]
+    private(set) var forgotten: [UUID] = []
+    private(set) var went: [[UUID]] = []
+    private(set) var askedForLimits = 0
+    private var takesFiles = true
+    private var puts: [PutResult] = []
+
+    private var holds = false
+    private(set) var arriving: [UUID] = []
+
+    func hold(_ now: Bool) { holds = now }
+    func takeNoFiles() { takesFiles = false }
+    func answerPuts(_ results: PutResult...) { puts = results }
+    func loseFiles() { kept = [:] }
+    func fileLimits() async throws -> FileLimits? {
+        askedForLimits += 1
+        return takesFiles ? FileLimits(limits: ["jpeg": 10_000_000, "png": 10_000_000, "pdf": 10_000_000, "text": 1_000], withWords: 2) : nil
+    }
+    func put(_ data: Data, name: String, id: UUID) async -> PutResult {
+        arriving.append(id)
+        while holds { try? await Task.sleep(for: .milliseconds(5)) }
+        if !puts.isEmpty { return puts.removeFirst() }
+        kept[id] = data
+        return .there(SentFile(id: id, name: name, kind: FileForm.kind(of: data)!))
+    }
+    func forgetFile(_ id: UUID) async { forgotten.append(id); kept[id] = nil }
+    func say(_ text: String, to agent: AgentID, id: UUID, files: [UUID]) async -> SayResult {
+        guard files.allSatisfy({ kept[$0] != nil }) else { return .noFile }
+        let result = await say(text, to: agent, id: id)
+        if result == .sent { went.append(files) }
+        return result
+    }
 
     func add(_ text: String, who: TalkItem.Who = .agent, said: UUID? = nil) {
         items.append(TalkItem(id: "\(record)-\(items.count)", at: .now, who: who, body: .text(text, cut: false), said: said))
@@ -84,6 +117,137 @@ final class TalkRoomTests: XCTestCase {
 
     private func reach(refusal: AgentReach.Refusal? = nil, asks: Bool = false) -> AgentReach {
         AgentReach(agent: agent, talk: true, refusal: refusal, asks: asks)
+    }
+
+    func testAFileGoesWithTheWordsAndNeverAlone() async throws {
+        let room = room()
+        XCTAssertEqual(room.placesLeft, 0, "nobody has said yet that files are taken")
+        await room.look()
+        await room.attach(Data("notes".utf8), name: "notes.txt", isPhoto: false)
+        XCTAssertEqual(room.files.map(\.state), [.there])
+        XCTAssertFalse(room.canSend, "a file without words")
+        room.draft = "Read it"
+        XCTAssertTrue(room.canSend)
+        let id = room.files[0].id
+        await room.send()
+        let went = await her.went
+        XCTAssertEqual(went, [[id]])
+        XCTAssertEqual([room.files.isEmpty, room.outgoing?.files?.map(\.name) == ["notes.txt"]], [true, true])
+    }
+
+    func testWhatNoComputerTakesNeverLeavesThePhone() async throws {
+        let room = room()
+        await room.look()
+        await room.attach(Data(repeating: 65, count: 1_001), name: "long.txt", isPhoto: false)
+        await room.attach(Data([0, 1, 2]), name: "x.bin", isPhoto: false)
+        XCTAssertEqual(room.files.map(\.state), [.failed(.tooLong), .failed(.wrongKind)])
+        let kept = await her.kept
+        XCTAssertTrue(kept.isEmpty)
+        XCTAssertFalse(room.canRetry(room.files[0].id))
+        room.draft = "Read it"
+        XCTAssertFalse(room.canSend, "words never go without a file that the person still sees there")
+        await room.attach(Data("a".utf8), name: "a.txt", isPhoto: false)
+        XCTAssertEqual(room.files.count, 2, "no more than the computer takes with one message")
+    }
+
+    func testABrokenLineSendsTheSameFileAgain() async throws {
+        let room = room()
+        await room.look()
+        await her.answerPuts(.noAnswer)
+        await room.attach(Data("a".utf8), name: "a.txt", isPhoto: false)
+        XCTAssertEqual(room.files.map(\.state), [.there])
+        await her.answerPuts(.noRoom)
+        await room.attach(Data("b".utf8), name: "b.txt", isPhoto: false)
+        XCTAssertEqual(room.files.map(\.state), [.there, .failed(.noRoom)])
+        XCTAssertTrue(room.canRetry(room.files[1].id), "the person can make room at the computer")
+        await room.retry(room.files[1].id)
+        XCTAssertEqual(room.files.map(\.state), [.there, .there])
+        await her.answerPuts(.wrongKind)
+        await room.detach(room.files[1].id)
+        await room.attach(Data("c".utf8), name: "c.txt", isPhoto: false)
+        XCTAssertFalse(room.canRetry(room.files[1].id), "the same file can never pass")
+        let first = room.files[0].id
+        await room.detach(first)
+        let forgotten = await her.forgotten
+        XCTAssertEqual(forgotten.last, first, "the computer throws it away at once")
+    }
+
+    func testAPictureLosesItsPlaceWhereverItWasChosen() async throws {
+        let room = room()
+        await room.look()
+        await room.attach(try ContractTwoVectorTests.photoWithAPlace("public.jpeg"), name: "a.jpg", isPhoto: false)
+        await room.attach(try ContractTwoVectorTests.photoWithAPlace("public.heic"), name: "b.heic", isPhoto: false)
+        XCTAssertEqual(room.files.map(\.state), [.there, .there], "what an iPhone writes is a photo too")
+        XCTAssertEqual(room.files.map(\.kind), [.jpeg, .jpeg])
+        let kept = await her.kept
+        XCTAssertEqual(kept.count, 2)
+        for data in kept.values { XCTAssertNil(try ContractTwoVectorTests.facts(data)[kCGImagePropertyGPSDictionary]) }
+    }
+
+    func testAFileTakenAwayUnderWayIsTakenAwayThereToo() async throws {
+        let room = room()
+        await room.look()
+        await her.hold(true)
+        let first = Task { await room.attach(Data("a".utf8), name: "a.txt", isPhoto: false) }
+        while await her.arriving.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        let second = Task { await room.attach(Data("b".utf8), name: "b.txt", isPhoto: false) }
+        while room.files.count < 2 { try await Task.sleep(for: .milliseconds(5)) }
+        try await Task.sleep(for: .milliseconds(100))
+        let under = await her.arriving
+        XCTAssertEqual(under, [room.files[0].id], "one after the other")
+        let (one, two) = (room.files[0].id, room.files[1].id)
+        await room.detach(two) // it has not left the phone
+        await room.detach(one)
+        await her.hold(false)
+        await first.value
+        await second.value
+        let forgotten = await her.forgotten, all = await her.arriving
+        XCTAssertEqual([forgotten, all], [[one], [one]])
+        XCTAssertTrue(room.files.isEmpty)
+    }
+
+    func testAFileTakenAwayAfterALostAnswerIsTakenAwayThereToo() async throws {
+        let room = room()
+        await room.look()
+        await her.answerPuts(.noAnswer)
+        let way = Task { await room.attach(Data("a".utf8), name: "a.txt", isPhoto: false) }
+        while await her.arriving.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        try await Task.sleep(for: .milliseconds(100)) // it waits for its second try
+        let id = room.files[0].id
+        await room.detach(id)
+        await way.value
+        let forgotten = await her.forgotten
+        XCTAssertEqual(forgotten, [id], "it may have arrived")
+    }
+
+    func testFilesStayWithTheDraftAndComeBackWithTheWords() async throws {
+        let one = room(.working)
+        await one.look()
+        await one.attach(Data("a".utf8), name: "a.txt", isPhoto: false)
+        let id = one.files[0].id
+        let two = room(.working) // the app was ended in between
+        XCTAssertEqual(two.files.map(\.id), [id])
+        await two.look()
+        two.draft = "Read it"
+        await two.send()
+        XCTAssertTrue(two.files.isEmpty, "they wait with the words")
+        two.takeBack()
+        XCTAssertEqual([two.files.map(\.id) == [id], two.draft == "Read it"], [true, true])
+        await her.loseFiles()
+        two.update(reach: reach(), state: .idle)
+        await two.send()
+        XCTAssertEqual(two.fate, .failed(.noFile))
+        two.takeBack()
+        XCTAssertEqual([two.files.isEmpty, two.draft == "Read it"], [true, true])
+    }
+
+    func testAnOlderComputerIsAskedOnce() async throws {
+        await her.takeNoFiles()
+        let room = room()
+        await room.look()
+        await room.look()
+        let asked = await her.askedForLimits
+        XCTAssertEqual([asked == 1, room.limits == nil, room.placesLeft == 0], [true, true, true])
     }
 
     func testWhatGoesOnIsShownOnlyWhenItIsCertain() async throws {

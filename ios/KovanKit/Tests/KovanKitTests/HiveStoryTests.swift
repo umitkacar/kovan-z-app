@@ -197,12 +197,28 @@ final class HiveStoryTests: XCTestCase {
         var story = HiveStory()
         story.read([try reading([("%1", "working"), ("%2", "working"), ("%3", "working")])], at: t0)
         story.read([try reading([("%1", "done"), ("%2", "blocked"), ("%3", "idle")])], at: t0 + 3)
-        XCTAssertEqual(story.beat, HiveStory.Beat(kind: .needsYou, count: 1))
+        XCTAssertEqual(story.beat, HiveStory.Beat(kind: .needsYou, count: 1, pane: "%2"))
         story.read([try reading([("%1", "done"), ("%2", "blocked"), ("%3", "idle")])], at: t0 + 6)
         XCTAssertEqual(story.beat?.count, 1, "nothing new, nothing to feel")
         story.read([try reading([("%1", "done"), ("%2", "blocked"), ("%3", "blocked")])], at: t0 + 9)
-        XCTAssertEqual(story.beat, HiveStory.Beat(kind: .needsYou, count: 2))
+        XCTAssertEqual(story.beat, HiveStory.Beat(kind: .needsYou, count: 2, pane: "%3"))
         XCTAssertNil(try self.story("idle", "working", "idle").beat, "coming and going without news is not felt")
+    }
+
+    func testTheBeatKnowsWhoHasFinished() throws {
+        var story = HiveStory()
+        func read(_ ada: String, _ lodos: String, _ at: Double) throws {
+            story.read([try reading([("%1", ada)], session: "one", name: "ada"), try reading([("%1", lodos)], session: "two", name: "lodos")], at: t0 + at)
+        }
+        try read("working", "working", 0)
+        try read("done", "done", 3)
+        XCTAssertEqual(story.beat, HiveStory.Beat(kind: .honey, count: 1, who: ["ada", "lodos"], pane: "%1"))
+        try read("done", "working", 6)
+        try read("done", "done", 9)
+        XCTAssertEqual(story.beat?.who, ["lodos"], "who was done before has not finished again")
+        try read("working", "done", 12)
+        try read("done", "blocked", 15)
+        XCTAssertEqual(story.beat, HiveStory.Beat(kind: .needsYou, count: 3, pane: "%1"), "a call names nobody here")
     }
 
     func testTheTallyCountsStates() throws {

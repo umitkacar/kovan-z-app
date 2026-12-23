@@ -45,7 +45,8 @@
          "refusal": null,
          "rows": 50,
          "screen": [],
-         "talk": true
+         "talk": true,
+         "turn": "1797801012345"
         },
         "report": null,
         "state": "working",
@@ -105,7 +106,8 @@
           "❯ 1. Yes",
           "  2. No"
          ],
-         "talk": false
+         "talk": false,
+         "turn": null
         },
         "report": null,
         "state": "blocked",
@@ -136,7 +138,8 @@
          "refusal": "no_process",
          "rows": 50,
          "screen": [],
-         "talk": false
+         "talk": false,
+         "turn": null
         },
         "report": null,
         "state": "unknown",

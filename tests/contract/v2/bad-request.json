@@ -1,0 +1,10 @@
+{
+ "reply": {
+  "body": {
+   "error": "bad_request",
+   "version": 2
+  },
+  "status": 400
+ },
+ "when": "any call: a field is missing or is not what this page says, or an id came back with something else in it. Asking the same again does not help"
+}

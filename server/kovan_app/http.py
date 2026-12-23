@@ -3,7 +3,9 @@ is signed by the phone, and it can type: keys in the terminal, and whole message
 
 from __future__ import annotations
 
+import contextlib
 import errno
+import hashlib
 import ipaddress
 import json
 import re
@@ -15,7 +17,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from . import ask, say, talk
+from . import ask, files, fit, say, talk, tasks
 from .kovan import PIN_RE, PROCESS_RE, Kovan, KovanError
 from .screen import PaneGone
 from .signed import Gate, Pace, Refused, point, raw
@@ -95,11 +97,15 @@ class Handler(BaseHTTPRequestHandler):
     gate: Gate
     terminals: dict[str, int]
     terminals_lock: threading.Lock
+    lines: dict[tuple[str, str], list[Terminal]]
     said: say.Said
     turns: say.Turns
     pace: Pace
     desk: ask.Desk
     answered: say.Said
+    stopped: say.Said
+    tasks: tasks.Tasks
+    files: files.Files
 
     @staticmethod
     def addresses() -> list[dict]:
@@ -135,14 +141,15 @@ class Handler(BaseHTTPRequestHandler):
     def _error2(self, status: int, code: str, **more) -> None:
         self._send(status, {"version": 2, "error": code, **more})
 
-    def _signed(self, body: bytes, key: bytes | None = None) -> tuple[dict | None, int] | None:
+    def _signed(self, body: bytes, key: bytes | None = None, digest: str | None = None) -> tuple[dict | None, int] | None:
         """The phone and the time that it gave, or None when it was refused (the answer has gone out)."""
         phone = None
         if key is None:
             phone = self.store.phone(self.headers.get("Kovan-Device"))
             key = raw(phone["key"]) if phone else None
         try:
-            at = self.gate.check(phone["id"] if phone else None, key, self.headers, self.command, self.path, body)
+            at = self.gate.check(phone["id"] if phone else None, key, self.headers, self.command, self.path,
+                                 digest or hashlib.sha256(body).hexdigest())
         except Refused as refused:
             more = {"now_ms": self.gate.clock()} if refused.word == "clock" else {}
             self._error2(401, refused.word, **more)
@@ -186,9 +193,20 @@ class Handler(BaseHTTPRequestHandler):
                 print(f"kovan-app: {url.path}: {error}", file=sys.stderr, flush=True)
                 return self._error2(502, "kovan_failed")
             return self._data(2, data)
+        query = {k: v[0] for k, v in parse_qs(url.query, keep_blank_values=True).items()}
+        if url.path == "/v2/file":
+            return self._send(200, {"version": 2, "limits": {k: files.TEXT_MAX if k == "text" else files.SIZE_MAX for k in files.ENDING},
+                                    "with_words": files.WITH_WORDS})
+        if url.path in ("/v2/projects", "/v2/tasks"):
+            try:
+                data = {"projects": self.tasks.projects()} if url.path == "/v2/projects" else \
+                    {"tasks": self.tasks.listed(query.get("project"))}
+            except (KovanError, PaneGone, OSError) as error:
+                print(f"kovan-app: {url.path}: {error}", file=sys.stderr, flush=True)
+                return self._error2(502, "kovan_failed")
+            return self._send(200, {"version": 2, "captured_ms": int(time.time() * 1000), "data": data})
         if url.path not in ("/v2/terminal", "/v2/talk"):
             return self._error2(404, "not_found")
-        query = {k: v[0] for k, v in parse_qs(url.query, keep_blank_values=True).items()}
         pin, process = query.get("pin", ""), query.get("process", "")
         if url.path == "/v2/talk":
             return self._talk(pin, process, query.get("after"), query.get("before"))
@@ -209,6 +227,110 @@ class Handler(BaseHTTPRequestHandler):
         return None
 
     def _say(self, data: bytes, body: dict) -> None:
+        def wanted() -> tuple[str, object]:
+            text, ids = say.checked(body.get("text")), body.get("files") or []
+            if not ids:
+                return text, lambda speaker, begin: speaker.say(text, begin)
+            if not isinstance(ids, list) or len(ids) > files.WITH_WORDS or not all(isinstance(i, str) and ID_RE.fullmatch(i) for i in ids):
+                raise ValueError
+            ids, phone = [i.upper() for i in ids], self.headers.get("Kovan-Device")   # the signature has been checked
+            if len(set(ids)) != len(ids):
+                raise ValueError
+            whole = say.checked(self.files.line(phone, ids) + "\n" + text)
+
+            def act(speaker, begin):
+                with self.files.held_for(phone, ids):
+                    return speaker.say(whole, begin)
+            return whole, act
+        return self._typed(data, body, self.said, "sent", wanted)
+
+    def handle_expect_100(self) -> bool:
+        """A phone that asks first whether it may send a file hears it after its signature was checked, see _file."""
+        return True if self.path.startswith("/v2/file?") else super().handle_expect_100()
+
+    def _file(self) -> None:
+        """The signature comes before the body: whoever is not on the list makes this computer read nothing."""
+        self.close_connection = True
+        digest, length = self.headers.get("Kovan-Body", ""), self.headers.get("Content-Length", "")
+        if not re.fullmatch(r"[0-9a-f]{64}", digest):
+            return self._error2(400, "bad_request")
+        signed = self._signed(b"", digest=digest)
+        if signed is None:
+            return None
+        phone, query = signed[0]["id"], {k: v[0] for k, v in parse_qs(urlsplit(self.path).query, keep_blank_values=True).items()}
+        id, asks = query.get("id", "").upper(), self.headers.get("Expect", "").lower() == "100-continue"
+        if not ID_RE.fullmatch(id) or not re.fullmatch(r"[1-9][0-9]{0,15}", length) or self.headers.get("Transfer-Encoding"):
+            return self._error2(400, "bad_request")
+        size, left = int(length), [int(length)]
+        if size > files.SIZE_MAX:
+            return self._error2(413, "too_long")
+
+        def read(most: int) -> bytes:
+            if asks and left[0] == size:
+                self.send_response_only(100)
+                self.end_headers()
+            piece = self.rfile.read1(min(most, left[0]))
+            left[0] -= len(piece)
+            return piece
+
+        def answer(status: int, body: dict) -> None:
+            """A phone that sends without asking hears nothing before its whole body is taken from the line."""
+            end = time.monotonic() + files.BODY_S
+            with contextlib.suppress(OSError):
+                while not asks and left[0] and time.monotonic() < end and read(65_536):
+                    pass
+            self._send(status, {"version": 2, **body})
+        try:
+            one = self.files.known(phone, id, digest) or self.files.take(
+                phone, id, query.get("name", ""), digest, size, read, lambda: self.store.phone(phone) is not None)
+        except files.Other:
+            return answer(400, {"error": "bad_request"})
+        except files.TooLong:
+            return answer(413, {"error": "too_long"})
+        except files.BadFile as bad:
+            return answer(400, {"error": "bad_file", "why": str(bad)})
+        except files.NoFile:   # the phone was taken off the list meanwhile
+            return answer(401, {"error": "unauthorized"})
+        except files.Busy:
+            return answer(503, {"error": "busy"})
+        except files.NoRoom:
+            return answer(507, {"error": "no_room"})
+        except OSError as error:
+            print(f"kovan-app: /v2/file: {error}", file=sys.stderr, flush=True)
+            if error.errno in (errno.ENOSPC, errno.EDQUOT):
+                return answer(507, {"error": "no_room"})
+            return answer(400, {"error": "bad_file", "why": "broken"})
+        return answer(200, {"file": one})
+
+    def _forget_file(self, data: bytes, body: dict) -> None:
+        signed = self._signed(data)
+        if signed is None:
+            return None
+        id = str(body.get("id", "")).upper()
+        if not ID_RE.fullmatch(id):
+            return self._error2(400, "bad_request")
+        try:
+            self.files.forget(signed[0]["id"], id)
+        except files.Busy:
+            return self._error2(503, "busy")
+        return self._send(200, {"version": 2, "result": "forgotten"})
+
+    def _stop(self, data: bytes, body: dict) -> None:
+        def wanted() -> tuple[str, object]:
+            turn = body.get("turn")
+            if not isinstance(turn, str) or not re.fullmatch(r"[0-9]{1,20}", turn):
+                raise ValueError
+            late = self.late
+
+            def act(speaker, begin):
+                if late:   # what the person saw is more than two seconds old
+                    raise say.NotReady("over")
+                return speaker.stop(turn, begin)
+            return turn, act
+        return self._typed(data, body, self.stopped, "stopped", wanted)
+
+    def _typed(self, data: bytes, body: dict, done: say.Said, word: str, wanted) -> None:
+        """One thing typed for an agent, once for each id. `word` is the answer when it is certain."""
         signed = self._signed(data)
         if signed is None:
             return None
@@ -217,27 +339,33 @@ class Handler(BaseHTTPRequestHandler):
         if not ID_RE.fullmatch(id) or not PIN_RE.fullmatch(pin) or not PROCESS_RE.fullmatch(process):
             return self._error2(400, "bad_request")
         try:
-            text = say.checked(body.get("text"))
+            what, act = wanted()
         except say.BadText:
             return self._error2(400, "bad_text")
+        except ValueError:
+            return self._error2(400, "bad_request")
+        except files.NoFile:
+            return self._error2(409, "no_file")
         begun = []
 
         def begin():
-            if not self.said.begin(phone, id, text, process):
+            if not done.begin(phone, id, what, process):
                 raise say.Busy
             begun.append(True)
         try:
             with self.turns.of(pin, (phone, id)):
-                known = self.said.known(phone, id)
+                known = done.known(phone, id)
                 if known:
-                    if known["mark"] != say.mark(text):
+                    if known["mark"] != say.mark(what):
                         return self._error2(400, "bad_request")
-                    return self._send(200, {"version": 2, "result": known["result"]})
-                if self.kovan.say(pin, process, text, begin):
-                    self.said.sent(phone, id)
-                    return self._send(200, {"version": 2, "result": "sent"})
+                    return self._send(200, {"version": 2, "result": word if known["result"] == "sent" else known["result"]})
+                if act(self.kovan.speaker(pin, process), begin):
+                    done.sent(phone, id)
+                    return self._send(200, {"version": 2, "result": word})
         except say.Busy:
             return self._error2(503, "busy")
+        except files.NoFile:
+            return self._error2(409, "no_file")
         except say.NotReady as not_ready:
             return self._error2(409, "not_ready", why=str(not_ready))
         except (Ended, say.Closed, KovanError, PaneGone, OSError) as error:
@@ -250,9 +378,9 @@ class Handler(BaseHTTPRequestHandler):
                     if error.why == "refused":
                         return self._error2(409, "refused", refusal=error.refusal)
                     return self._error2(409, "not_ready", why="unknown")
-                print(f"kovan-app: /v2/say: {error}", file=sys.stderr, flush=True)
+                print(f"kovan-app: {self.path}: {error}", file=sys.stderr, flush=True)
                 return self._error2(502, "kovan_failed")
-            print(f"kovan-app: /v2/say: {error}", file=sys.stderr, flush=True)
+            print(f"kovan-app: {self.path}: {error}", file=sys.stderr, flush=True)
         return self._send(200, {"version": 2, "result": "unknown"})
 
     def _answer(self, data: bytes, body: dict) -> None:
@@ -300,12 +428,56 @@ class Handler(BaseHTTPRequestHandler):
             print(f"kovan-app: /v2/answer: {error}", file=sys.stderr, flush=True)
             return self._error2(502, "kovan_failed") if not begun else self._send(200, {"version": 2, "result": "unknown"})
 
+    def _new_task(self, data: bytes, body: dict) -> None:
+        signed = self._signed(data)
+        if signed is None:
+            return None
+        id, project, agent = str(body.get("id", "")), str(body.get("project", "")), body.get("agent")
+        if not ID_RE.fullmatch(id) or not re.fullmatch(r"[0-9a-f]{16}", project) or not (agent is None or isinstance(agent, dict)):
+            return self._error2(400, "bad_request")
+        try:
+            text = say.checked(body.get("text"))
+            if agent is not None:
+                pin, process = str(agent.get("pin", "")), str(agent.get("process", ""))
+                if not PIN_RE.fullmatch(pin) or not PROCESS_RE.fullmatch(process):
+                    return self._error2(400, "bad_request")
+                row = next((row for row in self.kovan.panes() if (row["pin_text"], row["process_text"]) == (pin, process)), None)
+                if row is None:
+                    return self._error2(409, "agent_ended")
+                agent = {"pin": pin, "process": process, "name": str(row.get("session", ""))}
+            return self._send(200, {"version": 2, "task": self.tasks.add(signed[0]["id"], id.upper(), project, text, agent)})
+        except say.BadText:
+            return self._error2(400, "bad_text")
+        except tasks.NoProject:
+            return self._error2(409, "no_project")
+        except tasks.Full:
+            return self._error2(409, "too_many")
+        except ValueError:
+            return self._error2(400, "bad_request")
+        except KovanError as error:
+            print(f"kovan-app: /v2/tasks: {error}", file=sys.stderr, flush=True)
+            return self._error2(502, "kovan_failed")
+
+    def _end_task(self, data: bytes, body: dict, verb: str) -> None:
+        """A task that is not there (any more) is what the person wants, so that is no error."""
+        if self._signed(data) is None:
+            return None
+        id = str(body.get("id", ""))
+        if not ID_RE.fullmatch(id):
+            return self._error2(400, "bad_request")
+        try:
+            getattr(self.tasks, verb)(id.upper())
+        except tasks.Begun:
+            return self._error2(409, "begun" if verb == "drop" else "open")
+        return self._send(200, {"version": 2, "result": {"drop": "dropped", "forget": "forgotten"}[verb]})
+
     def _talk(self, pin: str, process: str, after: str | None, before: str | None) -> None:
         if not PIN_RE.fullmatch(pin) or not PROCESS_RE.fullmatch(process) or (after is not None and before is not None):
             return self._error2(400, "bad_request")
         try:
             data = self.kovan.talk(pin, process, after, before)
             say.named(data["items"], self.said.of(process))
+            self.files.shown(data["items"])   # after the names: a message is known by all that was typed
             data["question"] = self.desk.of(process)
         except Ended as end:
             return self._error2(409, end.why if end.why in ("agent_ended", "changed") else "no_talk")
@@ -336,12 +508,27 @@ class Handler(BaseHTTPRequestHandler):
                 print(f"kovan-app: /v2/terminal: {error}", file=sys.stderr, flush=True)
                 raise Ended("other") from None
 
+        def older():
+            """A line that broke is noticed after 15 seconds, and the phone may be back after one: its own old terminal
+            would refuse it the size."""
+            with self.terminals_lock:
+                same = [t for t in self.lines.get((phone, pin), ()) if t is not terminal and t.fit.on]
+            for line in same:
+                line.cut()
+
+        terminal = Terminal(self.connection, skew, size, open_view, lambda: reads(lambda: kovan.still(pin, process)),
+                            lambda: kovan.pane_size(pin), lambda: self.store.phone(phone) is not None, self.gate.clock,
+                            kovan.fit(pin, self.store.dir), older)
+        with self.terminals_lock:
+            self.lines.setdefault((phone, pin), []).append(terminal)
         try:
-            Terminal(self.connection, skew, size, open_view, lambda: reads(lambda: kovan.still(pin, process)),
-                     lambda: kovan.pane_size(pin), lambda: self.store.phone(phone) is not None, self.gate.clock).run()
+            terminal.run()
         finally:
-            if mine:
-                with self.terminals_lock:
+            with self.terminals_lock:
+                self.lines[phone, pin].remove(terminal)
+                if not self.lines[phone, pin]:
+                    del self.lines[phone, pin]
+                if mine:
                     self.terminals[phone] -= 1
 
     def _device(self):
@@ -351,13 +538,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):  # noqa: N802 - http.server naming
         path = urlsplit(self.path).path
-        if path not in ("/v1/pair", "/v2/pair", "/v2/say", "/v2/answer"):
+        if path == "/v2/file":
+            return self._file()
+        if path not in ("/v1/pair", "/v2/pair", "/v2/say", "/v2/answer", "/v2/stop", "/v2/file/forget",
+                        "/v2/tasks", "/v2/tasks/drop", "/v2/tasks/forget"):
             return self._error(404, "not_found")
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             length = -1
-        if not 0 < length <= (SAY_LIMIT if path == "/v2/say" else BODY_LIMIT):
+        if not 0 < length <= (SAY_LIMIT if path in ("/v2/say", "/v2/tasks") else BODY_LIMIT):
             return self._error(400, "bad_request", "body size")
         try:
             data = self.rfile.read(length)
@@ -370,6 +560,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._pair2(data, body)
         if path == "/v2/say":
             return self._say(data, body)
+        if path == "/v2/tasks":
+            return self._new_task(data, body)
+        if path in ("/v2/tasks/drop", "/v2/tasks/forget"):
+            return self._end_task(data, body, path.rpartition("/")[2])
+        if path == "/v2/file/forget":
+            return self._forget_file(data, body)
+        if path == "/v2/stop":
+            return self._stop(data, body)
         if path == "/v2/answer":
             return self._answer(data, body)
         step = self.store.redeem(body.get("code"), body.get("device_name"), body.get("claim"))
@@ -442,11 +640,19 @@ class Server(ThreadingHTTPServer):
         super().__init__(address, handler)
 
     desk: ask.Desk | None = None
+    tasks: tasks.Tasks | None = None
 
     def server_close(self) -> None:
         super().server_close()
+        if self.tasks:
+            self.tasks.close()
         if self.desk:
             self.desk.close()
+
+    def service_actions(self) -> None:
+        """serve_forever calls this twice a second; old files are looked for every ten minutes."""
+        with contextlib.suppress(OSError, ValueError):
+            self.RequestHandlerClass.files.sweep()
 
     def get_request(self):
         sock, address = super().get_request()
@@ -468,15 +674,21 @@ class Server(ThreadingHTTPServer):
 def make_handler(store: Store, kovan: Kovan, server_name: str, fingerprint: str = "") -> type[Handler]:
     """One handler for all addresses of this computer. Its memory (signatures seen, messages typed, questions answered,
     terminals open) must be one, or a repeat through the other address would count again."""
-    return type("BoundHandler", (Handler,), {"store": store, "kovan": kovan, "server_name": server_name,
-                                             "gate": Gate(fingerprint), "terminals": {}, "terminals_lock": threading.Lock(),
+    handler = type("BoundHandler", (Handler,), {"store": store, "kovan": kovan, "server_name": server_name,
+                                             "gate": Gate(fingerprint), "terminals": {}, "lines": {}, "terminals_lock": threading.Lock(),
                                              "said": say.Said(store.dir, store.clock), "turns": say.Turns(), "pace": Pace(),
                                              "desk": ask.Desk(store.dir, store.clock),
-                                             "answered": say.Said(store.dir, store.clock, "answered")})
+                                             "answered": say.Said(store.dir, store.clock, "answered"),
+        "stopped": say.Said(store.dir, store.clock, "stopped")})
+    handler.files = files.Files(store.dir, store.clock)
+    handler.tasks = tasks.Tasks(store.dir, store.clock, kovan, store, handler.turns)
+    return handler
 
 
 def open_desk(handler: type[Handler]) -> None:
     """The place where the hooks of the agents bring their questions. It is one for all addresses."""
+    fit.put_back(handler.store.dir)   # windows whose host and keeper were both killed
+    handler.tasks.start()
     try:
         handler.desk.open()
     except OSError as error:   # the rest works without questions
@@ -489,6 +701,7 @@ def make_server(host: str, port: int, store: Store, kovan: Kovan, context: ssl.S
     handler = make_handler(store, kovan, server_name, fingerprint)
     server = Server((host, port), handler, context)
     open_desk(handler)
+    server.tasks = handler.tasks
     server.desk = handler.desk   # the only address of this one: the desk goes with it
     return server
 

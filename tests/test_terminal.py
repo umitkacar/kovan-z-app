@@ -396,7 +396,7 @@ class Signatures(unittest.TestCase):
     def check(self, r, who="p", **change):
         headers = {"Kovan-Time": str(self.v["now_ms"]), "Kovan-Nonce": self.v["nonce"], "Kovan-Signature": r["signature"], **change}
         return self.gate.check(who, self.key, headers, r["method"], r["path"] + ("?" + r["query"] if r["query"] else ""),
-                               r["body"].encode())
+                               hashlib.sha256(r["body"].encode()).hexdigest())
 
     def word(self, *args, **change):
         with self.assertRaises(signed.Refused) as refused:
@@ -545,7 +545,7 @@ class LiveTerminal(Live):
     def test_colours_come_and_turkish_letters_go_byte_for_byte(self):
         who = self.pane("work", r"stty raw -echo; printf '\033[32mREADY\033[0m'; exec cat > in")
         line = self.ready(*who)
-        self.assertEqual(line.said[0], {"t": "open", "columns": 100, "rows": 30})
+        self.assertEqual(line.said[0], {"t": "open", "columns": 100, "rows": 30, "fits": True})
         self.assertRegex(line.picture, rb"\x1b\[[0-9;]*32mREADY")
         text = "ğüşıöç ĞÜŞİÖÇ €\r".encode()
         line.type(text)
@@ -580,7 +580,10 @@ int main(void) { fputs(" Bash command\\n\\n   swift test\\n   Run the tests\\n\\
         if subprocess.run(["cc", "-o", str(self.tmp / "claude"), str(self.tmp / "claude.c")], capture_output=True).returncode:
             self.skipTest("NOT RUN: no C compiler")
         self.pane("work", f"exec {self.tmp}/claude")
-        pane = self.phone.ask("GET", "/v2/agents")[1]["data"]["sessions"][0]["panes"][0]
+        end = time.monotonic() + 5   # a new program may not have drawn yet
+        while (pane := self.phone.ask("GET", "/v2/agents")[1]["data"]["sessions"][0]["panes"][0])["state"] != "blocked" \
+                and time.monotonic() < end:
+            time.sleep(0.1)
         self.assertEqual(pane["state"], "blocked", pane)
         self.assertIn("Do you want to proceed?", "\n".join(pane["reach"]["screen"]))
         self.assertIsNone(pane["reach"]["question"])
@@ -902,6 +905,18 @@ int main(void) { fputs(" Bash command\\n\\n   swift test\\n   Run the tests\\n\\
         old = self.phone.headers("GET", target, at=self.phone.now() - 60_000)
         status, body = self.phone.ask("GET", target, headers=old)
         self.assertEqual((status, body["error"], abs(body["now_ms"] - self.phone.now()) < 5000), (401, "clock", True))
+
+    def test_a_pairing_that_is_over_says_so(self):
+        """The person said no; and the one good answer is given once, so a phone that lost it hears that this is over."""
+        example = json.loads((Path(__file__).parent / "contract" / "v2" / "pair-refused.json").read_text())["reply"]
+        for allow, first in ((False, 403), (True, 200)):
+            phone = Phone(self.tmp, self.server.server_address, self.phone.fingerprint)
+            code, _ = self.store.new_code()
+            claim = phone.ask("POST", "/v2/pair", {"code": code, "device_name": "My iPhone", "key": phone.public})[1]["claim"]
+            self.store.answer(code, allow)
+            answers = [phone.ask("POST", "/v2/pair", {"code": code, "claim": claim}, headers={}) for _ in range(2)]
+            self.assertEqual(answers[0][0], first)
+            self.assertEqual(answers[1], (example["status"], example["body"]))
 
     def test_pairing_needs_the_key_that_it_brings(self):
         self.paired(allow=False)

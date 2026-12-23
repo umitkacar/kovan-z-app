@@ -17,8 +17,11 @@ public struct TalkMemory: Sendable {
         /// Handed over, or waiting to be. It keeps its id until the computer has answered, so that a second
         /// try can never type it twice.
         public var outgoing: Outgoing?
+        /// Files that the computer has and that no message has taken yet. Nil in the place of none, as in older notes.
+        public var files: [SentFile]?
 
-        public init(source: String? = nil, lastRead: String? = nil, draft: String = "", outgoing: Outgoing? = nil) {
+        public init(source: String? = nil, lastRead: String? = nil, draft: String = "", outgoing: Outgoing? = nil, files: [SentFile] = []) {
+            self.files = files.isEmpty ? nil : files
             self.source = source
             self.lastRead = lastRead
             self.draft = draft
@@ -31,8 +34,10 @@ public struct TalkMemory: Sendable {
         public let text: String
         /// It was handed over at least once: it may have been typed.
         public var tried: Bool
+        public let files: [SentFile]?
 
-        public init(id: UUID = UUID(), text: String, tried: Bool = false) {
+        public init(id: UUID = UUID(), text: String, tried: Bool = false, files: [SentFile] = []) {
+            self.files = files.isEmpty ? nil : files
             self.id = id
             self.text = text
             self.tried = tried

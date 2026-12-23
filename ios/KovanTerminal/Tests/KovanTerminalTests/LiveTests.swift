@@ -227,4 +227,126 @@ final class LiveTests: XCTestCase {
         await wait("two") { computer.lines[0].log.count == 2 }
         XCTAssertEqual(computer.lines[0].log, ["\u{1B}[A", "\u{1B}OA"])
     }
+
+    // MARK: Fit to phone
+
+    private let glass = TerminalSize(columns: 54, rows: 46)
+
+    /// A computer that can do it, with a pane of 118 x 32 and a first picture.
+    private func fitting(_ computer: Computer) async -> LiveTerminal {
+        let terminal = await live(computer)
+        let line = computer.lines[0].computer
+        line.yield(.size(.init(columns: 118, rows: 32)))
+        line.yield(.fit(.possible))
+        await wait("can fit") { terminal.canFit }
+        terminal.glass(glass)
+        return terminal
+    }
+
+    func testWithoutTheWordOfTheComputerThereIsNothingToFit() async {
+        let computer = Computer(), terminal = await live(computer)
+        terminal.glass(glass)
+        terminal.fitToPhone(true)
+        terminal.press(.escape)
+        await wait("key") { !computer.lines[0].log.isEmpty }
+        XCTAssertFalse(terminal.canFit)
+        XCTAssertEqual(computer.lines[0].log, ["\u{1B}"])
+    }
+
+    func testNoKeyLeavesWhileHerProgramDrawsItselfAnew() async {
+        let computer = Computer(), terminal = await fitting(computer), line = computer.lines[0]
+        terminal.fitToPhone(true)
+        terminal.press(.character("1"))   // for the picture that is just going
+        line.computer.yield(.size(glass))
+        line.computer.yield(.fit(.on))
+        await wait("on") { terminal.isFitted }
+        terminal.press(.character("2"))   // the answer is there, the new picture is not
+        line.computer.yield(.bytes(Data("new".utf8)))
+        await wait("picture") { self.engine.rows.first == "new" }
+        XCTAssertEqual(engine.rows.count, 46)
+        terminal.press(.character("3"))
+        await wait("key") { line.log.last == "3" }
+        XCTAssertEqual(line.log, ["fit 54x46", "3"])
+    }
+
+    func testARefusalChangesNothingAndLetsTheKeysGo() async {
+        let computer = Computer(), terminal = await fitting(computer), line = computer.lines[0]
+        terminal.fitToPhone(true)
+        line.computer.yield(.fit(.off(.split)))
+        await wait("refusal") { terminal.fitRefusal == .split }
+        XCTAssertFalse(terminal.isFitted)
+        terminal.press(.character("1"))
+        await wait("key") { line.log.last == "1" }
+        terminal.forgetFitRefusal()
+        XCTAssertNil(terminal.fitRefusal)
+    }
+
+    func testTheOldSizeComesBackOnTheWish() async {
+        let computer = Computer(), terminal = await fitting(computer), line = computer.lines[0]
+        terminal.fitToPhone(true)
+        line.computer.yield(.fit(.on))
+        await wait("on") { terminal.isFitted }
+        terminal.fitToPhone(false)
+        line.computer.yield(.fit(.off(nil)))
+        await wait("off") { !terminal.isFitted }
+        XCTAssertEqual(line.log, ["fit 54x46", "fit back"])
+        XCTAssertNil(terminal.fitRefusal)
+    }
+
+    func testWhoComesBackGetsTheFittedWindowAgain() async {
+        let computer = Computer(), terminal = await fitting(computer), line = computer.lines[0]
+        terminal.fitToPhone(true)
+        line.computer.yield(.fit(.on))
+        await wait("on") { terminal.isFitted }
+        terminal.show(false)
+        XCTAssertFalse(terminal.isFitted)
+        terminal.show(true)
+        // The phone slept: the word that the size went back is read only now, before the answer to the new wish.
+        line.computer.yield(.fit(.off(.unseen)))
+        line.computer.yield(.fit(.on))
+        await wait("on again") { terminal.isFitted }
+        XCTAssertNil(terminal.fitRefusal, "a pause is no refusal")
+        await wait("asked") { line.log.count == 4 }
+        XCTAssertEqual(line.log, ["fit 54x46", "hidden", "seen", "fit 54x46"])
+    }
+
+    /// Each new width costs repeated lines in her history. So a turned phone keeps the one it asked for.
+    func testATurnedPhoneChangesNothingOnTheComputer() async {
+        let computer = Computer(), terminal = await fitting(computer), line = computer.lines[0]
+        terminal.fitToPhone(true)
+        line.computer.yield(.fit(.on))
+        await wait("on") { terminal.isFitted }
+        terminal.glass(.init(columns: 99, rows: 22))
+        terminal.press(.escape)
+        await wait("key") { line.log.count == 2 }
+        XCTAssertEqual(line.log, ["fit 54x46", "\u{1B}"])
+        terminal.show(false)
+        terminal.show(true)
+        await wait("asked again") { line.log.count == 5 }
+        XCTAssertEqual(line.log.last, "fit 54x46")
+    }
+
+    func testAnotherSizeGivenAtTheComputerEndsTheWish() async {
+        let computer = Computer(), terminal = await fitting(computer), line = computer.lines[0]
+        terminal.fitToPhone(true)
+        line.computer.yield(.fit(.on))
+        await wait("on") { terminal.isFitted }
+        line.computer.yield(.fit(.off(.changed)))
+        await wait("off") { terminal.fitRefusal == .changed }
+        terminal.glass(.init(columns: 99, rows: 22))
+        try? await Task.sleep(for: .milliseconds(60))
+        XCTAssertEqual(line.log, ["fit 54x46"], "nobody asks against it")
+    }
+
+    func testANewLineAsksAgain() async {
+        let computer = Computer(), terminal = await fitting(computer)
+        terminal.fitToPhone(true)
+        computer.lines[0].computer.yield(.fit(.on))
+        await wait("on") { terminal.isFitted }
+        computer.lines[0].computer.finish()
+        await wait("again") { computer.lines.count == 2 }
+        computer.lines[1].computer.yield(.opened)
+        computer.lines[1].computer.yield(.fit(.possible))
+        await wait("asked") { computer.lines[1].log == ["fit 54x46"] }
+    }
 }

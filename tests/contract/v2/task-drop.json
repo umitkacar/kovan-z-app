@@ -1,0 +1,42 @@
+{
+ "about": "Only a task that nobody has begun. begun: she has it already, use stop.",
+ "forget": {
+  "about": "A finished task (done, unknown) with its text and its result. open: it is not finished.",
+  "path": "/v2/tasks/forget",
+  "refused": {
+   "body": {
+    "error": "open",
+    "version": 2
+   },
+   "status": 409
+  },
+  "reply": {
+   "body": {
+    "result": "forgotten",
+    "version": 2
+   },
+   "status": 200
+  }
+ },
+ "refused": {
+  "body": {
+   "error": "begun",
+   "version": 2
+  },
+  "status": 409
+ },
+ "reply": {
+  "body": {
+   "result": "dropped",
+   "version": 2
+  },
+  "status": 200
+ },
+ "request": {
+  "body": {
+   "id": "9B8C7D6E-5F40-4132-8A9B-0C1D2E3F4051"
+  },
+  "method": "POST",
+  "path": "/v2/tasks/drop"
+ }
+}

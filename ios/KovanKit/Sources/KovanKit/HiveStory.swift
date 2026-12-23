@@ -51,12 +51,32 @@ public struct HiveStory: Equatable, Sendable {
         public let kind: Kind
         /// Grows with every beat, so two equal beats in a row are still two.
         public let count: Int
+        /// The names of the agents that have finished, when that is what happened.
+        public let who: [String]
+
+        /// The pane of the first one, for her voice.
+        public let pane: String?
+
+        public init(kind: Kind, count: Int, who: [String] = [], pane: String? = nil) {
+            (self.kind, self.count, self.who, self.pane) = (kind, count, who, pane)
+        }
+    }
+
+    /// A change without news for the person: somebody began to work, came home to rest, or her program ended. One for a
+    /// reading, in this order.
+    public struct Turn: Equatable, Sendable {
+        /// `working`, `idle` or `down`.
+        public let state: PaneState
+        public let pane: String
+        /// Grows with every turn, as in Beat.
+        public let count: Int
     }
 
     /// In the order of the sessions and panes.
     public private(set) var workers: [Worker] = []
     public private(set) var tally = Tally()
     public private(set) var beat: Beat?
+    public private(set) var turn: Turn?
     /// False while the Mac does not answer.
     public private(set) var answers = true
 
@@ -93,7 +113,7 @@ public struct HiveStory: Equatable, Sendable {
 
         var nextWorkers: [Worker] = [], nextKnown: [String: Worker] = [:], nextStates: [String: PaneState] = [:]
         var nextDoubtful: Set<String> = []
-        var called = false, brought = false
+        var called: String?, brought: [(name: String, pane: String)] = [], turned: [PaneState: String] = [:]
 
         for group in sessions {
             if group.unavailable {
@@ -110,6 +130,7 @@ public struct HiveStory: Equatable, Sendable {
                 let id = group.id + " " + pane.id
                 guard nextKnown[id] == nil else { continue }
                 guard let place = Self.place(of: pane.state) else {
+                    if pane.state == .down, known[id] != nil, turned[.down] == nil { turned[.down] = pane.id }
                     // Unknown is not a change. For one reading she stays as she was, then she is out of sight, and
                     // remembered. Down is gone.
                     if pane.state == .unknown, let before = known[id] {
@@ -125,13 +146,15 @@ public struct HiveStory: Equatable, Sendable {
                 if let before, before.place != place {
                     worker.from = before.place
                     worker.since = now
+                    if place == .out, turned[.working] == nil { turned[.working] = pane.id }
+                    if place == .home, before.place == .out, turned[.idle] == nil { turned[.idle] = pane.id }
                 }
                 worker.name = pane.ownName
                 worker.place = place
                 worker.honey = pane.state == .done
                 if follows, states[id] != pane.state {
-                    if pane.state == .blocked { called = true }
-                    if pane.state == .done, before != nil { brought = true }
+                    if pane.state == .blocked, called == nil { called = pane.id }
+                    if pane.state == .done, before != nil { brought.append((pane.ownName, pane.id)) }
                 }
                 nextWorkers.append(worker)
                 nextKnown[id] = worker
@@ -150,8 +173,11 @@ public struct HiveStory: Equatable, Sendable {
             case .down, .unknown, nil: break
             }
         }
-        if called || brought {
-            beat = Beat(kind: called ? .needsYou : .honey, count: (beat?.count ?? 0) + 1)
+        if called != nil || !brought.isEmpty {
+            beat = Beat(kind: called != nil ? .needsYou : .honey, count: (beat?.count ?? 0) + 1,
+                        who: called != nil ? [] : brought.map(\.name), pane: called ?? brought.first?.pane)
+        } else if let (state, pane) = [PaneState.working, .idle, .down].lazy.compactMap({ s in turned[s].map { (s, $0) } }).first {
+            turn = Turn(state: state, pane: pane, count: (turn?.count ?? 0) + 1)
         }
     }
 

@@ -3,6 +3,7 @@ and the two languages have the same steps."""
 
 import json
 import re
+import unicodedata
 import subprocess
 import unittest
 from pathlib import Path
@@ -23,7 +24,8 @@ def anchors(page: Path) -> set[str]:
     found = set()
     for line in re.sub(r"```.*?```", "", page.read_text(encoding="utf-8"), flags=re.S).splitlines():
         if match := re.match(r"#+ (.+)", line):
-            text = re.sub(r"[^\w\- ]", "", match[1].lower())
+            # As GitHub makes an anchor: lower case, punctuation out, marks kept ("İ" becomes "i" with its dot, U+0307).
+            text = "".join(c for c in match[1].lower() if c.isalnum() or c in "-_ " or unicodedata.category(c).startswith("M"))
             found.add(text.strip().replace(" ", "-"))
     return found
 

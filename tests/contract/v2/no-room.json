@@ -1,0 +1,10 @@
+{
+ "reply": {
+  "body": {
+   "error": "no_room",
+   "version": 2
+  },
+  "status": 507
+ },
+ "when": "file: no place for it on this computer"
+}

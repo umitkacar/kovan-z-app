@@ -35,6 +35,7 @@ final class Line: TerminalLink, @unchecked Sendable {
         lock.withLock { arrived.append(String(decoding: bytes, as: UTF8.self)) }
     }
     func resize(_ size: TerminalSize) async { lock.withLock { arrived.append("\(size.columns)x\(size.rows)") } }
+    func fit(_ size: TerminalSize?) async { lock.withLock { arrived.append(size.map { "fit \($0.columns)x\($0.rows)" } ?? "fit back") } }
     func show(_ visible: Bool) async { lock.withLock { arrived.append(visible ? "seen" : "hidden") } }
     func drawn(_ total: Int) async { lock.withLock { seen.append(total) } }
     func close() { lock.withLock { closes += 1 } }

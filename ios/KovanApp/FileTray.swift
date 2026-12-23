@@ -1,0 +1,157 @@
+import KovanKit
+import PhotosUI
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// What goes along with my next words, above the field: each file by its name, and whether the computer has it.
+struct FileTray: View {
+    let files: [TalkRoom.Attachment]
+    let limits: FileLimits?
+    let canRetry: (UUID) -> Bool
+    let retry: (UUID) -> Void
+    let remove: (UUID) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(files) { file in
+                HStack(spacing: 10) {
+                    FileSign(kind: file.kind).foregroundStyle(Theme.color(.honey)).frame(width: 24)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(verbatim: file.name).font(.subheadline).foregroundStyle(Theme.textPrimary).lineLimit(1).truncationMode(.middle)
+                        Text(verbatim: words(file)).font(.footnote)
+                            .foregroundStyle(failed(file) ? Theme.danger : Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .combine)
+                    Spacer(minLength: 4)
+                    if file.state == .going { ProgressView().accessibilityHidden(true) }
+                    if failed(file), canRetry(file.id) {
+                        button("arrow.clockwise") { retry(file.id) }.accessibilityLabel(Text("Send \(file.name) again"))
+                    }
+                    button("xmark") { remove(file.id) }.accessibilityLabel(Text("Remove \(file.name)"))
+                }
+            }
+            if files.contains(where: { !$0.kind.isPicture }) {
+                Text("The agent reads this file. Send only files whose origin you know.")
+                    .font(.footnote).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 4)
+            }
+        }
+        .padding(.leading, 18)
+        .padding(.trailing, 8)
+        .padding(.top, 6)
+    }
+
+    private func button(_ symbol: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            Image(systemName: symbol).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textSecondary)
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func failed(_ file: TalkRoom.Attachment) -> Bool { if case .failed = file.state { return true } else { return false } }
+
+    private func words(_ file: TalkRoom.Attachment) -> String {
+        switch file.state {
+        case .going: return String(localized: "On its way to the computer", comment: "A file is being sent")
+        case .there: return String(localized: "On the computer", comment: "The file has arrived")
+        case .failed(.tooLong):
+            guard let most = limits?.largest(file.kind) else { return String(localized: "This file is too large.") }
+            return String(localized: "This file is too large. At most \(Int64(most).formatted(.byteCount(style: .file).locale(AppLanguage.now.locale))) can be sent.")
+        case .failed(.wrongKind): return String(localized: "The computer takes photos, PDF and text only.")
+        case .failed(.noRoom): return String(localized: "The computer has no room for it.")
+        case .failed(.clock): return String(localized: "The clocks of the phone and the computer are too far apart.")
+        case .failed(.busy): return String(localized: "Another file is on its way. Try again in a moment.")
+        case .failed(.noAnswer), .failed(.there): return String(localized: "The file did not arrive whole. Try again.")
+        case .failed(.hasPlace): return String(localized: "The photo still held its place, so it was not sent.")
+        case .failed(.notAllowed): return String(localized: "The computer did not take it.")
+        }
+    }
+}
+
+struct FileSign: View {
+    let kind: FileKind
+
+    var body: some View {
+        switch kind {
+        case .jpeg, .png: Image(systemName: "photo").accessibilityLabel("Photo")
+        case .pdf: Image(systemName: "doc.richtext").accessibilityLabel("PDF")
+        case .text: Image(systemName: "doc.text").accessibilityLabel("Text file")
+        case .gone, .other: Image(systemName: "doc").accessibilityLabel("File")
+        }
+    }
+}
+
+/// The files of a message in the talk: a sign and a name. The phone does not have the bytes any more.
+struct SentFiles: View {
+    struct One { let name: String, kind: FileKind }
+    let files: [One]
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 4) {
+            ForEach(Array(files.enumerated()), id: \.offset) { _, file in
+                HStack(spacing: 6) {
+                    FileSign(kind: file.kind)
+                    Text(verbatim: file.name).lineLimit(1).truncationMode(.middle)
+                    if file.kind == .gone { Text("Not there any more") }
+                }
+                .font(.footnote)
+                .foregroundStyle(Theme.textSecondary)
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.leading, 56)
+    }
+}
+
+/// The two ways to choose something. The system shows its own page, and the app gets only what the person picks: it
+/// has no right to the photos and asks for none.
+struct FilePicking: ViewModifier {
+    @Binding var photos: Bool
+    @Binding var documents: Bool
+    let places: Int
+    let take: (_ data: Data, _ name: String, _ isPhoto: Bool) async -> Void
+    @State private var picked: [PhotosPickerItem] = []
+    @State private var unread = false
+
+    /// Nothing larger is even read: no computer takes it, and a phone has little memory. A photo gets smaller later.
+    private static let largest = 60_000_000
+
+    func body(content: Content) -> some View {
+        content
+            .photosPicker(isPresented: $photos, selection: $picked, maxSelectionCount: max(1, places), matching: .images)
+            .onChange(of: picked) { _, now in
+                guard !now.isEmpty else { return }
+                picked = []
+                Task {
+                    for item in now {
+                        guard let data = try? await item.loadTransferable(type: Data.self) else { unread = true; continue }
+                        await take(data, String(localized: "Photo") + ".jpg", true)
+                    }
+                }
+            }
+            .fileImporter(isPresented: $documents, allowedContentTypes: [.pdf, .text, .image], allowsMultipleSelection: true) { result in
+                guard case .success(let urls) = result else { return }
+                Task {
+                    for url in urls.prefix(places) {
+                        guard let data = await Self.read(url) else { unread = true; continue }
+                        await take(data, url.lastPathComponent, false)
+                    }
+                }
+            }
+            .alert("This file cannot be read", isPresented: $unread) { Button("OK") {} } message: {
+                Text("It may be too large, or not on the phone yet.")
+            }
+    }
+
+    private static func read(_ url: URL) async -> Data? {
+        await Task.detached {
+            let open = url.startAccessingSecurityScopedResource()
+            defer { if open { url.stopAccessingSecurityScopedResource() } }
+            guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= largest else { return nil }
+            return try? Data(contentsOf: url)
+        }.value
+    }
+}

@@ -11,7 +11,7 @@ dependencies = []
 kovan-app = "kovan_app.cli:main"
 
 [project.urls]
-Source = "https://github.com/umitkacar/kovan-app"
+Source = "https://github.com/umitkacar/kovan-z-app"
 
 [build-system]
 requires = ["setuptools>=68"]

@@ -48,6 +48,28 @@ final class PaneLookTests: XCTestCase {
              "%9": "my docs"])
     }
 
+    func testNamesThatLookTheSameAreToldApart() throws {
+        XCTAssertEqual(try labels([("%1", "ada", "0 a"), ("%2", "ada\u{200B}", "1 b"), ("%3", " ada ", "2 c"), ("%4", "a\u{200D}da", "3 d")]),
+                       ["%1": "ada %1", "%2": "ada %2", "%3": "ada %3", "%4": "a da"], "a sign in the middle is seen as a space")
+        XCTAssertEqual(try labels([("%1", "docs  writer", "0 a"), ("%2", "docs writer", "1 b")]), ["%1": "docs writer %1", "%2": "docs writer %2"])
+        XCTAssertEqual(try labels([("%1", "\u{200B}\u{2060}", "0 a")]), ["%1": "%1"], "a name that nobody can see")
+    }
+
+    func testWhateverHidesInANameIsFound() throws {
+        for sign in ["\u{2800}", "\u{206A}", "\u{FFF9}", "\u{17B4}", "\u{1D173}", "\u{E000}", "\u{00AD}", "\u{FE0F}", "\u{E0041}", "\u{3164}", "\u{FFFC}", "\u{2028}", "\u{0007}"] {
+            let code = String(sign.unicodeScalars.first!.value, radix: 16)
+            XCTAssertEqual(try labels([("%1", "ada", "0 a"), ("%2", "ada" + sign, "1 b")]), ["%1": "ada %1", "%2": "ada %2"], code)
+        }
+        XCTAssertEqual(Display.seen("Ağaç, çöğür · 東京 é %2"), "Ağaç, çöğür · 東京 é %2", "what can be seen stays")
+    }
+
+    func testAChosenNameCannotPassForAnother() throws {
+        let three = try labels([("%1", "ada", "0 a"), ("%2", "ada", "1 b"), ("%3", "ada %2", "2 c")])
+        XCTAssertEqual(three, ["%1": "ada %1", "%2": "ada %2 %2", "%3": "ada %2 %3"])
+        let four = try labels([("%1", "ada", "0 a"), ("%2", "ada", "1 b"), ("%3", "ada %2", "2 c"), ("%4", "ada %2 %2", "3 d")])
+        XCTAssertEqual(Set(four.values).count, 4, "\(four)")
+    }
+
     func testOnlyPanesWithAnAgentAreInTheHive() throws {
         let group = try JSONDecoder().decode(SessionGroup.self, from: Data(#"""
         {"session":"work","panes":[

@@ -108,7 +108,7 @@ Errors are JSON: `{"version": 1, "error": "<code>", "detail"?: "<short reason>"}
 ## What the app relies on
 
 - **Polling.** The app polls `/v1/sessions` and `/v1/inbox` together every 3 seconds, only in the foreground. Pull to refresh on the Sessions or Inbox screen sends both requests at once.
-- **When the computer cannot be reached.** The app shows a "Mac unreachable" banner above the last data with the time, on the phone's clock, of the last good reading. Old data is never shown without that banner.
+- **When the computer cannot be reached.** The app shows a "Computer unreachable" banner above the last data with the time, on the phone's clock, of the last good reading. Old data is never shown without that banner.
 - **Screen text is sensitive.** Previews can hold paths, tokens or customer data. In version 1 the app keeps screen data in memory only. The one thing it writes besides the Keychain token is the last chosen Flow project name, in the app's preferences; unpairing does not clear it. Any future on-disk cache must use Data Protection "complete", be excluded from backups, and be wiped on unpair, on a `401` and on revoke. The app blurs its screen whenever it is not the active app, so the app switcher shows no pane text.
 - **State.** Branch on KOVAN's `state`, never on `detail`: `detail`'s wording can change between KOVAN releases.
 - **Text.** Every text field is data, never markup.

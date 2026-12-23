@@ -29,7 +29,7 @@ Hive-Z, the phone app for KOVAN (Kovan-Z in Turkish), shows your KOVAN sessions,
 
    A QR code appears. It is valid once, for 5 minutes. It needs a window of about 61 by 32 characters; if it does not fit, enlarge the window or use `pair --png FILE` and open the image (keep it private). `pair` does not check that the server answers: the window from step 1 must still be open.
 
-3. **On the phone, open Hive-Z, tap Scan pairing code and scan the QR code.** (A pairing link pasted into the app's text field works too, with Pair.) The phone shows a 6-digit code, and the computer shows:
+3. **On the phone, open Hive-Z, tap Scan pairing code and scan the QR code.** (A pairing link pasted into the app's text field works too.) The phone shows whose code it is, with the name and the address; tap **Pair**. Then it shows a 6-digit code, and the computer shows:
 
    ```
    A phone asks to pair: "<phone name>". Check that the phone shows 123 456.
@@ -58,7 +58,7 @@ On the phone, Settings, then Unpair, forgets the computer and deletes what the p
 | The app says the code expired or was refused | More than 5 minutes passed, someone answered `N`, or the code was already used. | Run `pair` again. |
 | Paired, but no sessions | `serve` reads another KOVAN server than your sessions. | Restart `serve` with the `-L`/`-S` that lists them. |
 | The phone waits and never connects | `serve` is not running; `pair` showed the address it saved last time. | Start `serve`, then run `pair` again. |
-| "Mac unreachable" in the app | The server stopped, the computer sleeps, or the phone left the network. | Start `serve` again, or reconnect Tailscale. The app keeps the last data on screen under a banner with the time (phone clock) of the last good reading. |
+| "Computer unreachable" in the app | The server stopped, the computer sleeps, or the phone left the network. | Start `serve` again, or reconnect Tailscale. The app keeps the last data on screen under a banner with the time (phone clock) of the last good reading. |
 | The app refuses the computer's certificate | The server's certificate was made again (its state folder was removed). | Unpair on the phone and pair again. The app never accepts a changed certificate on its own. |
 
 ## What is kept where

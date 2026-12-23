@@ -1,0 +1,33 @@
+{
+ "reply": {
+  "body": {
+   "captured_ms": 1797801049282,
+   "data": {
+    "projects": [
+     {
+      "agents": 1,
+      "asks": true,
+      "id": "3f2a9c1e5b7d4860",
+      "last_ms": 1797800989282,
+      "name": "garden",
+      "where": "~/work/garden"
+     },
+     {
+      "agents": 0,
+      "asks": false,
+      "id": "8c0d17aa42e96b35",
+      "last_ms": 1797714649282,
+      "name": "letters",
+      "where": "~/Documents/letters"
+     }
+    ]
+   },
+   "version": 2
+  },
+  "status": 200
+ },
+ "request": {
+  "method": "GET",
+  "path": "/v2/projects"
+ }
+}

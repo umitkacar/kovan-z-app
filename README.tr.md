@@ -1,6 +1,24 @@
-# Kovan-Z
+<p align="center"><img src="docs/ui/logo.png" width="96" alt="Kovan-Z: kraliçe arı"></p>
 
-**Ajanlarınız tek kovanda, cebinizde.** Kovan-Z, [KOVAN](https://github.com/umitkacar/KOVAN)'ın telefon uygulamasıdır. İngilizcede adı Hive-Z'dir.
+<h1 align="center">Kovan-Z</h1>
+
+<p align="center"><img src="docs/media/hero-tr.gif" width="100%" alt="Çalışan kovan: işçi arılar kapıdan çıkıp geri dönüyor, biri petekte arı dansı yapıyor, kraliçe izliyor. Kovan-Z, kod yazan ajanlarınız tek kovanda."></p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/iPhone-iOS%2017%2B-F5A623?style=for-the-badge&logo=apple&logoColor=white" alt="iPhone, iOS 17 ya da sonrası">
+  <img src="https://img.shields.io/badge/T%C3%BCrk%C3%A7e%20%C2%B7%20English-8A5200?style=for-the-badge" alt="Türkçe ve İngilizce">
+  <img src="https://img.shields.io/badge/hesap%20yok-arada%20sunucu%20yok-2F6B33?style=for-the-badge" alt="Hesap yok, arada sunucu yok">
+  <img src="https://img.shields.io/badge/lisans-Apache%202.0-3B2212?style=for-the-badge" alt="Apache 2.0">
+</p>
+
+<p align="center">
+  <a href="docs/tr/start.md"><img src="docs/media/card-start-tr.png" width="48%" alt="On dakikada başlayın"></a>
+  <a href="docs/tr/start.md#telefonda-i̇zin-ver-ve-reddet"><img src="docs/media/card-answer-tr.png" width="48%" alt="Tek dokunuşla yanıtlayın"></a>
+  <a href="docs/privacy.md#gizlilik"><img src="docs/media/card-private-tr.png" width="48%" alt="Yalnız sizin"></a>
+  <a href="docs/develop.md"><img src="docs/media/card-build-tr.png" width="48%" alt="Kendiniz derleyin"></a>
+</p>
+
+**Ajanlarınız tek kovanda, cebinizde.** Kovan-Z, [KOVAN](https://github.com/umitkacar/kovan-z)'ın telefon uygulamasıdır. İngilizcede adı Hive-Z'dir.
 
 [English](README.md) · [On dakikada başlayın](docs/tr/start.md) · [Bir şey çalışmıyor](docs/tr/troubleshooting.md)
 
@@ -32,9 +50,31 @@ Claude Code, Codex ve öteki ajanlarınız bilgisayarınızda çalışıyor. Siz
 
 <p align="center"><sub>Resimler örnek kovandan.</sub></p>
 
+<p align="center"><img src="docs/media/buzz-tr.svg" width="100%" alt=""></p>
+
+## Kovan arılar gibi konuşur
+
+<img src="docs/media/dance.gif" width="300" align="right" alt="Bir işçi arı petekte arı dansı yapıyor: titreyerek düz koşuyor, geri dönüp yeniden koşuyor.">
+
+Çiçek bulan arı kovana döner ve **dans eder**. Düz koşu yönü, titreme uzaklığı anlatır. Kimsenin uçup bakmasına gerek kalmaz.
+
+Ajanlarınız da size aynı yolla anlatır. KOVAN her birinin ne yaptığını okur, kovan da gösterir:
+
+- **uçuyor**: çalışıyor;
+- **balla dönmüş**: işi bitti;
+- **petek gözünde dinleniyor**: beklemede, yeni işe hazır;
+- **kraliçenin yanında, çağırıyor**: sizi bekliyor; sorusu ve komutun tamamı orada;
+- **kraliçe uyuyor**: bilgisayara ulaşılamıyor; gördüğünüz son okumadır, saatiyle.
+
+Bir arının dansı okuduğu gibi, siz de kovanı tek bakışta okursunuz.
+
+<br clear="right">
+
+<p align="center"><img src="docs/media/buzz-tr.svg" width="100%" alt=""></p>
+
 ## Başlayın
 
-1. Mac ya da Linux bilgisayarınızda [KOVAN](https://github.com/umitkacar/KOVAN)'ı ve ajanlarınızı çalıştırın.
+1. Mac ya da Linux bilgisayarınızda [KOVAN](https://github.com/umitkacar/kovan-z)'ı ve ajanlarınızı çalıştırın.
 2. Orada küçük sunucuyu başlatın: `kovan-app serve -L kovan`
 3. Kodu gösterin: `kovan-app pair`
 4. iPhone ile okutun ve altı rakamı karşılaştırın.

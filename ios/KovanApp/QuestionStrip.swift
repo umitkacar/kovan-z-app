@@ -12,7 +12,7 @@ struct QuestionStrip: View {
                 (call.others == 0 ? Text("\(call.name) needs you") : Text("\(call.name) and \(call.others) more need you", comment: "An agent's name, and how many others wait"))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.color(.coral))
-                Text(call.asks ?? String(localized: "She waits for your answer."))
+                Text(verbatim: call.asks.map(Words.question) ?? String(localized: "She waits for your answer."))
                     .font(.system(.title3, design: .rounded).weight(.semibold))
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(3)

@@ -19,11 +19,13 @@ import threading
 import time
 from pathlib import Path
 
+from .talk import NoTalk
 from .terminal import View
 
 TEXT_MAX = 16_384       # bytes
 KEPT = 500              # messages whose ids are remembered, for each phone
 SEEN_S, SENT_S = 3.0, 3.0
+STOPPED_S = 4.0
 TURN_S = 5.0            # the wait for the message before this one
 READY = {"idle", "shell"}   # "shell": she waits, and a program that she started runs on
 NOT_WRITING = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\ud800-\udfff]")
@@ -188,11 +190,11 @@ def stands(text: str, written: str) -> bool:
 
 class Speaker:
     """Types one message into one agent. `open` gives the command and the size of KOVAN's own view, `same` raises when the
-    agent has ended, `state` gives (KOVAN's word for the pane, her own status), and `screen` (rows, cursor, whether somebody
-    scrolls there)."""
+    agent has ended, `state` gives (KOVAN's word for the pane, her own status), `screen` (rows, cursor, whether somebody
+    scrolls there), and `turn` the name of the turn in which she works, or None."""
 
-    def __init__(self, open, same, state, screen):
-        self.open, self.same, self.state, self.screen = open, same, state, screen
+    def __init__(self, open, same, state, screen, turn=lambda: None):
+        self.open, self.same, self.state, self.screen, self.turn = open, same, state, screen, turn
         self.asked = b""
 
     def ready(self) -> None:
@@ -229,6 +231,44 @@ class Speaker:
             took = self.wait(view, SENT_S, lambda found: found is not None and not found[1])
             view.leave()
             return took
+        finally:
+            view.close()
+
+    def works(self, turn: str) -> None:
+        """Only the turn that the person saw. In a question Esc would say no, and beside a turn it would open a menu."""
+        state, status = self.state()
+        if state == "blocked" or status == "waiting":
+            raise NotReady("question")
+        if self.screen()[2]:
+            raise NotReady("scrolled")
+        if status is None:
+            raise NotReady("unknown")
+        try:
+            now = self.turn()
+        except NoTalk:
+            raise NotReady("unknown") from None
+        if now != turn:
+            raise NotReady("over")
+
+    def stop(self, turn: str, begin) -> bool:
+        """One Esc, as a person at the computer would press it. True: that turn is over. False: nobody knows."""
+        self.works(turn)
+        command, columns, rows = self.open()
+        view = View(command, columns, rows)
+        try:
+            self.pump(view, 5, lambda drawn: drawn > 0)
+            self.same()
+            self.works(turn)
+            begin()
+            self.pump(view, 1, keys=b"\x1b")
+            end = time.monotonic() + STOPPED_S
+            over = False
+            while time.monotonic() < end and not over:
+                self.pump(view, 0.05, lambda drawn: False)
+                with contextlib.suppress(NoTalk):   # a note that cannot be read says nothing about her
+                    over = self.turn() != turn
+            view.leave()
+            return over
         finally:
             view.close()
 

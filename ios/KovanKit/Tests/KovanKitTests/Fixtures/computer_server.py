@@ -52,6 +52,21 @@ def reply(method, target, head, body):
         if name.startswith("not-ready "): return 409, {"version": 2, "error": "not_ready", "why": name.split(" ")[1]}
         if os.path.exists(os.path.join(vectors, name + ".json")): r = vector(name)["reply"]; return r["status"], r["body"]
         typed[sent["id"]] = sent; return 200, {"version": 2, "result": "sent"}
+    if path == "/v2/projects": r = vector("projects")["reply"]; return r["status"], r["body"]
+    if path == "/v2/tasks" and method == "GET": r = vector("tasks")["reply"]; return r["status"], r["body"]
+    if path == "/v2/tasks":
+        sent = json.loads(body)
+        if set(sent) != set(vector("task-new")["request"]["body"]) or sent["agent"] is not None: return 400, {"version": 2, "error": "bad_request"}
+        if sent["project"] == "gone": r = vector("no-project")["reply"]; return r["status"], r["body"]
+        r = vector("task-new")["reply"]; r["body"]["task"].update(id=sent["id"], text=sent["text"], project=sent["project"]); return r["status"], r["body"]
+    if path in ("/v2/tasks/drop", "/v2/tasks/forget"):
+        sent = json.loads(body); r = vector("task-drop")["refused" if sent["id"].endswith("0") else "reply"]; return r["status"], r["body"]
+    if path == "/v2/stop":
+        turn = json.loads(body)["turn"]
+        if turn == "garbage": return 200, {"version": 1, "result": "stopped"}
+        if turn.startswith("not-ready "): return 409, {"version": 2, "error": "not_ready", "why": turn.split(" ")[1]}
+        if os.path.exists(os.path.join(vectors, turn + ".json")): r = vector(turn)["reply"]; return r["status"], r["body"]
+        return 200, {"version": 2, "result": "unknown"}
     if path == "/typed": return 200, {"version": 2, "data": list(typed.values())}
     return 404, {"version": 2, "error": "not_found"}
 

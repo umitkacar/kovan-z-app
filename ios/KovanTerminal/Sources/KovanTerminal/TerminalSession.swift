@@ -23,6 +23,18 @@ public final class TerminalSession {
     @ObservationIgnored private var sight = Sight()
     @ObservationIgnored var changed: (() -> Void)?
 
+    /// Nil: the computer has not said that it can.
+    public private(set) var fit: TerminalFit? {
+        didSet {
+            fitWords += 1   // the same word twice is two answers: before a pause and after it
+            changed?()
+        }
+    }
+    @ObservationIgnored private(set) var fitWords = 0
+    @ObservationIgnored private var paneAsked: TerminalSize?
+    @ObservationIgnored private var noAnswer: Task<Void, Never>?
+    @ObservationIgnored private let answerTime: Duration
+
     /// A key that waited longer was meant for a screen that is gone: "1" would answer the next question.
     public static let patience: Duration = .seconds(2)
     @ObservationIgnored private let patience: Duration
@@ -33,11 +45,13 @@ public final class TerminalSession {
     @ObservationIgnored private var line: AsyncStream<Message>.Continuation?
     @ObservationIgnored private var writer: Task<Void, Never>?
 
-    private enum Message: Sendable { case typed(Data, ContinuousClock.Instant, Date), answer(Data), size(TerminalSize), visible(Bool) }
+    private enum Message: Sendable { case typed(Data, ContinuousClock.Instant, Date), answer(Data), size(TerminalSize), visible(Bool), fit(TerminalSize?) }
 
     /// - Parameter clears: the engine still shows an older picture, which goes when the first bytes of this one come.
-    public init(engine: any TerminalEngine, clears: Bool = false, patience: Duration = TerminalSession.patience) {
+    public init(engine: any TerminalEngine, clears: Bool = false, patience: Duration = TerminalSession.patience,
+                answerTime: Duration = .seconds(4)) {
         self.clears = clears
+        self.answerTime = answerTime
         self.patience = patience
         self.engine = engine
         engine.output = { [weak self] in self?.send($0) }
@@ -73,6 +87,7 @@ public final class TerminalSession {
                     }
                 case .size(let size): await link.resize(size)
                 case .visible(let visible): await link.show(visible)
+                case .fit(let size): await link.fit(size)
                 }
             }
         }
@@ -90,6 +105,9 @@ public final class TerminalSession {
                 case .waiting:
                     self.isWaiting = true
                 case .present(let bytes): self.sight.present(at: bytes)
+                case .fit(let fit):
+                    self.answered(self.pane != self.paneAsked)
+                    self.fit = fit
                 case .bytes(let bytes):
                     guard !self.isOver else { return }
                     self.phase = .live
@@ -113,6 +131,27 @@ public final class TerminalSession {
     public func resize(_ size: TerminalSize) {
         engine.resize(columns: size.columns, rows: size.rows)
         line?.yield(.size(size))
+    }
+
+    /// Asks for her window in this size, or for the old one. No key leaves until the computer has answered and her
+    /// program has drawn itself anew: it would answer a picture that is just going.
+    public func ask(fit size: TerminalSize?) {
+        guard !isOver, fit != nil else { return }
+        paneAsked = pane
+        sight.changes()
+        line?.yield(.fit(size))
+        noAnswer?.cancel()
+        noAnswer = Task { [weak self, answerTime] in
+            try? await Task.sleep(for: answerTime)
+            guard let self, !Task.isCancelled else { return }
+            self.answered(self.pane != self.paneAsked)
+            self.fit = .off(.refused)
+        }
+    }
+
+    private func answered(_ redraws: Bool) {
+        noAnswer?.cancel()
+        sight.changed(redraws: redraws)
     }
 
     public func show(_ visible: Bool) {

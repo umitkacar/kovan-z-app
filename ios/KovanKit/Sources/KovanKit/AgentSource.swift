@@ -10,16 +10,53 @@ public protocol AgentSource: Sendable {
     func talk(with agent: AgentID, _ part: TalkPart) async throws -> TalkPage
     /// Never throws: a broken line is `.noAnswer`, and the same id may be sent again.
     func say(_ text: String, to agent: AgentID, id: UUID) async -> SayResult
+    /// The same with files that this computer has already.
+    func say(_ text: String, to agent: AgentID, id: UUID, files: [UUID]) async -> SayResult
+
+    /// Nil: this computer takes no files.
+    func fileLimits() async throws -> FileLimits?
+    /// Never throws. The same id with the same bytes is the same file.
+    func put(_ data: Data, name: String, id: UUID) async -> PutResult
+    /// The computer throws it away. When the word is lost it goes by itself after some days.
+    func forgetFile(_ id: UUID) async
     func terminal(of agent: AgentID, size: TerminalSize) async throws -> any TerminalLink
     /// The choice `n` of the question with this hash. Never throws, and the same id counts only once.
     func answer(_ n: Int, to hash: String, of agent: AgentID, id: UUID) async -> AnswerResult
+
+    /// Both throw `TasksError.oldHost` when the computer knows no tasks.
+    func projects() async throws -> [Project]
+    /// Newest first.
+    func tasks() async throws -> [HiveTask]
+    /// The computer chooses who does it. The same id again is the same task.
+    func give(_ text: String, in project: String, id: UUID) async -> GiveResult
+    /// Takes back what nobody has begun.
+    func drop(_ task: UUID) async -> RemoveResult
+    /// Deletes what is over, with its text and the answer.
+    func forget(_ task: UUID) async -> RemoveResult
+
+    /// Stops the turn with this name and no other. Never throws, and the same id presses only once.
+    func stop(_ turn: String, of agent: AgentID, id: UUID) async -> StopResult
 }
 
 public typealias ReadingParts = (sessions: Result<[SessionGroup], KovanError>, inbox: Result<InboxReport, KovanError>)
 
 extension AgentSource {
+    public func say(_ text: String, to agent: AgentID, id: UUID, files: [UUID]) async -> SayResult {
+        files.isEmpty ? await say(text, to: agent, id: id) : .noFile
+    }
+    public func fileLimits() async throws -> FileLimits? { nil }
+    public func put(_ data: Data, name: String, id: UUID) async -> PutResult { .notAllowed }
+    public func forgetFile(_ id: UUID) async {}
+
+    public func projects() async throws -> [Project] { throw TasksError.oldHost }
+    public func tasks() async throws -> [HiveTask] { throw TasksError.oldHost }
+    public func give(_ text: String, in project: String, id: UUID) async -> GiveResult { .notAllowed }
+    public func drop(_ task: UUID) async -> RemoveResult { .notAllowed }
+    public func forget(_ task: UUID) async -> RemoveResult { .notAllowed }
+
     /// A source that only shows.
     public func answer(_ n: Int, to hash: String, of agent: AgentID, id: UUID) async -> AnswerResult { .notPossible }
+    public func stop(_ turn: String, of agent: AgentID, id: UUID) async -> StopResult { .notPossible }
 
     public func readParts() async -> ReadingParts {
         switch await KovanClient.capture({ try await read() }) {
@@ -57,9 +94,27 @@ public enum TerminalEvent: Equatable, Sendable {
     /// After `show(true)`: the picture of now is complete when this many bytes since the start are drawn. A key before
     /// that would answer an old picture.
     case present(bytes: Int)
+    case fit(TerminalFit)
     /// The line is broken for the moment and the picture is old. The next bytes make it live again.
     case waiting
     case ended(TerminalEnd)
+}
+
+/// Her window with the size of the glass, while the person looks. Only on a wish: it changes the computer.
+public enum TerminalFit: Equatable, Sendable {
+    /// This computer can do it here.
+    case possible
+    case on
+    /// The old size is back or was never touched. `Why` only when the phone did not ask for it.
+    case off(Why?)
+
+    public enum Why: String, Equatable, Sendable {
+        /// Somebody gave the window another size on the computer. That one counts.
+        case changed
+        case split, refused
+        /// Nobody looked for a while. No refusal: whoever looks again asks again.
+        case unseen
+    }
 }
 
 /// Why a terminal closed. Each has its own sentence on the screen.
@@ -91,6 +146,8 @@ public protocol TerminalLink: AnyObject, Sendable {
     func resize(_ size: TerminalSize) async
     /// Nobody sees it: the computer draws it only now and then.
     func show(_ visible: Bool) async
+    /// Gives her window this size, and with nil the old one back. After a pause it has to be asked for anew.
+    func fit(_ size: TerminalSize?) async
     /// All bytes drawn since the start. The computer waits when the phone is far behind.
     func drawn(_ total: Int) async
     func close()
@@ -98,6 +155,8 @@ public protocol TerminalLink: AnyObject, Sendable {
 
 extension TerminalLink {
     public var saysPresent: Bool { false }
+    /// For a link whose computer cannot do it.
+    public func fit(_ size: TerminalSize?) async {}
 
     /// For a link that types nowhere far away.
     public func type(_ bytes: Data, at pressed: Date) async { await type(bytes) }

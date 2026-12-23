@@ -108,6 +108,30 @@ final class ComputerTerminalTests: XCTestCase {
         XCTAssertEqual(seen.dropFirst(2), [.present(bytes: 120), .ended(.agentEnded)], "a word without a count is passed over")
     }
 
+    func testTheWordsAboutHerWindowAreKnown() async throws {
+        let seen = await events(try terminal("fits"))
+        XCTAssertEqual(seen.filter { if case .fit = $0 { true } else { false } },
+                       [.fit(.possible), .fit(.on), .fit(.off(nil)), .fit(.off(.changed)), .fit(.off(.unseen)), .fit(.off(.refused))],
+                       "a word without on or off is passed over, a reason of tomorrow is a refusal")
+    }
+
+    func testTheWishForAnotherWindowIsSentWithinTheLimits() async throws {
+        let terminal = try terminal("echo")
+        let seen = await events(terminal) { count, _ in
+            if count == 3 {
+                await terminal.fit(.init(columns: 54, rows: 46))
+                await terminal.fit(.init(columns: 7, rows: 900))
+                await terminal.fit(nil)
+            }
+            if count == 6 { terminal.close() }
+        }
+        XCTAssertEqual(seen.suffix(3), [
+            .bytes(Data(#"text {"columns":54,"rows":46,"t":"fit"}"#.utf8)),
+            .bytes(Data(#"text {"columns":40,"rows":200,"t":"fit"}"#.utf8)),
+            .bytes(Data(#"text {"t":"fit"}"#.utf8)),
+        ])
+    }
+
     func testALongPasteGoesInPiecesTheComputerTakes() async throws {
         let terminal = try terminal("echo")
         let paste = Data(repeating: 0x61, count: 2 * (ComputerTerminal.largest - 8) + 1), start = String(repeating: "a", count: 64)

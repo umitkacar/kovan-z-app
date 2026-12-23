@@ -1,0 +1,24 @@
+{
+ "about": "stopped: the turn is over. unknown: the key went out and nobody knows what it did. The same id again gives the stored result and types nothing.",
+ "reply": {
+  "body": {
+   "result": "stopped",
+   "version": 2
+  },
+  "status": 200
+ },
+ "request": {
+  "body": {
+   "id": "2C3D4E5F-6071-4823-94A5-B6C7D8E9F0A1",
+   "pin": "4242.1797800000.0.0.0.4250",
+   "process": "4260.1797800100000000",
+   "turn": "1797801012345"
+  },
+  "method": "POST",
+  "path": "/v2/stop"
+ },
+ "result": [
+  "stopped",
+  "unknown"
+ ]
+}

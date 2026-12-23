@@ -20,8 +20,21 @@ public struct TalkItem: Identifiable, Equatable, Sendable, Decodable {
     public let body: Body
     /// The id that `say` got for it, when this message came from a phone.
     public let said: UUID?
+    /// What a phone sent along with it.
+    public let files: [File]
+
+    public struct File: Decodable, Equatable, Sendable {
+        public let name: String
+        public let kind: FileKind
+        enum CodingKeys: CodingKey { case name, kind }
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            (name, kind) = (Display.seen(try c.decode(String.self, forKey: .name)), try c.decode(FileKind.self, forKey: .kind))
+        }
+    }
 
     public init(id: String, at: Date, who: Who, body: Body, said: UUID? = nil) {
+        files = []
         self.id = id
         self.at = at
         self.who = who
@@ -30,7 +43,7 @@ public struct TalkItem: Identifiable, Equatable, Sendable, Decodable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, who, text, cut, work, said
+        case id, who, text, cut, work, said, files
         case atMS = "at_ms"
     }
 
@@ -47,6 +60,7 @@ public struct TalkItem: Identifiable, Equatable, Sendable, Decodable {
             body = .other
         }
         said = (try? c.decodeIfPresent(String.self, forKey: .said)).flatMap { UUID(uuidString: $0) }
+        files = (try? c.decodeIfPresent([File].self, forKey: .files)) ?? []
     }
 }
 
@@ -150,6 +164,8 @@ public enum SayResult: Equatable, Sendable {
     case badText
     /// Nothing was typed: the clocks of the phone and the computer are too far apart.
     case clock
+    /// Nothing was typed: a file that belongs to it is not on the computer any more.
+    case noFile
     /// The line broke before the answer came. Ask again with the SAME id: the computer types one id only once.
     case noAnswer
     /// The computer itself does not know: it stopped between the id and the key. Asking again never helps. The person

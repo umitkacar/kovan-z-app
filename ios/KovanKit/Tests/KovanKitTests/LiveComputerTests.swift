@@ -1,4 +1,5 @@
 import CryptoKit
+import ImageIO
 @testable import KovanKit
 import XCTest
 
@@ -106,13 +107,35 @@ final class LiveComputerTests: XCTestCase {
         XCTAssertNotNil(mine().first?.said)
         XCTAssertNil(room.outgoing, "the message in the talk is the end of the bubble")
 
+        try await until("she is ready for a file") { room.gate == .open && room.limits != nil }
+        await room.attach(try XCTUnwrap(Self.picture()), name: "Garden.jpg", isPhoto: true)
+        await room.attach(Data("Üç satır\n".utf8), name: "notlar.txt", isPhoto: false)
+        XCTAssertEqual(room.files.map(\.state), [.there, .there])
+        room.draft = "Look at these"
+        let withFiles = ContinuousClock.now
+        await room.send()
+        try await until("the files stand in the talk") { mine().count == 2 && room.outgoing == nil }
+        print("LIVE two files and their words in the talk after \(withFiles.duration(to: .now))")
+        XCTAssertEqual(mine().last?.body, .text("Look at these", cut: false), "the line that names the files is not hers to read")
+        XCTAssertEqual(mine().last?.files.map(\.name), ["Garden.jpg", "notlar.txt"])
+        XCTAssertEqual(mine().last?.files.map(\.kind), [.jpeg, .text])
+
         try await until("she is ready again") { room.gate == .open }
         room.draft = "please ring"
         await room.send()
         try await until("she asks") { room.gate != .open && room.doing?.steps.isEmpty == false }
         let yes = await source.say("yes", to: agent, id: UUID())
         XCTAssertEqual(yes, .notReady(.question), "words never answer a question")
-        XCTAssertEqual(mine().count, 2)
+        XCTAssertEqual(mine().count, 3)
+    }
+
+    private static func picture() -> Data? {
+        let context = CGContext(data: nil, width: 640, height: 480, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        let data = NSMutableData()
+        guard let image = context?.makeImage(), let target = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(target, image, nil)
+        return CGImageDestinationFinalize(target) ? data as Data : nil
     }
 
     /// Two real addresses of one computer: paired over the Wi-Fi, then the Wi-Fi is gone. Only the session name of a pane
@@ -192,5 +215,133 @@ final class LiveComputerTests: XCTestCase {
         print("LIVE the card is gone after \(start.duration(to: .now))")
         let again = await source.answer(no.n, to: question.hash, of: agent, id: UUID())
         XCTAssertTrue([.questionChanged, .answeredThere].contains(again), "\(again)")
+    }
+
+    /// Two real agents ask for the same command at the same moment. A no to one is a no to her alone. Never allows.
+    @MainActor
+    func testTwoQuestionsAtOnceAreTwoQuestions() async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let link = env["KOVAN_APP_E2E_LINK2"], let names = env["KOVAN_APP_E2E_QUESTIONS"]?.split(separator: ",").map(String.init), names.count == 2 else {
+            throw XCTSkip("KOVAN_APP_E2E_LINK2 and KOVAN_APP_E2E_QUESTIONS not set: no two asking agents for this run")
+        }
+        let key = PhoneKey(P256.Signing.PrivateKey())
+        let pairing = try await KovanClient.pair(offer: PairingOffer.parse(link), deviceName: "My iPhone", key: (key, Data("test".utf8)),
+                                                 every: .milliseconds(200), limit: .seconds(30))
+        let source = ComputerSource(first: pairing.firstAddress, fingerprint: pairing.fp, device: pairing.deviceID, key: key)
+        let answering = Answering()
+        var call: HiveCall?
+        func read(until holds: (HiveCall?) -> Bool) async throws {
+            let end = Date() + 40
+            while Date() < end {
+                call = HiveCall.next(after: call, in: try await source.read().sessions.filter { names.contains($0.session) })
+                answering.show(call?.question, of: call?.agent)
+                if holds(call) { return }
+                try await Task.sleep(for: .milliseconds(200))
+            }
+            XCTFail("the hive shows \(String(describing: call))")
+        }
+        func deny() async throws -> HiveCall {
+            let one = try XCTUnwrap(call), question = try XCTUnwrap(one.question)
+            let no = try XCTUnwrap(question.open.first { $0.role == .deny })
+            try await Task.sleep(for: .seconds(Answering.settling))
+            await answering.answer(no.n, to: question.hash, from: source)
+            XCTAssertEqual(answering.phase, .sent(no.n))
+            print("LIVE no to \(one.session): \(question.command ?? "-"), others that wait: \(one.others)")
+            return one
+        }
+        try await read { $0?.question != nil && $0?.others == 1 }
+        let first = try await deny()
+        try await read { $0?.session != first.session }
+        let second = try XCTUnwrap(call)
+        // The end of a double tap: the second card has just come by itself, and this finger was meant for the first.
+        let hers = try XCTUnwrap(second.question), no = try XCTUnwrap(hers.open.first { $0.role == .deny })
+        let took = await answering.answer(no.n, to: hers.hash, from: source)
+        XCTAssertFalse(took)
+        print("LIVE the end of a double tap on the second card counts: \(took)")
+        XCTAssertEqual(second.others, 0)
+        XCTAssertNotEqual(second.agent, first.agent)
+        XCTAssertEqual(second.question?.command, first.question?.command)
+        XCTAssertEqual(answering.phase, .ready, "the no to the first one says nothing about the second one")
+        print("LIVE the second one still waits; the same hash: \(second.question?.hash == first.question?.hash)")
+        try await Task.sleep(for: .seconds(3))
+        try await read { $0?.session == second.session && $0?.question == second.question }
+        _ = try await deny()
+        try await read { $0 == nil || $0?.question == nil }
+    }
+
+    /// The work of a real Claude Code, stopped from the phone; then she takes a message as before.
+    @MainActor
+    func testHerWorkIsStoppedFromThePhone() async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let link = env["KOVAN_APP_E2E_LINK2"], let session = env["KOVAN_APP_E2E_STOP"] else {
+            throw XCTSkip("KOVAN_APP_E2E_LINK2 and KOVAN_APP_E2E_STOP not set: no agent at work for this run")
+        }
+        let key = PhoneKey(P256.Signing.PrivateKey())
+        let pairing = try await KovanClient.pair(offer: PairingOffer.parse(link), deviceName: "My iPhone", key: (key, Data("test".utf8)),
+                                                 every: .milliseconds(200), limit: .seconds(30))
+        let source = ComputerSource(first: pairing.firstAddress, fingerprint: pairing.fp, device: pairing.deviceID, key: key)
+        func pane(until holds: (Pane) -> Bool) async throws -> Pane {
+            let end = Date() + 40
+            var last: Pane?
+            while Date() < end {
+                last = try await source.read().sessions.first { $0.session == session }?.panes.first { $0.reach != nil }
+                if let last, holds(last) { return last }
+                try await Task.sleep(for: .milliseconds(200))
+            }
+            throw KovanError.badReply("she is \(String(describing: last?.state)), turn \(last?.reach?.turn ?? "-")")
+        }
+        let works = try await pane { $0.reach?.turn != nil }
+        let agent = try XCTUnwrap(works.reach?.agent), turn = try XCTUnwrap(works.reach?.turn)
+        let stopping = Stopping()
+        stopping.show(turn)
+        let early = await stopping.stop(agent, from: source)
+        XCTAssertFalse(early, "a finger on its way")
+        try await Task.sleep(for: .seconds(Stopping.settling))
+        let start = ContinuousClock.now
+        await stopping.stop(agent, from: source)
+        XCTAssertEqual(stopping.phase, .stopped)
+        print("LIVE stopped in \(start.duration(to: .now))")
+        let rests = try await pane { $0.reach?.turn == nil }
+        print("LIVE her state after \(start.duration(to: .now)): \(rests.state)")
+        let again = await source.stop(turn, of: agent, id: UUID())
+        XCTAssertEqual(again, .over, "the turn is over, no second key")
+        let said = await source.say("hello again", to: agent, id: UUID())
+        print("LIVE a message after it: \(said)")
+        XCTAssertTrue([.sent, .notReady(.draft)].contains(said), "\(said)")
+    }
+
+    /// A task from the phone to a real agent and back, with the room that the page uses. KOVAN_APP_E2E_PROJECT is the name of
+    /// a folder that the computer lists; whoever works there answers any sentence.
+    @MainActor
+    func testATaskGoesToARealAgentAndComesBackFinished() async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let link = env["KOVAN_APP_E2E_LINK2"], let name = env["KOVAN_APP_E2E_PROJECT"] else {
+            throw XCTSkip("KOVAN_APP_E2E_LINK2 and KOVAN_APP_E2E_PROJECT not set: no live computer for this run")
+        }
+        let key = PhoneKey(P256.Signing.PrivateKey())
+        let pairing = try await KovanClient.pair(offer: PairingOffer.parse(link), deviceName: "My iPhone", key: (key, Data("test".utf8)),
+                                                 every: .milliseconds(200), limit: .seconds(30))
+        let room = TaskRoom(ComputerSource(first: pairing.firstAddress, fingerprint: pairing.fp, device: pairing.deviceID, key: key))
+        await room.refresh()
+        XCTAssertEqual(room.phase, .live)
+        let project = try XCTUnwrap(room.projects.first { $0.name == name }, "\(room.projects.map(\.name))")
+        let start = ContinuousClock.now
+        let isGiven = await room.give("Say in one short sentence that the test has passed. \(UUID())", in: project.id)
+        XCTAssertTrue(isGiven, "\(room.giving)")
+        let id = try XCTUnwrap(room.tasks.first?.id)
+        var ways: [HiveTask.State] = []
+        while start.duration(to: .now) < .seconds(90), ways.last != .done, ways.last != .unknown {
+            await room.refresh()
+            if let state = room.tasks.first(where: { $0.id == id })?.state, state != ways.last { ways.append(state) }
+            try await Task.sleep(for: .milliseconds(300))
+        }
+        print("LIVE the task went \(ways.map(\.rawValue)) in \(start.duration(to: .now))")
+        let task = try XCTUnwrap(room.tasks.first { $0.id == id })
+        XCTAssertEqual(task.state, .done, "\(String(describing: task.why))")
+        XCTAssertNotNil(task.agent?.process)
+        XCTAssertFalse((task.result ?? "").isEmpty, "her answer comes with it")
+        let trouble = await room.remove(task)
+        XCTAssertNil(trouble)
+        XCTAssertNil(room.tasks.first { $0.id == id })
     }
 }

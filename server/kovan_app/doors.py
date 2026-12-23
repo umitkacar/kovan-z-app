@@ -16,7 +16,13 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 
-from .http import ALLOWED_NETWORKS, Server, address_is_here, check_bind_address, lan_address
+from .http import (
+    ALLOWED_NETWORKS,
+    Server,
+    address_is_here,
+    check_bind_address,
+    lan_address,
+)
 
 CHECK_S = 3            # how often the addresses are looked at
 NETWORK_EVERY = 5      # and at each how many looks the network itself, which takes two small programs

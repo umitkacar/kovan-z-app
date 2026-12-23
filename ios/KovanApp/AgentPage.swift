@@ -36,6 +36,11 @@ struct AgentPage: View {
             .toolbar(isTerminalOnItsSide ? .hidden : .automatic, for: .navigationBar)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .principal) { AgentTitle(name: target.title, pane: opened == nil ? pane : hers) } }
+            .onChange(of: side) { Sounds.shared.touch() }
+            .task {
+                Sounds.shared.buzz(target.pane, pane?.state ?? .unknown)
+                Sounds.shared.endSong()
+            }
             .onChange(of: pane?.reach, initial: true) { _, reach in
                 guard let reach, reach.agent.process != nil, opened == nil else { return }
                 opened = reach.agent

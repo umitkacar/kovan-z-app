@@ -68,14 +68,26 @@ public extension SessionGroup {
     var otherPaneCount: Int { panes.count - agentPanes.count }
 
     /// The name to show for each pane id: its own name, with the pane id added when two panes of the
-    /// session would then read the same, also when a person gave two panes the same name.
+    /// session would then read the same, also when a person gave two panes the same name. Compared as a person sees them:
+    /// a sign that nobody sees must not make two agents of one name look like one.
     var paneLabels: [String: String] {
-        let labels = panes.map { (id: $0.id, text: $0.ownName, automatic: $0.hasAutomaticName && $0.ownName != $0.name) }
+        let labels = panes.map { pane in
+            let seen = Display.seen(pane.ownName)
+            return (id: pane.id, text: seen.isEmpty ? pane.id : seen, automatic: pane.hasAutomaticName && pane.ownName != pane.name)
+        }
         let uses = Dictionary(labels.map { ($0.text, 1) }, uniquingKeysWith: +)
         let given = Dictionary(labels.filter { !$0.automatic }.map { ($0.text, 1) }, uniquingKeysWith: +)
-        return Dictionary(labels.map { label in
+        var shown = Dictionary(labels.map { label in
             let shared = (label.automatic ? uses : given)[label.text, default: 0] > 1
             return (label.id, shared ? "\(label.text) \(label.id)" : label.text)
         }, uniquingKeysWith: { first, _ in first })
+        // Somebody may be called "ada %2" already, by chance or on purpose. Whoever still reads like another one gets her
+        // id once more. Ids differ, so it ends.
+        for _ in panes.indices {
+            let count = Dictionary(shown.values.map { ($0, 1) }, uniquingKeysWith: +)
+            guard count.values.contains(where: { $0 > 1 }) else { break }
+            for (id, label) in shown where count[label, default: 0] > 1 { shown[id] = "\(label) \(id)" }
+        }
+        return shown
     }
 }

@@ -31,14 +31,15 @@ NOT_A_TEXT = {
     "The code is on the screen.",                                   # is not always the one of the app
     "kovan-app pair",  # a command
     "KOVAN",                                                        # the name
+    "Use ",                                                         # the start of a title the host writes for a tool
     "no picture named %arg in Bees.xcassets",                       # stops a developer's build of the pictures
     "no picture %arg in %arg; set KOVAN_PICTURES",                  # the same, outside the app
 }
 
 # Small words in the code that no person reads: names of pictures, tags and states as KOVAN sends them.
-IDENTIFIERS = {"blocked", "cell", "checkmark", "clock", "en", "end", "exclamationmark", "eye", "faceid", "hexagon",
-               "hive", "house", "idle", "keyboard", "kovan", "late", "list", "lproj", "minus", "pane", "qrcode",
-               "queen", "return", "running", "terminal", "touchid", "tr"}
+IDENTIFIERS = {"blocked", "cell", "checkmark", "clock", "dance", "doc", "en", "end", "exclamationmark", "eye", "faceid",
+               "hexagon", "hive", "house", "idle", "keyboard", "kovan", "late", "list", "lproj", "minus", "mov", "pane",
+               "paperclip", "photo", "qrcode", "queen", "return", "running", "terminal", "touchid", "tr", "xmark"}
 
 
 def has_tool() -> bool:

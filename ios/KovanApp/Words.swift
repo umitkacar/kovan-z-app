@@ -32,6 +32,24 @@ enum Words {
         }
     }
 
+    /// The few questions that the computer itself writes, for her tools, in the person's language. An agent's own words
+    /// stay as she wrote them.
+    static func question(_ title: String) -> String {
+        switch title {
+        case "Run this command?": return String(localized: "Run this command?", comment: "Claude Code asks to run a shell command")
+        case "Write this file?": return String(localized: "Write this file?", comment: "Claude Code asks to write a whole file")
+        case "Change this file?": return String(localized: "Change this file?", comment: "Claude Code asks to change part of a file")
+        case "Go on with this plan?": return String(localized: "Go on with this plan?", comment: "Claude Code shows a plan and asks")
+        case "She asks you something": return String(localized: "She asks you something", comment: "Claude Code asks the person a question of its own")
+        default:
+            // "Use WebFetch?" and the like: the name of the tool stays as it is.
+            let start = "Use " // the host's word, not a text of the app
+            guard title.hasPrefix(start), title.hasSuffix("?"), !title.dropFirst(4).dropLast().contains(" ") else { return title }
+            let tool = String(title.dropFirst(4).dropLast())
+            return String(localized: "Use \(tool)?", comment: "Claude Code asks to use one of its tools. The argument is the name of the tool")
+        }
+    }
+
     /// The same word for a cell of the comb, where "sizi bekliyor" does not fit. KOVAN has the short form too.
     static func stateInCell(_ id: String) -> String {
         guard id == "needs you" else { return state(id) }

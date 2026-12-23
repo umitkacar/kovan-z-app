@@ -93,6 +93,28 @@ final class ComputerSourceTests: XCTestCase {
         }
     }
 
+    func testTasksAreGivenTakenBackAndRead() async throws {
+        let source = try source(computer())
+        let projects = try await source.projects(), tasks = try await source.tasks()
+        XCTAssertEqual(projects.map(\.name), ["garden", "letters"])
+        XCTAssertEqual(tasks.count, 5)
+        let id = UUID()
+        guard case .given(let task) = await source.give("Günaydın, a/b", in: "p1", id: id) else { return XCTFail("not given") }
+        XCTAssertEqual([task.id.uuidString, task.text, task.project], [id.uuidString, "Günaydın, a/b", "p1"])
+        let gone = await source.give("x", in: "gone", id: id)
+        XCTAssertEqual(gone, .noProject)
+        let (free, begun) = (UUID(uuidString: "9B8C7D6E-5F40-4132-8A9B-0C1D2E3F4051")!, UUID(uuidString: "9B8C7D6E-5F40-4132-8A9B-0C1D2E3F4050")!)
+        let answers = await [source.drop(free), source.drop(begun), source.forget(free)]
+        XCTAssertEqual(answers, [.removed, .underway, .removed])
+    }
+
+    func testAComputerWithoutTasksSaysSo() async throws {
+        let source = try source(computer("old"))
+        do { _ = try await source.tasks(); XCTFail("tasks from an old computer") } catch { XCTAssertEqual(error as? TasksError, .oldHost) }
+        let given = await source.give("x", in: "p", id: UUID())
+        XCTAssertEqual(given, .notAllowed)
+    }
+
     func testEachAnswerToAMessageKeepsItsMeaning() async throws {
         let source = try source(computer())
         let expected: [(String, SayResult)] = [
@@ -107,6 +129,21 @@ final class ComputerSourceTests: XCTestCase {
         }
         let nobody = await source.say("x", to: AgentID(pin: "a", process: nil), id: UUID())
         XCTAssertEqual(nobody, .notReady(.unknown))
+    }
+
+    func testEachWordAboutAStopKeepsItsMeaning() async throws {
+        let source = try source(computer())
+        let expected: [(String, StopResult)] = [
+            ("stop", .stopped), ("unknown", .uncertain), ("garbage", .noAnswer), ("not-ready over", .over), ("not-ready question", .question),
+            ("not-ready scrolled", .notPossible), ("not-ready later", .notPossible), ("agent-ended", .over), ("changed", .notPossible),
+            ("refused", .notPossible), ("not-found", .notPossible), ("busy", .noAnswer), ("kovan-failed", .noAnswer),
+        ]
+        for (turn, result) in expected {
+            let got = await source.stop(turn, of: agent(), id: UUID())
+            XCTAssertEqual(got, result, turn)
+        }
+        let nobody = await source.stop("stop", of: AgentID(pin: "a", process: nil), id: UUID())
+        XCTAssertEqual(nobody, .notPossible)
     }
 
     func testEachWordAboutAnAnswerKeepsItsMeaning() {

@@ -63,6 +63,12 @@ extension Date {
     func timeText(_ style: Date.FormatStyle.TimeStyle) -> String {
         formatted(Date.FormatStyle(date: .omitted, time: style).locale(AppLanguage.now.locale))
     }
+
+    /// The same, with the day when it is not today: a reading of yesterday must not look like one of now.
+    func momentText(_ style: Date.FormatStyle.TimeStyle, now: Date = .now) -> String {
+        if Calendar.current.isDate(self, inSameDayAs: now) { return timeText(style) }
+        return formatted(Date.FormatStyle(date: .omitted, time: style).day().month(.wide).locale(AppLanguage.now.locale))
+    }
 }
 
 extension String {

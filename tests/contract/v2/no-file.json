@@ -1,0 +1,10 @@
+{
+ "reply": {
+  "body": {
+   "error": "no_file",
+   "version": 2
+  },
+  "status": 409
+ },
+ "when": "say: a file that was named is not there (any more). Nothing was typed"
+}

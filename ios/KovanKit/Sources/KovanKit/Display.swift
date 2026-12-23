@@ -15,15 +15,19 @@ public enum Display {
         return String(out)
     }
 
+    /// The text as it looks: without what cannot be seen, and with one space where there are several.
+    public static func seen(_ text: String) -> String {
+        clean(text).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// What cannot be seen, or changes how the rest is seen. Asked of Unicode, so that no list here can be too short.
     static func unsafe(_ s: Unicode.Scalar) -> Bool {
-        let v = s.value
-        if v < 0x20 || (0x7F...0x9F).contains(v) { return true }         // C0, DEL, C1
-        if (0x200B...0x200F).contains(v) || (0x202A...0x202E).contains(v) { return true } // zero width, bidi
-        if (0x2060...0x2069).contains(v) || v == 0xFEFF { return true }   // word joiner, isolates, BOM
-        if (0x180B...0x180F).contains(v) || (0xFE00...0xFE0F).contains(v) { return true } // variation selectors
-        if [0x00AD, 0x034F, 0x061C, 0x115F, 0x1160, 0x2028, 0x2029, 0x3164, 0xFFA0, 0xFFFC].contains(v) { return true } // blank or invisible
-        if (0xE0000...0xE007F).contains(v) || (0xE0100...0xE01EF).contains(v) { return true } // tags, VS supplement
-        return false
+        if s.properties.isDefaultIgnorableCodePoint { return true }     // zero width, bidi, joiners, selectors, tags, fillers
+        switch s.properties.generalCategory {
+        case .control, .format, .lineSeparator, .paragraphSeparator, .privateUse, .surrogate, .unassigned: return true
+        default: break
+        }
+        return s.value == 0x2800 || (0xFFF9...0xFFFC).contains(s.value) // the empty braille cell, annotations, the object sign
     }
 }
 

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Every text of the app, in the words of the iPhone app (ios/KovanApp/Localizable.xcstrings). A new one needs its
+     Turkish in values-tr; TextsTest fails without it. -->
+<resources>
+    <string name="app_name">Hive-Z</string>
+    <!-- Not shown: the language these texts are in, so that the sample hive speaks the same one. -->
+    <string name="language">en</string>
+
+    <string name="hive">Hive</string>
+    <plurals name="agents_need_you">
+        <item quantity="one">%d agent needs you</item>
+        <item quantity="other">%d agents need you</item>
+    </plurals>
+    <string name="hive_is_busy">The hive is busy</string>
+    <string name="hive_is_resting">The hive is resting</string>
+    <string name="nobody_else_at_work">Nobody else is at work</string>
+    <string name="count_working">%d working</string>
+    <string name="count_standby">%d standby</string>
+    <string name="count_done">%d done</string>
+
+    <string name="agent_needs_you">%s needs you</string>
+    <string name="agent_and_more_need_you">%1$s and %2$d more need you</string>
+
+    <string name="state_working">working</string>
+    <string name="state_needs_you">needs you</string>
+    <string name="state_done">done</string>
+    <string name="state_standby">standby</string>
+    <!-- The same state inside a cell of the comb: at most 9 letters. -->
+    <string name="cell_needs_you">needs you</string>
+</resources>

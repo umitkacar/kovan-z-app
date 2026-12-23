@@ -5,7 +5,7 @@
 Bir kez, yaklaşık on dakika sürer. Sonrasında uygulamayı açmanız yeterli.
 
 **Gerekenler**
-- [KOVAN](https://github.com/umitkacar/KOVAN#quick-start) kurulu bir Mac ya da Linux bilgisayar ve içinde çalışan bir ajan;
+- [KOVAN](https://github.com/umitkacar/kovan-z#quick-start) kurulu bir Mac ya da Linux bilgisayar ve içinde çalışan bir ajan;
 - o bilgisayarda Python 3.11 ya da sonrası (Mac'te: `brew install python`);
 - iOS 17 ya da sonrasını kullanan bir iPhone. Uygulama henüz App Store'da değil: Xcode kurulu bir Mac ile [telefonunuza yükleyin](../develop.md#put-the-app-on-a-phone);
 - ikisi aynı Wi-Fi ağında ya da ikisinde de [Tailscale](https://tailscale.com) açık. Tailscale evden uzakta da çalışır.
@@ -15,7 +15,7 @@ Bir kez, yaklaşık on dakika sürer. Sonrasında uygulamayı açmanız yeterli.
 Bilgisayarınızda çalışır ve yalnızca kendi telefonlarınıza yanıt verir.
 
 ```sh
-git clone https://github.com/umitkacar/kovan-app.git ~/kovan-app
+git clone https://github.com/umitkacar/kovan-z-app.git ~/kovan-app
 echo 'alias kovan-app="python3 ~/kovan-app/server/kovan-app"' >> ~/.zshrc
 ```
 
@@ -56,6 +56,12 @@ kovan-app hook --print claude
 Bu komut birkaç satır yazar, hiçbir şeyi değiştirmez. Satırları bilgisayardaki `~/.claude/settings.json` dosyasına, orada duranların yanına koyun. Dosyada `hooks` bölümü zaten varsa yalnız içindeki `PermissionRequest` bölümünü ekleyin. Bundan sonra başlattığınız Claude Code oturumları telefonda **İzin ver** ve **Reddet** gösterir. Soru bilgisayarda da durur; ilk yanıt geçerlidir.
 
 Bu ayar olmadan, telefondan da terminalde yanıtlarsınız.
+
+## Fotoğraf ya da dosya gönderme
+
+Ajanla sohbette yazı alanının yanındaki ataşa dokunun, en çok dört fotoğraf, PDF ya da metin dosyası seçin ve yanına bir cümle yazın. Telefon, fotoğraftan çekildiği yeri, zamanı ve kamera bilgisini çıkarır; PDF olduğu gibi gider.
+
+Gönderdiğinizi ajan okur. Yalnızca nereden geldiğini bildiğiniz dosyaları gönderin: bir PDF'de, hatta size gönderilmiş bir resimde bile ajana yazılmış talimatlar bulunabilir. [Bilgisayarınızda neler kalır](../privacy.md#gizlilik)
 
 ## Evde ve dışarıda
 

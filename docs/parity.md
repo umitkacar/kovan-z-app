@@ -22,7 +22,7 @@ What a person does in a terminal with KOVAN and its agents, and where the app do
 | Answer from the lock screen | OWN | 0.5 | The alert, with Face ID | planned |
 | Stop: Esc | LIVE | 0.3 | Terminal keys | ios `LiveTests.testEscapeAndShiftTabArriveAsOneKeyEach` |
 | Stop: Ctrl-C | LIVE | 0.3 | Terminal: ctrl, then the letter on the keyboard | ios `CanvasTests.testControlAndCStopsAndLetsGo` (needs UIKit: runs as a Mac Catalyst test) |
-| Stop with a button | OWN | 0.4 | Talk | planned |
+| Stop with a button | OWN | 0.4 | Talk, beside what she does now | server `ClaudeCode.test_she_stops_and_goes_on_with_the_next_message`, ios `StoppingTests.testOneTapStopsTheTurnThatStandsThere` |
 | Look back | LIVE | 0.3 | Terminal, scroll | ios `CanvasTests.testOlderLinesCanBeSeenAndTheEndComesBack` |
 | Search in the terminal | OWN | 0.4 | Terminal | planned |
 | Paste | LIVE | 0.3 | Terminal | server `LiveTerminal.test_a_large_paste_arrives_whole_as_one` |
@@ -30,7 +30,7 @@ What a person does in a terminal with KOVAN and its agents, and where the app do
 | Change the mode: Shift-Tab | LIVE | 0.3 | Terminal keys | ios `LiveTests.testEscapeAndShiftTabArriveAsOneKeyEach` |
 | Slash commands | LIVE | 0.3 | Typed in the terminal | server `LiveTerminal.test_colours_come_and_turkish_letters_go_byte_for_byte`, ios `SessionTests.testKeysArriveInTheOrderInWhichTheyWereMade` |
 | Slash commands from a list | OWN | 0.5 | Talk | planned |
-| Give a photo or a file | OWN | 0.4 | Talk | planned |
+| Give a photo or a file | OWN | 0.4 | Talk, the paper clip beside the field: photos, PDF and text, always with a sentence | server `Sent.test_a_file_and_the_words_that_go_with_it`, ios `TalkRoomTests.testAFileGoesWithTheWordsAndNeverAlone`, ios `ContractTwoVectorTests.testAPhotoLeavesItsPlaceOnThePhone` |
 | Speak | OWN | 0.4 | Talk, Turkish and English | planned |
 | Use a plain shell | LIVE | 0.4 | Terminal | planned |
 | Mouse and links | LIVE | 0.4 | Terminal; a link shows its address first | planned |

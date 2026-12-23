@@ -12,7 +12,10 @@ struct Sight {
     /// How much has to be drawn until the picture is the one of now.
     private var end: Int? = 1
 
-    var isFresh: Bool { isSeen && unanswered == 0 && end.map { drawn >= $0 } == true }
+    /// Her window is getting another size, and her program draws itself anew.
+    private var isChanging = false
+
+    var isFresh: Bool { isSeen && !isChanging && unanswered == 0 && end.map { drawn >= $0 } == true }
 
     mutating func look(_ visible: Bool) {
         isSeen = visible
@@ -29,6 +32,15 @@ struct Sight {
         guard unanswered > 0 else { return }
         unanswered -= 1
         if unanswered == 0 { end = max(1, bytes) }
+    }
+
+    mutating func changes() { isChanging = true }
+
+    /// - Parameter redraws: the window has another size now, so new bytes are on their way.
+    mutating func changed(redraws: Bool) {
+        guard isChanging else { return }
+        isChanging = false
+        if redraws, let was = end { end = max(was, drawn + 1) }
     }
 
     mutating func drew(until total: Int) { drawn = total }

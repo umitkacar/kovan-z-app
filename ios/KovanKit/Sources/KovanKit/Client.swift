@@ -191,8 +191,9 @@ public final class KovanClient: @unchecked Sendable {
     }
 
     /// The whole exchange: claim, then poll every `every` until the Mac answers or `limit` passes.
-    /// `waiting` is called once, after the claim, with the code to show next to "Confirm on your Mac".
+    /// `waiting` is called once, after the claim, with the code to show next to "Confirm on your computer".
     /// With a `key` it pairs by version 2; a computer that does not know it yet is paired by version 1.
+    /// While it waits for the person, a missing network is waited out, and a broken line is tried `patience` times more.
     public static func pair(
         offer: PairingOffer,
         deviceName: String,
@@ -216,13 +217,26 @@ public final class KovanClient: @unchecked Sendable {
         let claim = claimed.secret
         let clock = ContinuousClock()
         let end = clock.now.advanced(by: limit)
+        // On the way to the computer the phone changes its network or goes dark. Asking again is harmless: the claim is
+        // this phone's own, and an answer that was lost turns the next one into a refusal, never into a second phone.
+        var outcome = KovanError.pairingRefused, lost = 0
         while clock.now < end {
             try Task.checkCancellation()
-            if case .paired(let pairing) = try await poll(offer: offer, claim: claim, key: key?.stored) { return pairing }
+            do {
+                if case .paired(let pairing) = try await poll(offer: offer, claim: claim, key: key?.stored) { return pairing }
+                (outcome, lost) = (.pairingRefused, 0)
+            } catch let error as KovanError where error.isAboutTheLine {
+                outcome = error
+                // Without a network the question never left the phone. A line that breaks, or another certificate, ends it soon.
+                if case .unreachable = error { lost += 1 }
+                if lost > patience { throw error }
+            }
             try await Task.sleep(for: every)
         }
-        throw KovanError.pairingRefused
+        throw outcome
     }
+
+    static let patience = 3
 
     static func pairRequest(offer: PairingOffer, body: Data, version: Int = 1, key: PhoneKey? = nil) async throws -> (Int, Data) {
         guard let base = offer.baseURL else { throw KovanError.badReply("bad address") }

@@ -1,0 +1,83 @@
+package io.github.umitkacar.kovanz.contract
+
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+
+/** The computer said no, and what for. A pair of status and word that this app does not know is [Kind.UNKNOWN]. */
+data class Refusal(val kind: Kind, val why: Why? = null, val by: By? = null, val nowMs: Long? = null) {
+    enum class Kind(val status: Int) {
+        BAD_REQUEST(400), BAD_TEXT(400), UNAUTHORIZED(401), CLOCK(401), REPEATED(401), PAIRING_REFUSED(403), NOT_FOUND(404),
+        AGENT_ENDED(409), CHANGED(409), NO_TALK(409), NOT_READY(409), QUESTION_CHANGED(409), REFUSED(409),
+        NO_PROJECT(409), TOO_MANY(409), BEGUN(409), OPEN(409),
+        KOVAN_FAILED(502), BUSY(503), UNKNOWN(0),
+    }
+
+    /** Why she takes no message, why nobody can type to her from here, or ([OVER]) that the turn to stop has ended by itself. */
+    enum class Why { QUESTION, WORKING, DRAFT, SCROLLED, SPLIT, MANAGED, NO_PROCESS, OLD_CORE, TOO_MANY, OVER, UNKNOWN }
+
+    /** Who was faster with an answer. */
+    enum class By { DESK, PHONE }
+}
+
+/** The answer is not one of contract version 2. Nothing is known from it, not even that nothing happened. */
+class NotTheContract(what: String) : Exception(what)
+
+/** What the computer answered: a [body], or a [refusal]. */
+class Reply private constructor(val status: Int, val body: JSONObject, val refusal: Refusal?) {
+    /** The reading itself. */
+    val data: JSONObject get() = good().needObject("data")
+
+    /** True: it was done. False: the computer itself does not know, and the person looks at the terminal. */
+    val isSent: Boolean get() = good().needText("result") == "sent"
+
+    /** True: that turn is over. False: the key went out and nobody saw the end. */
+    val isStopped: Boolean get() = good().needText("result") == "stopped"
+
+    /** The task is gone from the computer's list: taken back, or deleted. */
+    val isRemoved: Boolean get() = good().needText("result") in setOf("dropped", "forgotten")
+
+    val claim: Claim get() = good(202).let { body ->
+        if (body.needText("status") != "waiting") throw NotTheContract("status")
+        Claim(body.needText("claim"), body.needText("confirm_code").also { if (!CODE.matches(it)) throw NotTheContract("confirm_code") })
+    }
+
+    /** Null: the person at the computer has not answered yet. */
+    val paired: Paired? get() = if (status == 202) null else good().let { Paired(it.needText("device_id").also { id -> if (!DEVICE.matches(id)) throw NotTheContract("device_id") }, it.text("server_name")) }
+
+    internal fun good(status: Int = 200) = if (refusal == null && this.status == status) body else throw NotTheContract("status ${this.status}")
+
+    /** The secret to ask with, and the six digits that the person compares with those on the computer. */
+    data class Claim(val secret: String, val confirmCode: String)
+    data class Paired(val deviceId: String, val computer: String?)
+
+    companion object {
+        private val CODE = Regex("[0-9]{6}")
+        /** What the computer calls this phone. It goes into a header of every call. */
+        internal val DEVICE = Regex("[0-9a-f]{16}")
+
+        fun read(status: Int, bytes: ByteArray): Reply {
+            val body = try { JSONObject(String(bytes)) } catch (e: JSONException) { throw NotTheContract("JSON") }
+            if (body.opt("version") != 2) throw NotTheContract("version")
+            if (status == 200 || status == 202) return Reply(status, body, null)
+            val kind = word<Refusal.Kind>(body.text("error"))?.takeIf { it.status == status } ?: Refusal.Kind.UNKNOWN
+            val why = body.present("why")?.let { word<Refusal.Why>(it as? String) ?: Refusal.Why.UNKNOWN }
+            return Reply(status, body, Refusal(kind, why, word<Refusal.By>(body.text("by")), body.number("now_ms")))
+        }
+    }
+}
+
+/** A word of the contract, such as `no_talk`, as one of this app's. Null: this app does not know it. */
+internal inline fun <reified E : Enum<E>> word(text: String?): E? = enumValues<E>().firstOrNull { it.name.lowercase(java.util.Locale.ROOT) == text }
+
+// org.json turns a number into a text and the text "true" into a yes. The contract does not: every kind is asked for by name.
+internal fun JSONObject.text(name: String) = opt(name) as? String
+internal fun JSONObject.number(name: String) = when (val value = opt(name)) { is Int -> value.toLong(); is Long -> value; else -> null }
+internal fun JSONObject.isTrue(name: String) = opt(name) == true
+/** There, and not null. */
+internal fun JSONObject.present(name: String) = opt(name).takeUnless { it == JSONObject.NULL }
+internal fun JSONObject.needText(name: String) = text(name) ?: throw NotTheContract(name)
+internal fun JSONObject.needNumber(name: String) = number(name) ?: throw NotTheContract(name)
+internal fun JSONObject.needObject(name: String) = opt(name) as? JSONObject ?: throw NotTheContract(name)
+internal fun JSONObject.needList(name: String) = (opt(name) as? JSONArray ?: throw NotTheContract(name)).objects()
+internal fun JSONArray.objects() = (0 until length()).map { opt(it) as? JSONObject ?: throw NotTheContract("a list") }

@@ -112,6 +112,16 @@ def same_start(pid: int, started_us: int, said: str) -> bool:
     return calendar.timegm(time.strptime(said, "%a %b %d %H:%M:%S %Y")) == started_us // 1_000_000
 
 
+def turn(process: str, home: Path | None = None) -> str | None:
+    """The turn in which she works now. Her status got its present value when it began, and keeps it to its end; a question
+    in between begins a new one. NoTalk when that cannot be read: it does not mean that she has stopped."""
+    said = note(process, home)
+    try:
+        return str(int(said["statusUpdatedAt"])) if said.get("status") == "busy" else None
+    except (KeyError, ValueError, TypeError):
+        raise NoTalk from None
+
+
 def page(path: Path | None, session: str, after: str | None = None, before: str | None = None) -> dict:
     if path is None:   # with the first word comes a file, and that is another source
         source = hashlib.sha256(session.encode()).hexdigest()[:16]

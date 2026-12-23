@@ -18,6 +18,8 @@ public actor SampleSource: AgentSource {
         var answer: (n: Int, at: Date)?
         var opened: Date?
         var composer: [UInt8] = []
+        /// The turns the visitor stopped.
+        var stopped: Set<String> = []
     }
 
     private let script: SampleScript
@@ -93,6 +95,14 @@ public actor SampleSource: AgentSource {
         return .sent
     }
 
+    public func stop(_ turn: String, of id: AgentID, id message: UUID) async -> StopResult {
+        guard let agent = agent(id) else { return .over }
+        if visits[agent.name]?.stopped.contains(turn) == true { return .stopped }
+        guard self.turn(of: agent, at: now()) == turn else { return .over }
+        visits[agent.name, default: Visit()].stopped.insert(turn)
+        return .stopped
+    }
+
     /// Answers the question with this hash. False when it is not the one that stands there now.
     @discardableResult
     public func answer(_ n: Int, to id: AgentID, hash: String) -> Bool {
@@ -129,7 +139,22 @@ public actor SampleSource: AgentSource {
         return nil
     }
 
+    /// The name of what she does or did last: a message, an answer, or the work she began with.
+    private func lastTurn(of agent: SampleScript.Agent) -> String {
+        if let last = visits[agent.name]?.said.last { return "said.\(last.id)" }
+        return visits[agent.name]?.answer == nil ? "work" : "answer"
+    }
+
+    private func wasStopped(_ agent: SampleScript.Agent) -> Bool {
+        visits[agent.name]?.stopped.contains(lastTurn(of: agent)) == true
+    }
+
+    private func turn(of agent: SampleScript.Agent, at moment: Date) -> String? {
+        state(of: agent, at: moment).state == .working ? lastTurn(of: agent) : nil
+    }
+
     private func state(of agent: SampleScript.Agent, at moment: Date) -> (state: PaneState, task: String) {
+        if wasStopped(agent) { return (.idle, visits[agent.name]?.said.last?.text ?? agent.task[language]) }
         if let last = visits[agent.name]?.said.last {
             return (moment < last.at + Self.thinking ? .working : .done, last.text)
         }
@@ -168,19 +193,20 @@ public actor SampleSource: AgentSource {
         return Pane(id: id, name: agent.name, window: agent.name, agent: program, state: state,
                     attention: state == .blocked, task: task,
                     reach: AgentReach(agent: AgentID(pin: Self.pin(agent), process: Self.process), talk: agent.hasTalk,
-                                      question: question(of: agent, at: moment)))
+                                      question: question(of: agent, at: moment), turn: turn(of: agent, at: moment)))
     }
 
     private func items(of agent: SampleScript.Agent, at moment: Date) -> [TalkItem] {
         var items = agent.talk.enumerated().map { index, line in
             item(line, id: "\(agent.name).\(index)", at: start - TimeInterval(line.agoS))
         }
-        if let (outcome, _, ends) = outcome(of: agent) {
+        let stopped = visits[agent.name]?.stopped ?? []
+        if let (outcome, _, ends) = outcome(of: agent), !stopped.contains(visits[agent.name]?.answer == nil ? "work" : "answer") {
             items += outcome.talk.enumerated().map { index, line in item(line, id: "\(agent.name).then.\(index)", at: ends) }
         }
         for said in visits[agent.name]?.said ?? [] {
             items.append(TalkItem(id: "\(agent.name).me.\(said.id)", at: said.at, who: .me, body: .text(said.text, cut: false), said: said.id))
-            if let reply = agent.reply {
+            if let reply = agent.reply, !stopped.contains("said.\(said.id)") {
                 items.append(TalkItem(id: "\(agent.name).re.\(said.id)", at: said.at + Self.thinking, who: .agent, body: .text(reply[language], cut: false)))
             }
         }

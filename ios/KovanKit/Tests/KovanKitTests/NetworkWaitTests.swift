@@ -139,6 +139,36 @@ final class NetworkWaitTests: ServerTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(started), 3)
     }
 
+    func testThePhoneLosesItsNetworkOnTheWayToTheComputer() async throws {
+        let port = try freePort()
+        try startServer(port: port)
+        let pairing = try await KovanClient.pair(offer: try offer(port: port), deviceName: "My iPhone", every: .milliseconds(100), limit: .seconds(20)) { _ in
+            self.tearDown()
+            try? self.startServer(port: port, delay: 1.5, wait: false, mode: "claimed")
+        }
+        XCTAssertEqual(pairing.token, "tok-123", "the digits stood there all the while, and the yes counts")
+    }
+
+    func testALineThatBreaksAFewTimesDoesNotEndThePairing() async throws {
+        let port = try freePort()
+        try startServer(port: port, mode: "drops-two")
+        let pairing = try await KovanClient.pair(offer: try offer(port: port), deviceName: "My iPhone", every: .milliseconds(100), limit: .seconds(20))
+        XCTAssertEqual(pairing.token, "tok-123")
+    }
+
+    func testALineThatStaysBrokenEndsIt() async throws {
+        let port = try freePort()
+        try startServer(port: port, mode: "drops-all")
+        let started = Date()
+        do {
+            _ = try await KovanClient.pair(offer: try offer(port: port), deviceName: "My iPhone", every: .milliseconds(100), limit: .seconds(20))
+            XCTFail("nobody answered")
+        } catch let e as KovanError {
+            guard case .unreachable = e else { return XCTFail("expected unreachable, got \(e)") }
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(started), 10)
+    }
+
     func testTheWaitIsBounded() async throws {
         let o = try offer(port: try freePort())
         let started = Date()

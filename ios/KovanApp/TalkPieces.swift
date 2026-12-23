@@ -108,8 +108,55 @@ private extension TalkWork {
 /// is alive; at the next reading it may be gone.
 struct NowLine: View {
     let activity: TalkRoom.Activity
+    @ObservedObject var stopping: Stopping
+    let stop: () -> Void
+    let openTerminal: () -> Void
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            now
+            switch stopping.phase {
+            case .unsure: word(Text("It is not certain that she stopped. Look at the terminal."))
+            case .failed(.clock): word(Text("The clocks of the phone and the computer are too far apart. Nothing was sent."), toTerminal: false)
+            case .failed(.notPossible): word(Text("She can only be stopped in the terminal now."))
+            default: EmptyView() // over, or a question: the talk itself shows it
+            }
+        }
+        .sensoryFeedback(trigger: stopping.phase) { _, now in now == .stopped ? .success : now == .unsure ? .warning : nil }
+    }
+
+    private func word(_ text: Text, toTerminal: Bool = true) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            text.font(.footnote).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
+            if toTerminal {
+                Button(action: openTerminal) { Label("Open the terminal", systemImage: "terminal").font(.footnote.weight(.semibold)).frame(minHeight: 44) }
+            }
+        }
+        .padding(.leading, 49)
+    }
+
+    /// Only for the turn that stands here, and only once.
+    @ViewBuilder private var button: some View {
+        if stopping.phase == .sending {
+            ProgressView().tint(Theme.accent).frame(width: 44, height: 44).accessibilityLabel(Text("Stopping…"))
+        } else if stopping.isPossible {
+            Button(action: stop) {
+                Label("Stop", systemImage: "stop.fill")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 34)
+                    .background(Theme.cellLight, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Theme.cellStroke))
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(Text("Interrupts what she does now. You can write to her after it."))
+        }
+    }
+
+    private var now: some View {
         HStack(alignment: .center, spacing: 12) {
             Pulse()
             VStack(alignment: .leading, spacing: 2) {
@@ -129,12 +176,13 @@ struct NowLine: View {
                     }
                 }
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.updatesFrequently)
             Spacer(minLength: 0)
+            button
         }
         .padding(.horizontal, 4)
         .frame(minHeight: 44)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.updatesFrequently)
     }
 
     /// Three cells that light up one after the other, twice a second. Still under Reduce Motion and in Low Power Mode.
@@ -220,6 +268,7 @@ struct WaitingCard: View {
 /// My message between the phone and the agent. It says "sent" only when the computer said so.
 struct OutgoingWords: View {
     let text: String
+    var files: [SentFile] = []
     let fate: TalkRoom.Fate
     let takeBack: () -> Void
     let openTerminal: () -> Void
@@ -227,6 +276,7 @@ struct OutgoingWords: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
             MyWords(text: text).opacity(fate == .sending ? 0.75 : 1)
+            if !files.isEmpty { SentFiles(files: files.map { .init(name: $0.name, kind: $0.kind) }) }
             Label { Text(verbatim: words).multilineTextAlignment(.trailing) } icon: { Image(systemName: symbol) }
                 .font(.footnote)
                 .foregroundStyle(failed ? Theme.danger : Theme.textSecondary)
@@ -276,6 +326,7 @@ struct OutgoingWords: View {
         case .failed(.ended): return String(localized: "Nothing was sent. This agent has ended.")
         case .failed(.changed): return String(localized: "Nothing was sent. Something else runs there now.")
         case .failed(.badText): return String(localized: "Nothing was sent. The text is too long or holds signs that cannot be typed.")
+        case .failed(.noFile): return String(localized: "Nothing was sent. The file is not on the computer any more. Add it again.")
         case .failed(.notKept): return String(localized: "Nothing was sent. The phone could not save the message first.")
         case .failed(.clock): return String(localized: "Nothing was sent. The clocks of the phone and the computer are too far apart.")
         }
@@ -289,19 +340,42 @@ struct TalkField: View {
     /// Another message is still on its way: one after the other.
     let ready: Bool
     var focus: FocusState<Bool>.Binding
+    /// This computer takes files.
+    var takesFiles = false
+    /// How many more go with these words.
+    var places = 0
+    /// Files wait for words: alone they cannot go.
+    var hasFiles = false
+    var choosePhotos: () -> Void = {}
+    var chooseFiles: () -> Void = {}
     let send: () -> Void
 
     var body: some View {
         Group {
             if gate == .open {
-                HStack(alignment: .bottom, spacing: 8) {
-                    TextField("Write to her", text: $draft, axis: .vertical)
+                HStack(alignment: .bottom, spacing: takesFiles ? 0 : 8) {
+                    if takesFiles {
+                        Menu {
+                            Button(action: choosePhotos) { Label("Photos", systemImage: "photo.on.rectangle") }
+                            Button(action: chooseFiles) { Label("PDF or text", systemImage: "doc") }
+                        } label: {
+                            Image(systemName: "paperclip")
+                                .font(.headline)
+                                .foregroundStyle(Theme.textSecondary)
+                                .frame(width: 48, height: 48)
+                                .contentShape(Rectangle())
+                        }
+                        .disabled(places == 0)
+                        .opacity(places == 0 ? 0.4 : 1)
+                        .accessibilityLabel("Add a photo or a file")
+                    }
+                    TextField(hasFiles ? String(localized: "Write one sentence to go with it") : String(localized: "Write to her"), text: $draft, axis: .vertical)
                         .lineLimit(1...6)
                         .font(.body)
                         .foregroundStyle(Theme.textPrimary)
                         .textFieldStyle(.plain)
                         .focused(focus)
-                        .padding(.leading, 18)
+                        .padding(.leading, takesFiles ? 0 : 18)
                         .padding(.vertical, 13)
                     Button(action: send) {
                         Image(systemName: "arrow.up")

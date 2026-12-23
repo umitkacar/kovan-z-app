@@ -7,12 +7,13 @@
   },
   "status": 409
  },
- "when": "say: the agent cannot take a message now. Nothing was typed",
+ "when": "say and stop: the agent cannot take it now. Nothing was typed. over comes from stop only: that turn is not going on any more",
  "why": [
   "question",
   "working",
   "draft",
   "scrolled",
-  "unknown"
+  "unknown",
+  "over"
  ]
 }

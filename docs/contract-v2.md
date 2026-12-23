@@ -31,6 +31,10 @@ The computer checks the phone, then the signature, then the time, then the rando
 
 `POST /v2/pair` as in version 1, with `key` beside `device_name`: the public key, uncompressed (65 bytes), base64url. The claim is signed with that key, without `Kovan-Device` (`pair-claim.json`); a key that is no point of P-256 is refused. The last reply has no token. The person at the computer is asked: `Allow "N" to read and type? [y/N]`.
 
+- `202` with `waiting`: nobody has answered yet, ask again every second.
+- `200` with `device_id`: the phone is on the list (`pair-paired.json`). This is said once.
+- `403 pairing_refused`: this pairing is over (`pair-refused.json`). The person said no, or the code is wrong, too old, used or taken by another phone; the computer does not say which. The phone forgets the key that it made for it and goes back to the code. When only the `200` was lost on its way, the same question gets this `403` too: the computer then has a phone on its list that nobody uses, and `kovan-app revoke` takes it off.
+
 ## Who is meant
 
 `pin` names the pane and `process` the program in it, both texts of the computer that the phone sends back unread. A pane outlives its agents, so every call that types carries both. If they do not hold any more, nothing is typed: `409 agent_ended` or `409 changed`.
@@ -43,6 +47,7 @@ The computer checks the phone, then the signature, then the time, then the rando
 | `GET /v2/terminal?pin&process` | a WebSocket, see below |
 | `GET /v2/talk?pin&process`, with `after` a cursor or `before` an item | a page of the talk, oldest first (`talk.json`); `409 changed` when it is another talk now, `409 no_talk` when none is hers for certain |
 | `POST /v2/say` | `sent`, or `unknown` when the computer stopped between the id and the key (`say.json`). `409 not_ready` with `why`; `400 bad_text`. The same id never types twice |
+| `POST /v2/stop` | `stopped`, or `unknown` (`stop.json`). `409 not_ready` with `why`; `400 bad_request`; `503 busy` |
 | `POST /v2/answer` | `sent`, or `unknown` (`answer.json`). `409 question_changed` with `by`; `400 bad_request`; `503 busy` |
 
 `reach.refusal` says why nobody can type: `split`, `managed`, `no_process`, `old_core`. `columns` and `rows` are the size of the pane. A pane without `reach` has just come or gone. A server whose owner allows nobody to type says `managed` only when a terminal is opened. `screen` has the last lines of an agent that waits for an answer, until the question itself comes as `question`. `talk` says whether the host can give one.
@@ -68,6 +73,56 @@ It comes from the record that Claude Code writes itself, and only when that reco
 - **Text.** At most 16,384 bytes, line ends and tabs, no other control signs. A `!` at the beginning gets a blank before it, because it would make a command for the shell of the text. A `/` stays what it is for the agent.
 - In the talk the message comes back with its id as `said`.
 
+## Stop
+
+`POST /v2/stop` presses Esc once for an agent that works, as a person at the computer would.
+
+- **`turn`** in `reach` names the turn in which she works now, and is null while she does not. `stop` sends it back: a turn that is over meanwhile is `409 not_ready`, `over`, and the next one goes on. So is a tap that is older than 2 seconds.
+- While a question stands there, Esc would say No to it: `409 not_ready`, `question`. The person answers the question instead.
+- `stopped` means that this turn is over. `unknown` means that the key went out and nobody saw the end within 4 seconds. The same id presses nothing a second time.
+- When she had not begun to answer yet, Claude Code puts the message back into the field at the computer. The next `say` is then `draft` until somebody empties it.
+
+## Files
+
+A photo or a file from the phone, for the agent who hears the next words.
+
+| Call | Answer |
+| --- | --- |
+| `GET /v2/file` | what this computer takes (`file-limits.json`); an older one says `404` |
+| `POST /v2/file?id&name`, the body is the file itself | the file (`file.json`); `400 bad_file` with `why`, `400 bad_request`, `413 too_long`, `507 no_room`, `503 busy` |
+| `POST /v2/file/forget` with `id` | `{"result": "forgotten"}`, also when it is gone already; `503 busy` while a message names it and ten seconds longer |
+| `POST /v2/say` with `files`, one to four ids | as before; `409 no_file` when one of them is not there (any more). Nothing is typed |
+
+- **The signature comes first.** The header `Kovan-Body` holds the SHA-256 of the file in 64 small hexadecimal signs, and the same stands in the last line of the signed text. The computer checks it before it reads the body: whoever is not on the list makes it read nothing. With `Expect: 100-continue` a phone hears a refusal before it sends; without it the line may simply break. Other bytes than were signed are `bad_file`, `broken`, and so is a photo whose parts do not follow each other.
+- **Once.** The phone makes the `id`, a UUID. The same id with the same bytes gives the same answer, with other bytes it is `400 bad_request`. One file at a time for each phone, two in all, a minute for each.
+- **What is taken.** JPEG, PNG and PDF up to 10,000,000 bytes, and text in UTF-8 up to 250,000: of a longer one Claude Code would show the agent nothing and not say so. More is `too_long`. The computer looks at the bytes and not at the name; anything else is `bad_file`, `kind`.
+- **Photos.** The phone writes a photo anew as JPEG, at most 2,000 points on the long side, without place, time and camera. A photo that still says where it was taken is `bad_file`, `place`. A PDF goes as it is, with everything that its maker has left inside.
+- **Where it stands.** In a folder of KOVAN App for the owner only (0700, files 0600), never in a project, so that nobody commits it by mistake. The name on the disk is made by the computer. The name of the phone is only shown.
+- **How she gets it.** One line before the words names the files as Claude Code wants it. She has photos and text at once, of a text the first 1,000 lines. A PDF she has to open, and unless her owner allows everything she asks for that first: such a question names the way on the disk, because a question shows all of what it is about.
+- **In the talk** the words stand without that line, and `files` has a `name` and a `kind` for each, `gone` when it is not there any more. What a person wrote at the computer stays as it is.
+- **Words are needed.** A file alone is `400 bad_text`.
+- **How long.** Seven days after the last use. All together have 200 MB, then the oldest go, and what is just being typed stays. When a phone is taken off the list, its files go too.
+
+## Projects and tasks
+
+A project is a folder on the computer, a task is one text for an agent, and nobody keeps a board by hand: each state is read from what the agent really does. Only Claude Code has tasks yet.
+
+| Call | Answer |
+| --- | --- |
+| `GET /v2/projects` | the folders in which Claude Code works or has worked (`projects.json`) |
+| `GET /v2/tasks`, with `project` | the tasks, newest first (`tasks.json`) |
+| `POST /v2/tasks` | the new task (`task-new.json`); `409 no_project`, `409 agent_ended`, `409 too_many` (50 are open); `400 bad_text` |
+| `POST /v2/tasks/drop` | `dropped`, while nobody has begun it, else `409 begun` (`task-drop.json`) |
+| `POST /v2/tasks/forget` | `forgotten`: a finished task goes, with its text and its result; `409 open` while it is not finished |
+
+- **Projects come from the computer.** The phone sends an `id` from the list and never a path. A folder that is gone, a link in its place, one of another user and one among temporary files are not on it. `asks` is about a new agent there: true only when nothing in the owner's settings speaks against it, false when a mode, a rule for a whole tool or the sandbox takes the question away, null when nobody can tell. The phone says so before the task is given.
+- **Who gets a task.** `agent` names one, and then only this very process: when she has ended, nobody else gets it. With null the computer takes only an agent that tasks have started in this project, who rests and in whose talk nobody else has said anything, else it starts a new Claude Code in the folder, in a session `kovan-` and the name of the folder, where a person finds her at the computer. She has her owner's settings; no call sets or loosens a permission. It never goes into a talk of the person: an agent who rests may have asked something in plain words, and the text would be her answer. At most three of these agents have work at the same time, and at most eight run.
+- **`waiting`** means that the text is still at the computer. It is typed as `/v2/say` types, so never into a question or a draft, as soon as she is free; the phone may sleep meanwhile. `why` is `busy`, `draft`, `starting`, `trust` (Claude Code asks something at her start, most often whether the folder can be trusted: a person answers that in her terminal, and `agent` names her already) or `full` (three have work, or eight run).
+- **`working`** is the turn that began with this text, **`needs_you`** a question in it, **`done`** its end. `result` is the last thing that she said in it, at most 2,000 letters (`result_cut`).
+- **`unknown`**: a person looks, and nothing is typed a second time. `ended`: she was gone before anybody saw the end. `late`: it waited for 24 hours. `uncertain`: nobody knows whether the text was typed. `refused`: nobody can type there.
+- **A phone that is taken off the list** gives no orders any more: what it has given and nobody has begun is dropped, right before the typing at the latest. What is finished stays, it belongs to the computer.
+- **What is kept:** the texts and results of the last 200 tasks, on the computer alone, for its owner only (0600), in the state folder of `kovan-app`. So they are in the backups of the computer as well.
+
 ## A question
 
 Claude Code asks before she does something that needs a permission. She tells it to a hook at the same moment as she shows it at the computer (`kovan-app hook`, which the owner of the computer adds to her settings; without it there is no `question`, and `screen` has the last lines). Whoever answers first counts. The answer goes to her as her hook's word, never as a key.
@@ -91,6 +146,8 @@ An upgrade to WebSocket, signed like any call with an empty body (`terminal.json
 - **The last picture.** When a terminal ends, its last picture stays: the computer leaves out the bytes with which KOVAN's view would wipe it.
 - **Looking again.** Behind `seen: true` the phone still shows an old picture. It types nothing until `present` has come and that many bytes are drawn. The computer does not type a key from before the present picture either: the terminal ends with `late`.
 - **Text messages** are JSON with `t`. From the phone: `size`, `seen` (whether somebody looks), `drawn` (all bytes drawn since the start). From the computer: `open` once, before the first byte, with the size of the pane; `present` once for each `seen: true`, when the picture of now is complete: `bytes` is where it ends, counted from the start; `pane` when that size changes; `end` with `why`, then it closes. An unknown `t` is ignored.
+- **Fit to the phone.** The one thing that changes something on the computer without a key, and only on demand. `open` says `fits: true` when the host can do it here. `fit` with `columns` and `rows` (40 to 300, 10 to 200) gives her window this size, `fit` alone gives the old one back. The answer is `fitted` with `on`; `pane` with the true size comes before it: a terminal program on the computer that holds the window allows no more rows than its own. `on: false` with `why` means that the phone did not ask for it or cannot have it: `changed` (somebody at the computer gave another size, and that one counts), `split` (more panes in the window), `unseen`, `refused` (another phone has it; the same phone ends its own older terminal with it, another window would change, or the limits).
+- **The old size comes back** at the end of the terminal, 20 seconds after `seen: false`, and also when the host is killed. The window's own option for its size is then as it was. A program that draws on the ordinary screen writes its last lines again at each change of the width, so some lines stand twice in her history on the computer.
 - **Flow.** The computer stops reading at 262,144 bytes that the phone has not drawn.
 - **Life.** The phone sends a ping every 5 seconds. After 15 seconds without a sign the computer ends the terminal. A phone taken off the list loses it within 2 seconds. A close without `end` means that the line broke: a new terminal begins with the present picture.
 - A phone has at most four terminals: then `refused`, `too_many`.

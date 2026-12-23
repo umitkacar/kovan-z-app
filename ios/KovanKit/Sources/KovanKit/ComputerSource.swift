@@ -4,6 +4,8 @@ import Foundation
 public struct ComputerSource: AgentSource {
     private let ways: Ways
     private let client: KovanClient
+    /// A file over a slow line takes longer than a word.
+    private let carrier: KovanClient
     private let signer: RequestSigner
     private let clock: Clock
 
@@ -38,6 +40,7 @@ public struct ComputerSource: AgentSource {
         }
         // `say` looks at the screen before and after it types: more patience than a reading needs.
         client = KovanClient(base: URL(fileURLWithPath: "/"), fingerprint: fingerprint, token: nil, timeout: 10) // every call brings its address
+        carrier = KovanClient(base: URL(fileURLWithPath: "/"), fingerprint: fingerprint, token: nil, timeout: 60)
         let clock = Clock(phone: phone)
         var signer = RequestSigner(device: device, fingerprint: fingerprint, key: key)
         signer.now = { clock.now }
@@ -85,9 +88,12 @@ public struct ComputerSource: AgentSource {
         let result: String
     }
 
-    public func say(_ text: String, to agent: AgentID, id: UUID) async -> SayResult {
+    public func say(_ text: String, to agent: AgentID, id: UUID) async -> SayResult { await say(text, to: agent, id: id, files: []) }
+
+    public func say(_ text: String, to agent: AgentID, id: UUID, files: [UUID]) async -> SayResult {
         guard let process = agent.process else { return .notReady(.unknown) }
-        let message = ["id": id.uuidString, "pin": agent.pin, "process": process, "text": text]
+        var message: [String: Any] = ["id": id.uuidString, "pin": agent.pin, "process": process, "text": text]
+        if !files.isEmpty { message["files"] = files.map(\.uuidString) }
         guard let body = try? JSONSerialization.data(withJSONObject: message, options: [.sortedKeys, .withoutEscapingSlashes]),
               let answer = try? await call("v2/say", body: body) else { return .noAnswer }
         return Self.result(answer)
@@ -105,6 +111,7 @@ public struct ComputerSource: AgentSource {
         case (409, "not_ready"): return .notReady(answer.refusal?.why.flatMap(SayResult.Why.init) ?? .unknown)
         case (409, "refused"): return .notReady(.unknown)
         case (400, "bad_text"): return .badText
+        case (409, "no_file"): return .noFile
         case (401, "clock"): return .clock
         case (401, "unauthorized"): return .notReady(.unknown) // the next reading says that this phone was taken off
         default: return .noAnswer
@@ -134,6 +141,163 @@ public struct ComputerSource: AgentSource {
         case (409, "agent_ended"): return .agentEnded
         case (409, "changed"): return .changed
         case (409, "refused"), (400, "bad_request"), (404, _), (401, "unauthorized"): return .notPossible
+        case (401, "clock"): return .clock
+        default: return .noAnswer
+        }
+    }
+
+    // MARK: Files
+
+    private struct Limits: Decodable {
+        let version: Int
+        let limits: FileLimits
+        init(from decoder: Decoder) throws {
+            enum Keys: CodingKey { case version }
+            version = try decoder.container(keyedBy: Keys.self).decode(Int.self, forKey: .version)
+            limits = try FileLimits(from: decoder)
+        }
+    }
+
+    public func fileLimits() async throws -> FileLimits? {
+        let answer = try await call("v2/file")
+        switch answer.status {
+        case 404: return nil
+        case 200: return (try? JSONDecoder().decode(Limits.self, from: answer.body)).flatMap { $0.version == 2 ? $0.limits : nil }
+        default: throw KovanError.server(answer.status, "")
+        }
+    }
+
+    private struct Put: Decodable { let version: Int, file: SentFile }
+
+    public func put(_ data: Data, name: String, id: UUID) async -> PutResult {
+        let query = [URLQueryItem(name: "id", value: id.uuidString), URLQueryItem(name: "name", value: name)]
+        guard let answer = try? await call("v2/file", query: query, body: data, isFile: true) else { return .noAnswer }
+        return Self.put(answer)
+    }
+
+    static func put(_ answer: Answer) -> PutResult {
+        switch (answer.status, answer.refusal?.error) {
+        case (200, _):
+            guard let put = try? JSONDecoder().decode(Put.self, from: answer.body), put.version == 2 else { return .noAnswer }
+            return .there(put.file)
+        case (413, _): return .tooLong
+        case (507, _): return .noRoom
+        case (503, _): return .busy
+        case (400, "bad_file"):
+            switch answer.refusal?.why {
+            case "kind": return .wrongKind
+            case "place": return .hasPlace
+            default: return .noAnswer // broken on the way: once more
+            }
+        case (401, "clock"): return .clock
+        case (400, _), (401, "unauthorized"), (403, _), (404, _), (409, _): return .notAllowed
+        default: return .noAnswer
+        }
+    }
+
+    public func forgetFile(_ id: UUID) async {
+        guard let body = Self.body(["id": id.uuidString]) else { return }
+        _ = try? await call("v2/file/forget", body: body)
+    }
+
+    // MARK: Projects and tasks
+
+    private struct Projects: Decodable { let projects: [Project] }
+    private struct Tasks: Decodable { let tasks: [HiveTask] }
+
+    public func projects() async throws -> [Project] {
+        do { return try data(of: try await call("v2/projects"), as: Projects.self).projects } catch KovanError.notFound { throw TasksError.oldHost }
+    }
+
+    public func tasks() async throws -> [HiveTask] {
+        do { return try data(of: try await call("v2/tasks"), as: Tasks.self).tasks } catch KovanError.notFound { throw TasksError.oldHost }
+    }
+
+    private struct NewTask: Encodable {
+        // `agent` is written as null: the computer chooses.
+        let id: String, project: String, text: String
+        enum CodingKeys: CodingKey { case agent, id, project, text }
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeNil(forKey: .agent)
+            try c.encode(id, forKey: .id)
+            try c.encode(project, forKey: .project)
+            try c.encode(text, forKey: .text)
+        }
+    }
+    private struct Given: Decodable { let version: Int, task: HiveTask }
+
+    public func give(_ text: String, in project: String, id: UUID) async -> GiveResult {
+        guard let body = Self.body(NewTask(id: id.uuidString, project: project, text: text)),
+              let answer = try? await call("v2/tasks", body: body) else { return .noAnswer }
+        return Self.given(answer)
+    }
+
+    /// As with `result`: whatever this app does not understand is `.noAnswer`, never "nothing was started".
+    static func given(_ answer: Answer) -> GiveResult {
+        switch (answer.status, answer.refusal?.error) {
+        case (200, _):
+            guard let given = try? JSONDecoder().decode(Given.self, from: answer.body), given.version == 2 else { return .noAnswer }
+            return .given(given.task)
+        case (409, "no_project"): return .noProject
+        case (400, "bad_text"), (400, "bad_request"): return .badText
+        case (409, "too_many"): return .tooMany
+        case (401, "clock"): return .clock
+        case (409, "refused"), (403, _), (401, "unauthorized"), (404, _): return .notAllowed
+        default: return .noAnswer
+        }
+    }
+
+    public func drop(_ task: UUID) async -> RemoveResult { await remove(task, "v2/tasks/drop") }
+    public func forget(_ task: UUID) async -> RemoveResult { await remove(task, "v2/tasks/forget") }
+
+    private func remove(_ task: UUID, _ path: String) async -> RemoveResult {
+        guard let body = Self.body(["id": task.uuidString]), let answer = try? await call(path, body: body) else { return .noAnswer }
+        return Self.removed(answer)
+    }
+
+    static func removed(_ answer: Answer) -> RemoveResult {
+        switch (answer.status, answer.refusal?.error) {
+        case (200, _): return (try? JSONDecoder().decode(Said.self, from: answer.body))?.version == 2 ? .removed : .noAnswer
+        case (409, "begun"), (409, "open"): return .underway
+        case (409, "refused"), (403, _), (401, "unauthorized"), (404, _): return .notAllowed
+        default: return .noAnswer
+        }
+    }
+
+    private static func body(_ value: some Encodable) -> Data? {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return try? encoder.encode(value)
+    }
+
+    struct Stop: Encodable {
+        let id: String, pin: String, process: String, turn: String
+    }
+
+    public func stop(_ turn: String, of agent: AgentID, id: UUID) async -> StopResult {
+        guard let process = agent.process else { return .notPossible }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        guard let body = try? encoder.encode(Stop(id: id.uuidString, pin: agent.pin, process: process, turn: turn)),
+              let answer = try? await call("v2/stop", body: body) else { return .noAnswer }
+        return Self.stopped(answer)
+    }
+
+    /// As with `result`: whatever this app does not understand is `.noAnswer`, never "nothing was pressed".
+    static func stopped(_ answer: Answer) -> StopResult {
+        switch (answer.status, answer.refusal?.error) {
+        case (200, _):
+            guard let said = try? JSONDecoder().decode(Said.self, from: answer.body), said.version == 2 else { return .noAnswer }
+            return said.result == "stopped" ? .stopped : .uncertain
+        case (409, "not_ready"):
+            switch answer.refusal?.why {
+            case "over": return .over
+            case "question": return .question
+            default: return .notPossible
+            }
+        case (409, "agent_ended"): return .over
+        case (409, "changed"), (409, "refused"), (400, "bad_request"), (404, _), (401, "unauthorized"): return .notPossible
         case (401, "clock"): return .clock
         default: return .noAnswer
         }
@@ -170,8 +334,8 @@ public struct ComputerSource: AgentSource {
     public var addresses: [Address] { get async { await ways.addresses } }
     public var address: Address { get async { await ways.current } }
 
-    private func call(_ path: String, query: [URLQueryItem] = [], body: Data? = nil) async throws -> Answer {
-        let answer = try await reached(path, query, body)
+    private func call(_ path: String, query: [URLQueryItem] = [], body: Data? = nil, isFile: Bool = false) async throws -> Answer {
+        let answer = try await reached(path, query, body, isFile)
         guard answer.status == 401, let refusal = answer.refusal else { return answer }
         // Both mean that the call was not carried out. A new signature is all it needs, and one is enough.
         switch refusal.error {
@@ -181,18 +345,18 @@ public struct ComputerSource: AgentSource {
         case "repeated": break
         default: return answer
         }
-        return try await reached(path, query, body)
+        return try await reached(path, query, body, isFile)
     }
 
     /// Over the way that is used now, and once more when that is dead and another one is found. A second call does no
     /// harm: a reading changes nothing, and a message or an answer carries an id that counts only once.
-    private func reached(_ path: String, _ query: [URLQueryItem], _ body: Data?) async throws -> Answer {
+    private func reached(_ path: String, _ query: [URLQueryItem], _ body: Data?, _ isFile: Bool) async throws -> Answer {
         let address = await ways.current
         do {
-            return try await onWay(address, path, query, body)
+            return try await onWay(address, path, query, body, isFile)
         } catch let error as KovanError {
             guard error.isAboutTheLine, let next = await ways.find(), next != address else { throw error }
-            return try await once(next, path, query, body)
+            return try await once(next, path, query, body, isFile)
         }
     }
 
@@ -200,10 +364,10 @@ public struct ComputerSource: AgentSource {
     static let doubt = Duration.seconds(1)
 
     /// Does not wait for an answer on a way that has died meanwhile: a dead address reports no error, it is only silent.
-    private func onWay(_ address: Address, _ path: String, _ query: [URLQueryItem], _ body: Data?) async throws -> Answer {
+    private func onWay(_ address: Address, _ path: String, _ query: [URLQueryItem], _ body: Data?, _ isFile: Bool) async throws -> Answer {
         let deaths = await ways.deaths()
         return try await withThrowingTaskGroup(of: Answer?.self) { group in
-            group.addTask { try await once(address, path, query, body) }
+            group.addTask { try await once(address, path, query, body, isFile) }
             group.addTask {
                 for await gone in deaths where gone == address { throw KovanError.unreachable("another way") }
                 return nil
@@ -220,7 +384,7 @@ public struct ComputerSource: AgentSource {
         }
     }
 
-    private func once(_ address: Address, _ path: String, _ query: [URLQueryItem], _ body: Data?) async throws -> Answer {
+    private func once(_ address: Address, _ path: String, _ query: [URLQueryItem], _ body: Data?, _ isFile: Bool) async throws -> Answer {
         guard let base = address.url else { throw KovanError.badReply("bad address") }
         guard var parts = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false) else {
             throw KovanError.badReply("bad url")
@@ -233,14 +397,15 @@ public struct ComputerSource: AgentSource {
         if let body {
             request.httpMethod = "POST"
             request.httpBody = body
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue(isFile ? "application/octet-stream" : "application/json", forHTTPHeaderField: "Content-Type")
+            if isFile { request.setValue("", forHTTPHeaderField: RequestSigner.bodyHeader) } // filled in when it is signed
         }
         try signer.sign(&request)
-        let (status, data) = try await client.answer(to: request)
+        let (status, data) = try await (isFile ? carrier : client).answer(to: request)
         return Answer(status: status, body: data)
     }
 
-    private func data<T: Decodable>(of answer: Answer) throws -> T { try envelope(of: answer).data }
+    private func data<T: Decodable>(of answer: Answer, as type: T.Type = T.self) throws -> T { try envelope(of: answer).data }
 
     private func envelope<T: Decodable>(of answer: Answer) throws -> Envelope<T> {
         switch answer.status {

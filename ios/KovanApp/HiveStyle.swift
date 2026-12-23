@@ -41,6 +41,7 @@ struct HoneyButtonStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
             .opacity(enabled ? 1 : 0.45)
             .animation(reduceMotion ? nil : .spring(duration: 0.25), value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { _, isDown in if isDown { Sounds.shared.touch() } }
     }
 }
 
@@ -93,7 +94,7 @@ struct WelcomeHeader: View {
 struct PairSteps: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            step(1, Text("On the Mac, start the server, then run:"))
+            step(1, Text("On the computer, start the server, then run:"))
             CopyCommand(text: "kovan-app pair")
             Link(destination: HelpView.page(.start)) {
                 Text("First time? Every step is on this page.")
@@ -104,7 +105,7 @@ struct PairSteps: View {
             }
             step(2, Text("Scan the code it shows, here or with the iPhone camera."))
             step(3, Text("Check that both screens show the same number."))
-            Label("The phone then trusts only that Mac's certificate.", systemImage: "lock.shield")
+            Label("The phone then trusts only that computer's certificate.", systemImage: "lock.shield")
                 .font(.footnote)
                 .foregroundStyle(Theme.textSecondary)
         }
@@ -171,7 +172,7 @@ struct ConfirmCode: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Text("Confirm on your Mac").font(.headline).foregroundStyle(Theme.textPrimary)
+            Text("Confirm on your computer").font(.headline).foregroundStyle(Theme.textPrimary)
             HStack(spacing: 6) {
                 ForEach(Array(code.enumerated()), id: \.offset) { _, digit in
                     Text(verbatim: String(digit))
@@ -185,7 +186,7 @@ struct ConfirmCode: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("Confirmation code \(code.map { String($0) }.joined(separator: " "))"))
-            Text("Answer y on the Mac only if it shows this same number.")
+            Text("Answer y on the computer only if it shows this same number.")
                 .font(.footnote).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)

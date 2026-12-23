@@ -15,7 +15,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import say, talk
-from .screen import PaneGone, Screen
+from .fit import Fit
+from .screen import PaneGone, Screen, core_path
 from .terminal import Ended
 
 NAME_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,47}")   # KOVAN's name rule: 1-48, not starting with '-'; fullmatch only
@@ -39,6 +40,13 @@ def pin_text(pin: object) -> str | None:
 
 def process_text(process: object) -> str | None:
     return f"{process['pid']}.{process['started']}" if isinstance(process, dict) else None
+
+
+def turn_now(process: str | None) -> str | None:
+    try:
+        return talk.turn(process) if process else None
+    except talk.NoTalk:
+        return None
 
 
 def has_talk(process: str | None) -> bool:
@@ -162,7 +170,13 @@ class Kovan:
             with contextlib.suppress(KovanError, ValueError):
                 lines = self.preview(session, pane["id"], QUESTION_LINES).get("lines", [])
         return {"pin": pin_text(row["pin"]), "process": process, "refusal": refusal, "talk": has_talk(process), "question": None,
-                "screen": lines, "columns": size[1], "rows": size[2]}
+                "turn": turn_now(process), "screen": lines, "columns": size[1], "rows": size[2]}
+
+    def panes(self) -> list[dict]:
+        """Every pane with its pin and its program, for the host itself."""
+        seen = self.run([*self.route(), "snapshot", "--names"])
+        return [{**row, "pane": f"%{row['pin']['pane']}", "pin_text": pin_text(row["pin"]), "process_text": process_text(row.get("process"))}
+                for row in seen.get("panes", []) if pin_text(row.get("pin"))]
 
     def reached(self, pin: str, process: str) -> None:
         """Raises Ended when this process does not run in this pane any more."""
@@ -172,8 +186,8 @@ class Kovan:
         self._who(pin, process, typing=False)
         return talk.page(*talk.record(process), after, before)
 
-    def say(self, pin: str, process: str, text: str, begin) -> bool:
-        """Types one message for this agent, see say.Speaker."""
+    def speaker(self, pin: str, process: str) -> say.Speaker:
+        """Types for this agent, one message or one Esc."""
         pane, screen = "%" + pin.split(".")[4], Screen(self.program, self.route())
 
         def state():
@@ -182,8 +196,8 @@ class Kovan:
                 return row.get("state"), talk.note(process).get("status")
             except talk.NoTalk:
                 return row.get("state"), None
-        speaker = say.Speaker(lambda: self.view(pin, process), lambda: self.still(pin, process), state, lambda: screen.now(pane))
-        return speaker.say(text, begin)
+        return say.Speaker(lambda: self.view(pin, process), lambda: self.still(pin, process), state, lambda: screen.now(pane),
+                           lambda: talk.turn(process))
 
     def _sizes(self) -> dict[str, tuple[int, int, int, int]]:
         """pane: (server, columns, rows, panes beside each other in its window; KOVAN's own sidebar does not count)."""
@@ -225,6 +239,11 @@ class Kovan:
         """The view binds itself to whoever runs in the pane when it starts. This look comes after that and before the
         first key, so no key reaches a program that came in between."""
         self._who(pin, process)
+
+    def fit(self, pin: str, folder: Path) -> Fit:
+        """Her window for the size of a phone. The only thing here that changes something on the computer without a key, and
+        only when a person asks for it."""
+        return Fit([str(core_path(self.program)), *self.route()], "%" + pin.split(".")[4], folder)
 
     def pane_size(self, pin: str) -> tuple[int, int] | None:
         try:

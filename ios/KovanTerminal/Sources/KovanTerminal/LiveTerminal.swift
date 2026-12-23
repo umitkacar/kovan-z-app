@@ -17,6 +17,19 @@ public final class LiveTerminal {
     /// The line broke and another try is on its way by itself.
     public private(set) var isTryingAgain = false
 
+    /// This computer can give her window the size of the glass.
+    public private(set) var canFit = false
+    /// Her window has the size of the glass now.
+    public private(set) var isFitted = false
+    /// Why it has not, when that was not the person's wish.
+    public private(set) var fitRefusal: TerminalFit.Why?
+    @ObservationIgnored private var wantsFit = false
+    /// What the glass has room for without the keyboard, in the letters that the person chose.
+    @ObservationIgnored private var glass: TerminalSize?
+    /// The size that was asked for. It stays when the phone is turned or the letters grow: at each new width her
+    /// program writes its last lines once more, and they stay in her history.
+    @ObservationIgnored private var asked: TerminalSize?
+
     @ObservationIgnored let engine: any TerminalEngine
     @ObservationIgnored private let agent: AgentID
     @ObservationIgnored private let source: any AgentSource
@@ -94,9 +107,41 @@ public final class LiveTerminal {
         if session == nil, opening == nil, phase == .opening { open() }
     }
 
+    /// The person's wish, both ways.
+    public func fitToPhone(_ wanted: Bool) {
+        guard canFit, wanted != wantsFit, !wanted || glass != nil else { return }
+        wantsFit = wanted
+        fitRefusal = nil
+        asked = wanted ? glass : nil
+        session?.ask(fit: asked)
+    }
+
+    public func forgetFitRefusal() { fitRefusal = nil }
+
+    func glass(_ size: TerminalSize) { glass = size }
+
+    private func take(_ fit: TerminalFit?) {
+        guard let fit else { return }
+        canFit = true
+        switch fit {
+        // Opened anew: the computer has given the old size back meanwhile.
+        case .possible: if wantsFit, visible, !isFitted { session?.ask(fit: asked) }
+        case .on: isFitted = wantsFit
+        // The wish stands. The word may also come late, when the person is back and has asked anew: then the answer follows.
+        case .off(.unseen): isFitted = false
+        case .off(let why):
+            isFitted = false
+            guard let why else { return }
+            wantsFit = false
+            fitRefusal = why
+        }
+    }
+
     public func show(_ visible: Bool) {
         self.visible = visible
         session?.show(visible)
+        // The computer gives the old size back while nobody looks. Whoever comes back gets the fitted one again.
+        if !visible { isFitted = false } else if wantsFit { session?.ask(fit: asked) }
         // What broke while nobody looked is opened when somebody does.
         if visible, phase == .ended(.lost) { again() }
     }
@@ -162,11 +207,17 @@ public final class LiveTerminal {
         // The old picture stays until there is a new one: this line may only say again that she has ended.
         let session = TerminalSession(engine: engine, clears: true)
         self.session = session
+        isFitted = false
+        var known = 0
         session.changed = { [weak self, weak session] in
             guard let self, let session, session === self.session else { return }
             self.pane = session.pane ?? self.pane
             self.droppedKeys = session.droppedKeys
             self.isWaiting = session.isWaiting
+            if session.fitWords != known {
+                known = session.fitWords
+                self.take(session.fit)
+            }
             switch session.phase {
             case .opening: break
             case .live:
@@ -175,6 +226,7 @@ public final class LiveTerminal {
                 self.phase = .live
             case .ended(let end):
                 self.session = nil
+                self.isFitted = false
                 self.over(end)
             }
         }

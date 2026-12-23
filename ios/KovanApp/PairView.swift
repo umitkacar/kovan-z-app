@@ -10,6 +10,8 @@ struct PairView: View {
     @State private var pasteOpen = false
     @FocusState private var typing: Bool
     @State private var error: String?
+    /// The code of the last attempt cannot work again. Its card goes, and the reason stays until the person goes on.
+    @State private var usedUp = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var textSize
 
@@ -50,12 +52,12 @@ struct PairView: View {
             .sensoryFeedback(.impact, trigger: model.confirmCode) { _, code in code != nil }
             .onChange(of: model.pendingLink) { _, link in
                 // An older failure says nothing about a newly opened link.
-                if link != nil { error = nil }
+                if link != nil { (error, usedUp) = (nil, false) }
             }
             .sheet(isPresented: $scanning) {
                 ScannerView { text in
                     scanning = false
-                    start(text)
+                    ask(text)
                 }
                 .ignoresSafeArea()
             }
@@ -88,7 +90,7 @@ struct PairView: View {
                     .focused($typing)
                     .padding(12)
                     .background(Theme.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                Button("Pair") { start(pasted) }
+                Button("Pair") { ask(pasted) }
                     .buttonStyle(HoneyButtonStyle())
                     .disabled(pasted.isEmpty)
             }
@@ -112,10 +114,14 @@ struct PairView: View {
         .background(Theme.background.opacity(0.94).ignoresSafeArea())
     }
 
-    /// A link opened by the camera or another app: the person decides, nothing pairs by itself.
+    /// A code by any way, scanned, pasted or opened by another app: the person sees whose it is and decides. A code from a
+    /// stranger leads to a stranger's computer, and only this card tells.
     @ViewBuilder private var opened: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let link = model.pendingLink, let offer = try? PairingOffer.parse(link) {
+            if usedUp {
+                Text("The phone stays paired with the computer from before.").fixedSize(horizontal: false, vertical: true)
+                Button("Dismiss") { (model.pendingLink, usedUp) = (nil, false) }.frame(minHeight: 44)
+            } else if let link = model.pendingLink, let offer = try? PairingOffer.parse(link) {
                 Text("Pair with \(clean(offer.name ?? offer.host))?").font(.title3.bold())
                 Text("\(offer.address) · certificate \(String(offer.fp.prefix(12)))…", comment: "The address of the Mac and the start of its certificate's fingerprint")
                     .font(.footnote.monospaced()).foregroundStyle(Theme.textSecondary)
@@ -160,19 +166,40 @@ struct PairView: View {
 
     var busy: Bool { model.pairingInProgress }
 
-    func start(_ text: String) {
-        error = nil
-        model.startPairing(text) { failure in
-            if let failure { error = Self.message(for: failure) }
+    /// Shows whose code it is. What is no pairing code says so at once.
+    func ask(_ text: String) {
+        do {
+            _ = try PairingOffer.parse(text)
+            (error, typing) = (nil, false)
+            model.pendingLink = text
+        } catch {
+            self.error = Self.message(for: error, codeWasShown: false)
         }
     }
 
-    static func message(for error: Error) -> String {
+    func start(_ text: String) {
+        error = nil
+        model.startPairing(text) { failure in
+            guard let failure else { return }
+            error = Self.message(for: failure, codeWasShown: model.codeWasShown)
+            guard model.codeWasShown || failure as? KovanError == .pairingRefused else { return } // another try may work
+            // Back to the scanner. A phone that is paired already leaves this page with its link, so there it is asked first.
+            if model.pairing == nil { model.pendingLink = nil } else { usedUp = true }
+        }
+    }
+
+    static func message(for error: Error, codeWasShown: Bool) -> String {
+        let what = message(for: error)
+        guard codeWasShown else { return what }
+        return what + "\n\n" + String(localized: "If you said yes on the computer, this phone may be on its list all the same. Look there with: kovan-app devices", comment: "After a pairing that failed when the six digits were on the screen already")
+    }
+
+    private static func message(for error: Error) -> String {
         switch error {
         case let e as PairingOffer.Invalid:
             return String(localized: "This is not a pairing code (\(e)).")
         case KovanError.pairingRefused:
-            return String(localized: "Not paired: the Mac said no, the code expired, or another phone used it. Run the pair command again.")
+            return String(localized: "Not paired: the computer said no, the code expired, or another phone used it. Run the pair command again.")
         case KovanError.networkRefused:
             return String(localized: "Still no local network access. In the phone's Settings, open Privacy & Security, Local Network, and turn this app on. Check that the phone is on the computer's network, then try again.")
         case KovanError.unreachable:

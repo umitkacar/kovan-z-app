@@ -68,6 +68,8 @@ struct RootView: View {
                 .animation(.default, value: phase)
                 .accessibilityHidden(showSplash || isClosed)
 
+            if !isClosed { DanceFloor(waiting: max(model.story.tally.waiting, model.call == nil ? 0 : 1)) }
+
             if isClosed { DoorView(isAsking: gate?.isAsking ?? false) { knock(byItself: false) } }
 
             if showSplash {
@@ -84,6 +86,7 @@ struct RootView: View {
             if gate == nil { gate = AppGate(isNeeded: isNeeded) }
             switch now {
             case .background:
+                Sounds.shared.endSong()
                 gate?.leave(isNeeded: isNeeded)
                 // A keyboard of glass or of keys must not go on typing behind the door.
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
@@ -92,11 +95,23 @@ struct RootView: View {
             }
         }
         .onChange(of: isNeeded) { _, needed in if !needed { gate?.remove() } }
+        .onChange(of: tab) {
+            Sounds.shared.touch()
+            Sounds.shared.endSong()
+        }
         // One call for one question, one drop for one finished agent: the story beats once for each. Behind the closed
         // door the hive says nothing.
         .onChange(of: model.story.beat) { _, beat in
             guard let beat, !isClosed, !showSplash else { return }
-            Sounds.shared.play(beat.kind == .needsYou ? .calls : .honey)
+            if Dance.shared.begins(for: beat, waiting: model.story.tally.waiting) { return }
+            // The hive calls, and the bee who asks is heard in it. Finished work has her glad voice.
+            if beat.kind == .needsYou { Sounds.shared.play(.calls) }
+            if let pane = beat.pane { Sounds.shared.play(.voice(beat.kind == .needsYou ? .blocked : .done, of: pane)) }
+        }
+        // No news, only life in the hive: a soft buzz when somebody takes off, comes home or is gone.
+        .onChange(of: model.story.turn) { _, turn in
+            guard let turn, !isClosed, !showSplash else { return }
+            Dance.shared.buzzes(for: turn)
         }
         .onChange(of: model.pairing) { old, now in
             guard now?.canType == true, old?.deviceID != now?.deviceID, !wasOffered, !asks else { return }

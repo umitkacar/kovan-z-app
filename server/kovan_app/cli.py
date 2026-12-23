@@ -24,7 +24,7 @@ import time
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
-from . import ask, say, tls
+from . import ask, files, say, tls
 from .doors import Doors, OneServer, is_home
 from .http import address_is_here, check_bind_address, lan_address, make_handler, open_desk, tailnet_address
 from .kovan import Kovan, KovanError
@@ -146,6 +146,7 @@ def _serve(args, state: Path, hosts: list[str], kovan: Kovan) -> int:
     finally:
         doors.close()
         handler.desk.close()
+        handler.tasks.close()
     return 0
 
 
@@ -254,8 +255,9 @@ def cmd_devices(args, state: Path) -> int:
 def cmd_revoke(args, state: Path) -> int:
     store = Store(state)
     if store.revoke(args.device_id):
-        for name in ("said", "answered"):
+        for name in ("said", "answered", "stopped"):
             say.Said(store.dir, store.clock, name).forget(args.device_id)   # after the phone is out: nothing new can come
+        files.Files(store.dir, store.clock).forget_phone(args.device_id)
         print(f"kovan-app: revoked {args.device_id}")
         return 0
     print(f"kovan-app: no paired phone {args.device_id}", file=sys.stderr)

@@ -42,7 +42,7 @@ struct LinkBanner: View {
         case .live, .starting:
             EmptyView()
         case .unreachable:
-            banner(String(localized: "Mac unreachable"), detail: since, systemImage: "wifi.exclamationmark", color: Theme.danger, help: .unreachable)
+            banner(String(localized: "Computer unreachable"), detail: since, systemImage: "wifi.exclamationmark", color: Theme.danger, help: .unreachable)
         case .failing(let text):
             banner(text, detail: since, systemImage: "exclamationmark.triangle", color: Theme.warning)
         }
@@ -50,7 +50,7 @@ struct LinkBanner: View {
 
     var since: String {
         guard let t = model.lastGood else { return String(localized: "No data yet.") }
-        return String(localized: "Showing the last reading from \(t.timeText(.standard)).", comment: "The argument is a time")
+        return String(localized: "Showing the last reading from \(t.momentText(.standard)).", comment: "The argument is a time")
     }
 
     func banner(_ title: String, detail: String, systemImage: String, color: Color, help: HelpView.Topic? = nil) -> some View {

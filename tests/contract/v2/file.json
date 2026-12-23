@@ -1,0 +1,24 @@
+{
+ "reply": {
+  "body": {
+   "file": {
+    "id": "0B2E9C54-6D1A-4F0E-9A57-3C1D2E4F5A6B",
+    "kind": "jpeg",
+    "name": "Garden.jpg",
+    "size": 482913
+   },
+   "version": 2
+  },
+  "status": 200
+ },
+ "request": {
+  "headers": {
+   "Content-Length": "482913",
+   "Kovan-Body": "the SHA-256 of the file, 64 small hexadecimal signs"
+  },
+  "method": "POST",
+  "path": "/v2/file",
+  "query": "id=0B2E9C54-6D1A-4F0E-9A57-3C1D2E4F5A6B&name=Garden.jpg"
+ },
+ "when": "file: it is there. The same id with the same bytes gives the same answer"
+}

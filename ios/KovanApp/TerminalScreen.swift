@@ -28,6 +28,9 @@ struct TerminalScreen: View {
                     // The first letter does not touch the edge of the glass.
                     .padding(.horizontal, isOnItsSide ? 0 : 8)
                     .padding(.top, 4)
+                    .overlay(alignment: .bottomTrailing) {
+                        if live.canFit, reach?.canType == true, live.phase == .live { FitButton(live: live) }
+                    }
                     .overlay(alignment: .top) {
                         TerminalNotice(live: live) { if !opensAnother() { live.again() } }
                     }
@@ -118,8 +121,11 @@ private struct TerminalNotice: View {
                         .foregroundStyle(Ink.cursor)
                         .frame(minHeight: 44)
                 }
-                if live.droppedKeys, !live.isWaiting, live.phase == .live {
-                    Button("OK") { live.forgetDroppedKeys() }
+                if live.droppedKeys || live.fitRefusal != nil, !live.isWaiting, live.phase == .live {
+                    Button("OK") {
+                        live.forgetDroppedKeys()
+                        live.forgetFitRefusal()
+                    }
                         .font(.footnote.weight(.bold))
                         .foregroundStyle(Ink.cursor)
                         .frame(minWidth: 44, minHeight: 44)
@@ -139,7 +145,13 @@ private struct TerminalNotice: View {
         case .opening: return Text("Opening her terminal…")
         case .live:
             if live.isWaiting { return Text("The line broke. Connecting again…") }
-            return live.droppedKeys ? Text("The picture was old. Your last keys were not sent.") : nil
+            if live.droppedKeys { return Text("The picture was old. Your last keys were not sent.") }
+            switch live.fitRefusal {
+            case .changed: return Text("Her window was given another size on the computer. That one stays.")
+            case .split: return Text("Her window has more than one pane and keeps its size.")
+            case .refused, .unseen: return Text("The computer did not change the size of her window.")
+            case nil: return nil
+            }
         case .ended(.lost): return live.isTryingAgain ? Text("The line broke. Connecting again…") : Text("The line is broken.")
         case .ended(.agentEnded): return Text("She has ended. This is her last picture.")
         case .ended(.paneChanged): return Text("Her window on the computer has changed. Open her again from the hive.")
@@ -147,6 +159,39 @@ private struct TerminalNotice: View {
         case .ended(.refused(.oldCore)): return Text("The live terminal needs a newer KOVAN on the computer.")
         case .ended(.other("late")): return Text("Your key came too late and was not typed.")
         case .ended(.refused), .ended(.other): return Text("The computer has closed this terminal.")
+        }
+    }
+}
+
+/// Her window in the size of the glass, near the thumb. It changes something on the computer, so the first time it says
+/// what, and it is never done without the tap.
+private struct FitButton: View {
+    let live: LiveTerminal
+    @AppStorage("terminal.fit.explained") private var isExplained = false
+    @State private var asks = false
+
+    var body: some View {
+        Button {
+            if live.isFitted { live.fitToPhone(false) } else if isExplained { live.fitToPhone(true) } else { asks = true }
+        } label: {
+            Image(systemName: live.isFitted ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left")
+                .font(.callout.weight(.bold))
+                .foregroundStyle(live.isFitted ? Ink.paper : Ink.text)
+                .frame(width: 36, height: 36)
+                .background((live.isFitted ? Ink.cursor : Ink.key).opacity(0.92), in: .circle)
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
+        }
+        .padding(4)
+        .accessibilityLabel(live.isFitted ? Text("Give her window its old size back") : Text("Fit to phone"))
+        .confirmationDialog("Fit her window to this phone?", isPresented: $asks, titleVisibility: .visible) {
+            Button("Fit to phone") {
+                isExplained = true
+                live.fitToPhone(true)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Her window on the computer gets narrow too while you look, and gets its old size back when you leave. In her history there, some lines stand twice afterwards.")
         }
     }
 }
@@ -170,6 +215,7 @@ private struct TerminalKeyBar: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .background(Ink.bar)
+        .onAppear { Sounds.shared.prepareKeys() }
         .disabled(live.phase != .live)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
@@ -188,14 +234,21 @@ private struct TerminalKeyBar: View {
     private var left: some View { arrow("arrow.left", .left, says: Text("Left")) }
     private var right: some View { arrow("arrow.right", .right, says: Text("Right")) }
     private var enter: some View {
-        Button { live.press(.enter) } label: { Image(systemName: "return").modifier(KeyLook()) }
+        Button { press(.enter) } label: { Image(systemName: "return").modifier(KeyLook()) }
             .accessibilityLabel(Text("Enter"))
+    }
+
+    /// Heard as the phone's own keyboard is heard: with the sounds of the app on, and the silent switch off.
+    private func press(_ key: TerminalKey) {
+        live.press(key) // first: the key does not wait for the audio of the phone to wake
+        Sounds.shared.tap(isEnter: key == .enter)
     }
 
     private var keyboard: some View {
         Button {
             typing.toggle()
             live.keyboard(typing)
+            Sounds.shared.tap()
         } label: {
             Image(systemName: typing ? "keyboard.chevron.compact.down" : "keyboard").modifier(KeyLook(on: typing))
         }
@@ -203,7 +256,10 @@ private struct TerminalKeyBar: View {
     }
 
     private var control: some View {
-        Button { live.control.tap() } label: {
+        Button {
+            live.control.tap()
+            Sounds.shared.tap()
+        } label: {
             Text("ctrl")
                 .underline(live.control == .locked)
                 .modifier(KeyLook(on: live.control.isDown))
@@ -213,12 +269,12 @@ private struct TerminalKeyBar: View {
     }
 
     private func key(_ label: Text, _ key: TerminalKey, says name: Text) -> some View {
-        Button { live.press(key) } label: { label.modifier(KeyLook()) }
+        Button { press(key) } label: { label.modifier(KeyLook()) }
             .accessibilityLabel(name)
     }
 
     private func arrow(_ picture: String, _ key: TerminalKey, says name: Text) -> some View {
-        Button { live.press(key) } label: { Image(systemName: picture).modifier(KeyLook()) }
+        Button { press(key) } label: { Image(systemName: picture).modifier(KeyLook()) }
             .buttonRepeatBehavior(.enabled)
             .accessibilityLabel(name)
     }

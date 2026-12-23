@@ -11,9 +11,16 @@
   "refused",
   "late"
  ],
+ "fitted_why": [
+  "changed",
+  "split",
+  "unseen",
+  "refused"
+ ],
  "host_to_phone": [
   {
    "columns": 200,
+   "fits": true,
    "rows": 50,
    "t": "open"
   },
@@ -25,6 +32,15 @@
   {
    "bytes": 20480,
    "t": "present"
+  },
+  {
+   "on": true,
+   "t": "fitted"
+  },
+  {
+   "on": false,
+   "t": "fitted",
+   "why": "changed"
   },
   {
    "t": "end",
@@ -51,6 +67,14 @@
    20,
    500
   ],
+  "fit_columns": [
+   40,
+   300
+  ],
+  "fit_rows": [
+   10,
+   200
+  ],
   "late_ms": 2000,
   "message_bytes": 65536,
   "per_phone": 4,
@@ -76,6 +100,14 @@
   {
    "bytes": 123456,
    "t": "drawn"
+  },
+  {
+   "columns": 54,
+   "rows": 46,
+   "t": "fit"
+  },
+  {
+   "t": "fit"
   }
  ],
  "request": {

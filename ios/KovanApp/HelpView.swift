@@ -51,7 +51,7 @@ struct HelpView: View {
 
     /// A page for people, in the language on the screen.
     static func page(_ page: Page) -> URL {
-        URL(string: "https://github.com/umitkacar/kovan-app/blob/main/docs/\(AppLanguage.now.code == "tr" ? "tr/" : "")\(page.rawValue).md")!
+        URL(string: "https://github.com/umitkacar/kovan-z-app/blob/main/docs/\(AppLanguage.now.code == "tr" ? "tr/" : "")\(page.rawValue).md")!
     }
 
     private func title(_ topic: Topic) -> Text {

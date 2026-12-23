@@ -1,0 +1,18 @@
+{
+ "reply": {
+  "body": {
+   "error": "pairing_refused",
+   "version": 2
+  },
+  "status": 403
+ },
+ "request": {
+  "body": {
+   "claim": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+   "code": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  },
+  "method": "POST",
+  "path": "/v2/pair"
+ },
+ "when": "pair: the person at the computer said no, or the code is wrong, too old, used or taken by another phone. This pairing is over"
+}

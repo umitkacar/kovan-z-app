@@ -33,6 +33,10 @@ def serve(c):
     if do == "drop": c.sendall(frame(2, b"half")); c.shutdown(socket.SHUT_RDWR); return
     if do == "present":
         say(t="present", bytes=120); say(t="present"); say(t="present", bytes=-1); say(t="end", why="agent_ended"); r.read(1); return
+    if do == "fits":
+        say(t="open", columns=120, rows=40, fits=True); say(t="fitted"); say(t="fitted", on=True); say(t="fitted", on=False)
+        say(t="fitted", on=False, why="changed"); say(t="fitted", on=False, why="unseen"); say(t="fitted", on=False, why="tomorrow")
+        say(t="end", why="agent_ended"); r.read(1); return
     if do == "sizes":
         say(t="pane", columns=200, rows=50); c.sendall(frame(2, b"wide")); say(t="pane", columns=0, rows=50); say(t="pane", columns=80); say(t="pane", columns=90, rows=20); say(t="end", why="agent_ended"); r.read(1); return
     c.sendall(frame(2, json.dumps(q, sort_keys=True).encode()))

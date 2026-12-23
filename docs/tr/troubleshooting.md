@@ -11,14 +11,14 @@
 
 | Gördüğünüz | Anlamı | Yapmanız gereken |
 |---|---|---|
-| `Mac'e ulaşılamıyor` | Sunucu penceresi kapalı, bilgisayar uykuda ya da telefon ağdan çıkmış. Ekranda son okuma, saatiyle birlikte durur. | Yukarıdaki üç kontrol. Uygulama kendisi de yeniden dener. |
+| `Bilgisayara ulaşılamıyor` | Sunucu penceresi kapalı, bilgisayar uykuda ya da telefon ağdan çıkmış. Ekranda son okuma, saatiyle birlikte durur. | Yukarıdaki üç kontrol. Uygulama kendisi de yeniden dener. |
 | `Bilgisayar yanıt vermedi ya da bu koddaki bilgisayar değil.` | Sunucu çalışmıyor ya da kod başka bir başlatmadan kalmış. | Sunucu penceresine bakın, `kovan-app pair` komutunu yeniden çalıştırıp yeni kodu okutun. |
-| `Eşleştirilmedi: Mac reddetti, kodun süresi doldu ya da kodu başka bir telefon kullandı.` | Kod bir kez ve 5 dakika geçerlidir. | `kovan-app pair` komutunu yeniden çalıştırın. |
+| `Eşleştirilmedi: bilgisayar reddetti, kodun süresi doldu ya da kodu başka bir telefon kullandı.` | Kod bir kez ve 5 dakika geçerlidir. | `kovan-app pair` komutunu yeniden çalıştırın. |
 | `Yerel ağ iznini verin, eşleştirme sürecek` | iOS, uygulamanın bilgisayarınızla konuşup konuşamayacağını soruyor. | İzin verin. Hayır dediyseniz: Ayarlar, Gizlilik ve Güvenlik, Yerel Ağ bölümünde uygulamayı açın. |
-| `Bu Mac'te KOVAN oturumu yok.` | Sunucu, ajanlarınızın kullandığından başka bir KOVAN'ı okuyor. | Oturumlarınızın kullandığı adla başlatın; çoğu zaman `kovan-app serve -L kovan`. `kovan -L kovan inbox --all --json` onları göstermeli. |
+| `Bu bilgisayarda KOVAN oturumu yok.` | Sunucu, ajanlarınızın kullandığından başka bir KOVAN'ı okuyor. | Oturumlarınızın kullandığı adla başlatın; çoğu zaman `kovan-app serve -L kovan`. `kovan -L kovan inbox --all --json` onları göstermeli. |
 | `Canlı terminal için bilgisayarda daha yeni bir KOVAN gerekiyor.` | Bilgisayardaki KOVAN ya da sunucu uygulamadan eski. | KOVAN'ı güncelleyin, `git -C ~/kovan-app pull` çalıştırın, sunucuyu yeniden başlatın. |
 | `Yalnız izleme. Bilgisayardaki penceresinde birden çok panel var.` | Bölünmüş pencerede bir tuş yanlış ajana gidebilir. | Ajana kendi penceresini verin ya da bilgisayarda yazın. |
-| `Yanıtınızı bekliyor.` yazıyor, İzin ver ve Reddet yok | Claude Code sorularını henüz iletmiyor ya da bu oturum ayardan önce başlamış. | [Ayarı ekleyin](start.md#telefonda-izin-ver-ve-reddet) ve yeni bir oturum başlatın. O zamana dek terminalde yanıtlayın. Öteki ajanlarda bu düğmeler henüz yok. |
+| `Yanıtınızı bekliyor.` yazıyor, İzin ver ve Reddet yok | Claude Code sorularını henüz iletmiyor ya da bu oturum ayardan önce başlamış. | [Ayarı ekleyin](start.md#telefonda-i̇zin-ver-ve-reddet) ve yeni bir oturum başlatın. O zamana dek terminalde yanıtlayın. Öteki ajanlarda bu düğmeler henüz yok. |
 | `Bu soru yalnız terminalde yanıtlanabilir.` | Evet ya da hayır denecek bir soru değil: size bir plan gösteriyor ya da seçim soruyor. | Dokunup terminali açın, orada yanıtlayın. |
 | Harfler küçük ya da satırlar kesik | Bilgisayardaki pencere telefondan geniş. | İki parmağınızla yakınlaştırın, sürükleyin ya da telefonu yan çevirin. |
 
@@ -47,4 +47,4 @@ Ajanlarınız çalışmayı sürdürür.
 
 ## Hiçbiri uymuyor
 
-Gördüğünüz iletiyi, iOS sürümünüzü ve `kovan --version` çıktısını yazıp [bir kayıt açın](https://github.com/umitkacar/kovan-app/issues). Adresleri, kodları ve özel bilgileri yazmayın.
+Gördüğünüz iletiyi, iOS sürümünüzü ve `kovan --version` çıktısını yazıp [bir kayıt açın](https://github.com/umitkacar/kovan-z-app/issues). Adresleri, kodları ve özel bilgileri yazmayın.

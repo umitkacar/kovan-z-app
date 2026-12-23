@@ -1,4 +1,6 @@
-"""The vectors of contract 2 agree with themselves: the signed text, the key and the signature, read by the system's openssl."""
+"""The vectors of contract 2 agree with themselves: the signed text, the key and the signature, read by the system's openssl.
+And no refusal of the host is missing in them or in the contract."""
+import ast
 import base64
 import hashlib
 import json
@@ -49,6 +51,24 @@ class ContractTwo(unittest.TestCase):
         self.assertEqual(claim["signed"]["text"].split("\n")[-1], hashlib.sha256(body.encode()).hexdigest())
         self.assertTrue(verifies(raw(json.loads(body)["key"]), claim["signed"]["text"], raw(claim["signed"]["signature"])))
         self.assertEqual(raw(json.loads(body)["key"]), raw(v["public_key"]))
+
+    def test_every_refusal_of_the_host_is_in_the_contract_and_has_an_example(self):
+        """A phone that does not know a word cannot do the right thing with it."""
+        host, words = V2.parents[2] / "server" / "kovan_app", {"unauthorized"}
+
+        def literal(node):
+            if isinstance(node, ast.IfExp):
+                return literal(node.body) | literal(node.orelse)
+            return {node.value} if isinstance(node, ast.Constant) else set()
+        for file, name, place in (("http.py", "_error2", 1), ("signed.py", "Refused", 0)):
+            for node in ast.walk(ast.parse((host / file).read_text())):
+                if isinstance(node, ast.Call) and getattr(node.func, "attr", getattr(node.func, "id", None)) == name:
+                    words |= set().union(*map(literal, node.args[place:place + 1]))
+        self.assertGreater(len(words), 15, "the host is written in another way now: this test sees nothing")
+        page = (V2.parents[2] / "docs" / "contract-v2.md").read_text()
+        examples = "".join(p.read_text() for p in V2.glob("*.json"))
+        self.assertEqual([w for w in sorted(words) if f"{w}`" not in page], [], "not in the contract")
+        self.assertEqual([w for w in sorted(words) if f'"error": "{w}"' not in examples], [], "no example")
 
     def test_no_personal_data(self):
         text = "".join(p.read_text() for p in V2.glob("*.json"))

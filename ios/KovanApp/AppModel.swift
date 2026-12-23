@@ -71,8 +71,12 @@ final class AppModel: ObservableObject {
 
     // MARK: pairing
 
-    /// A `kovan://pair?...` link opened by the camera or another app. Shown to the person first; never paired silently.
+    /// A pairing code: scanned, pasted, or a `kovan://pair?...` link that another app opened. Shown to the person first; never paired silently.
     @Published var pendingLink: String?
+
+    /// The last attempt came as far as the six digits. From there on the person at the computer may have said yes, and a
+    /// failure here does not say that the computer has not kept this phone: it says yes once, and that answer can be lost.
+    private(set) var codeWasShown = false
 
     /// Starts a pairing attempt and makes any older one powerless. `done` gets the error, or nil on success
     /// (and on cancel, when nothing is shown).
@@ -81,6 +85,7 @@ final class AppModel: ObservableObject {
         let id = attempts.begin()
         mirrorShown()   // attempt A's code or network wait disappears at once
         pairingInProgress = true
+        codeWasShown = false
         pairTask = Task { [weak self] in
             guard let self else { return }
             do {
@@ -133,6 +138,7 @@ final class AppModel: ObservableObject {
             waiting: { [weak self] claim in
                 await MainActor.run {
                     guard let self, self.attempts.show(code: claim.displayCode, for: attempt) else { return }
+                    self.codeWasShown = true
                     self.mirrorShown()
                 }
             }
@@ -255,11 +261,11 @@ final class AppModel: ObservableObject {
     func handle(_ error: KovanError) {
         switch error {
         case .unauthorized:
-            unpair(reason: String(localized: "This phone is no longer paired with the Mac. Scan a new code."))
+            unpair(reason: String(localized: "This phone is no longer paired with the computer. Scan a new code."))
         case .unreachable(let why), .networkRefused(let why):
             link = .unreachable(why)
         case .notFound:
-            link = .failing(String(localized: "The Mac's server does not offer this."))
+            link = .failing(String(localized: "The computer's server does not offer this."))
         case .pairingRefused:
             link = .failing(String(localized: "Pairing refused."))
         case .server(let code, let text):

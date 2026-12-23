@@ -1,0 +1,43 @@
+# Hive-Z for Android (Kovan-Z in Turkish)
+
+The Android app, in Kotlin and Compose. Today it shows the sample hive: seven agents, the question one of them asks, and the comb. It does not connect to a computer yet.
+
+## Build and test
+
+You need a JDK 21 and an Android SDK with platform 36. Say where the SDK is with `ANDROID_HOME`, or with `sdk.dir` in `android/local.properties`.
+
+```sh
+cd android
+./gradlew testDebugUnitTest lintDebug
+./gradlew assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+These tests run on the computer, without a phone. Only the phone's own key store needs a real Android, a phone or an emulator:
+
+```sh
+./gradlew connectedDebugAndroidTest
+```
+
+Run it with the phone open and with the phone locked by a PIN: some tests need the one, some the other, and a skipped one says what it needs. On Android 12 to 14 a screen lock must be set.
+
+## The contract with the computer
+
+`contract/` in the sources has the calls, answers and words of [contract version 2](../docs/contract-v2.md). `ContractTwoTest` reads every file of [tests/contract/v2](../tests/contract/v2) and fails when a new one comes. `PhoneKeys` keeps one key for each computer in the phone's key store. No key signs on a locked phone, on any Android; `NoSignature` says what stood in the way. Nothing of this is on a screen yet.
+
+## Texts
+
+- Every text stands in `app/src/main/res/values/strings.xml` and in `values-tr/strings.xml`, in the words of the iPhone app's [catalog](../ios/KovanApp/Localizable.xcstrings). `TextsTest` fails when one is missing, is empty, takes other arguments or says it in other words, and when a sentence stands in the code. Lint fails on a missing translation too.
+- The text `language` is not shown. It says which language of the sample hive belongs to the texts on the screen.
+
+## The sample hive
+
+[sample-hive.json](../ios/KovanKit/Sources/KovanKit/Resources/sample-hive.json) is one file for both apps. A change there changes both.
+
+## Pictures
+
+`tools/pictures.py` makes the pictures and the icon out of those of the iPhone app. Its first lines say what it needs. Run it again when those change, and commit the result.
+
+## What it does not do yet
+
+No pairing, no list of real agents, no answers, no talk and no terminal. The bees stand still, and a tap on a cell does nothing.

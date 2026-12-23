@@ -3,6 +3,7 @@ what Claude Code does: the first answer counts, and whoever loses is told. The n
 
 import json
 import os
+import shlex
 import socket
 import subprocess
 import sys
@@ -96,16 +97,30 @@ os.write(1, b"\r\nALL ANSWERED"); time.sleep(300)
 '''
 
 
+BOTH = r'''
+import json, subprocess, sys, time
+hooks = []
+for command in ("one", "two"):
+    hook = subprocess.Popen(json.loads(sys.argv[1]), shell=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    hook.stdin.write(json.dumps({"hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": {"command": command}}).encode())
+    hook.stdin.close(); hooks.append((command, hook)); time.sleep(0.2)
+for command, hook in hooks:
+    said = json.loads(hook.stdout.read())["hookSpecificOutput"]["decision"]["behavior"]
+    open("log", "a").write(json.dumps([command, said]) + "\n")
+time.sleep(300)
+'''
+
+
 class Asking(test_terminal.Live):
     def setUp(self):
         super().setUp()
         self.phones = self.tmp / "phones"
 
-    def agent(self, *script, name="work", gap=0):
+    def agent(self, *script, name="work", gap=0, folder=None):
         (self.tmp / "stand_in.py").write_text(STAND_IN)
         hook = f"exec {sys.executable} -B {PROGRAM} --state-dir {self.phones} hook claude"
-        import shlex
-        return self.pane(name, "exec " + shlex.join([sys.executable, "-I", str(self.tmp / "stand_in.py"), json.dumps(hook), json.dumps(script), str(gap)]))
+        where = f"cd {folder}; " if folder else ""
+        return self.pane(name, where + "exec " + shlex.join([sys.executable, "-I", str(self.tmp / "stand_in.py"), json.dumps(hook), json.dumps(script), str(gap)]))
 
     def question(self, name="work", other=None, wait=5):
         """The question of this pane, when there is one that is not `other`."""
@@ -250,6 +265,50 @@ class Asking(test_terminal.Live):
         self.assertEqual(self.answer(who, "zz", 2)[0], 400)
         self.assertEqual(self.answer(who, q["hash"], 2, headers={})[0], 401)
         self.heard()
+
+    def test_two_agents_ask_at_once(self):
+        """Each answer reaches the agent whose card was tapped, in either order."""
+        for first in (0, 1):
+            with self.subTest(first=first):
+                names = [f"ada{first}", f"lodos{first}"]
+                agents = []
+                for name in names:   # each writes its own record
+                    folder = self.tmp / name
+                    folder.mkdir()
+                    agents.append((self.agent(bash(f"touch {name}"), name=name, folder=folder), folder))
+                cards = [self.question(name) for name in names]
+                self.assertEqual([c["command"] for c in cards], [f"touch {name}" for name in names])
+                one, other = first, 1 - first
+                self.assertEqual(self.answer(agents[one][0], cards[other]["hash"], 1), self.changed(), "the card of the other")
+                self.assertEqual(self.answer(agents[one][0], cards[one]["hash"], 2), self.SENT)
+                self.assertEqual(self.question(names[other])["hash"], cards[other]["hash"], "the other one still waits")
+                self.assertEqual(self.answer(agents[other][0], cards[other]["hash"], 1), self.SENT)
+                time.sleep(0.4)
+                took = [json.loads((folder / "log").read_text()) for _, folder in agents]
+                self.assertEqual((took[one], took[other]), (["hook", "deny"], ["hook", "allow"]))
+
+    def test_one_agent_asks_two_things_at_once(self):
+        """Claude Code can start several tools together. The older question is shown, then the other one."""
+        script = self.tmp / "both.py"
+        script.write_text(BOTH)
+        hook = f"exec {sys.executable} -B {PROGRAM} --state-dir {self.phones} hook claude"
+        who = self.pane("work", "exec " + shlex.join([sys.executable, "-I", str(script), json.dumps(hook)]))
+        end = time.monotonic() + 8
+        while time.monotonic() < end and len(self.desk().waiting) < 2:
+            time.sleep(0.05)
+        first = self.question()
+        self.assertEqual(first["hash"], next(iter(self.desk().waiting)), "a new question does not take the place of the one that is read")
+        self.assertEqual(self.question()["hash"], first["hash"], "the same one until it is answered")
+        self.assertEqual(self.answer(who, first["hash"], 2), self.SENT)
+        second = self.question(other=first["hash"])
+        self.assertEqual({first["command"], second["command"]}, {"one", "two"})
+        self.assertEqual(self.answer(who, second["hash"], 1), self.SENT)
+        time.sleep(0.4)
+        took = dict(json.loads(line) for line in (self.tmp / "log").read_text().splitlines())
+        self.assertEqual(took, {first["command"]: "deny", second["command"]: "allow"})
+
+    def desk(self):
+        return self.server.RequestHandlerClass.desk
 
     def test_the_screen_makes_no_question(self):
         self.pane("work", "printf 'Bash command\\n\\n Do you want to proceed?\\n 1. Yes\\n 2. No\\nREADY'; exec cat")

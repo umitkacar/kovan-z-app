@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import base64
-import hashlib
 import os
 import re
 import subprocess
@@ -64,8 +63,8 @@ def point(key: object) -> bytes | None:
     return data if x < P and y < P and (y * y - (x * x * x - 3 * x + B)) % P == 0 else None
 
 
-def signed_text(fingerprint: str, method: str, path: str, query: str, at: str, nonce: str, body: bytes) -> bytes:
-    return "\n".join([PURPOSE, fingerprint, method, path, query, at, nonce, hashlib.sha256(body).hexdigest()]).encode()
+def signed_text(fingerprint: str, method: str, path: str, query: str, at: str, nonce: str, digest: str) -> bytes:
+    return "\n".join([PURPOSE, fingerprint, method, path, query, at, nonce, digest]).encode()
 
 
 def verify(key: bytes, text: bytes, signature: bytes) -> bool:
@@ -98,8 +97,9 @@ class Gate:
         self.lock = threading.Lock()
         self.words: dict[str, dict[str, int]] = {}
 
-    def check(self, who: str | None, key: bytes | None, headers, method: str, target: str, body: bytes) -> int:
+    def check(self, who: str | None, key: bytes | None, headers, method: str, target: str, digest: str) -> int:
         """The time that the phone gave, in milliseconds. `target` is the request line's own, never rebuilt.
+        `digest` is the SHA-256 of the body: of what was read, or for a file what the phone says before anything is read.
         `who` is None for a claim: anybody can sign one with a key of his own, so no word is kept for it. Its code works
         only once."""
         at, nonce = headers.get("Kovan-Time", ""), headers.get("Kovan-Nonce", "")
@@ -108,7 +108,7 @@ class Gate:
         if key is None or signature is None or word is None or len(word) != 16 or not re.fullmatch(r"[0-9]{1,15}", at):
             raise Refused()
         path, _, query = target.partition("?")
-        if not verify(key, signed_text(self.fingerprint, method, path, query, at, nonce, body), signature):
+        if not verify(key, signed_text(self.fingerprint, method, path, query, at, nonce, digest), signature):
             raise Refused()
         now, given = self.clock(), int(at)
         if abs(now - given) > WINDOW_MS:

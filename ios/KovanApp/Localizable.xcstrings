@@ -18,6 +18,17 @@
         }
       }
     },
+    "%@ has finished" : {
+      "comment" : "The argument is the name of an agent",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ işini bitirdi"
+          }
+        }
+      }
+    },
     "%@ needs you" : {
       "localizations" : {
         "tr" : {
@@ -52,6 +63,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@, henüz görülmedi"
+          }
+        }
+      }
+    },
+    "%lld agents have finished" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld ajan işini bitirdi"
           }
         }
       }
@@ -347,6 +368,26 @@
         }
       }
     },
+    "A Claude Code of its own does it there. The sessions that you opened yourself are left alone." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bunu orada ayrı bir Claude Code yapar. Kendi açtığınız oturumlara dokunulmaz."
+          }
+        }
+      }
+    },
+    "A new agent is starting." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yeni bir ajan başlıyor."
+          }
+        }
+      }
+    },
     "A phone that was paired with an older version can only watch. Pair it once more." : {
       "localizations" : {
         "tr" : {
@@ -357,12 +398,34 @@
         }
       }
     },
+    "A slow walk" : {
+      "comment" : "Name of a piece of music",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gezinti"
+          }
+        }
+      }
+    },
     "A window with more than one pane can only be watched, so that no key reaches the wrong agent." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Birden çok panele bölünmüş pencere yalnız izlenir; böylece hiçbir tuş yanlış ajana gitmez."
+          }
+        }
+      }
+    },
+    "Add a photo or a file" : {
+      "comment" : "Accessibility: the paper clip beside the text field",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotoğraf ya da dosya ekle"
           }
         }
       }
@@ -437,12 +500,32 @@
         }
       }
     },
+    "Another file is on its way. Try again in a moment." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Başka bir dosya gidiyor. Biraz sonra yeniden deneyin."
+          }
+        }
+      }
+    },
     "Answer" : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Yanıtla"
+          }
+        }
+      }
+    },
+    "Answer her" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yanıt verin"
           }
         }
       }
@@ -468,12 +551,12 @@
         }
       }
     },
-    "Answer y on the Mac only if it shows this same number." : {
+    "Answer y on the computer only if it shows this same number." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mac'te yalnız bu sayının aynısını görüyorsanız y yazın."
+            "value" : "Bilgisayarda yalnız bu sayının aynısını görüyorsanız y yazın."
           }
         }
       }
@@ -624,12 +707,32 @@
         }
       }
     },
+    "Change this file?" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu dosya değiştirilsin mi?"
+          }
+        }
+      }
+    },
     "Check that both screens show the same number." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "İki ekranda aynı sayının göründüğünü kontrol edin."
+          }
+        }
+      }
+    },
+    "Claude Code asks at the computer whether it can trust this folder." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code, bilgisayarda bu klasöre güvenip güvenemeyeceğini soruyor."
           }
         }
       }
@@ -644,12 +747,32 @@
         }
       }
     },
-    "Confirm on your Mac" : {
+    "Computer unreachable" : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mac'inizde onaylayın"
+            "value" : "Bilgisayara ulaşılamıyor"
+          }
+        }
+      }
+    },
+    "Computer unreachable. Showing the last reading." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayara ulaşılamıyor. Son okuma gösteriliyor."
+          }
+        }
+      }
+    },
+    "Confirm on your computer" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayarınızda onaylayın"
           }
         }
       }
@@ -746,6 +869,16 @@
         }
       }
     },
+    "Dance for finished work" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İş bitince arı dansı"
+          }
+        }
+      }
+    },
     "Day" : {
       "comment" : "Appearance: light colours",
       "localizations" : {
@@ -753,6 +886,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gündüz"
+          }
+        }
+      }
+    },
+    "Delete" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sil"
+          }
+        }
+      }
+    },
+    "Delete this task?" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu iş silinsin mi?"
           }
         }
       }
@@ -892,12 +1045,85 @@
         }
       }
     },
+    "Evening" : {
+      "comment" : "Name of a piece of music",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Akşam"
+          }
+        }
+      }
+    },
+    "Every agent has a pitch of her own. Tap a row to hear it." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Her ajanın kendi ses perdesi vardır. Duymak için bir satıra dokunun."
+          }
+        }
+      }
+    },
+    "Every set says the same with another instrument. The silent switch of the phone counts." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Her takım aynı şeyi başka bir çalgıyla söyler. Telefonun sessiz anahtarı geçerlidir."
+          }
+        }
+      }
+    },
     "Face ID or the passcode of this phone. So a phone that somebody else picks up writes nothing on your computer." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Face ID ya da telefonun parolası. Böylece telefonunuzu başkası eline alırsa bilgisayarınıza hiçbir şey yazamaz."
+          }
+        }
+      }
+    },
+    "Feast" : {
+      "comment" : "Name of a piece of music",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Şenlik"
+          }
+        }
+      }
+    },
+    "Felt piano" : {
+      "comment" : "Name of a set of sounds",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keçe piyano"
+          }
+        }
+      }
+    },
+    "File" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dosya"
+          }
+        }
+      }
+    },
+    "Finished" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Biten"
           }
         }
       }
@@ -912,12 +1138,23 @@
         }
       }
     },
-    "Flow" : {
+    "Fit her window to this phone?" : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Akış"
+            "value" : "Penceresi bu telefona sığdırılsın mı?"
+          }
+        }
+      }
+    },
+    "Fit to phone" : {
+      "comment" : "Button in the terminal: her window on the computer gets the size of the phone",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefona sığdır"
           }
         }
       }
@@ -928,6 +1165,48 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bu telefondaki eşleştirme silinsin mi?"
+          }
+        }
+      }
+    },
+    "Give her window its old size back" : {
+      "comment" : "The same button while the window is fitted, read aloud",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pencereye eski boyutunu geri ver"
+          }
+        }
+      }
+    },
+    "Give the task" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İşi ver"
+          }
+        }
+      }
+    },
+    "Glass bell" : {
+      "comment" : "Name of a set of sounds",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cam zil"
+          }
+        }
+      }
+    },
+    "Go on with this plan?" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu planla devam edilsin mi?"
           }
         }
       }
@@ -981,6 +1260,36 @@
         }
       }
     },
+    "Her answer" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yanıtı"
+          }
+        }
+      }
+    },
+    "Her program has ended: the wings run down." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Programı kapandı: kanatları yavaşlayıp durur."
+          }
+        }
+      }
+    },
+    "Her state cannot be read: an unsure buzz." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durumu okunamıyor: kararsız bir vızıltı."
+          }
+        }
+      }
+    },
     "Her terminal shows everything." : {
       "localizations" : {
         "tr" : {
@@ -991,12 +1300,52 @@
         }
       }
     },
+    "Her window has more than one pane and keeps its size." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Penceresinde birden çok panel var, boyutu değişmiyor."
+          }
+        }
+      }
+    },
+    "Her window on the computer gets narrow too while you look, and gets its old size back when you leave. In her history there, some lines stand twice afterwards." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siz bakarken bilgisayardaki penceresi de daralır, çıktığınızda eski boyutuna döner. Oradaki geçmişinde bazı satırlar iki kez görünür."
+          }
+        }
+      }
+    },
     "Her window on the computer has changed. Open her again from the hive." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bilgisayardaki penceresi değişti. Kovandan yeniden açın."
+          }
+        }
+      }
+    },
+    "Her window was given another size on the computer. That one stays." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Penceresine bilgisayarda başka bir boyut verildi. O boyut kalıyor."
+          }
+        }
+      }
+    },
+    "Her work is finished: a glad turn and a drop of honey." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İşini bitirdi: neşeli bir dönüş ve bir damla bal."
           }
         }
       }
@@ -1043,6 +1392,39 @@
         }
       }
     },
+    "Honey" : {
+      "comment" : "Name of a piece of music",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bal"
+          }
+        }
+      }
+    },
+    "Honey drops" : {
+      "comment" : "Name of a set of sounds",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bal damlası"
+          }
+        }
+      }
+    },
+    "Honeycomb" : {
+      "comment" : "Name of a piece of music",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Petek"
+          }
+        }
+      }
+    },
     "I cannot type" : {
       "localizations" : {
         "tr" : {
@@ -1073,6 +1455,17 @@
         }
       }
     },
+    "If you said yes on the computer, this phone may be on its list all the same. Look there with: kovan-app devices" : {
+      "comment" : "After a pairing that failed when the six digits were on the screen already",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayarda evet dediyseniz bu telefon yine de onun listesinde olabilir. Orada şu komutla bakın: kovan-app devices"
+          }
+        }
+      }
+    },
     "In her words: %@" : {
       "localizations" : {
         "tr" : {
@@ -1083,12 +1476,32 @@
         }
       }
     },
+    "In this project agents work without asking you first." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu projede ajanlar size sormadan çalışır."
+          }
+        }
+      }
+    },
     "Inbox" : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gelen kutusu"
+          }
+        }
+      }
+    },
+    "Interrupts what she does now. You can write to her after it." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Şu an yaptığı işi keser. Ardından ona yazabilirsiniz."
           }
         }
       }
@@ -1113,6 +1526,16 @@
         }
       }
     },
+    "It is not certain that she stopped. Look at the terminal." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durduğu kesin değil. Terminale bakın."
+          }
+        }
+      }
+    },
     "It is not certain that your answer arrived. Look at the terminal." : {
       "localizations" : {
         "tr" : {
@@ -1123,12 +1546,52 @@
         }
       }
     },
+    "It may be too large, or not on the phone yet." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Çok büyük olabilir ya da henüz telefona inmemiştir."
+          }
+        }
+      }
+    },
     "It may have arrived. Look at the terminal before you send it again." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ulaşmış olabilir. Yeniden göndermeden önce terminale bakın."
+          }
+        }
+      }
+    },
+    "It needs a newer kovan-app. Then a task can be given from here." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daha yeni bir kovan-app gerekiyor. Sonra buradan iş verebilirsiniz."
+          }
+        }
+      }
+    },
+    "It waited for a day, so nobody began it. Give it anew if you still want it." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir gün bekledi, kimse başlamadı. Hâlâ istiyorsanız yeniden verin."
+          }
+        }
+      }
+    },
+    "Its text and her answer go from the list on the computer. Her work stays." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metni ve yanıtı bilgisayardaki listeden silinir. Yaptığı iş kalır."
           }
         }
       }
@@ -1226,22 +1689,45 @@
         }
       }
     },
-    "Mac unreachable" : {
+    "Lively" : {
+      "comment" : "How fast a piece of music is",
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mac'e ulaşılamıyor"
+            "value" : "Hareketli"
           }
         }
       }
     },
-    "Mac unreachable. Showing the last reading." : {
+    "Look at the computer: this phone does not know the reason." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mac'e ulaşılamıyor. Son okuma gösteriliyor."
+            "value" : "Bilgisayara bakın: bu telefon nedenini bilmiyor."
+          }
+        }
+      }
+    },
+    "Meadow" : {
+      "comment" : "Name of a piece of music",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Çayır"
+          }
+        }
+      }
+    },
+    "Medium" : {
+      "comment" : "How fast a piece of music is",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orta"
           }
         }
       }
@@ -1252,6 +1738,37 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Web'de daha fazla yardım"
+          }
+        }
+      }
+    },
+    "Music" : {
+      "comment" : "Settings, a switch: the song when the app opens",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Müzik"
+          }
+        }
+      }
+    },
+    "Music and sounds" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Müzik ve sesler"
+          }
+        }
+      }
+    },
+    "Music when the app opens" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uygulama açılırken müzik"
           }
         }
       }
@@ -1288,6 +1805,16 @@
         }
       }
     },
+    "New task" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yeni iş"
+          }
+        }
+      }
+    },
     "News" : {
       "comment" : "Head over the agents that are done, have ended or hold a draft: good to know, and nobody waits",
       "localizations" : {
@@ -1295,6 +1822,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Haberler"
+          }
+        }
+      }
+    },
+    "Next in line" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sırada"
           }
         }
       }
@@ -1310,12 +1847,12 @@
         }
       }
     },
-    "No KOVAN sessions on this Mac." : {
+    "No KOVAN sessions on this computer." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu Mac'te KOVAN oturumu yok."
+            "value" : "Bu bilgisayarda KOVAN oturumu yok."
           }
         }
       }
@@ -1350,6 +1887,17 @@
         }
       }
     },
+    "No music" : {
+      "comment" : "Settings, beside Music and sounds",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Müzik kapalı"
+          }
+        }
+      }
+    },
     "No reading yet" : {
       "localizations" : {
         "tr" : {
@@ -1380,6 +1928,16 @@
         }
       }
     },
+    "Nobody knows whether she got it. Look at the computer before you give it anew." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ona ulaşıp ulaşmadığı bilinmiyor. Yeniden vermeden önce bilgisayara bakın."
+          }
+        }
+      }
+    },
     "Not now" : {
       "localizations" : {
         "tr" : {
@@ -1390,12 +1948,12 @@
         }
       }
     },
-    "Not paired: the Mac said no, the code expired, or another phone used it. Run the pair command again." : {
+    "Not paired: the computer said no, the code expired, or another phone used it. Run the pair command again." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eşleştirilmedi: Mac reddetti, kodun süresi doldu ya da kodu başka bir telefon kullandı. Eşleştirme komutunu yeniden çalıştırın."
+            "value" : "Eşleştirilmedi: bilgisayar reddetti, kodun süresi doldu ya da kodu başka bir telefon kullandı. Eşleştirme komutunu yeniden çalıştırın."
           }
         }
       }
@@ -1421,6 +1979,17 @@
         }
       }
     },
+    "Not there any more" : {
+      "comment" : "After the name of a file in the talk",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artık yok"
+          }
+        }
+      }
+    },
     "Nothing needs you." : {
       "localizations" : {
         "tr" : {
@@ -1441,6 +2010,16 @@
         }
       }
     },
+    "Nothing to do" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yapılacak iş yok"
+          }
+        }
+      }
+    },
     "Nothing was sent. Something else runs there now." : {
       "localizations" : {
         "tr" : {
@@ -1457,6 +2036,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hiçbir şey gönderilmedi. Telefonun ve bilgisayarın saatleri birbirini tutmuyor."
+          }
+        }
+      }
+    },
+    "Nothing was sent. The file is not on the computer any more. Add it again." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiçbir şey gönderilmedi. Dosya artık bilgisayarda değil. Yeniden ekleyin."
           }
         }
       }
@@ -1512,12 +2101,24 @@
         }
       }
     },
-    "On the Mac, start the server, then run:" : {
+    "On its way to the computer" : {
+      "comment" : "A file is being sent",
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mac'te sunucuyu başlatın, sonra şunu çalıştırın:"
+            "value" : "Bilgisayara gidiyor"
+          }
+        }
+      }
+    },
+    "On the computer" : {
+      "comment" : "The file has arrived",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayarda"
           }
         }
       }
@@ -1532,6 +2133,16 @@
         }
       }
     },
+    "On the computer, start the server, then run:" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayarda sunucuyu başlatın, sonra şunu çalıştırın:"
+          }
+        }
+      }
+    },
     "One" : {
       "comment" : "The key 1, read aloud",
       "localizations" : {
@@ -1539,6 +2150,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bir"
+          }
+        }
+      }
+    },
+    "Only the beginning. The whole answer is in her talk." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu yalnızca başı. Yanıtın tamamı sohbetinde."
           }
         }
       }
@@ -1560,6 +2181,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Yeniden aç"
+          }
+        }
+      }
+    },
+    "Open her page" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sayfasını aç"
           }
         }
       }
@@ -1630,6 +2261,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dışarıda, size özel bir ağ olan Tailscale üzerinden bağlanır. Tailscale telefonda da bilgisayarda da açık kalsın."
+          }
+        }
+      }
+    },
+    "PDF" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDF"
+          }
+        }
+      }
+    },
+    "PDF or text" : {
+      "comment" : "Menu: choose a file to send to an agent",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PDF ya da metin"
           }
         }
       }
@@ -1734,12 +2386,44 @@
         }
       }
     },
+    "Photo" : {
+      "comment" : "Kind of a file, and its name in the talk",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotoğraf"
+          }
+        }
+      }
+    },
+    "Photos" : {
+      "comment" : "Menu: choose photos to send to an agent",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotoğraflar"
+          }
+        }
+      }
+    },
     "Privacy policy" : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gizlilik politikası"
+          }
+        }
+      }
+    },
+    "Project" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proje"
           }
         }
       }
@@ -1824,6 +2508,17 @@
         }
       }
     },
+    "Remove %@" : {
+      "comment" : "Accessibility: button at a file that waits to go with a message",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaldır: %@"
+          }
+        }
+      }
+    },
     "Right" : {
       "comment" : "Arrow key, read aloud",
       "localizations" : {
@@ -1831,6 +2526,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sağ ok"
+          }
+        }
+      }
+    },
+    "Run this command?" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu komut çalıştırılsın mı?"
           }
         }
       }
@@ -1871,6 +2576,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gönder"
+          }
+        }
+      }
+    },
+    "Send %@ again" : {
+      "comment" : "Accessibility: button at a file that did not arrive",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yeniden gönder: %@"
+          }
+        }
+      }
+    },
+    "Send again" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yeniden gönder"
           }
         }
       }
@@ -1916,6 +2642,46 @@
         }
       }
     },
+    "She asks you something" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Size bir şey soruyor"
+          }
+        }
+      }
+    },
+    "She can only be stopped in the terminal now." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Şu anda yalnız terminalden durdurulabilir."
+          }
+        }
+      }
+    },
+    "She ended before the task was over. Look at the computer." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İş bitmeden kapandı. Bilgisayara bakın."
+          }
+        }
+      }
+    },
+    "She has begun already." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buna başlandı bile."
+          }
+        }
+      }
+    },
     "She has ended. Nothing was sent." : {
       "localizations" : {
         "tr" : {
@@ -1936,6 +2702,16 @@
         }
       }
     },
+    "She is at work: a lively buzz." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İşinin başında: canlı bir vızıltı."
+          }
+        }
+      }
+    },
     "She is thinking" : {
       "comment" : "The agent works, without a tool in hand yet",
       "localizations" : {
@@ -1943,6 +2719,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Düşünüyor"
+          }
+        }
+      }
+    },
+    "She needs your yes or an answer: two buzzes that rise." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Onayınızı ya da yanıtınızı bekliyor: yükselen iki vızıltı."
+          }
+        }
+      }
+    },
+    "She rests and is ready for new work: a calm hum." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dinleniyor, yeni işe hazır: sakin bir vızıltı."
           }
         }
       }
@@ -1963,6 +2759,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bu konuda size bir daha sormaz."
+          }
+        }
+      }
+    },
+    "She works on something else. This comes next." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Başka bir işte çalışıyor. Sıra buna gelecek."
           }
         }
       }
@@ -2020,12 +2826,33 @@
         }
       }
     },
+    "Slow" : {
+      "comment" : "How fast a piece of music is",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yavaş"
+          }
+        }
+      }
+    },
     "Some items may be missing. Pull to refresh." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bazı öğeler eksik olabilir. Yenilemek için aşağı çekin."
+          }
+        }
+      }
+    },
+    "Somebody is writing at the computer. It begins when that is sent." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayarda biri yazıyor. O gönderilince başlar."
           }
         }
       }
@@ -2092,12 +2919,43 @@
         }
       }
     },
+    "Stop" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durdur"
+          }
+        }
+      }
+    },
     "Stop reading" : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Okumayı durdur"
+          }
+        }
+      }
+    },
+    "Stopping…" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durduruluyor…"
+          }
+        }
+      }
+    },
+    "Sunrise" : {
+      "comment" : "Name of a piece of music",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gün doğumu"
           }
         }
       }
@@ -2124,6 +2982,16 @@
         }
       }
     },
+    "Take it back" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geri al"
+          }
+        }
+      }
+    },
     "Talk" : {
       "comment" : "Side of an agent's page: write to the agent and read the answers",
       "localizations" : {
@@ -2131,6 +2999,37 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Konuş"
+          }
+        }
+      }
+    },
+    "Tap sounds" : {
+      "comment" : "Settings, a switch: a soft sound under the finger",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dokunma sesleri"
+          }
+        }
+      }
+    },
+    "Task" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İş"
+          }
+        }
+      }
+    },
+    "Tasks" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İşler"
           }
         }
       }
@@ -2146,12 +3045,33 @@
         }
       }
     },
-    "The Mac's server does not offer this." : {
+    "Text file" : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mac'teki sunucu bunu sunmuyor."
+            "value" : "Metin dosyası"
+          }
+        }
+      }
+    },
+    "The agent reads this file. Send only files whose origin you know." : {
+      "comment" : "Shown while a PDF or a text file goes with the next message",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajan bu dosyayı okur. Yalnızca nereden geldiğini bildiğiniz dosyaları gönderin."
+          }
+        }
+      }
+    },
+    "The agents for tasks are all busy. This one waits for a free place." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İş yapan ajanların hepsi meşgul. Bu, boş bir yer bekliyor."
           }
         }
       }
@@ -2176,6 +3096,16 @@
         }
       }
     },
+    "The clocks of the phone and the computer are too far apart." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefonun ve bilgisayarın saatleri birbirinden çok farklı."
+          }
+        }
+      }
+    },
     "The clocks of the phone and the computer are too far apart. Nothing was sent." : {
       "localizations" : {
         "tr" : {
@@ -2186,12 +3116,93 @@
         }
       }
     },
+    "The computer cannot take this text." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar bu metni alamıyor."
+          }
+        }
+      }
+    },
+    "The computer cannot tell whether agents ask you first in this project." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu projede ajanların önce size sorup sormadığını bilgisayar bilemiyor."
+          }
+        }
+      }
+    },
+    "The computer did not allow it any more when its turn came." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sırası geldiğinde bilgisayar buna artık izin vermedi."
+          }
+        }
+      }
+    },
     "The computer did not answer, or it is not the one from this code. Check that the server window is open and that both are on the same network. Then run the pair command again and scan the new code." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bilgisayar yanıt vermedi ya da bu koddaki bilgisayar değil. Sunucu penceresinin açık olduğunu ve ikisinin aynı ağda bulunduğunu kontrol edin. Sonra eşleştirme komutunu yeniden çalıştırıp yeni kodu okutun."
+          }
+        }
+      }
+    },
+    "The computer did not answer. Look again in a moment." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar yanıt vermedi. Biraz sonra yeniden bakın."
+          }
+        }
+      }
+    },
+    "The computer did not answer. Sending again is safe: it is one task only." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar yanıt vermedi. Yeniden göndermek güvenli: tek iş olur."
+          }
+        }
+      }
+    },
+    "The computer did not change the size of her window." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar, penceresinin boyutunu değiştirmedi."
+          }
+        }
+      }
+    },
+    "The computer did not take it." : {
+      "comment" : "A file",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar kabul etmedi."
+          }
+        }
+      }
+    },
+    "The computer does not allow it from this phone." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar buna bu telefondan izin vermiyor."
           }
         }
       }
@@ -2237,12 +3248,83 @@
         }
       }
     },
+    "The computer has no room for it." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayarda bunun için yer yok."
+          }
+        }
+      }
+    },
     "The computer has taken this phone off its list." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bilgisayar bu telefonu listesinden çıkardı."
+          }
+        }
+      }
+    },
+    "The computer is not ready for tasks" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar işlere hazır değil"
+          }
+        }
+      }
+    },
+    "The computer keeps the text of your tasks." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İşlerinizin metni bilgisayarınızda durur."
+          }
+        }
+      }
+    },
+    "The computer takes photos, PDF and text only." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar yalnızca fotoğraf, PDF ve metin alır."
+          }
+        }
+      }
+    },
+    "The computer's server does not offer this." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayardaki sunucu bunu sunmuyor."
+          }
+        }
+      }
+    },
+    "The file did not arrive whole. Try again." : {
+      "comment" : "A file",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dosya eksik ulaştı. Yeniden deneyin."
+          }
+        }
+      }
+    },
+    "The hive calls when an agent needs you" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir ajan sizi beklediğinde kovan seslensin"
           }
         }
       }
@@ -2367,12 +3449,33 @@
         }
       }
     },
-    "The phone then trusts only that Mac's certificate." : {
+    "The phone stays paired with the computer from before." : {
+      "comment" : "After a new pairing that failed on a phone that is paired already",
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Telefon bundan sonra yalnız o Mac'in sertifikasına güvenir."
+            "value" : "Telefonun önceki bilgisayarla eşleştirmesi duruyor."
+          }
+        }
+      }
+    },
+    "The phone then trusts only that computer's certificate." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefon bundan sonra yalnız o bilgisayarın sertifikasına güvenir."
+          }
+        }
+      }
+    },
+    "The photo still held its place, so it was not sent." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotoğrafta çekildiği yer kalmış; bu yüzden gönderilmedi."
           }
         }
       }
@@ -2407,6 +3510,16 @@
         }
       }
     },
+    "The task" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İş"
+          }
+        }
+      }
+    },
     "Then pull the hive down. The app also tries again by itself every few seconds." : {
       "localizations" : {
         "tr" : {
@@ -2433,6 +3546,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bu komutun tamamı telefona gelmedi. İzin yalnız bilgisayarda verilebilir."
+          }
+        }
+      }
+    },
+    "This file cannot be read" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu dosya okunamıyor"
+          }
+        }
+      }
+    },
+    "This file is too large." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu dosya çok büyük."
+          }
+        }
+      }
+    },
+    "This file is too large. At most %@ can be sent." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu dosya çok büyük. En çok %@ gönderilebilir."
+          }
+        }
+      }
+    },
+    "This folder is not there any more." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu klasör artık yerinde değil."
           }
         }
       }
@@ -2467,12 +3620,12 @@
         }
       }
     },
-    "This phone is no longer paired with the Mac. Scan a new code." : {
+    "This phone is no longer paired with the computer. Scan a new code." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu telefonun Mac ile eşleştirmesi kalktı. Yeni bir kod okutun."
+            "value" : "Bu telefonun bilgisayarla eşleştirmesi kalktı. Yeni bir kod okutun."
           }
         }
       }
@@ -2549,12 +3702,32 @@
         }
       }
     },
-    "To cut this phone off on the Mac as well, run `kovan-app revoke` there." : {
+    "To cut this phone off on the computer as well, run `kovan-app revoke` there." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu telefonun erişimini Mac'te de kesmek için orada `kovan-app revoke` çalıştırın."
+            "value" : "Bu telefonun erişimini bilgisayarda da kesmek için orada `kovan-app revoke` çalıştırın."
+          }
+        }
+      }
+    },
+    "Too many tasks are open. Take some back, or wait until some are finished." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Çok fazla açık iş var. Birkaçını geri alın ya da bazılarının bitmesini bekleyin."
+          }
+        }
+      }
+    },
+    "Touch a piece to hear it. The one with the mark plays once when the app opens." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dinlemek için bir parçaya dokunun. İşaretli olan, uygulama açılırken bir kez çalar."
           }
         }
       }
@@ -2617,6 +3790,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Yukarı ok"
+          }
+        }
+      }
+    },
+    "Use %@?" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ kullanılsın mı?"
           }
         }
       }
@@ -2736,12 +3919,42 @@
         }
       }
     },
+    "What shall be done?" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne yapılsın?"
+          }
+        }
+      }
+    },
+    "What the bees say" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arılar ne diyor"
+          }
+        }
+      }
+    },
     "When an agent has a question, the queen brings her here." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bir ajan size soru sorduğunda kraliçe onu buraya getirir."
+          }
+        }
+      }
+    },
+    "When an agent has finished, the bees dance under fireworks. Not with Reduce Motion or in Low Power Mode." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir ajan işini bitirince arılar havai fişekler altında dans eder. Hareketi Azalt açıkken ve Düşük Güç Modu'nda etmezler."
           }
         }
       }
@@ -2756,16 +3969,6 @@
         }
       }
     },
-    "While the app is open, the hive calls when an agent needs you. The silent switch of the phone counts." : {
-      "localizations" : {
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Uygulama açıkken, bir ajan sizi beklediğinde kovan seslenir. Telefonun sessiz anahtarı geçerlidir."
-          }
-        }
-      }
-    },
     "Wi-Fi" : {
       "localizations" : {
         "tr" : {
@@ -2776,12 +3979,65 @@
         }
       }
     },
+    "Wings" : {
+      "comment" : "Name of a set of sounds",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kanat"
+          }
+        }
+      }
+    },
+    "Wood" : {
+      "comment" : "Name of a set of sounds",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ahşap"
+          }
+        }
+      }
+    },
+    "Write one sentence to go with it" : {
+      "comment" : "Placeholder of the text field while a file waits for words",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yanına bir cümle yazın"
+          }
+        }
+      }
+    },
+    "Write one sentence, choose a project, and an agent begins." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir cümle yazın, projeyi seçin; bir ajan başlasın."
+          }
+        }
+      }
+    },
     "Write the first words." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "İlk sözü siz yazın."
+          }
+        }
+      }
+    },
+    "Write this file?" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu dosya yazılsın mı?"
           }
         }
       }
@@ -3243,6 +4499,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gelen"
+          }
+        }
+      }
+    },
+    "task.waiting" : {
+      "comment" : "State of a task that no agent has begun",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "in line"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sırada"
           }
         }
       }

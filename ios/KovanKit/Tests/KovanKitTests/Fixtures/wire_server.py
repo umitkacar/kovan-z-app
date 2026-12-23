@@ -14,7 +14,7 @@ TOKEN = "tok-123"
 CODE = "A" * 43
 DENY_CODE = "D" * 43
 CLAIM = "C" * 43
-MODE = {"slow_sessions": False}
+MODE = {"slow_sessions": False, "drops": 0}
 codes = {CODE: {"claim": None, "polls": 0, "deny": False, "done": False},
          DENY_CODE: {"claim": None, "polls": 0, "deny": True, "done": False}}
 
@@ -68,6 +68,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.reply(202, {"version": 1, "status": "waiting", "claim": CLAIM, "confirm_code": "482913"})
         if body.get("claim") != state["claim"] or state["claim"] is None:
             return self.reply(403, {"version": 1, "error": "pairing_refused"})
+        if MODE["drops"] > 0:   # the line breaks before an answer
+            MODE["drops"] -= 1
+            self.close_connection = True
+            self.connection.close()
+            return
         state["polls"] += 1
         if state["deny"]:
             state["done"] = True
@@ -113,6 +118,9 @@ def main():
     cert, key, portfile = sys.argv[1:4]
     port = int(sys.argv[4]) if len(sys.argv) > 4 else 0
     MODE["slow_sessions"] = len(sys.argv) > 5 and sys.argv[5] == "slow-sessions"
+    MODE["drops"] = {"drops-two": 2, "drops-all": 99}.get(sys.argv[5] if len(sys.argv) > 5 else "", 0)
+    if len(sys.argv) > 5 and sys.argv[5] == "claimed":   # the same computer, back again
+        codes[CODE]["claim"] = CLAIM
     http.server.ThreadingHTTPServer.allow_reuse_address = True
     server = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)

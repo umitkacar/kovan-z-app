@@ -54,7 +54,7 @@ struct PreviewView: View {
                 case KovanError.notFound:
                     problem = String(localized: "This pane is gone.")
                 case KovanError.unreachable, KovanError.networkRefused:
-                    problem = String(localized: "Mac unreachable. Showing the last reading.")
+                    problem = String(localized: "Computer unreachable. Showing the last reading.")
                 case let failure as KovanError:
                     model.handle(failure)
                     problem = String(localized: "Could not read the pane.")

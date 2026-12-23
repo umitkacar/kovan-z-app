@@ -19,9 +19,12 @@ struct TalkScreen: View {
     @StateObject private var voice = TalkVoice()
     /// Her question, answered here. The one of the hive follows the queen, who may bring another agent.
     @StateObject private var answering = Answering()
+    @StateObject private var stopping = Stopping()
     @Environment(\.scenePhase) private var scene
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var writing: Bool
+    @State private var choosesPhotos = false
+    @State private var choosesFiles = false
     /// The person reads the end. New words then come into view by themselves; else a button leads there.
     @State private var following = true
     @State private var placed = false
@@ -67,7 +70,13 @@ struct TalkScreen: View {
                     if case .broken = room.phase, let time = room.readAt { StaleNote(time: time) }
                     if room.notSaved { NotSavedNote() }
                     if voice.reading != nil { ReadingNote(stop: voice.stop) }
-                    TalkField(draft: $room.draft, gate: room.gate, ready: room.canSend, focus: $writing) {
+                    if room.gate == .open, !room.files.isEmpty {
+                        FileTray(files: room.files, limits: room.limits, canRetry: room.canRetry, retry: { id in Task { await room.retry(id) } },
+                                 remove: { id in Task { await room.detach(id) } })
+                    }
+                    TalkField(draft: $room.draft, gate: room.gate, ready: room.canSend, focus: $writing, takesFiles: room.limits != nil,
+                              places: room.placesLeft, hasFiles: !room.files.isEmpty, choosePhotos: { choosesPhotos = true },
+                              chooseFiles: { choosesFiles = true }) {
                         following = true
                         Task { await room.send() }
                     }
@@ -75,9 +84,14 @@ struct TalkScreen: View {
             }
         }
         .background(Theme.background.ignoresSafeArea())
+        .modifier(FilePicking(photos: $choosesPhotos, documents: $choosesFiles, places: room.placesLeft) { data, name, isPhoto in
+            await room.attach(data, name: name, isPhoto: isPhoto)
+        })
         .sensoryFeedback(.success, trigger: room.fate) { $0 != .sent && $1 == .sent }
         .sensoryFeedback(.error, trigger: room.fate) { _, now in if case .failed = now { return true } else { return false } }
         .sounds(room.fate)
+        .sounds(stopping.phase)
+        .onChange(of: reach?.turn, initial: true) { _, turn in stopping.show(turn) }
         .onChange(of: Her(reach: reach, state: pane?.state), initial: true) { _, her in room.update(reach: her.reach, state: her.state) }
         .onChange(of: Asked(question: asked, isCertain: room.phase == .ready), initial: true) { _, now in
             answering.show(now.question, of: agent, isCertain: now.isCertain)
@@ -124,9 +138,12 @@ struct TalkScreen: View {
                         .padding(.top, -14)
                     }
                 }
-                if let activity = room.activity { NowLine(activity: activity).transition(.opacity) }
+                if let activity = room.activity {
+                    NowLine(activity: activity, stopping: stopping, stop: { Task { await stopping.stop(agent, from: source) } }, openTerminal: openTerminal)
+                        .transition(.opacity)
+                }
                 if let message = room.outgoing, let fate = room.fate {
-                    OutgoingWords(text: message.text, fate: fate, takeBack: room.takeBack, openTerminal: openTerminal)
+                    OutgoingWords(text: message.text, files: message.files ?? [], fate: fate, takeBack: room.takeBack, openTerminal: openTerminal)
                 }
                 if room.gate == .question {
                     if let question = onCard {
@@ -278,6 +295,7 @@ private struct TalkRow: View {
         case .text(let text, let cut):
             VStack(alignment: .leading, spacing: 6) {
                 if item.who == .me { MyWords(text: text) } else { TalkBlocks(text) }
+                if !item.files.isEmpty { SentFiles(files: item.files.map { .init(name: $0.name, kind: $0.kind) }) }
                 if cut { small(Text("The rest is too long for the phone. It is on the computer.")) }
             }
         case .work(let work):
@@ -297,7 +315,7 @@ private struct StaleNote: View {
     let time: Date
 
     var body: some View {
-        Label("The computer does not answer. As of \(time.timeText(.shortened)).", systemImage: "wifi.exclamationmark")
+        Label("The computer does not answer. As of \(time.momentText(.shortened)).", systemImage: "wifi.exclamationmark")
             .modifier(SmallNote())
     }
 }

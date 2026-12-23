@@ -21,9 +21,13 @@ import struct
 import subprocess
 import sys
 import termios
+import threading
 import time
 import tty
 from collections import deque
+
+from . import fit
+from .fit import Fit
 
 COLUMNS, ROWS = (20, 500), (5, 300)
 MESSAGE_MAX = 65_536
@@ -35,6 +39,7 @@ SILENT_S = 15
 LEAVE_S = 60            # the longest that KOVAN may still type what it has already taken
 LATE_MS = 2_000
 LOOK_S = 1.0
+FIT_REST_S = 20         # somebody who only looks at another app for a moment finds the window as it was
 LEAVE = b"\x1d"         # ends KOVAN's view
 SEEN, UNSEEN = b"\x1b[1t", b"\x1b[2t"   # the words of KOVAN's --sight
 PRESENT = b"\x1b]5682;present\x1b\\"    # and its answer to the first: the picture of now stands before this
@@ -304,10 +309,16 @@ class Terminal:
     - same: () -> None or raises Ended; whether it is still that agent. Asked behind the first byte of the view, because
       by then the view has bound itself to whoever runs there. No key goes before.
     - pane: () -> (columns, rows) or None, the size of the pane now.
-    - listed: () -> whether the phone is still on the list."""
+    - listed: () -> whether the phone is still on the list.
+    - older: () -> ends what this phone still has here from a line that broke, before it wants the size again.
+    - fit: a fit.Fit for this pane, or None: her window gets the size of the phone, on demand."""
 
     def __init__(self, sock: ssl.SSLSocket, skew_ms: int, size: tuple[int, int] | None, open, same, pane, listed,
-                 clock=lambda: int(time.time() * 1000)):
+                 clock=lambda: int(time.time() * 1000), fit: Fit | None = None,
+                 older=lambda: None):
+        self.older, self.is_cut, self.over = older, False, threading.Event()
+        self.fit, self.fitted = fit, None   # None: nothing to tell; else (on, why)
+        self.unseen: float | None = None    # since when nobody looks
         self.sock, self.skew, self.asked = sock, skew_ms, size
         self.open, self.same, self.pane, self.listed, self.clock = open, same, pane, listed, clock
         self.to_phone, self.typed = bytearray(), Typed(clock)
@@ -316,6 +327,11 @@ class Terminal:
         self.bound = False
         self.tail, self.waits = b"", None   # the end of what was sent, and since when KOVAN owes an answer
         self.heard = time.monotonic()
+
+    def cut(self, wait_s: float = 4.0) -> None:
+        """Ends it from another thread, with the way back of the window."""
+        self.is_cut = True
+        self.over.wait(wait_s)
 
     def tell(self, **words) -> None:
         self.to_phone += frame(TEXT, json.dumps(words, separators=(",", ":")).encode())
@@ -348,6 +364,9 @@ class Terminal:
         except (OSError, ssl.SSLError):
             pass   # the phone is gone
         finally:
+            if self.fit:
+                self.fit.end()
+            self.over.set()
             if view:
                 view.close()
 
@@ -389,10 +408,14 @@ class Terminal:
             listens = len(self.typed) < TYPED_MAX
             if not listens:
                 self.heard = now   # its signs of life wait outside, behind a very long paste
-            if now - self.heard > SILENT_S:
+            if now - self.heard > SILENT_S or self.is_cut:
                 return None
-            if now >= look:
+            if self.fit and self.fit.on and self.unseen is not None and now - self.unseen > FIT_REST_S:
+                self.unfit("unseen")
+            if now >= look or self.fitted:
                 look = now + LOOK_S
+                if self.fit and self.fit.on and (why := self.fit.lost()):
+                    self.unfit(why)
                 if not self.listed():
                     return "revoked"
                 size = self.pane()
@@ -401,6 +424,10 @@ class Terminal:
                     self.tell(t="pane", columns=size[0], rows=size[1])
                     if follows:
                         view.size(*size)
+                if self.fitted:
+                    on, why = self.fitted
+                    self.tell(t="fitted", on=on, **({"why": why} if why else {}))
+                    self.fitted = None
             hungry = len(self.to_phone) < WAITING_MAX and self.sent - self.drawn < UNDRAWN_MAX
             keys = self.typed.next()
             if keys is None:
@@ -457,7 +484,7 @@ class Terminal:
             if not self.sent and pane:   # KOVAN checks everything before its first byte
                 self.same()
                 self.bound = True
-                self.tell(t="open", columns=pane[0], rows=pane[1])
+                self.tell(t="open", columns=pane[0], rows=pane[1], fits=self.fit is not None and self.fit.possible())
             self.sent += len(data)
             self.to_phone += frame(BINARY, data)
             seen = self.tail + data
@@ -501,8 +528,27 @@ class Terminal:
             view.size(*self.asked)
         elif kind == "seen" and isinstance(said.get("seen"), bool):
             self.typed.looks(said["seen"])
+            self.unseen = None if said["seen"] else self.unseen or time.monotonic()
+        elif kind == "fit":
+            self.refit(said)
         elif kind == "drawn" and type(said.get("bytes")) is int and self.drawn <= said["bytes"] <= self.sent:
             self.drawn = said["bytes"]
+
+    def refit(self, said: dict) -> None:
+        if self.fit is None or ("columns" not in said and "rows" not in said):
+            return self.unfit()
+        try:
+            if not self.fit.on:
+                self.older()
+            self.fit.begin(said.get("columns"), said.get("rows"))
+            self.fitted = True, None
+        except fit.Refused as refused:
+            self.fitted = False, str(refused)
+
+    def unfit(self, why: str | None = None) -> None:
+        if self.fit:
+            self.fit.end()
+        self.fitted = False, why
 
     def flush(self, view: View) -> None:
         """What has begun goes out."""

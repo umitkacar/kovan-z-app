@@ -2,6 +2,11 @@ import Foundation
 
 /// Everything the screens need, wherever it comes from: a computer, or the sample hive.
 public protocol AgentSource: Sendable {
+    /// Prepared agents, for a person without a computer. The app says so on every page.
+    var isSample: Bool { get }
+    /// Where the drafts and the messages on their way are kept.
+    var memory: TalkMemory { get }
+
     /// One reading of all agents.
     func read() async throws -> AgentReading
     /// The same in two parts, each with its own error: a failed list never hides an inbox that arrived.
@@ -45,6 +50,9 @@ public protocol AgentSource: Sendable {
 public typealias ReadingParts = (sessions: Result<[SessionGroup], KovanError>, inbox: Result<InboxReport, KovanError>)
 
 extension AgentSource {
+    public var isSample: Bool { false }
+    public var memory: TalkMemory { .standard() }
+
     public func say(_ text: String, to agent: AgentID, id: UUID, files: [UUID]) async -> SayResult {
         files.isEmpty ? await say(text, to: agent, id: id) : .noFile
     }

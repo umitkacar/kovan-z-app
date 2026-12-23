@@ -66,7 +66,7 @@ def _hardware(router: str) -> str | None:
 
 def network_of(host: str) -> str | None:
     """Which network an address of this computer is in: its router, by address and by hardware. None: not known now.
-    Many homes have a router at 192.168.1.1, so its address alone says nothing."""
+    Many homes have a router at 192.168.0.1, so its address alone says nothing."""
     near = [router for router in _routers() if router.split(".")[:2] == host.split(".")[:2] and is_home(router)]
     near.sort(key=lambda router: router.split(".")[:3] != host.split(".")[:3])
     hardware = _hardware(near[0]) if near else None

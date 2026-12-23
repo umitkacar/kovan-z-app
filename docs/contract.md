@@ -68,7 +68,7 @@ Every successful `GET` returns:
 
 - `version`: this contract's version, `1`. The app refuses a response whose `version` it does not know and shows "Unexpected reply" with the version it got. It never guesses.
 - `captured_ms`: when the server answered, in Unix epoch milliseconds (KOVAN's convention).
-- `addresses` (only when there is one that a phone can use): where this computer answers now, `[{"host": "192.168.1.20", "port": 8765}, ...]`, in this version and in version 2. The certificate is the same at each. An answer without it says nothing about addresses.
+- `addresses` (only when there is one that a phone can use): where this computer answers now, `[{"host": "192.168.0.20", "port": 8765}, ...]`, in this version and in version 2. The certificate is the same at each. An answer without it says nothing about addresses.
 - `data`: KOVAN's output. Its shape is KOVAN's for that command, including KOVAN's own `version`/`schema` fields where present.
 
 ## Endpoints

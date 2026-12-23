@@ -402,6 +402,10 @@ class ClaudeCode(test_terminal.Live):
         self.assertIn(self.status(), [[s] for s in status], self.tmux("capture-pane", "-p", "-t", "work"))
         time.sleep(0.7)
 
+    def asks_first(self):
+        """Some versions begin with a question of their own, and not every one says so in her note."""
+        return self.status() == ["waiting"] or "auto mode your default" in self.tmux("capture-pane", "-p", "-t", "work")
+
     def start(self, **settings):
         api = ThreadingHTTPServer(("127.0.0.1", 0), Api)
         threading.Thread(target=api.serve_forever, daemon=True).start()
@@ -432,7 +436,7 @@ class ClaudeCode(test_terminal.Live):
         def talk(**more):
             query = "&".join(f"{k}={v}" for k, v in sorted({"pin": who[0], "process": who[1], **more}.items()))
             return self.phone.ask("GET", f"/v2/talk?{query}")
-        if self.status() == ["waiting"]:   # some versions begin with a question of their own
+        if self.asks_first():
             self.assertEqual(tell("hello")[1].get("why"), "question")
             self.tmux("send-keys", "-t", "work", "Escape")
             self.until("idle")
@@ -458,7 +462,7 @@ class ClaudeCode(test_terminal.Live):
 
     def test_she_stops_and_goes_on_with_the_next_message(self):
         who, _ = self.start()
-        if self.status() == ["waiting"]:
+        if self.asks_first():
             self.tmux("send-keys", "-t", "work", "Escape")
             self.until("idle")
 
@@ -482,7 +486,7 @@ class ClaudeCode(test_terminal.Live):
         program = Path(__file__).parent.parent / "server" / "kovan-app"
         command = f"{sys.executable} -B {program} --state-dir {self.tmp}/phones hook claude"
         who, work = self.start(**ask.settings(command))
-        if self.status() == ["waiting"]:
+        if self.asks_first():
             self.tmux("send-keys", "-t", "work", "Escape")
             self.until("idle")
 

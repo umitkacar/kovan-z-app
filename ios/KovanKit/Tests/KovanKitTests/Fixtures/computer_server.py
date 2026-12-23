@@ -40,7 +40,7 @@ def reply(method, target, head, body):
         words.add(head["kovan-nonce"])
     if path == "/v2/agents":
         r = vector("agents")["reply"]; port = int(open(port_file).read())
-        return r["status"], {**r["body"], "addresses": [{"host": "192.168.1.20", "port": port}, {"host": "100.64.0.7", "port": port}, {"host": "8.8.8.8", "port": port}]}
+        return r["status"], {**r["body"], "addresses": [{"host": "192.168.0.20", "port": port}, {"host": "100.64.0.7", "port": port}, {"host": "8.8.8.8", "port": port}]}
     if path == "/v2/talk":
         if q["pin"] in ("changed", "agent-ended"): r = vector(q["pin"])["reply"]; return r["status"], r["body"]
         r = vector("talk")["reply"]; r["body"]["data"]["source"] = query; return r["status"], r["body"]

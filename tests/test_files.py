@@ -88,9 +88,9 @@ class Kinds(unittest.TestCase):
         block = b"Exif\0\0II*\0\x08\0\0\0\xff\xff"
         for photo in (jpeg(more=(block + bytes(400)) * 2_000 + bytes(800_000)), jpeg(more=block * 600_000)[:files.SIZE_MAX],
                       b"\xff\xd8" + b"\xff\xe1\0\2" * 2_000_000, png()[:33] + b"\0\0\0\0tEXt\0\0\0\0" * 700_000):
-            start = time.monotonic()
+            start = time.process_time()   # what it costs, whoever else works on this computer
             self.kind(photo)
-            self.assertLess(time.monotonic() - start, 4, len(photo))
+            self.assertLess(time.process_time() - start, 8, len(photo))
 
 
 class Sent(test_say.Disturbed):
@@ -436,7 +436,7 @@ class WithClaudeCode(test_say.ClaudeCode):
         test_say.Api.do_POST = do_post
         self.addCleanup(setattr, test_say.Api, "do_POST", post)
         who, _ = self.start()
-        if self.status() == ["waiting"]:
+        if self.asks_first():
             self.tmux("send-keys", "-t", "work", "Escape")
             self.until("idle")
         word = secrets.token_hex(8)

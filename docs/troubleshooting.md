@@ -27,9 +27,10 @@
 | You see | What it means | What to do |
 |---|---|---|
 | `command not found: kovan-app` | This window does not know the short name yet. | Open a new terminal window, or do [step 1](start.md#1-get-the-small-server) again. |
+| `kovan not found: pass --kovan /absolute/path/to/kovan` | The KOVAN installer leaves your PATH alone, so the server does not find it. | `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc`, then a new window. Or add `--kovan` with the path the installer printed. |
 | `needs Python 3.11+ built with OpenSSL` | This is the old Python that comes with macOS. | `brew install python`, then a new terminal window. |
 | `no Tailscale address found` | Tailscale is off. | Start Tailscale, or add `--host` with the computer's own address. |
-| `only a private IPv4 address` | `--host` names an address that the whole internet could reach. | Use the address in your own network, such as `192.168.1.20`. |
+| `only a private IPv4 address` | `--host` names an address that the whole internet could reach. | Use the address in your own network, such as `192.168.0.20`. |
 | `is no address of this computer for the moment` | The computer has left that network, or Tailscale is off. | Nothing. The address opens again by itself when it is back. Phones that are paired stay paired. If the computer has a new address for good and there is no Tailscale, pair once more. |
 | `runs already with this state folder` | `serve` runs in another window. | Use that one, or stop it there with Ctrl-C. |
 | ``start `kovan-app serve` first`` | `pair` needs the server. | Start `kovan-app serve -L kovan` in another window. |

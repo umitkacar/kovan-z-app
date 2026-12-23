@@ -23,6 +23,31 @@ final class SampleSourceTests: XCTestCase {
         page.items.compactMap { if case .text(let text, _) = $0.body { return text } else { return nil } }
     }
 
+    /// A draft from the sample must never stand among the real talks, and a new visit begins without the old one.
+    func testTheSampleKeepsItsTalksApart() async throws {
+        let first = try source(), second = try source()
+        defer { [first, second].forEach { _ = $0.memory.clear() } }
+        XCTAssertTrue(first.isSample)
+        XCTAssertNotEqual(first.memory.folder, TalkMemory.standard().folder)
+        XCTAssertNotEqual(first.memory.folder, second.memory.folder)
+        XCTAssertTrue(first.memory.save(.init(draft: "a try"), for: "sample.x"))
+        XCTAssertEqual(try first.memory.load("sample.x").draft, "a try")
+        XCTAssertEqual(try second.memory.load("sample.x").draft, "")
+        XCTAssertTrue(first.memory.clear())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: first.memory.folder.path), "nothing stays when the visitor goes")
+    }
+
+    func testARealComputerIsNoSample() {
+        struct Real: AgentSource {
+            func read() async throws -> AgentReading { AgentReading(sessions: [], inbox: nil) }
+            func talk(with agent: AgentID, _ part: TalkPart) async throws -> TalkPage { throw TalkError.noTalk }
+            func say(_ text: String, to agent: AgentID, id: UUID) async -> SayResult { .noAnswer }
+            func terminal(of agent: AgentID, size: TerminalSize, asShell: Bool) async throws -> any TerminalLink { throw KovanError.notFound }
+        }
+        XCTAssertFalse(Real().isSample)
+        XCTAssertEqual(Real().memory.folder, TalkMemory.standard().folder)
+    }
+
     func testTheHiveShowsSevenAgentsThatCanBeReached() async throws {
         let reading = try await source().read()
         let panes = try XCTUnwrap(reading.sessions.first).panes

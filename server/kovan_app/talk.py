@@ -122,6 +122,9 @@ def turn(process: str, home: Path | None = None) -> str | None:
         raise NoTalk from None
 
 
+HEAD_MAX = 65_536   # of the first line, when it is longer
+
+
 def page(path: Path | None, session: str, after: str | None = None, before: str | None = None) -> dict:
     if path is None:   # with the first word comes a file, and that is another source
         source = hashlib.sha256(session.encode()).hexdigest()[:16]
@@ -133,7 +136,11 @@ def page(path: Path | None, session: str, after: str | None = None, before: str 
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid():
             raise NoTalk
-        source = hashlib.sha256(f"{session} {info.st_dev} {info.st_ino}".encode()).hexdigest()[:16]
+        # The number of a file alone is no name: Linux gives that of a deleted one to the next. A record only grows, so what
+        # it begins with is its own.
+        head = file.read(HEAD_MAX)
+        head = head[:head.find(b"\n") + 1] if b"\n" in head or len(head) < HEAD_MAX else head
+        source = hashlib.sha256(f"{session} {info.st_dev} {info.st_ino} ".encode() + head).hexdigest()[:16]
         if after is not None:
             place = CURSOR.fullmatch(after)
             if not place or place[1] != source:

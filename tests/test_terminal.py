@@ -12,6 +12,7 @@ import os
 import re
 import secrets
 import select
+import shutil
 import socket
 import ssl
 import struct
@@ -594,7 +595,7 @@ class LiveTerminal(Live):
         (self.tmp / "claude.c").write_text("""#include <stdio.h>
 int main(void) { fputs(" Bash command\\n\\n   swift test\\n   Run the tests\\n\\n Do you want to proceed?\\n"
     " \\342\\235\\257 1. Yes\\n   2. No\\n\\n Esc to cancel", stdout); fflush(stdout); getchar(); return 0; }""")
-        if subprocess.run(["cc", "-o", str(self.tmp / "claude"), str(self.tmp / "claude.c")], capture_output=True).returncode:
+        if not shutil.which("cc") or subprocess.run(["cc", "-o", str(self.tmp / "claude"), str(self.tmp / "claude.c")], capture_output=True).returncode:
             self.skipTest("NOT RUN: no C compiler")
         self.pane("work", f"exec {self.tmp}/claude")
         end = time.monotonic() + 5   # a new program may not have drawn yet

@@ -9,6 +9,8 @@ public actor SampleSource: AgentSource {
 
     /// The screens say "Sample" while this one runs: every reply in it is prepared.
     public nonisolated let isSample = true
+    /// Apart from the real talks, and new for each visit: a note of an earlier one would name a message that nobody here knows.
+    public nonisolated let memory = TalkMemory(folder: FileManager.default.temporaryDirectory.appending(path: "sample-talk-\(UUID().uuidString)", directoryHint: .isDirectory))
 
     private struct Said {
         let id: UUID, text: String, at: Date

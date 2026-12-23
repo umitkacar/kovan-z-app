@@ -79,7 +79,7 @@ Bir arının dansı okuduğu gibi, siz de kovanı tek bakışta okursunuz.
 3. Kodu gösterin: `kovan-app pair`
 4. iPhone ile okutun ve altı rakamı karşılaştırın.
 
-[Bütün adımlar, kopyalanacak komutlarla](docs/tr/start.md)
+[Bütün adımlar, kopyalanacak komutlarla](docs/tr/start.md) · içinde Claude Code'a ya da Codex'e verebileceğiniz bir metin de var; bilgisayardaki işi onlar yapar.
 
 ## Yalnız sizin
 

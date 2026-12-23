@@ -56,6 +56,33 @@ class Talk(unittest.TestCase):
     def words(self, page):
         return [i.get("text") or i["work"]["steps"] for i in page["items"]]
 
+    def test_another_record_in_the_place_of_this_one_is_another_talk(self):
+        """A file that is deleted and made anew can have the number of the old one, on Linux at once. Written over in place it
+        has it for certain."""
+        for n in range(3):
+            self.r.me(f"old {n}")
+        old = self.page()
+        inode = self.path.stat().st_ino
+        self.path.write_text("")
+        again = Record(self.path)
+        for n in range(5):
+            again.me(f"new {n}", uuid="another first line")
+        self.assertEqual(self.path.stat().st_ino, inode)
+        new = self.page()
+        self.assertNotEqual(new["source"], old["source"])
+        with self.assertRaises(talk.Changed):
+            self.page(after=old["cursor"])
+
+    def test_a_talk_keeps_its_name_while_it_grows(self):
+        self.path.write_text('{"type": "user", "half of the first line')
+        self.page()
+        self.path.write_text("")
+        self.r.me("x" * 200_000)   # a first line that is longer than what is looked at
+        source = self.page()["source"]
+        for n in range(3):
+            self.r.says(f"more {n}")
+            self.assertEqual(self.page()["source"], source)
+
     def test_what_was_said_and_done(self):
         r = self.r
         r.me("Testleri çalıştır.\nSonra özetle.")

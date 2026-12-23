@@ -34,7 +34,7 @@ LAN = lan_address()
 
 class Rules(unittest.TestCase):
     def test_only_a_router_gives_an_address_that_changes(self):
-        self.assertTrue(is_home("192.168.1.20") and is_home("10.0.0.7") and is_home("172.16.0.9"))
+        self.assertTrue(is_home("192.168.0.20") and is_home("10.0.0.7") and is_home("172.16.0.9"))
         self.assertFalse(is_home("100.100.1.2") or is_home("127.0.0.1"))
 
     def test_the_network_is_its_router_and_not_its_number(self):
@@ -46,7 +46,7 @@ class Rules(unittest.TestCase):
         self.assertIsNone(network_of("172.31.255.1"), "an address that is not here is in no network")
 
     def test_hosts_as_a_person_names_them(self):
-        self.assertEqual(named_hosts(["127.0.0.1", "192.168.1.20"]), ["127.0.0.1", "192.168.1.20"])
+        self.assertEqual(named_hosts(["127.0.0.1", "192.168.0.20"]), ["127.0.0.1", "192.168.0.20"])
         self.assertEqual(named_hosts(None), [tailnet_address()] if tailnet_address() else [])
         for wrong in ("0.0.0.0", "8.8.8.8", "home"):
             with self.assertRaises(ValueError):

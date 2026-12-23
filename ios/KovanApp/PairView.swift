@@ -102,15 +102,28 @@ struct PairView: View {
     }
 
     private var scan: some View {
-        Button {
-            scanning = true
-        } label: {
-            Label("Scan pairing code", systemImage: "qrcode.viewfinder")
+        VStack(spacing: 0) {
+            Button {
+                scanning = true
+            } label: {
+                Label("Scan pairing code", systemImage: "qrcode.viewfinder")
+            }
+            .buttonStyle(HoneyButtonStyle())
+            .disabled(!ScannerView.available)
+            // Whoever has no computer here is not left standing in front of a closed door.
+            if model.pairing == nil {
+                Button { model.startSample() } label: {
+                    Text("Look around without a computer")
+                        .font(.callout.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .foregroundStyle(Theme.color(.honey))
+            }
         }
-        .buttonStyle(HoneyButtonStyle())
-        .disabled(!ScannerView.available)
         .padding(.horizontal, 20)
-        .padding(.vertical, 10)
+        .padding(.top, 10)
+        .padding(.bottom, model.pairing == nil ? 0 : 10)
         .background(Theme.background.opacity(0.94).ignoresSafeArea())
     }
 

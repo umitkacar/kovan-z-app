@@ -27,9 +27,10 @@
 | Gördüğünüz | Anlamı | Yapmanız gereken |
 |---|---|---|
 | `command not found: kovan-app` | Bu pencere kısa adı henüz bilmiyor. | Yeni bir terminal penceresi açın ya da [1. adımı](start.md#1-küçük-sunucuyu-indirin) yineleyin. |
+| `kovan not found: pass --kovan /absolute/path/to/kovan` | KOVAN'ın kurulumu PATH'inize dokunmaz; sunucu programı bulamıyor. | `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc`, sonra yeni bir pencere. Ya da kurulumun yazdığı yolu `--kovan` ile verin. |
 | `needs Python 3.11+ built with OpenSSL` | Bu, macOS ile gelen eski Python. | `brew install python`, sonra yeni bir terminal penceresi. |
 | `no Tailscale address found` | Tailscale kapalı. | Tailscale'i açın ya da `--host` ile bilgisayarın kendi adresini yazın. |
-| `only a private IPv4 address` | `--host` ile verilen adrese bütün internet ulaşabilir. | Kendi ağınızdaki adresi yazın, örneğin `192.168.1.20`. |
+| `only a private IPv4 address` | `--host` ile verilen adrese bütün internet ulaşabilir. | Kendi ağınızdaki adresi yazın, örneğin `192.168.0.20`. |
 | `is no address of this computer for the moment` | Bilgisayar o ağdan çıkmış ya da Tailscale kapalı. | Bir şey yapmayın. Adres geri gelince kendiliğinden açılır. Eşleşmiş telefonlar eşleşmiş kalır. Bilgisayarın adresi kalıcı olarak değiştiyse ve Tailscale yoksa bir kez daha eşleştirin. |
 | `runs already with this state folder` | `serve` başka bir pencerede çalışıyor. | O pencereyi kullanın ya da orada Ctrl-C ile durdurun. |
 | ``start `kovan-app serve` first`` | `pair` için sunucu gerekir. | Başka bir pencerede `kovan-app serve -L kovan` başlatın. |

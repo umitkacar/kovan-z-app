@@ -70,4 +70,29 @@ struct LinkBanner: View {
     }
 }
 
+/// Over every page of the sample hive: nobody may take a prepared agent for a real one.
+struct SampleBar: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            Text("This is a sample: nobody here is real, and no tap reaches a computer.")
+                .font(.footnote)
+                .foregroundStyle(Theme.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button { model.leaveSample() } label: {
+                Text("Pair").font(.footnote.weight(.semibold)).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            }
+            .foregroundStyle(Theme.color(.honey))
+            .accessibilityHint("Pair with your computer")
+        }
+        .padding(.horizontal, 16)
+        .background(Theme.accent.opacity(0.14))
+        .accessibilityElement(children: .contain)
+    }
+}
+
 func clean(_ text: String?) -> String { Display.clean(text ?? "") }

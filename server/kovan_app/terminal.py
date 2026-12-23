@@ -39,6 +39,7 @@ SILENT_S = 15
 LEAVE_S = 60            # the longest that KOVAN may still type what it has already taken
 LATE_MS = 2_000
 LOOK_S = 1.0
+PIECE_MAX = 24          # typed bytes that KOVAN may read at once: it takes more than 32 letters for a paste
 CLOSING_S = 2.0         # so long the phone is listened to behind the end, and no longer
 CLOSING_MAX = 1_000_000 # nor for more bytes
 FIT_REST_S = 20         # somebody who only looks at another app for a moment finds the window as it was
@@ -282,6 +283,9 @@ class View:
         except OSError:
             return 0
         try:
+            # Linux carries typed bytes over to this side a little later. Asked whether it can read, it does so first; without
+            # this the answer right behind a write is 0 now and then, though nobody has read.
+            select.select([fd], [], [], 0)
             return struct.unpack("i", fcntl.ioctl(fd, termios.FIONREAD, bytes(4)))[0]
         finally:
             os.close(fd)
@@ -332,6 +336,8 @@ class Terminal:
         self.sent = self.drawn = 0
         self.held = b""     # the beginning of WIPES, perhaps
         self.bound = False
+        self.piece = 0      # bytes that were written and that KOVAN has perhaps not read yet
+        self.apart = False  # what comes next must not be read together with them
         self.tail, self.waits = b"", None   # the end of what was sent, and since when KOVAN owes an answer
         self.heard = time.monotonic()
 
@@ -470,7 +476,11 @@ class Terminal:
                     self.tell(t="fitted", on=on, **({"why": why} if why else {}))
                     self.fitted = None
             hungry = len(self.to_phone) < WAITING_MAX and self.sent - self.drawn < UNDRAWN_MAX
-            keys = self.typed.next()
+            # Lines that the phone sent one by one are read one by one, and never many letters at once: that would be a paste for
+            # KOVAN. The next message stays where it is meanwhile, and grows old there.
+            if self.apart and not view.unread():
+                self.apart, self.piece = False, 0
+            keys = b"" if self.apart else self.typed.next()
             if keys is None:
                 return "late"
             if not self.typed.asked or not hungry:
@@ -482,7 +492,7 @@ class Terminal:
                 return "other"
             readers = ([view.master] if hungry else []) + ([self.sock] if listens else [])
             writers = ([self.sock] if self.to_phone else []) + ([view.master] if keys and self.bound else [])
-            readable, writable, _ = select.select(readers, writers, [], max(0.01, look - now))
+            readable, writable, _ = select.select(readers, writers, [], 0.002 if self.apart and self.typed.waiting else max(0.01, look - now))
             if self.sock in writable:
                 self.write()
             if view.master in readable:
@@ -495,7 +505,11 @@ class Terminal:
                 if not self.holds():
                     return "agent_ended"
                 with contextlib.suppress(BlockingIOError):
-                    del keys[:os.write(view.master, keys[:1024])]
+                    written = os.write(view.master, keys[:1024])
+                    self.piece += written
+                    line = b"\r" in keys[:written] or b"\n" in keys[:written]
+                    del keys[:written]
+                    self.apart = not keys and (line or self.piece >= PIECE_MAX)
             if self.sock in readable:
                 # TLS may hold more than the socket shows, so it is read until nothing is left.
                 while len(self.typed) < TYPED_MAX:
@@ -595,8 +609,10 @@ class Terminal:
         self.fitted = False, why
 
     def flush(self, view: View) -> None:
-        """What has begun goes out."""
+        """What has begun goes out, behind what KOVAN has read, as in carry."""
         end = time.monotonic() + 1
+        while view.unread() and time.monotonic() < end:
+            time.sleep(0.002)
         while self.typed.now and time.monotonic() < end and self.holds():
             readable, writable, _ = select.select([view.master], [view.master], [], 0.1)
             if readable and not self.keep(view):

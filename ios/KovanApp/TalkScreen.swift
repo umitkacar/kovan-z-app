@@ -56,7 +56,7 @@ struct TalkScreen: View {
         self.source = source
         self.front = front
         self.openTerminal = openTerminal
-        _room = StateObject(wrappedValue: TalkRoom(agent: agent, source: source, memory: .standard()))
+        _room = StateObject(wrappedValue: TalkRoom(agent: agent, source: source, memory: source.memory))
     }
 
     var body: some View {

@@ -40,6 +40,8 @@ final class AppModel: ObservableObject {
     private(set) var client: KovanClient?
     /// Where the agents, their talks and their terminals come from.
     private(set) var source: (any AgentSource)?
+    /// A person without a computer looks at the sample hive. A pairing ends it.
+    @Published private(set) var isSample = false
     /// Counts the connections. A reading of an earlier one is never shown: another pairing can have the same address.
     private var connection = 0
     private var loop: Task<Void, Never>?
@@ -61,12 +63,44 @@ final class AppModel: ObservableObject {
     private func connect() {
         connection += 1
         way = nil
+        if source?.isSample == true { source?.memory.clear() }
+        isSample = false
         answering.show(nil, of: nil)
         client = pairing.flatMap { $0.canType ? nil : KovanClient(pairing: $0) }
         source = client.map(ReadOnlySource.init) ?? pairing.flatMap(ComputerSource.init)
         if pairing != nil, source == nil {
             link = .failing(String(localized: "The key of this phone cannot be used. Pair it once more."))
         }
+    }
+
+    // MARK: the sample hive
+
+    /// Opens it, or opens it anew: in another language, and with everybody back at the beginning.
+    func startSample() {
+        guard pairing == nil, !pairingInProgress, let script = try? SampleScript.bundled() else { return }
+        leaveReadings()
+        connect()
+        isSample = true
+        source = SampleSource(script, language: AppLanguage.now.code == "tr" ? .tr : .en)
+        start()
+    }
+
+    func leaveSample() {
+        guard isSample else { return }
+        leaveReadings()
+        connect()
+    }
+
+    /// Nothing of one hive may stand in another one.
+    private func leaveReadings() {
+        stop()
+        sessions = []
+        story = HiveStory()
+        call = nil
+        inbox = nil
+        lastGood = nil
+        link = .starting
+        notice = nil
     }
 
     // MARK: pairing
@@ -150,14 +184,8 @@ final class AppModel: ObservableObject {
             throw KovanError.badReply(String(localized: "could not save the pairing in the Keychain; the previous pairing is kept", comment: "Follows: Pairing failed:"))
         }
         pendingLink = nil
-        stop()
+        leaveReadings()
         self.pairing = pairing
-        sessions = []
-        story = HiveStory()
-        call = nil
-        inbox = nil
-        link = .starting
-        notice = nil
         connect()
         start()
     }

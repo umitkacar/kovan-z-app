@@ -456,7 +456,7 @@ class WithClaudeCode(test_say.ClaudeCode):
             self.addCleanup(setattr, tasks, name, getattr(tasks, name))
             setattr(tasks, name, value)
         who, work = self.start()
-        if self.status() == ["waiting"]:
+        if self.asks_first():
             self.tmux("send-keys", "-t", "work", "Escape")
             self.until("idle")
 

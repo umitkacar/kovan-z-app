@@ -94,6 +94,7 @@ struct RootView: View {
             default: break // the question itself lies over the app
             }
         }
+        .onChange(of: language.language) { if model.isSample { model.startSample() } }
         .onChange(of: isNeeded) { _, needed in if !needed { gate?.remove() } }
         .onChange(of: tab) {
             Sounds.shared.touch()
@@ -134,22 +135,30 @@ struct RootView: View {
     }
 
     @ViewBuilder var content: some View {
-        if model.pairing == nil || model.pendingLink != nil {
+        if model.pairing == nil && !model.isSample || model.pendingLink != nil {
             PairView()
         } else {
-            TabView(selection: $tab) {
-                NavigationStack { SessionsView() }
-                    .tabItem { Label("Hive", systemImage: "hexagon") }
-                    .tag(Tab.hive)
-                NavigationStack { InboxView() }
-                    .tabItem { Label(String(localized: "tab.inbox", defaultValue: "Inbox", comment: "Tab, short"), systemImage: "tray") }
-                    .badge(model.inbox?.waiting ?? 0)
-                    .tag(Tab.inbox)
-                NavigationStack { SettingsView() }
-                    .tabItem { Label("Settings", systemImage: "gearshape") }
-                    .tag(Tab.settings)
+            VStack(spacing: 0) {
+                if model.isSample { SampleBar() }
+                tabs
             }
-            .onAppear { model.start() }
+            .background(Theme.background.ignoresSafeArea())
         }
+    }
+
+    private var tabs: some View {
+        TabView(selection: $tab) {
+            NavigationStack { SessionsView() }
+                .tabItem { Label("Hive", systemImage: "hexagon") }
+                .tag(Tab.hive)
+            NavigationStack { InboxView() }
+                .tabItem { Label(String(localized: "tab.inbox", defaultValue: "Inbox", comment: "Tab, short"), systemImage: "tray") }
+                .badge(model.inbox?.waiting ?? 0)
+                .tag(Tab.inbox)
+            NavigationStack { SettingsView() }
+                .tabItem { Label("Settings", systemImage: "gearshape") }
+                .tag(Tab.settings)
+        }
+        .onAppear { model.start() }
     }
 }

@@ -62,7 +62,7 @@ final class ComputerSourceTests: XCTestCase {
         let computer = try computer(), source = try source(computer)
         let reading = try await source.read()
         let known = await source.addresses
-        XCTAssertEqual(known.map(\.host), ["127.0.0.1", "192.168.1.20", "100.64.0.7"], "what the computer says about itself, without the open net")
+        XCTAssertEqual(known.map(\.host), ["127.0.0.1", "192.168.0.20", "100.64.0.7"], "what the computer says about itself, without the open net")
         let panes = try XCTUnwrap(reading.sessions.first).panes
         XCTAssertEqual(panes.map(\.state), [.working, .blocked, .unknown])
         XCTAssertEqual(panes[0].reach?.agent, AgentID(pin: "4242.1797800000.0.0.0.4250", process: "4260.1797800100000000"))

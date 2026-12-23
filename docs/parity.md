@@ -32,10 +32,10 @@ What a person does in a terminal with KOVAN and its agents, and where the app do
 | Slash commands from a list | OWN | 0.5 | Talk | planned |
 | Give a photo or a file | OWN | 0.4 | Talk, the paper clip beside the field: photos, PDF and text, always with a sentence | server `Sent.test_a_file_and_the_words_that_go_with_it`, ios `TalkRoomTests.testAFileGoesWithTheWordsAndNeverAlone`, ios `ContractTwoVectorTests.testAPhotoLeavesItsPlaceOnThePhone` |
 | Speak | OWN | 0.4 | Talk, Turkish and English | planned |
-| Use a plain shell | LIVE | 0.4 | Terminal | planned |
+| Use a plain shell | LIVE | 0.4 | Terminal. It stays while programs come and go in it | server `Shell.test_programs_come_and_go`, server `Shell.test_it_ends_with_the_shell`, ios `OpenedPaneTests.testAShellStaysWhileAnotherProgramIsInFront` |
 | Mouse and links | LIVE | 0.4 | Terminal; a link shows its address first | planned |
 | Close an agent | OWN | 0.4 | Its page; asks once | planned |
-| Fit the window to the phone | OWN | 0.4 | Terminal, a button | planned |
+| Fit the window to the phone | OWN | 0.4 | Terminal, a button; the old size comes back | server `Fits.test_there_and_back`, server `Fits.test_a_size_that_somebody_gave_at_the_computer_stays`, server `Fits.test_only_while_somebody_looks` |
 | Split, resize and move windows | PC | | The layout belongs to a large screen | |
 | Pictures drawn inside the terminal | PC | | KOVAN's view does not carry them; Talk shows files | |
 | What a program puts on the clipboard | Never | | It could replace what the person copied | |
@@ -53,7 +53,7 @@ What a person does in a terminal with KOVAN and its agents, and where the app do
 | `next` | OWN | 0.3 | Hive: the queen carries the oldest question | ios `HiveCallTests.testNobodyWaitsNobodyCalls`, ios `HiveCallTests.testTheFirstOneWhoWaitsCallsWithHerOwnQuestion` |
 | `launch` | OWN | 0.4 | New agent | planned |
 | `start` | OWN | 0.4 | New agent | planned |
-| `demo` | OWN | 0.4 | The sample hive | planned |
+| `demo` | OWN | 0.4 | The sample hive, from the first page | ios `SampleSourceTests.testTheHiveShowsSevenAgentsThatCanBeReached`, ios `SampleSourceTests.testTheSampleKeepsItsTalksApart` |
 | `wait` | OWN | 0.5 | The alert | planned |
 | `timeline` | OWN | 0.5 | What happened | planned |
 | `task` | OWN | 0.5 | An agent's page | planned |

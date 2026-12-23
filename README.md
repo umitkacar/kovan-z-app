@@ -79,7 +79,7 @@ You read the hive in one look, as a bee reads a dance.
 3. Show a code: `kovan-app pair`
 4. Scan it with the iPhone and compare six digits.
 
-[Every step, with the commands to copy](docs/start.md)
+[Every step, with the commands to copy](docs/start.md) · it also has a text that you can give to Claude Code or Codex, and they do the computer's part.
 
 ## Yours alone
 

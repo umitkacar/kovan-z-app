@@ -16,7 +16,7 @@ final class WaysTests: XCTestCase {
         }
     }
 
-    private let home = Address(host: "192.168.1.20", port: 8765), tail = Address(host: "100.64.0.7", port: 8765)
+    private let home = Address(host: "192.168.0.20", port: 8765), tail = Address(host: "100.64.0.7", port: 8765)
     private func ways(_ net: Net, first: Address? = nil) -> Ways {
         Ways(first: first ?? home, learned: [home, tail]) { await net.ask($0, $1) }
     }
@@ -95,7 +95,7 @@ final class WaysTests: XCTestCase {
         let pairing = Pairing(offer: offer, token: "", deviceID: "d", serverName: "n", key: Data("k".utf8)).knowing([home, tail])
         XCTAssertEqual(pairing.learned, [tail])
         XCTAssertEqual(try JSONDecoder().decode(Pairing.self, from: JSONEncoder().encode(pairing)), pairing)
-        let old = #"{"host":"192.168.1.20","port":8765,"fp":"ab","token":"","deviceID":"d","name":"n","key":"aw=="}"#
+        let old = #"{"host":"192.168.0.20","port":8765,"fp":"ab","token":"","deviceID":"d","name":"n","key":"aw=="}"#
         let read = try JSONDecoder().decode(Pairing.self, from: Data(old.utf8))
         XCTAssertNil(read.learned)
         XCTAssertTrue(read.canType)

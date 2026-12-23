@@ -1,4 +1,4 @@
-Kod yazan ajanlarınız bilgisayarınızda çalışır. Kovan-Z onları iPhone'unuzda tek kovanın arıları olarak gösterir.
+Kod yazan ajanlarınız bilgisayarınızda çalışır. Kovan-Z onları iPhone'unuzda tek kovanın arıları olarak gösterir. Yanınızda bilgisayar yok mu? Örnek bir kovan size uygulamayı gezdirir.
 
 KRALİÇEYE BİR BAKIŞ YETER
 Uygulamayı açar açmaz bilirsiniz: bekleyen yoksa sakindir, bir ajan sizi bekliyorsa çağırır, bilgisayara ulaşılamıyorsa uyur. Uygulama açıkken çağırır; bildirimler henüz yok. Her işçi arı bir ajanınızdır: çalışırken uçar, işi bitince balla döner.
@@ -9,14 +9,17 @@ Claude Code izin istediğinde komutun tamamını okur, İzin ver ya da Reddet d�
 GERÇEK TERMİNAL
 Bir arıya dokunun, terminaline bakın: canlı ve kendi renkleriyle. Oradan yazın; Enter, oklar, Esc ve Ctrl ekranda hazır. Bütün genişlik için telefonu yan çevirin.
 
-AJANINIZLA KONUŞUN
-Claude Code ile yaptığınız konuşmayı da okursunuz: yazdıklarınızı, yanıtlarını ve tek satırda yaptığı işi. Sıradaki mesajı yazın ya da yanıtı sesli dinleyin. Göndermedikleriniz saklanır.
+AJANINIZLA SOHBET EDİN
+Claude Code ile sohbetinizi de okursunuz: yazdıklarınızı, yanıtlarını ve tek satırda yaptığı işi. Sıradaki mesajı yazın, yanına bir fotoğraf ya da PDF ekleyin, ajanı tek dokunuşla durdurun ya da yanıtı sesli dinleyin. Sohbette ve terminalin eski satırlarında arayın; aradığınız sözcük telefondan çıkmaz. Göndermedikleriniz saklanır.
+
+İŞ VERİN
+Bir cümle yazın, projeyi seçin. Orada bir Claude Code işe başlar; bittiğinde ya da sizi beklediğinde görürsünüz.
 
 ARADA KİMSE YOK
 Telefon kendi bilgisayarınızla konuşur: evde Wi-Fi, dışarıda Tailscale üzerinden. Hesap yok, bize ait bir sunucu yok, reklam yok, izleme yok. Telefon bir kez, bir kod ve karşılaştırdığınız altı rakamla eşleşir. Kovan-Z açılırken Face ID sorabilir. Kaybolan telefonun erişimi tek komutla kesilir.
 
 GEREKENLER
-Ücretsiz ve açık kaynaklı KOVAN'ın kurulu olduğu bir Mac ya da Linux bilgisayar ve bu uygulamanın kaynak koduyla gelen küçük sunucu. İkisi de bilgisayarınızda çalışır. İzin ver ve Reddet için Claude Code'a bir ayar eklenir; sunucu onu sizin için yazar. Rehber sizi adım adım götürür.
+Ücretsiz ve açık kaynaklı KOVAN'ın kurulu olduğu bir Mac ya da Linux bilgisayar ve bu uygulamanın kaynak koduyla gelen küçük sunucu. İkisi de bilgisayarınızda çalışır. İzin ver ve Reddet için Claude Code'a bir ayar eklersiniz; sunucu satırları ekrana yazar. Rehber sizi adım adım götürür.
 
 Türkçe ve İngilizce. Kovan-Z açık kaynaklıdır, Apache 2.0 lisansıyla sunulur.
 

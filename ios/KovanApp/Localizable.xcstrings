@@ -4517,6 +4517,16 @@
         }
       }
     },
+    "Look around without a computer" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar olmadan göz atın"
+          }
+        }
+      }
+    },
     "needs an answer" : {
       "comment" : "Result of a job: the worker has a question",
       "localizations" : {
@@ -4735,6 +4745,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "sırada"
+          }
+        }
+      }
+    },
+    "This is a sample: nobody here is real, and no tap reaches a computer." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu bir örnek: buradaki ajanlar gerçek değil ve hiçbir dokunuş bir bilgisayara gitmez."
           }
         }
       }

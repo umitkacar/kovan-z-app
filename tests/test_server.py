@@ -273,8 +273,12 @@ from pathlib import Path
 from kovan_app.cli import confirm_phone
 from kovan_app.store import Store, now_ms
 offset = Path(os.environ["OFFSET"])
-store = Store(Path(os.environ["STATE"]), clock=lambda: now_ms() + int(offset.read_text() or 0))
-print("ready", flush=True)
+said = []
+def clock():
+    if not said:   # the loop has begun: from here on Ctrl-C is its own
+        said.append(print("ready", flush=True))
+    return now_ms() + int(offset.read_text() or 0)
+store = Store(Path(os.environ["STATE"]), clock=clock)
 sys.exit(confirm_phone(store, os.environ["CODE"], float(os.environ["POLL"])))
 """
 

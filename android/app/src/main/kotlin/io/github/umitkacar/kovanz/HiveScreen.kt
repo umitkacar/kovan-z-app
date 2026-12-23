@@ -39,12 +39,12 @@ fun HiveScreen(hive: SampleHive, seconds: Long) {
             Modifier.verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing).widthIn(max = 560.dp).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Text(stringResource(R.string.hive), Modifier.semantics { heading() }, colors.textPrimary, 34.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.hive), Modifier.semantics { heading() }, colors.textPrimary, fontSize = 34.sp, fontWeight = FontWeight.Bold)
             QueensPlace(agents)
             agents.filter { it.state == AgentState.NEEDS_YOU }.let { waiting ->
                 waiting.firstOrNull()?.let { Question(it, waiting.size - 1, language) }
             }
-            Text(hive.computer[language], Modifier.semantics { heading() }, colors.textPrimary, 20.sp, fontWeight = FontWeight.Bold)
+            Text(hive.computer[language], Modifier.semantics { heading() }, colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Comb(agents, language)
         }
     }

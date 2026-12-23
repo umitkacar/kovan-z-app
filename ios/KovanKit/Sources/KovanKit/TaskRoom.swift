@@ -33,7 +33,7 @@ public final class TaskRoom: ObservableObject {
     private let pause: Duration
     private let order = ReadOrder()
     /// The task that is being given keeps its id until the computer has spoken, also when the person asks again.
-    private var draft: (id: UUID, text: String, project: String)?
+    private var draft: (id: UUID, text: String, project: String, isDoubtful: Bool)?
 
     public init(_ source: any AgentSource) { (self.source, pause) = (source, .seconds(1)) }
     init(_ source: any AgentSource, pause: Duration) { (self.source, self.pause) = (source, pause) }
@@ -86,12 +86,15 @@ public final class TaskRoom: ObservableObject {
     @discardableResult
     public func give(_ text: String, in project: String) async -> Bool {
         guard giving != .sending, Self.canGive(text) else { return false }
-        if draft?.text != text || draft?.project != project { draft = (UUID(), text, project) }
+        if draft?.text != text || draft?.project != project { draft = (UUID(), text, project, false) }
         guard let id = draft?.id else { return false }
         giving = .sending
         var result = GiveResult.noAnswer
         for attempt in 1...Self.tries {
             result = await source.give(text, in: project, id: id)
+            // Both are said before the computer looks the task up. About a try whose answer was lost they say nothing.
+            if draft?.isDoubtful == true, result == .clock || result == .notAllowed { result = .noAnswer }
+            if result == .noAnswer { draft?.isDoubtful = true }
             guard result == .noAnswer, attempt < Self.tries else { break }
             try? await Task.sleep(for: pause)
         }

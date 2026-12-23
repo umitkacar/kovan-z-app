@@ -9,6 +9,8 @@ import XCTest
         /// How many answers are lost on the way back, after the task was made.
         var lost = 0
         var isOld = false, isGone = false
+        private var refusal: GiveResult?
+        func refuse(_ result: GiveResult?) { refusal = result }
         var folders = [Project(id: "p", name: "garden", place: "~/work/garden", agents: 1, last: nil, asks: true)]
         func set(_ folders: [String]) { self.folders = folders.map { Project(id: $0, name: $0, place: "~/\($0)", agents: 0, last: nil, asks: false) } }
         func set(lost: Int = 0, isOld: Bool = false, isGone: Bool = false) { (self.lost, self.isOld, self.isGone) = (lost, isOld, isGone) }
@@ -20,7 +22,7 @@ import XCTest
         func read() async throws -> AgentReading { AgentReading(sessions: [], inbox: nil) }
         func talk(with agent: AgentID, _ part: TalkPart) async throws -> TalkPage { throw TalkError.noTalk }
         func say(_ text: String, to agent: AgentID, id: UUID) async -> SayResult { .noAnswer }
-        func terminal(of agent: AgentID, size: TerminalSize) async throws -> any TerminalLink { throw TalkError.noTalk }
+        func terminal(of agent: AgentID, size: TerminalSize, asShell: Bool) async throws -> any TerminalLink { throw TalkError.noTalk }
 
         private func check() throws {
             if isOld { throw TasksError.oldHost }
@@ -33,6 +35,7 @@ import XCTest
         func tasks() async throws -> [HiveTask] { try check(); return Array(tasks.values) }
         func give(_ text: String, in project: String, id: UUID) async -> GiveResult {
             calls.append(id)
+            if let refusal { return refusal }
             guard !isGone else { return .noAnswer }
             guard project == "p" else { return .noProject }
             let task = tasks[id] ?? HiveTask(id: id, project: project, text: text, state: .waiting, why: .starting, agent: nil, made: .init(), since: .init(), result: nil)
@@ -100,6 +103,20 @@ import XCTest
         XCTAssertTrue(second)
         let calls = await desk.calls
         XCTAssertEqual(calls.count, 4)
+        XCTAssertEqual(Set(calls).count, 1)
+    }
+
+    func testAClockAfterALostAnswerIsStillADoubt() async {
+        let desk = Desk(), room = TaskRoom(desk, pause: .zero)
+        await desk.set(isGone: true)
+        await room.give("cut the hedge", in: "p")
+        XCTAssertEqual(room.giving, .unsure)
+        for refusal in [GiveResult.clock, .notAllowed] {
+            await desk.refuse(refusal)
+            await room.give("cut the hedge", in: "p")
+            XCTAssertEqual(room.giving, .unsure, "it may have been made before")
+        }
+        let calls = await desk.calls
         XCTAssertEqual(Set(calls).count, 1)
     }
 

@@ -79,6 +79,8 @@ public final class Answering: ObservableObject {
         var result = AnswerResult.noAnswer
         for attempt in 1...Self.tries {
             result = await source.answer(n, to: hash, of: agent, id: id)
+            // Both are said before the computer looks the wish up. About a try whose answer was lost they say nothing.
+            if attempt > 1, result == .clock || result == .notPossible { result = .noAnswer }
             guard result == .noAnswer, attempt < Self.tries else { break }
             try? await Task.sleep(for: pause)
         }

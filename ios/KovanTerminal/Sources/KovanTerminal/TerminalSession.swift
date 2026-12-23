@@ -16,6 +16,8 @@ public final class TerminalSession {
     public private(set) var phase = Phase.opening { didSet { if phase != oldValue { changed?() } } }
     /// Her pane on the computer, when the computer told it.
     public private(set) var pane: TerminalSize? { didSet { if pane != oldValue { changed?() } } }
+    /// The terminal of a plain shell. It stays while programs come and go in it.
+    public private(set) var isShell = false { didSet { if isShell != oldValue { changed?() } } }
     /// The line is broken for the moment, and the picture is old.
     public private(set) var isWaiting = false { didSet { if isWaiting != oldValue { changed?() } } }
     /// The line was slow, and what was typed meanwhile was thrown away.
@@ -98,6 +100,7 @@ public final class TerminalSession {
                 switch event {
                 case .opened:
                     if self.phase == .opening { self.phase = .live }
+                case .shell: self.isShell = true
                 case .size(let size):
                     // At once and before anything else: the next bytes are made for it.
                     self.engine.resize(columns: size.columns, rows: size.rows)

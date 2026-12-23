@@ -206,7 +206,7 @@ final class ComputerSourceTests: XCTestCase {
         let stranger = try source(computer(), key: P256.Signing.PrivateKey())
         do { _ = try await stranger.read(); XCTFail("a reading") } catch { XCTAssertEqual(error as? KovanError, .unauthorized) }
         let result = await stranger.say("x", to: agent(), id: UUID())
-        XCTAssertEqual(result, .notReady(.unknown))
+        XCTAssertEqual(result, .takenOff)
     }
 
     /// This server knows no terminal: the upgrade gets the 401 of its checks, or a 404.

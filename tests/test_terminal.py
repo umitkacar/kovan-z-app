@@ -571,6 +571,23 @@ class LiveTerminal(Live):
         self.assertEqual(set(by_name["alone"][0]), set(want))
         self.assertEqual(set(reach), set(want["reach"]))
 
+    def test_the_sidebar_on_the_left_hides_nobody(self):
+        """KOVAN puts it before her pane. A second session with the same windows counts nobody twice."""
+        who = self.pane("work", "printf READY; exec cat", 120, 35)
+        side = self.tmux("split-window", "-h", "-b", "-d", "-P", "-F", "#{pane_id}", "-t", "work", "-l", "26", "exec cat")
+        self.tmux("set-option", "-p", "-t", side, "@kovan-sidebar", "1")
+        self.pane("three", "exec cat")
+        for _ in range(2):
+            self.tmux("split-window", "-b", "-d", "-t", "three", "exec cat")
+        self.tmux("new-session", "-d", "-t", "work", "-s", "again")
+        sessions = {s["session"]: s["panes"] for s in self.phone.ask("GET", "/v2/agents")[1]["data"]["sessions"]}
+        for name in ("work", "again"):
+            hers = next(p for p in sessions[name] if p["id"] != side)
+            self.assertEqual((hers["reach"]["pin"].split(".")[4], hers["reach"]["process"], hers["reach"]["refusal"], hers["reach"]["columns"]),
+                             (who[0].split(".")[4], who[1], None, 93), name)
+        self.assertEqual([p["reach"]["refusal"] for p in sessions["three"]], ["split"] * 3)
+        self.ready(*who)
+
     def test_an_agent_that_waits_shows_her_question(self):
         """A stand-in for Claude Code: its name and the words of its real permission prompt."""
         # A copy of a program of the system does not run on macOS, so this one is made here.
@@ -803,8 +820,8 @@ int main(void) { fputs(" Bash command\\n\\n   swift test\\n   Run the tests\\n\\
         agent, test = self.who("work"), self
 
         class Swapped(Kovan):
-            def view(self, pin, process):
-                found = super().view(pin, process)
+            def view(self, pin, process, **more):
+                found = super().view(pin, process, **more)
                 test.tmux("send-keys", "-t", "work", "C-c")
                 test.tmux("send-keys", "-t", "work", "cat > in", "Enter")
                 time.sleep(0.6)
@@ -878,7 +895,7 @@ int main(void) { fputs(" Bash command\\n\\n   swift test\\n   Run the tests\\n\\
         self.assertEqual(self.server.RequestHandlerClass.terminals[self.phone.id], 0)
 
     def test_a_program_that_floods_waits_for_the_phone(self):
-        who = self.pane("work", "while :; do head -c 30000 /dev/urandom | base64 -b 380; done", 400, 100)
+        who = self.pane("work", "while :; do head -c 30000 /dev/urandom | base64 | tr -d '\n' | fold -w 380; echo; done", 400, 100)
         line = self.line(*who).read(lambda x: x.total > 262_144, 15)
         self.assertGreater(line.total, 262_144)
         stopped = line.read(seconds=1).total

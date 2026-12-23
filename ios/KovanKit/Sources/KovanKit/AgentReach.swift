@@ -94,6 +94,8 @@ public struct Question: Equatable, Sendable, Decodable, Identifiable {
         public let label: String
         public let role: Role
         public var id: Int { n }
+        /// It holds for ever, so one tap is not enough.
+        public var asksOnceMore: Bool { role == .always }
 
         public init(n: Int, label: String, role: Role) {
             self.n = n
@@ -124,6 +126,13 @@ public struct Question: Equatable, Sendable, Decodable, Identifiable {
         return ([title, detail, command].compactMap { $0 } + choices.map(\.label)).allSatisfy {
             TalkText.clean($0) == $0.replacingOccurrences(of: "\t", with: "    ")
         }
+    }
+
+    /// One yes, one no, at most one "for good", and nothing else: then the two words "Allow" and "Deny" say it all. With a
+    /// second one of a kind, or one of another, every choice is shown with its own words, or one would be left out.
+    public var isPlainPermission: Bool {
+        func count(_ role: Choice.Role) -> Int { choices.count { $0.role == role } }
+        return count(.allow) == 1 && count(.deny) == 1 && count(.always) <= 1 && count(.other) == 0
     }
 
     /// The choices that may go from here. To a question that nobody can read whole there is only a no: a choice of a

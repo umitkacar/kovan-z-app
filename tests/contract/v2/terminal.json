@@ -115,6 +115,17 @@
   "path": "/v2/terminal",
   "query": "pin=4242.1797800000.0.0.0.4250&process=4260.1797800100000000"
  },
+ "shell_again": {
+  "about": "The terminal of a shell that this phone had, whoever stands in front now.",
+  "query": "pin=4242.1797800000.0.0.0.4250&process=4250.1797800000500000&shell=1"
+ },
+ "shell_open": {
+  "columns": 200,
+  "fits": true,
+  "rows": 50,
+  "shell": true,
+  "t": "open"
+ },
  "with_size": {
   "query": "columns=60&pin=4242.1797800000.0.0.0.4250&process=4260.1797800100000000&rows=30"
  }

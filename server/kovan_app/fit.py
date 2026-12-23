@@ -14,6 +14,7 @@ import contextlib
 import fcntl
 import json
 import os
+import secrets
 import subprocess
 import sys
 import time
@@ -104,11 +105,11 @@ def keep(file: Path) -> None:
                     return
 
 
-def without_keeper(file: Path, number: int | None = None) -> None:
-    """Does the work of a keeper that is gone. One that lives holds the note, and is left alone. With `number` only this very
-    note: the next phone may have one of the same name already."""
+def without_keeper(file: Path, mark: str | None = None) -> None:
+    """Does the work of a keeper that is gone. One that lives holds the note, and is left alone. With `mark` only this very
+    note: the next phone may have one of the same name already, and on Linux with the same file number too."""
     with contextlib.suppress(OSError, ValueError, LookupError, TypeError, subprocess.TimeoutExpired), open(file) as held:
-        if number in (None, os.fstat(held.fileno()).st_ino):
+        if mark is None or json.loads(held.read() or "{}").get("mark") == mark:
             fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
             restore(file)
 
@@ -125,7 +126,7 @@ class Fit:
     def __init__(self, command: list[str], pane: str, folder: Path):
         self.command, self.pane, self.folder = command, pane, folder / FOLDER
         self.file: Path | None = None
-        self.number = 0
+        self.mark = ""
         self.note: dict | None = None
         self.keeper: subprocess.Popen | None = None
         self.others: dict[str, str] = {}
@@ -177,16 +178,16 @@ class Fit:
         try:
             # Read only now. As long as the note of another phone was there, its size could still stand, and would be
             # taken for the old one for ever.
-            note = {**window(self.command, id), "command": self.command, "fitted": [columns, rows]}
+            note = {**window(self.command, id), "command": self.command, "fitted": [columns, rows],
+                    "mark": secrets.token_hex(8)}
             os.write(fd, line(note))
             os.fsync(fd)
-            self.number = os.fstat(fd).st_ino
         except BaseException:
             file.unlink(missing_ok=True)
             raise
         finally:
             os.close(fd)
-        self.file, self.note = file, note
+        self.file, self.note, self.mark = file, note, note["mark"]
         try:
             self.keeper = subprocess.Popen([sys.executable, "-I", "-B", __file__, str(file)], stdin=subprocess.PIPE,
                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
@@ -223,7 +224,7 @@ class Fit:
             keeper.stdin.close()
             with contextlib.suppress(subprocess.TimeoutExpired):
                 keeper.wait(wait_s)
-                without_keeper(self.file, self.number)   # when it was killed, or had to give up
+                without_keeper(self.file, self.mark)   # when it was killed, or had to give up
 
 
 if __name__ == "__main__":

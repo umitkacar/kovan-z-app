@@ -24,7 +24,7 @@ What a person does in a terminal with KOVAN and its agents, and where the app do
 | Stop: Ctrl-C | LIVE | 0.3 | Terminal: ctrl, then the letter on the keyboard | ios `CanvasTests.testControlAndCStopsAndLetsGo` (needs UIKit: runs as a Mac Catalyst test) |
 | Stop with a button | OWN | 0.4 | Talk, beside what she does now | server `ClaudeCode.test_she_stops_and_goes_on_with_the_next_message`, ios `StoppingTests.testOneTapStopsTheTurnThatStandsThere` |
 | Look back | LIVE | 0.3 | Terminal, scroll | ios `CanvasTests.testOlderLinesCanBeSeenAndTheEndComesBack` |
-| Search in the terminal | OWN | 0.4 | Terminal | planned |
+| Search in the terminal | OWN | 0.4 | The magnifier on an agent's page: the talk and the older lines of the terminal, searched on the phone | server `Back.test_all_that_she_has_written`, ios `OldLinesTests.testAsATurkishReaderTypes`, ios `OldLinesTests.testATalkIsReadWithWhoAndWhen` |
 | Paste | LIVE | 0.3 | Terminal | server `LiveTerminal.test_a_large_paste_arrives_whole_as_one` |
 | Select and copy | LIVE | 0.4 | Terminal, on the spot | ios `CanvasTests.testAWordIsMarkedByALongPressAndCopied` (needs UIKit: runs as a Mac Catalyst test) |
 | Change the mode: Shift-Tab | LIVE | 0.3 | Terminal keys | ios `LiveTests.testEscapeAndShiftTabArriveAsOneKeyEach` |

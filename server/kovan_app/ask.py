@@ -225,7 +225,7 @@ def caller(line: socket.socket) -> int | None:
 
 
 def family(pid: int) -> list[tuple[int, int]]:
-    """The process and those that started it, each with its start as KOVAN counts it."""
+    """The process and those that started it, each with its start as KOVAN counts it. Empty when it is gone."""
     found = []
     while pid > 1 and len(found) < 12:
         if sys.platform == "linux":

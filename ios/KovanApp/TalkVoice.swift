@@ -3,11 +3,13 @@ import KovanKit
 import NaturalLanguage
 import SwiftUI
 
-/// Reads an answer aloud with the phone's own voice. Nothing leaves the phone.
+/// Reads an answer aloud with a voice of the phone itself, never with one of another app. Nothing leaves the phone.
 @MainActor
 final class TalkVoice: NSObject, ObservableObject {
     /// The item that is being read.
     @Published private(set) var reading: String?
+    /// The phone has no voice of its own for the language of the answer. Set back by whoever has said so.
+    @Published var hasNoVoice = false
     private let mouth = AVSpeechSynthesizer()
     /// What is being read now. An older piece may still say that it was stopped.
     private var pieces: [AVSpeechUtterance] = []
@@ -23,11 +25,12 @@ final class TalkVoice: NSObject, ObservableObject {
 
     func read(_ text: String, of item: String) {
         stop()
-        let voice = Self.voice(for: text)
+        // Without a voice the phone would take the one that is set for everything, and that can be another app's.
+        guard let voice = Self.voice(for: text) else { return hasNoVoice = true }
         let pieces = TalkText.spoken(text).map { piece -> AVSpeechUtterance in
             switch piece {
             case .words(let words): return AVSpeechUtterance(string: words)
-            case .code: return AVSpeechUtterance(string: Self.codeWords(voice?.language))
+            case .code: return AVSpeechUtterance(string: Self.codeWords(voice.language))
             }
         }
         guard !pieces.isEmpty else { return }
@@ -82,14 +85,14 @@ final class TalkVoice: NSObject, ObservableObject {
         ear.languageConstraints = [.turkish, .english]
         ear.processString(words)
         let language = ear.dominantLanguage == .turkish ? "tr-TR" : ear.dominantLanguage == .english ? "en-US" : AppLanguage.now.code == "tr" ? "tr-TR" : "en-US"
-        // The best voice that the person has loaded for it.
-        return AVSpeechSynthesisVoice.speechVoices().filter { $0.language == language }.max { $0.quality.rawValue < $1.quality.rawValue }
-            ?? AVSpeechSynthesisVoice(language: language)
+        let all = AVSpeechSynthesisVoice.speechVoices() + [AVSpeechSynthesisVoice(language: language)].compactMap { $0 }
+        let best = SpeakingVoice.best(of: all.map { .init(id: $0.identifier, language: $0.language, quality: $0.quality.rawValue) }, for: language)
+        return all.first { $0.identifier == best?.id }
     }
 
     /// Said by the voice of the answer, so it is in her language and not in that of the app.
     private static func codeWords(_ language: String?) -> String {
-        language == "tr-TR" ? "Kod ekranda." : "The code is on the screen."
+        language?.hasPrefix("tr") == true ? "Kod ekranda." : "The code is on the screen."
     }
 }
 

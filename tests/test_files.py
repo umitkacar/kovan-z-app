@@ -196,6 +196,26 @@ class Sent(test_say.Disturbed):
         first = items()[0]
         self.assertEqual((first["text"], first["files"], first["said"]), ("What is this?", [{"name": "", "kind": "gone"}], said))
 
+    def test_the_examples_of_a_message_with_files(self):
+        """What the example asks for is sent as it stands, and the host answers with the talk of the other one."""
+        asked = json.loads((V2 / "say-files.json").read_text())["request"]["body"]
+        want = self.example("talk-files")[1]["data"]
+        for id, name in zip(asked["files"], ("Garden.jpg", "Second.jpg")):
+            self.put(jpeg(), id=id, name=name)
+        who = self.agent()
+        self.assertEqual(self.phone.ask("POST", "/v2/say", {**asked, "pin": who[0], "process": who[1]}), self.example("say-files"))
+        clock = self.files.clock
+        self.files.clock = lambda: clock() + files.REST_S * 1000 + 1
+        self.phone.ask("POST", "/v2/file/forget", {"id": asked["files"][1]})
+        place = self.tmp / ".claude" / "projects" / "x"
+        place.mkdir(parents=True)
+        (place / f"{json.loads(self.note.read_text())['sessionId']}.jsonl").write_text(json.dumps(
+            {"type": "user", "origin": {"kind": "human"}, "message": {"content": self.log().decode()[6:-7]}, "cwd": "/",
+             "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S.500Z", time.gmtime(time.time() + 1))}) + "\n")
+        data = self.phone.ask("GET", f"/v2/talk?pin={who[0]}&process={who[1]}")[1]["data"]
+        self.assertEqual(set(data), set(want))
+        self.assertEqual([{**i, "id": "", "at_ms": 0} for i in data["items"]], [{**i, "id": "", "at_ms": 0} for i in want["items"]])
+
     def test_whoever_is_not_on_the_list_makes_us_read_nothing(self):
         stranger = type(self.phone)(self.tmp, self.server.server_address, self.phone.fingerprint)
         stranger.id = self.phone.id   # knows the id and not the key

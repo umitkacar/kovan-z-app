@@ -62,6 +62,19 @@ class Described(unittest.TestCase):
         panes = json.loads((V2 / "agents.json").read_text())["reply"]["body"]["data"]["sessions"][0]["panes"]
         self.assertEqual({"hash", "since_ms", *ask.described(bash("x"))}, set(panes[1]["reach"]["question"]))
 
+    def test_the_example_questions_keep_their_own_rule(self):
+        examples = json.loads((V2 / "agents.json").read_text())["questions"]
+        asked = ask.described(bash("swift test"))
+        self.assertEqual(examples[0]["question"]["choices"], asked["choices"], "the first one is what this host asks")
+        self.assertEqual({len({e["question"]["hash"] for e in examples}), len(examples)}, {7})
+        for example in examples:
+            question, roles = example["question"], [c["role"] for c in example["question"]["choices"]]
+            self.assertEqual(set(question), {"hash", "since_ms", *asked}, example["about"])
+            self.assertEqual([c["n"] for c in question["choices"]], list(range(1, len(roles) + 1)))
+            self.assertEqual(example["asks_once_more"], [n for n, role in enumerate(roles, 1) if role == "always"], example["about"])
+            self.assertEqual(example["plain"], sorted(r for r in roles if r != "always") == ["allow", "deny"] and roles.count("always") <= 1,
+                             example["about"])
+
     def test_a_number_that_was_given_again_is_another_process(self):
         question = ask.Question(None, [(50, 7), (40, 1_000_001)], bash("x"), 0)
         self.assertEqual([ask.belongs(question, p) for p in ("40.1000001", "40.1000002", "50.7", "41.1000001")], [True, False, True, False])
@@ -188,16 +201,19 @@ class Asking(test_terminal.Live):
         self.heard()
 
     def test_the_desk_and_the_phone_at_the_same_moment(self):
-        rounds, results, other = 24, [], None
+        """Whoever was second begins earlier the next time, so the two stay close together on a busy computer as well."""
+        rounds, results, other, later = 24, [], None, 0.1
         who = self.agent(*[bash(f"n{n}") for n in range(rounds)], gap=0.5)
-        for n in range(rounds):
+        for _ in range(rounds):
             other, got, id = self.question(other=other)["hash"], [], str(uuid.uuid4())
             tap = threading.Thread(target=lambda h=other, got=got, id=id: got.append(self.answer(who, h, 2, id)))
-            tap.start()
-            time.sleep((n % 12) * 0.03)
-            self.tmux("send-keys", "-t", "work", "y")
+            begin = [tap.start, lambda: self.tmux("send-keys", "-t", "work", "y")]
+            for step in begin if later >= 0 else begin[::-1]:
+                step()
+                time.sleep(abs(later) if step is begin[later < 0] else 0)
             tap.join()
             results.append(got[0])
+            later += -0.03 if got[0] == self.SENT else 0.03
             self.assertEqual(self.answer(who, other, 2, id), got[0], "the same id hears the same")
         self.assertIsNone(self.question(wait=0.5))
         took = [json.loads(line)[0] for line in (self.tmp / "log").read_text().splitlines()]

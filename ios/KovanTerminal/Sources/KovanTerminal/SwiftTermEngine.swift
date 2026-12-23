@@ -93,6 +93,9 @@ public final class SwiftTermEngine: TerminalEngine {
         }
     }
 
+    /// The picture cell by cell, for the tests that hold it against the one of the computer.
+    var picture: TerminalContentSnapshot? { screen.terminalContentSnapshot(region: .history(maximumScrollbackRows: 0)) }
+
     /// As the keyboard and the key bar do it.
     func type(_ text: String) { screen.send(txt: text) }
 

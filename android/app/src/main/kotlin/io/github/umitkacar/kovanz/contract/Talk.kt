@@ -35,6 +35,8 @@ data class TalkItem(
     val work: Work?,
     /** The id that the message got when it was sent from a phone. */
     val said: UUID?,
+    /** What went along with a message from a phone. */
+    val files: List<TalkFile> = emptyList(),
 ) {
     enum class Who { ME, AGENT }
 
@@ -42,6 +44,7 @@ data class TalkItem(
         item.needText("id"), item.needNumber("at_ms"), word<Who>(item.needText("who")) ?: throw NotTheContract("who"), item.text("text"), item.isTrue("cut"),
         (item.present("work") as? JSONObject)?.let(::Work),
         item.text("said")?.let { try { UUID.fromString(it) } catch (e: IllegalArgumentException) { null } },
+        (item.present("files") as? JSONArray)?.let(TalkFile::all).orEmpty(),
     )
 }
 

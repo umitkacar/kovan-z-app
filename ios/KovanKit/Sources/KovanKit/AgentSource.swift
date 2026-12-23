@@ -13,13 +13,17 @@ public protocol AgentSource: Sendable {
     /// The same with files that this computer has already.
     func say(_ text: String, to agent: AgentID, id: UUID, files: [UUID]) async -> SayResult
 
+    /// What stood in her terminal. Nil: this computer does not hand it out.
+    func oldLines(of agent: AgentID) async throws -> OldLines?
+
     /// Nil: this computer takes no files.
     func fileLimits() async throws -> FileLimits?
     /// Never throws. The same id with the same bytes is the same file.
     func put(_ data: Data, name: String, id: UUID) async -> PutResult
     /// The computer throws it away. When the word is lost it goes by itself after some days.
     func forgetFile(_ id: UUID) async
-    func terminal(of agent: AgentID, size: TerminalSize) async throws -> any TerminalLink
+    /// `asShell`: the computer said that this is a plain shell. It opens it again then, whoever stands in front now.
+    func terminal(of agent: AgentID, size: TerminalSize, asShell: Bool) async throws -> any TerminalLink
     /// The choice `n` of the question with this hash. Never throws, and the same id counts only once.
     func answer(_ n: Int, to hash: String, of agent: AgentID, id: UUID) async -> AnswerResult
 
@@ -44,6 +48,7 @@ extension AgentSource {
     public func say(_ text: String, to agent: AgentID, id: UUID, files: [UUID]) async -> SayResult {
         files.isEmpty ? await say(text, to: agent, id: id) : .noFile
     }
+    public func oldLines(of agent: AgentID) async throws -> OldLines? { nil }
     public func fileLimits() async throws -> FileLimits? { nil }
     public func put(_ data: Data, name: String, id: UUID) async -> PutResult { .notAllowed }
     public func forgetFile(_ id: UUID) async {}
@@ -88,6 +93,8 @@ public struct TerminalSize: Equatable, Sendable {
 
 public enum TerminalEvent: Equatable, Sendable {
     case opened
+    /// The terminal of a plain shell: programs come and go in it, and only the computer knows its end.
+    case shell
     /// The computer decides how large the picture is that follows. It comes before the bytes of that size.
     case size(TerminalSize)
     case bytes(Data)
@@ -186,7 +193,7 @@ public struct ReadOnlySource: AgentSource {
     public func talk(with agent: AgentID, _ part: TalkPart) async throws -> TalkPage { throw TalkError.noTalk }
     public func say(_ text: String, to agent: AgentID, id: UUID) async -> SayResult { .notReady(.unknown) }
 
-    public func terminal(of agent: AgentID, size: TerminalSize) async throws -> any TerminalLink {
+    public func terminal(of agent: AgentID, size: TerminalSize, asShell: Bool) async throws -> any TerminalLink {
         let parts = agent.pin.split(separator: " ", maxSplits: 1).map(String.init)
         guard parts.count == 2, parts[0].hasPrefix("%") else { throw KovanError.notFound }
         let client = client
@@ -194,4 +201,8 @@ public struct ReadOnlySource: AgentSource {
             try await client.screen(session: parts[1], pane: parts[0], since: since, history: history).data
         }
     }
+}
+
+public extension AgentSource {
+    func terminal(of agent: AgentID, size: TerminalSize) async throws -> any TerminalLink { try await terminal(of: agent, size: size, asShell: false) }
 }

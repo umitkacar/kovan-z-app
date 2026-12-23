@@ -33,6 +33,11 @@ public struct TalkItem: Identifiable, Equatable, Sendable, Decodable {
         }
     }
 
+    private struct Odd: Decodable {
+        let file: File?
+        init(from decoder: Decoder) throws { file = try? File(from: decoder) }
+    }
+
     public init(id: String, at: Date, who: Who, body: Body, said: UUID? = nil) {
         files = []
         self.id = id
@@ -60,7 +65,8 @@ public struct TalkItem: Identifiable, Equatable, Sendable, Decodable {
             body = .other
         }
         said = (try? c.decodeIfPresent(String.self, forKey: .said)).flatMap { UUID(uuidString: $0) }
-        files = (try? c.decodeIfPresent([File].self, forKey: .files)) ?? []
+        // One entry that this app cannot read hides neither the others nor the words.
+        files = ((try? c.decodeIfPresent([Odd].self, forKey: .files)) ?? []).compactMap(\.file)
     }
 }
 
@@ -162,8 +168,10 @@ public enum SayResult: Equatable, Sendable {
     case notReady(Why)
     /// Nothing was typed: the text is too long or holds signs that are not writing.
     case badText
-    /// Nothing was typed: the clocks of the phone and the computer are too far apart.
+    /// This try typed nothing: the clocks of the phone and the computer are too far apart.
     case clock
+    /// This try typed nothing: the computer does not know this phone (any more).
+    case takenOff
     /// Nothing was typed: a file that belongs to it is not on the computer any more.
     case noFile
     /// The line broke before the answer came. Ask again with the SAME id: the computer types one id only once.

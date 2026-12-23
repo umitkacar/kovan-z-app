@@ -1,0 +1,28 @@
+{
+ "about": "Up to four files with one message, by the ids that the phone gave them. The answers are those of say.json, and no-file.json.",
+ "reply": {
+  "body": {
+   "result": "sent",
+   "version": 2
+  },
+  "status": 200
+ },
+ "request": {
+  "body": {
+   "files": [
+    "0B2E9C54-6D1A-4F0E-9A57-3C1D2E4F5A6B",
+    "7D2E4A10-93BC-4F58-B1C6-5E0F9A8B7C6D"
+   ],
+   "id": "A4C81F02-3E5D-4B79-8C60-1D2E3F405162",
+   "pin": "4242.1797800000.0.0.0.4250",
+   "process": "4260.1797800100000000",
+   "text": "Bu çiçek ne?"
+  },
+  "method": "POST",
+  "path": "/v2/say"
+ },
+ "result": [
+  "sent",
+  "unknown"
+ ]
+}

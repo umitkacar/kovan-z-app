@@ -7,14 +7,18 @@ import org.json.JSONObject
 /** The computer said no, and what for. A pair of status and word that this app does not know is [Kind.UNKNOWN]. */
 data class Refusal(val kind: Kind, val why: Why? = null, val by: By? = null, val nowMs: Long? = null) {
     enum class Kind(val status: Int) {
-        BAD_REQUEST(400), BAD_TEXT(400), UNAUTHORIZED(401), CLOCK(401), REPEATED(401), PAIRING_REFUSED(403), NOT_FOUND(404),
+        BAD_REQUEST(400), BAD_TEXT(400), BAD_FILE(400), UNAUTHORIZED(401), CLOCK(401), REPEATED(401), PAIRING_REFUSED(403), NOT_FOUND(404),
         AGENT_ENDED(409), CHANGED(409), NO_TALK(409), NOT_READY(409), QUESTION_CHANGED(409), REFUSED(409),
-        NO_PROJECT(409), TOO_MANY(409), BEGUN(409), OPEN(409),
+        NO_PROJECT(409), TOO_MANY(409), BEGUN(409), OPEN(409), NO_FILE(409),
+        TOO_LONG(413), NO_ROOM(507),
         KOVAN_FAILED(502), BUSY(503), UNKNOWN(0),
     }
 
-    /** Why she takes no message, why nobody can type to her from here, or ([OVER]) that the turn to stop has ended by itself. */
-    enum class Why { QUESTION, WORKING, DRAFT, SCROLLED, SPLIT, MANAGED, NO_PROCESS, OLD_CORE, TOO_MANY, OVER, UNKNOWN }
+    /**
+     * Why she takes no message, why nobody can type to her from here, or ([OVER]) that the turn to stop has ended by itself.
+     * For a file: none of the kinds that a computer takes, a photo that says its [PLACE], or not the bytes that were signed.
+     */
+    enum class Why { QUESTION, WORKING, DRAFT, SCROLLED, SPLIT, MANAGED, NO_PROCESS, OLD_CORE, TOO_MANY, OVER, KIND, PLACE, BROKEN, UNKNOWN }
 
     /** Who was faster with an answer. */
     enum class By { DESK, PHONE }
@@ -34,7 +38,7 @@ class Reply private constructor(val status: Int, val body: JSONObject, val refus
     /** True: that turn is over. False: the key went out and nobody saw the end. */
     val isStopped: Boolean get() = good().needText("result") == "stopped"
 
-    /** The task is gone from the computer's list: taken back, or deleted. */
+    /** A task is gone from the computer's list, taken back or deleted; or a file is. */
     val isRemoved: Boolean get() = good().needText("result") in setOf("dropped", "forgotten")
 
     val claim: Claim get() = good(202).let { body ->

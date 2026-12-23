@@ -175,17 +175,22 @@ struct ConfirmCode: View {
             Text("Confirm on your computer").font(.headline).foregroundStyle(Theme.textPrimary)
             HStack(spacing: 6) {
                 ForEach(Array(code.enumerated()), id: \.offset) { _, digit in
-                    Text(verbatim: String(digit))
-                        .font(.system(size: 30, weight: .bold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(Theme.textPrimary)
-                        .minimumScaleFactor(0.6)
-                        .frame(maxWidth: 48, minHeight: 54)
-                        .background { Hexagon().fill(Theme.background) }
-                        .overlay { Hexagon().stroke(Theme.accent, lineWidth: 2) }
+                    // The blank between the two halves is a gap and no cell: an empty one would look like a digit that is missing.
+                    if digit == " " {
+                        Color.clear.frame(width: 8, height: 1)
+                    } else {
+                        Text(verbatim: String(digit))
+                            .font(.system(size: 30, weight: .bold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(Theme.textPrimary)
+                            .minimumScaleFactor(0.6)
+                            .frame(maxWidth: 48, minHeight: 54)
+                            .background { Hexagon().fill(Theme.background) }
+                            .overlay { Hexagon().stroke(Theme.accent, lineWidth: 2) }
+                    }
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text("Confirmation code \(code.map { String($0) }.joined(separator: " "))"))
+            .accessibilityLabel(Text("Confirmation code \(code.filter { $0 != " " }.map { String($0) }.joined(separator: " "))"))
             Text("Answer y on the computer only if it shows this same number.")
                 .font(.footnote).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
         }

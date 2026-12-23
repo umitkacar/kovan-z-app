@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 from . import ask, files, fit, say, talk, tasks
-from .kovan import PIN_RE, PROCESS_RE, Kovan, KovanError
+from .kovan import PIN_RE, PROCESS_RE, Kovan, KovanError, program_of
 from .screen import PaneGone
 from .signed import Gate, Pace, Refused, point, raw
 from .store import Store
@@ -97,6 +97,7 @@ class Handler(BaseHTTPRequestHandler):
     gate: Gate
     terminals: dict[str, int]
     terminals_lock: threading.Lock
+    reading: set[str]
     lines: dict[tuple[str, str], list[Terminal]]
     said: say.Said
     turns: say.Turns
@@ -197,6 +198,8 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/v2/file":
             return self._send(200, {"version": 2, "limits": {k: files.TEXT_MAX if k == "text" else files.SIZE_MAX for k in files.ENDING},
                                     "with_words": files.WITH_WORDS})
+        if url.path == "/v2/lines":
+            return self._lines(phone["id"], query.get("pin", ""), query.get("process", ""))
         if url.path in ("/v2/projects", "/v2/tasks"):
             try:
                 data = {"projects": self.tasks.projects()} if url.path == "/v2/projects" else \
@@ -216,6 +219,7 @@ class Handler(BaseHTTPRequestHandler):
         except (KeyError, ValueError):
             return self._error2(400, "bad_request")
         if not PIN_RE.fullmatch(pin) or not PROCESS_RE.fullmatch(process) or (size and not fits(*size)) or accept is None \
+                or query.get("shell", "1") != "1" \
                 or self.headers.get("Upgrade", "").lower() != "websocket" or self.headers.get("Sec-WebSocket-Version") != "13":
             return self._error2(400, "bad_request")
         self.send_response(101)
@@ -223,7 +227,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(name, value)
         self.end_headers()
         self.wfile.flush()
-        self._terminal(phone["id"], pin, process, size, self.gate.clock() - at)
+        self._terminal(phone["id"], pin, process, size, self.gate.clock() - at, "shell" in query)
         return None
 
     def _say(self, data: bytes, body: dict) -> None:
@@ -471,6 +475,27 @@ class Handler(BaseHTTPRequestHandler):
             return self._error2(409, "begun" if verb == "drop" else "open")
         return self._send(200, {"version": 2, "result": {"drop": "dropped", "forget": "forgotten"}[verb]})
 
+    def _lines(self, phone: str, pin: str, process: str) -> None:
+        if not PIN_RE.fullmatch(pin) or not PROCESS_RE.fullmatch(process):
+            return self._error2(400, "bad_request")
+        with self.terminals_lock:
+            if phone in self.reading:
+                return self._error2(503, "busy")
+            self.reading.add(phone)
+        try:
+            lines, more, alternate = self.kovan.lines(pin, process)
+        except Ended as end:
+            if end.why in ("agent_ended", "changed"):
+                return self._error2(409, end.why)
+            return self._error2(409, "refused", refusal=end.refusal)
+        except KovanError as error:
+            print(f"kovan-app: /v2/lines: {error}", file=sys.stderr, flush=True)
+            return self._error2(502, "kovan_failed")
+        finally:
+            with self.terminals_lock:
+                self.reading.discard(phone)
+        return self._data(2, {"lines": lines, "more": more, "alternate": alternate})
+
     def _talk(self, pin: str, process: str, after: str | None, before: str | None) -> None:
         if not PIN_RE.fullmatch(pin) or not PROCESS_RE.fullmatch(process) or (after is not None and before is not None):
             return self._error2(400, "bad_request")
@@ -490,8 +515,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._error2(502, "kovan_failed")
         return self._data(2, data)
 
-    def _terminal(self, phone: str, pin: str, process: str, size, skew: int) -> None:
-        kovan, mine = self.kovan, []
+    def _terminal(self, phone: str, pin: str, process: str, size, skew: int, again: bool) -> None:
+        kovan, mine, shell = self.kovan, [], []
 
         def open_view():
             with self.terminals_lock:
@@ -499,7 +524,16 @@ class Handler(BaseHTTPRequestHandler):
                     raise Ended("refused", "too_many")
                 self.terminals[phone] = self.terminals.get(phone, 0) + 1
                 mine.append(1)
-            return reads(lambda: kovan.view(pin, process))
+            shell[:] = filter(None, [reads(lambda: kovan.shell(pin, process, again))])
+            return reads(lambda: kovan.view(pin, process, stays=bool(shell)))
+
+        def same():
+            """A view of a shell stays with the pane, so another program in front is no reason to end it."""
+            if not shell:
+                reads(lambda: kovan.still(pin, process))
+
+        def holds() -> bool:
+            return not shell or program_of(int(process.split(".")[0])) == shell[0]
 
         def reads(look):
             try:
@@ -507,6 +541,18 @@ class Handler(BaseHTTPRequestHandler):
             except KovanError as error:
                 print(f"kovan-app: /v2/terminal: {error}", file=sys.stderr, flush=True)
                 raise Ended("other") from None
+
+        def lives() -> bool:
+            """The process is asked first: with its last window the whole terminal server goes, and KOVAN cannot tell any more."""
+            if shell or program_of(int(process.split(".")[0])) is None:
+                return bool(shell) and holds()
+            try:
+                kovan.still(pin, process)
+            except Ended:
+                return False
+            except KovanError:   # nobody can tell
+                pass
+            return True
 
         def older():
             """A line that broke is noticed after 15 seconds, and the phone may be back after one: its own old terminal
@@ -516,9 +562,9 @@ class Handler(BaseHTTPRequestHandler):
             for line in same:
                 line.cut()
 
-        terminal = Terminal(self.connection, skew, size, open_view, lambda: reads(lambda: kovan.still(pin, process)),
+        terminal = Terminal(self.connection, skew, size, open_view, same,
                             lambda: kovan.pane_size(pin), lambda: self.store.phone(phone) is not None, self.gate.clock,
-                            kovan.fit(pin, self.store.dir), older)
+                            kovan.fit(pin, self.store.dir), older, holds, lambda: bool(shell), lives)
         with self.terminals_lock:
             self.lines.setdefault((phone, pin), []).append(terminal)
         try:
@@ -675,7 +721,7 @@ def make_handler(store: Store, kovan: Kovan, server_name: str, fingerprint: str 
     """One handler for all addresses of this computer. Its memory (signatures seen, messages typed, questions answered,
     terminals open) must be one, or a repeat through the other address would count again."""
     handler = type("BoundHandler", (Handler,), {"store": store, "kovan": kovan, "server_name": server_name,
-                                             "gate": Gate(fingerprint), "terminals": {}, "lines": {}, "terminals_lock": threading.Lock(),
+                                             "gate": Gate(fingerprint), "terminals": {}, "lines": {}, "reading": set(), "terminals_lock": threading.Lock(),
                                              "said": say.Said(store.dir, store.clock), "turns": say.Turns(), "pace": Pace(),
                                              "desk": ask.Desk(store.dir, store.clock),
                                              "answered": say.Said(store.dir, store.clock, "answered"),

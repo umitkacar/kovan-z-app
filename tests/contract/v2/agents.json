@@ -1,4 +1,260 @@
 {
+ "questions": [
+  {
+   "about": "What this host asks today: the two words Allow and Deny say it all.",
+   "asks_once_more": [],
+   "plain": true,
+   "question": {
+    "answerable": true,
+    "choices": [
+     {
+      "label": "Yes",
+      "n": 1,
+      "role": "allow"
+     },
+     {
+      "label": "No",
+      "n": 2,
+      "role": "deny"
+     }
+    ],
+    "command": "swift test",
+    "command_altered": false,
+    "command_cut": false,
+    "detail": "Run the tests",
+    "hash": "7d793037a0760186",
+    "kind": "permission",
+    "since_ms": 1797800989282,
+    "source": "hook",
+    "title": "Run this command?",
+    "tool": "Bash"
+   }
+  },
+  {
+   "about": "At most one answer for ever: still plain, and that one is asked once more.",
+   "asks_once_more": [
+    2
+   ],
+   "plain": true,
+   "question": {
+    "answerable": true,
+    "choices": [
+     {
+      "label": "Yes",
+      "n": 1,
+      "role": "allow"
+     },
+     {
+      "label": "Yes, and don't ask again",
+      "n": 2,
+      "role": "always"
+     },
+     {
+      "label": "No",
+      "n": 3,
+      "role": "deny"
+     }
+    ],
+    "command": "swift test",
+    "command_altered": false,
+    "command_cut": false,
+    "detail": "Run the tests",
+    "hash": "45c48cce2e2d7fbd",
+    "kind": "permission",
+    "since_ms": 1797800989282,
+    "source": "hook",
+    "title": "Run this command?",
+    "tool": "Bash"
+   }
+  },
+  {
+   "about": "Two yes: every choice with its own words, or one would be left out.",
+   "asks_once_more": [],
+   "plain": false,
+   "question": {
+    "answerable": true,
+    "choices": [
+     {
+      "label": "Yes, in this folder",
+      "n": 1,
+      "role": "allow"
+     },
+     {
+      "label": "Yes, everywhere",
+      "n": 2,
+      "role": "allow"
+     },
+     {
+      "label": "No",
+      "n": 3,
+      "role": "deny"
+     }
+    ],
+    "command": "swift test",
+    "command_altered": false,
+    "command_cut": false,
+    "detail": "Run the tests",
+    "hash": "d3d9446802a44259",
+    "kind": "permission",
+    "since_ms": 1797800989282,
+    "source": "hook",
+    "title": "Run this command?",
+    "tool": "Bash"
+   }
+  },
+  {
+   "about": "Two no.",
+   "asks_once_more": [],
+   "plain": false,
+   "question": {
+    "answerable": true,
+    "choices": [
+     {
+      "label": "Yes",
+      "n": 1,
+      "role": "allow"
+     },
+     {
+      "label": "No",
+      "n": 2,
+      "role": "deny"
+     },
+     {
+      "label": "No, and stop",
+      "n": 3,
+      "role": "deny"
+     }
+    ],
+    "command": "swift test",
+    "command_altered": false,
+    "command_cut": false,
+    "detail": "Run the tests",
+    "hash": "6512bd43d9caa6e0",
+    "kind": "permission",
+    "since_ms": 1797800989282,
+    "source": "hook",
+    "title": "Run this command?",
+    "tool": "Bash"
+   }
+  },
+  {
+   "about": "Something else beside it: the answer for ever is asked once more here as well.",
+   "asks_once_more": [
+    2
+   ],
+   "plain": false,
+   "question": {
+    "answerable": true,
+    "choices": [
+     {
+      "label": "Yes",
+      "n": 1,
+      "role": "allow"
+     },
+     {
+      "label": "Yes, and don't ask again",
+      "n": 2,
+      "role": "always"
+     },
+     {
+      "label": "Tell her something else",
+      "n": 3,
+      "role": "other"
+     },
+     {
+      "label": "No",
+      "n": 4,
+      "role": "deny"
+     }
+    ],
+    "command": "swift test",
+    "command_altered": false,
+    "command_cut": false,
+    "detail": "Run the tests",
+    "hash": "c20ad4d76fe97759",
+    "kind": "permission",
+    "since_ms": 1797800989282,
+    "source": "hook",
+    "title": "Run this command?",
+    "tool": "Bash"
+   }
+  },
+  {
+   "about": "No no at all.",
+   "asks_once_more": [
+    2
+   ],
+   "plain": false,
+   "question": {
+    "answerable": true,
+    "choices": [
+     {
+      "label": "Yes",
+      "n": 1,
+      "role": "allow"
+     },
+     {
+      "label": "Yes, and don't ask again",
+      "n": 2,
+      "role": "always"
+     }
+    ],
+    "command": "swift test",
+    "command_altered": false,
+    "command_cut": false,
+    "detail": "Run the tests",
+    "hash": "c51ce410c124a10e",
+    "kind": "permission",
+    "since_ms": 1797800989282,
+    "source": "hook",
+    "title": "Run this command?",
+    "tool": "Bash"
+   }
+  },
+  {
+   "about": "Two answers for ever: both are asked once more.",
+   "asks_once_more": [
+    2,
+    3
+   ],
+   "plain": false,
+   "question": {
+    "answerable": true,
+    "choices": [
+     {
+      "label": "Yes",
+      "n": 1,
+      "role": "allow"
+     },
+     {
+      "label": "Yes, always here",
+      "n": 2,
+      "role": "always"
+     },
+     {
+      "label": "Yes, always everywhere",
+      "n": 3,
+      "role": "always"
+     },
+     {
+      "label": "No",
+      "n": 4,
+      "role": "deny"
+     }
+    ],
+    "command": "swift test",
+    "command_altered": false,
+    "command_cut": false,
+    "detail": "Run the tests",
+    "hash": "aab3238922bcc25a",
+    "kind": "permission",
+    "since_ms": 1797800989282,
+    "source": "hook",
+    "title": "Run this command?",
+    "tool": "Bash"
+   }
+  }
+ ],
  "reply": {
   "body": {
    "captured_ms": 1797801049282,

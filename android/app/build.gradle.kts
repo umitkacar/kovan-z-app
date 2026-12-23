@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "io.github.umitkacar.kovanz"
-    compileSdk = 36
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
         applicationId = "io.github.umitkacar.kovanz"
@@ -30,9 +30,9 @@ android {
 }
 
 dependencies {
-    val compose = platform("androidx.compose:compose-bom:2025.06.00")
+    val compose = platform("androidx.compose:compose-bom:2026.11.01")
     implementation(compose)
-    implementation("androidx.activity:activity-compose:1.10.1")
+    implementation("androidx.activity:activity-compose:1.13.1")
     implementation("androidx.compose.material3:material3")
 
     testImplementation(compose)

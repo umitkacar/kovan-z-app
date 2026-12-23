@@ -13,6 +13,8 @@ import time
 from pathlib import Path
 
 LINES_BACK = 300      # the most lines that scrolled away and are handed on in one answer
+READ_BACK = 5_000     # rows above the screen that somebody can read back at once
+READ_BYTES = 1_000_000
 LONGEST_WAIT_S = 2.0
 TIMEOUT_S = 5
 
@@ -107,6 +109,32 @@ class Screen:
         head, _, body = text.partition("\n")
         x, y, mode = (int(part or 0) for part in head.split(" "))
         return whole_lines(body.split("\n")[:-1]), (x, y), mode != 0
+
+    def back(self, pane: str, server: int) -> tuple[list[str], bool, bool]:
+        """Her last lines as plain text, oldest first; whether there are older ones; and whether she draws on the alternate
+        screen. Such a program leaves no older lines: what stands above it is from before it, so only the screen comes.
+        What the width has broken into rows is one line again. One moment, and only when it is still the same terminal
+        server: another one gives the same numbers to other panes."""
+        asked = False
+        while True:
+            text = self._run("display-message", "-p", "-t", pane, "#{pid} #{history_size} #{alternate_on}", ";",
+                             "capture-pane", "-p", "-J", "-S", "0" if asked else f"-{READ_BACK}", "-t", pane)
+            head, _, body = text.partition("\n")
+            its, rows, alternate = (int(part) for part in head.split(" "))
+            if its != server:
+                raise PaneGone("another server")
+            if asked or not alternate:
+                break
+            asked = True
+        lines, room = [], READ_BYTES
+        for line in reversed(body.rstrip().split("\n")):
+            line = line.rstrip()
+            size = len(line.encode()) + 1
+            if size > room:
+                return lines[::-1], True, asked
+            room -= size
+            lines.append(line)
+        return lines[::-1] if any(lines) else [], rows > READ_BACK and not asked, asked
 
     def read(self, session: str, pane: str, since: str = "", history: int | None = None, wait_ms: int = 0) -> dict:
         """The picture, as soon as it differs from the one named by `since`, else `unchanged` after `wait_ms`.

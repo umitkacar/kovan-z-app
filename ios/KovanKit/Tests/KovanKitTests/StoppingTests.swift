@@ -26,7 +26,7 @@ final class StoppingTests: XCTestCase {
         func read() async throws -> AgentReading { AgentReading(sessions: [], inbox: nil) }
         func talk(with agent: AgentID, _ part: TalkPart) async throws -> TalkPage { throw TalkError.noTalk }
         func say(_ text: String, to agent: AgentID, id: UUID) async -> SayResult { .notReady(.unknown) }
-        func terminal(of agent: AgentID, size: TerminalSize) async throws -> any TerminalLink { throw KovanError.notFound }
+        func terminal(of agent: AgentID, size: TerminalSize, asShell: Bool) async throws -> any TerminalLink { throw KovanError.notFound }
     }
 
     private let watch = Watch()
@@ -95,6 +95,15 @@ final class StoppingTests: XCTestCase {
             XCTAssertFalse(again || stopping.isPossible)
             let after = await computer.asked.count
             XCTAssertEqual(after, before)
+        }
+    }
+
+    func testAClockAfterALostWordIsStillADoubt() async {
+        for refusal in [StopResult.clock, .notPossible] {
+            let computer = Computer([.noAnswer, refusal, refusal]), stopping = stopping()
+            await stopping.stop(her, from: computer)
+            XCTAssertEqual(stopping.phase, .unsure, "the first key may have been pressed")
+            XCTAssertFalse(stopping.isPossible)
         }
     }
 

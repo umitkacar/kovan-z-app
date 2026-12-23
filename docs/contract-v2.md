@@ -45,6 +45,7 @@ The computer checks the phone, then the signature, then the time, then the rando
 | --- | --- |
 | `GET /v2/agents` | the sessions of version 1, each pane with `reach`, and the inbox (`agents.json`) |
 | `GET /v2/terminal?pin&process` | a WebSocket, see below |
+| `GET /v2/lines?pin&process` | what stood in her terminal, oldest line first (`lines.json`); `409` as for `refused.json`; `503 busy` while the same phone still reads. An older host says `404` |
 | `GET /v2/talk?pin&process`, with `after` a cursor or `before` an item | a page of the talk, oldest first (`talk.json`); `409 changed` when it is another talk now, `409 no_talk` when none is hers for certain |
 | `POST /v2/say` | `sent`, or `unknown` when the computer stopped between the id and the key (`say.json`). `409 not_ready` with `why`; `400 bad_text`. The same id never types twice |
 | `POST /v2/stop` | `stopped`, or `unknown` (`stop.json`). `409 not_ready` with `why`; `400 bad_request`; `503 busy` |
@@ -91,7 +92,7 @@ A photo or a file from the phone, for the agent who hears the next words.
 | `GET /v2/file` | what this computer takes (`file-limits.json`); an older one says `404` |
 | `POST /v2/file?id&name`, the body is the file itself | the file (`file.json`); `400 bad_file` with `why`, `400 bad_request`, `413 too_long`, `507 no_room`, `503 busy` |
 | `POST /v2/file/forget` with `id` | `{"result": "forgotten"}`, also when it is gone already; `503 busy` while a message names it and ten seconds longer |
-| `POST /v2/say` with `files`, one to four ids | as before; `409 no_file` when one of them is not there (any more). Nothing is typed |
+| `POST /v2/say` with `files`, one to four ids (`say-files.json`) | as before; `409 no_file` when one of them is not there (any more). Nothing is typed |
 
 - **The signature comes first.** The header `Kovan-Body` holds the SHA-256 of the file in 64 small hexadecimal signs, and the same stands in the last line of the signed text. The computer checks it before it reads the body: whoever is not on the list makes it read nothing. With `Expect: 100-continue` a phone hears a refusal before it sends; without it the line may simply break. Other bytes than were signed are `bad_file`, `broken`, and so is a photo whose parts do not follow each other.
 - **Once.** The phone makes the `id`, a UUID. The same id with the same bytes gives the same answer, with other bytes it is `400 bad_request`. One file at a time for each phone, two in all, a minute for each.
@@ -99,7 +100,7 @@ A photo or a file from the phone, for the agent who hears the next words.
 - **Photos.** The phone writes a photo anew as JPEG, at most 2,000 points on the long side, without place, time and camera. A photo that still says where it was taken is `bad_file`, `place`. A PDF goes as it is, with everything that its maker has left inside.
 - **Where it stands.** In a folder of KOVAN App for the owner only (0700, files 0600), never in a project, so that nobody commits it by mistake. The name on the disk is made by the computer. The name of the phone is only shown.
 - **How she gets it.** One line before the words names the files as Claude Code wants it. She has photos and text at once, of a text the first 1,000 lines. A PDF she has to open, and unless her owner allows everything she asks for that first: such a question names the way on the disk, because a question shows all of what it is about.
-- **In the talk** the words stand without that line, and `files` has a `name` and a `kind` for each, `gone` when it is not there any more. What a person wrote at the computer stays as it is.
+- **In the talk** the words stand without that line, and `files` has a `name` and a `kind` for each, `gone` when it is not there any more (`talk-files.json`). What a person wrote at the computer stays as it is.
 - **Words are needed.** A file alone is `400 bad_text`.
 - **How long.** Seven days after the last use. All together have 200 MB, then the oldest go, and what is just being typed stays. When a phone is taken off the list, its files go too.
 
@@ -131,6 +132,7 @@ Claude Code asks before she does something that needs a permission. She tells it
 - **`hash` names this one question**, not its words: the same command asked again has another hash.
 - **`command` is all of it:** what would run, or the file with the change. It is text for a person: line ends stay, a control sign or a mark that turns the direction of writing is written out as `\u202e`, and then `command_altered` is true. Longer than 8,192 letters it is cut, and `command_cut` is true. In both cases no choice allows, so the computer refuses it as well.
 - **`choices`** are for this one time. An answer for ever, which the computer may offer, is never among them. `answerable: false` means that only the terminal can answer.
+- **What a phone does with the `role`** of a choice, whichever host asks. `allow` and `deny` answer at once, `always` (an answer for ever) is asked once more wherever it stands, and a role that the phone does not know is `other`. The two words "Allow" and "Deny" alone may stand only for one yes and one no, with at most one `always` and nothing else beside them. Else every choice has its own words. `questions` in `agents.json` has an example of each, with `plain` and with the `n` in `asks_once_more`; this host itself asks only the first one.
 - `source` is `hook`. A question that was only read from a screen would say `screen`, and `answerable` false: its hash would name words.
 - `tool` is her name for what she wants to use, `title` is a text of the computer, `since_ms` is when she asked. **`detail` is what she says herself** about her command. She can say "Run the tests" over any command, so it is never the head of a card.
 - **An answer** older than 2 seconds when it arrives is not given: `409 question_changed`. So is one for a question that somebody answered, that she took back, or that ran out of time. `by` says `desk` or `phone` when that is known.
@@ -143,6 +145,8 @@ An upgrade to WebSocket, signed like any call with an empty body (`terminal.json
 - **Size.** Without `columns` and `rows` the terminal has the size of the pane and follows it. With them: 20 to 500 columns, 5 to 300 rows. Looking never changes the pane.
 - **Binary messages** are terminal bytes, both ways, cut anywhere. One from the phone begins with its time, 8 bytes, milliseconds since 1970, big endian, and has at most 65,536 bytes with them. The byte `0x1d` would end KOVAN's view, so the computer drops it.
 - **Late keys.** A message that is older than 2 seconds when it arrives is not typed: it could answer something that the person did not see. The terminal ends with `late`. The computer takes the difference of the clocks from the signed opening.
+- **A shell stays.** When the program in front is a shell and the first program of the pane, `open` says `shell: true`: programs come and go in it, and the terminal ends with the shell, or when it becomes another program (`exec`). The list names the other program with the same `pin` meanwhile: a phone does not close such a terminal for that, only the computer ends it. This is for the terminal alone: messages, answers, stops and the talk belong to a program, also in the pane of a shell. The terminal of anything else ends with it, as that of an agent does, because a key for her would else reach what stands behind her. An older KOVAN ends the one of a shell with the first command: without `shell` a phone should not say that an agent has ended when the pane has none.
+- **A shell again.** With `shell=1` in the query a phone names a shell whose terminal it had, by the same `pin` and `process`: after a broken line another program may stand in front, an editor or an agent. The computer opens it only when this very process, by its number and its start, is still the first program of that pane and still a shell. Else it says `agent_ended` or `changed`, as without the word.
 - **The last picture.** When a terminal ends, its last picture stays: the computer leaves out the bytes with which KOVAN's view would wipe it.
 - **Looking again.** Behind `seen: true` the phone still shows an old picture. It types nothing until `present` has come and that many bytes are drawn. The computer does not type a key from before the present picture either: the terminal ends with `late`.
 - **Text messages** are JSON with `t`. From the phone: `size`, `seen` (whether somebody looks), `drawn` (all bytes drawn since the start). From the computer: `open` once, before the first byte, with the size of the pane; `present` once for each `seen: true`, when the picture of now is complete: `bytes` is where it ends, counted from the start; `pane` when that size changes; `end` with `why`, then it closes. An unknown `t` is ignored.
@@ -151,3 +155,36 @@ An upgrade to WebSocket, signed like any call with an empty body (`terminal.json
 - **Flow.** The computer stops reading at 262,144 bytes that the phone has not drawn.
 - **Life.** The phone sends a ping every 5 seconds. After 15 seconds without a sign the computer ends the terminal. A phone taken off the list loses it within 2 seconds. A close without `end` means that the line broke: a new terminal begins with the present picture.
 - A phone has at most four terminals: then `refused`, `too_many`.
+
+### What the bytes are
+
+They are not what the program prints. KOVAN's own view paints its picture for the phone, and it uses these signs alone. `CSI` is `ESC [`.
+
+| Signs | What a phone does |
+| --- | --- |
+| `CSI row;column H` | the cursor goes there, counted from 1 |
+| `CSI 2 K`, then text | wipes the row in which the cursor stands and writes it anew from its first cell. No text comes elsewhere, and never more than the width |
+| `CSI 2 J` | wipes everything |
+| `CSI ... m` | 0, 1, 2, 3, 4 (`4:0` to `4:5`), 5, 7, 8, 9, 21, 53 (the terminal core writes it `5:3`), 30 to 37, 39, 90 to 97, 40 to 47, 49, 100 to 107, and 38, 48, 58 with `5;n` or `2;r;g;b`, also with colons |
+| `CSI ?25 h`, `l` | the cursor is shown, or hidden |
+| `CSI n SP q` | the form of the cursor |
+| `CSI ?1`, `?2004`, `?1000`, `?1002`, `?1003` with `h`, `l` | what the program asked of its terminal: the other arrow keys, marks around a paste, the mouse |
+| `CSI ?7`, `?1005`, `?1006`, `?1049` with `h`, `l`; `?1007` with `h`, `l`, `s`, `r` | nothing |
+| `CSI 5 n` | answers `CSI 0 n` |
+| `CSI ?2004 $ p` | answers `CSI ?2004;1 $ y`, or `;2` while there are no marks |
+| `CSI ?1007 $ p` | answers `CSI ?1007;2 $ y`, always |
+
+- **Nothing else comes:** no line end, tab or bell, no scrolling, inserting or deleting, no title, link, picture or clipboard, whatever a program prints. A phone that meets another sign says that its picture is not certain, sends no key and opens the terminal anew.
+- **Nothing else goes out by itself:** the three answers are all that a phone may say without its person, in their order and before any later key.
+- **A sign takes the cells that it has on the computer.** `tests/contract/terminal/widths.json` has the ones that are easily wrong. A joined sign belongs to the cell before it.
+- `tests/contract/terminal` has seven recorded streams: `b` are bytes, `w` is a word of the computer, and `p` is the true picture at that moment.
+
+### Reading back
+
+`GET /v2/lines` gives the lines of her terminal as plain text, to search in them or to read a long output without the wheel.
+
+- **It only reads.** No key, no scrolling, nothing changes in her window. Whoever may open the terminal could turn the wheel through the same lines.
+- **What comes.** The last 5,000 rows above the screen and the screen itself, 1,000,000 bytes at most; `more` says that older ones exist: a search has then not seen all. What the width of the window has broken into rows is one line again, blanks at the end of a line are left out, and so are the empty lines at the end.
+- **`alternate: true`** means that her program draws on the alternate screen, where nothing is kept that scrolls away: only the present screen comes, and older lines are not to be had here. Claude Code does so unless her owner has set `"tui": "default"` or `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` (measured with 2.1.356). Her words are in the talk in any case.
+- **It is one moment.** The lines have no names and do not go on; ask again for the new ones. Some may stand twice, see "The old size comes back".
+- **The search is the phone's.** What a person looks for does not go to the computer, and the phone keeps the lines only while the page is open.

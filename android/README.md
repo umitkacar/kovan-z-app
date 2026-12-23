@@ -4,7 +4,7 @@ The Android app, in Kotlin and Compose. Today it shows the sample hive: seven ag
 
 ## Build and test
 
-You need a JDK 21 and an Android SDK with platform 36. Say where the SDK is with `ANDROID_HOME`, or with `sdk.dir` in `android/local.properties`.
+You need a JDK 21 and an Android SDK with platform 37.1. Say where the SDK is with `ANDROID_HOME`, or with `sdk.dir` in `android/local.properties`.
 
 ```sh
 cd android
@@ -28,6 +28,7 @@ Run it with the phone open and with the phone locked by a PIN: some tests need t
 ## Texts
 
 - Every text stands in `app/src/main/res/values/strings.xml` and in `values-tr/strings.xml`, in the words of the iPhone app's [catalog](../ios/KovanApp/Localizable.xcstrings). `TextsTest` fails when one is missing, is empty, takes other arguments or says it in other words, and when a sentence stands in the code. Lint fails on a missing translation too.
+- `tools/texts.py` carries them over: `page SearchPage` prints the texts of one Swift file as lines to paste, `fix` takes over a Turkish text that has changed, `left` counts what is still missing, and without a word it says what differs. It needs Python only; `tests/test_android_texts.py` tests it.
 - The text `language` is not shown. It says which language of the sample hive belongs to the texts on the screen.
 
 ## The sample hive

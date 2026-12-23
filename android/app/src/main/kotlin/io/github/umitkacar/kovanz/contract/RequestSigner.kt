@@ -41,6 +41,7 @@ class RequestSigner(
             put("Kovan-Time", time)
             put("Kovan-Nonce", word)
             put("Kovan-Signature", base64url(signature))
+            if (call.isFile) put("Kovan-Body", sha256(call.body))
         }
     }
 

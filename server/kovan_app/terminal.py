@@ -39,6 +39,8 @@ SILENT_S = 15
 LEAVE_S = 60            # the longest that KOVAN may still type what it has already taken
 LATE_MS = 2_000
 LOOK_S = 1.0
+CLOSING_S = 2.0         # so long the phone is listened to behind the end, and no longer
+CLOSING_MAX = 1_000_000 # nor for more bytes
 FIT_REST_S = 20         # somebody who only looks at another app for a moment finds the window as it was
 LEAVE = b"\x1d"         # ends KOVAN's view
 SEEN, UNSEEN = b"\x1b[1t", b"\x1b[2t"   # the words of KOVAN's --sight
@@ -311,11 +313,16 @@ class Terminal:
     - pane: () -> (columns, rows) or None, the size of the pane now.
     - listed: () -> whether the phone is still on the list.
     - older: () -> ends what this phone still has here from a line that broke, before it wants the size again.
-    - fit: a fit.Fit for this pane, or None: her window gets the size of the phone, on demand."""
+    - fit: a fit.Fit for this pane, or None: her window gets the size of the phone, on demand.
+    - holds: () -> whether a shell is still the program that it was. KOVAN sees its end, but not that it became another one.
+      Asked right before each key.
+    - shell: () -> whether this is the terminal of a shell, once it is open.
+    - lives: () -> whether that program still runs there, for the reason of an end."""
 
     def __init__(self, sock: ssl.SSLSocket, skew_ms: int, size: tuple[int, int] | None, open, same, pane, listed,
                  clock=lambda: int(time.time() * 1000), fit: Fit | None = None,
-                 older=lambda: None):
+                 older=lambda: None, holds=lambda: True, shell=lambda: False, lives=lambda: True):
+        self.holds, self.shell, self.lives = holds, shell, lives
         self.older, self.is_cut, self.over = older, False, threading.Event()
         self.fit, self.fitted = fit, None   # None: nothing to tell; else (on, why)
         self.unseen: float | None = None    # since when nobody looks
@@ -350,6 +357,9 @@ class Terminal:
                 if why == "view":
                     words = view.last_words()
                     why, refusal = ending(words, self.sent > 0)
+                    # Whatever KOVAN says of its last look: when the program is gone, that is the reason.
+                    if self.sent > 0 and why not in ("agent_ended", "changed") and self.has_ended():
+                        why, refusal = "agent_ended", None
                     if why == "other":   # KOVAN's own words can name paths: they stay on this computer's terminal
                         print(f"kovan-app: /v2/terminal: {words[-300:]}", file=sys.stderr, flush=True)
                     self.say_end(why, refusal)
@@ -361,6 +371,7 @@ class Terminal:
                 self.say_end(end.why, end.refusal)
             except Broken as broken:
                 self.finish(frame(CLOSE, struct.pack("!H", broken.args[0])))
+                self.listen()
         except (OSError, ssl.SSLError):
             pass   # the phone is gone
         finally:
@@ -369,6 +380,16 @@ class Terminal:
             self.over.set()
             if view:
                 view.close()
+
+    def has_ended(self) -> bool:
+        """A program that ends gives up its paste marks first, and the last one takes the terminal server along: KOVAN may see
+        only that. So it is looked at for a moment."""
+        end = time.monotonic() + 1
+        while self.lives():
+            if time.monotonic() > end:
+                return False
+            time.sleep(0.05)
+        return True
 
     def leave(self, view: View) -> None:
         if not self.bound:
@@ -381,8 +402,11 @@ class Terminal:
             view.leave()
 
     def say_end(self, why: str, refusal: str | None = None) -> None:
+        if self.fit:   # her window does not wait for the phone
+            self.fit.end()
         self.tell(t="end", why=why, **({"refusal": refusal} if refusal else {}))
         self.finish(frame(CLOSE, struct.pack("!H", 1000)))
+        self.listen()
 
     def finish(self, last: bytes) -> None:
         self.to_phone += last
@@ -390,6 +414,21 @@ class Terminal:
         while self.to_phone and time.monotonic() < end:
             select.select([], [self.sock], [], 0.2)
             self.write()
+
+    def listen(self) -> None:
+        """Until the phone closes as well, for a moment at most. A socket that is closed over unread bytes takes back what is
+        still on its way, and the phone would see a broken line in place of the reason. What is read here goes nowhere."""
+        end, left = time.monotonic() + CLOSING_S, CLOSING_MAX
+        while left > 0 and (wait := end - time.monotonic()) > 0:
+            if not self.sock.pending():
+                select.select([self.sock], [], [], wait)
+            try:
+                data = self.sock.recv(65_536)
+            except (ssl.SSLWantReadError, ssl.SSLWantWriteError):
+                continue
+            if not data:
+                return
+            left -= len(data)
 
     def write(self) -> None:
         while self.to_phone:
@@ -418,6 +457,8 @@ class Terminal:
                     self.unfit(why)
                 if not self.listed():
                     return "revoked"
+                if not self.holds():
+                    return "agent_ended"
                 size = self.pane()
                 if size and size != pane:
                     pane = size
@@ -451,6 +492,8 @@ class Terminal:
                 if self.sent > before:
                     self.write()
             if view.master in writable:
+                if not self.holds():
+                    return "agent_ended"
                 with contextlib.suppress(BlockingIOError):
                     del keys[:os.write(view.master, keys[:1024])]
             if self.sock in readable:
@@ -484,7 +527,8 @@ class Terminal:
             if not self.sent and pane:   # KOVAN checks everything before its first byte
                 self.same()
                 self.bound = True
-                self.tell(t="open", columns=pane[0], rows=pane[1], fits=self.fit is not None and self.fit.possible())
+                self.tell(t="open", columns=pane[0], rows=pane[1], fits=self.fit is not None and self.fit.possible(),
+                          **({"shell": True} if self.shell() else {}))
             self.sent += len(data)
             self.to_phone += frame(BINARY, data)
             seen = self.tail + data
@@ -553,7 +597,7 @@ class Terminal:
     def flush(self, view: View) -> None:
         """What has begun goes out."""
         end = time.monotonic() + 1
-        while self.typed.now and time.monotonic() < end:
+        while self.typed.now and time.monotonic() < end and self.holds():
             readable, writable, _ = select.select([view.master], [view.master], [], 0.1)
             if readable and not self.keep(view):
                 return

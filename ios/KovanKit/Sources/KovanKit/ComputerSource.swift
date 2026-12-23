@@ -113,7 +113,7 @@ public struct ComputerSource: AgentSource {
         case (400, "bad_text"): return .badText
         case (409, "no_file"): return .noFile
         case (401, "clock"): return .clock
-        case (401, "unauthorized"): return .notReady(.unknown) // the next reading says that this phone was taken off
+        case (401, "unauthorized"): return .takenOff // the next reading says so
         default: return .noAnswer
         }
     }
@@ -146,6 +146,23 @@ public struct ComputerSource: AgentSource {
         }
     }
 
+    // MARK: Older lines
+
+    private struct Lines: Decodable { let lines: [String], more: Bool, alternate: Bool }
+
+    public func oldLines(of agent: AgentID) async throws -> OldLines? {
+        guard let process = agent.process else { throw KovanError.notFound }
+        let answer = try await call("v2/lines", query: [URLQueryItem(name: "pin", value: agent.pin), URLQueryItem(name: "process", value: process)], load: .long)
+        // An older computer does not know the call. An agent that is gone is a 409.
+        if answer.status == 404 { return nil }
+        if answer.status == 503 { throw KovanError.server(503, "busy") } // one reading at a time for each phone
+        let came: Lines = try data(of: answer)
+        return await Task.detached(priority: .userInitiated) { OldLines(lines: came.lines, more: came.more, isWholeScreen: came.alternate) }.value
+    }
+
+    /// What goes over the line: a word, a file of the person, or a long answer. The last two have more time.
+    private enum Load { case word, file, long }
+
     // MARK: Files
 
     private struct Limits: Decodable {
@@ -171,15 +188,16 @@ public struct ComputerSource: AgentSource {
 
     public func put(_ data: Data, name: String, id: UUID) async -> PutResult {
         let query = [URLQueryItem(name: "id", value: id.uuidString), URLQueryItem(name: "name", value: name)]
-        guard let answer = try? await call("v2/file", query: query, body: data, isFile: true) else { return .noAnswer }
-        return Self.put(answer)
+        guard let answer = try? await call("v2/file", query: query, body: data, load: .file) else { return .noAnswer }
+        return Self.put(answer, of: id)
     }
 
-    static func put(_ answer: Answer) -> PutResult {
+    static func put(_ answer: Answer, of id: UUID) -> PutResult {
         switch (answer.status, answer.refusal?.error) {
         case (200, _):
             guard let put = try? JSONDecoder().decode(Put.self, from: answer.body), put.version == 2 else { return .noAnswer }
-            return .there(put.file)
+            // Another id than the one that was sent names a file that nobody here has chosen.
+            return put.file.id == id ? .there(put.file) : .notAllowed
         case (413, _): return .tooLong
         case (507, _): return .noRoom
         case (503, _): return .busy
@@ -304,10 +322,10 @@ public struct ComputerSource: AgentSource {
     }
 
     /// The picture has the size of her pane, so nothing on the computer moves and the phone moves over it.
-    public func terminal(of agent: AgentID, size: TerminalSize) async throws -> any TerminalLink {
+    public func terminal(of agent: AgentID, size: TerminalSize, asShell: Bool) async throws -> any TerminalLink {
         let address = await ways.current, deaths = await ways.deaths()
         guard let base = address.url else { throw KovanError.badReply("bad address") }
-        return try ComputerTerminal(base: base, signer: signer, agent: agent, address: address, deaths: deaths) {
+        return try ComputerTerminal(base: base, signer: signer, agent: agent, size: nil, asShell: asShell, address: address, deaths: deaths) {
             // One short call: it also repairs the clock, so the next terminal opens.
             guard let answer = try? await call("v2/agents") else { return nil }
             return answer.status == 200 ? true : answer.refusal?.error == "unauthorized" ? false : nil
@@ -334,8 +352,8 @@ public struct ComputerSource: AgentSource {
     public var addresses: [Address] { get async { await ways.addresses } }
     public var address: Address { get async { await ways.current } }
 
-    private func call(_ path: String, query: [URLQueryItem] = [], body: Data? = nil, isFile: Bool = false) async throws -> Answer {
-        let answer = try await reached(path, query, body, isFile)
+    private func call(_ path: String, query: [URLQueryItem] = [], body: Data? = nil, load: Load = .word) async throws -> Answer {
+        let answer = try await reached(path, query, body, load)
         guard answer.status == 401, let refusal = answer.refusal else { return answer }
         // Both mean that the call was not carried out. A new signature is all it needs, and one is enough.
         switch refusal.error {
@@ -345,18 +363,18 @@ public struct ComputerSource: AgentSource {
         case "repeated": break
         default: return answer
         }
-        return try await reached(path, query, body, isFile)
+        return try await reached(path, query, body, load)
     }
 
     /// Over the way that is used now, and once more when that is dead and another one is found. A second call does no
     /// harm: a reading changes nothing, and a message or an answer carries an id that counts only once.
-    private func reached(_ path: String, _ query: [URLQueryItem], _ body: Data?, _ isFile: Bool) async throws -> Answer {
+    private func reached(_ path: String, _ query: [URLQueryItem], _ body: Data?, _ load: Load) async throws -> Answer {
         let address = await ways.current
         do {
-            return try await onWay(address, path, query, body, isFile)
+            return try await onWay(address, path, query, body, load)
         } catch let error as KovanError {
             guard error.isAboutTheLine, let next = await ways.find(), next != address else { throw error }
-            return try await once(next, path, query, body, isFile)
+            return try await once(next, path, query, body, load)
         }
     }
 
@@ -364,10 +382,10 @@ public struct ComputerSource: AgentSource {
     static let doubt = Duration.seconds(1)
 
     /// Does not wait for an answer on a way that has died meanwhile: a dead address reports no error, it is only silent.
-    private func onWay(_ address: Address, _ path: String, _ query: [URLQueryItem], _ body: Data?, _ isFile: Bool) async throws -> Answer {
+    private func onWay(_ address: Address, _ path: String, _ query: [URLQueryItem], _ body: Data?, _ load: Load) async throws -> Answer {
         let deaths = await ways.deaths()
         return try await withThrowingTaskGroup(of: Answer?.self) { group in
-            group.addTask { try await once(address, path, query, body, isFile) }
+            group.addTask { try await once(address, path, query, body, load) }
             group.addTask {
                 for await gone in deaths where gone == address { throw KovanError.unreachable("another way") }
                 return nil
@@ -384,7 +402,7 @@ public struct ComputerSource: AgentSource {
         }
     }
 
-    private func once(_ address: Address, _ path: String, _ query: [URLQueryItem], _ body: Data?, _ isFile: Bool) async throws -> Answer {
+    private func once(_ address: Address, _ path: String, _ query: [URLQueryItem], _ body: Data?, _ load: Load) async throws -> Answer {
         guard let base = address.url else { throw KovanError.badReply("bad address") }
         guard var parts = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false) else {
             throw KovanError.badReply("bad url")
@@ -397,11 +415,11 @@ public struct ComputerSource: AgentSource {
         if let body {
             request.httpMethod = "POST"
             request.httpBody = body
-            request.setValue(isFile ? "application/octet-stream" : "application/json", forHTTPHeaderField: "Content-Type")
-            if isFile { request.setValue("", forHTTPHeaderField: RequestSigner.bodyHeader) } // filled in when it is signed
+            request.setValue(load == .file ? "application/octet-stream" : "application/json", forHTTPHeaderField: "Content-Type")
+            if load == .file { request.setValue("", forHTTPHeaderField: RequestSigner.bodyHeader) } // filled in when it is signed
         }
         try signer.sign(&request)
-        let (status, data) = try await (isFile ? carrier : client).answer(to: request)
+        let (status, data) = try await (load == .word ? client : carrier).answer(to: request)
         return Answer(status: status, body: data)
     }
 

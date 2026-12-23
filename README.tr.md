@@ -43,7 +43,7 @@ Claude Code, Codex ve öteki ajanlarınız bilgisayarınızda çalışıyor. Siz
 
 <p align="center">
   <img src="docs/ui/hive-tr.png" width="200" alt="Kovan: bir ajan sizi bekliyor, sorusu İzin ver ve Reddet düğmeleriyle duruyor">
-  <img src="docs/ui/answer-tr.png" width="200" alt="Bir ajanla konuşma: son sözleri ve komutun tamamıyla sorusu">
+  <img src="docs/ui/answer-tr.png" width="200" alt="Bir ajanla sohbet: son sözleri ve komutun tamamıyla sorusu">
   <img src="docs/ui/terminal-tr.png" width="200" alt="Bir ajanın canlı terminali, ekranda bir soru">
   <img src="docs/ui/pair-tr.png" width="200" alt="Eşleştirme: bilgisayarla karşılaştırılacak altı rakam">
 </p>

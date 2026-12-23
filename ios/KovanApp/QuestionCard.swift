@@ -16,15 +16,15 @@ struct QuestionCard: View {
 
     /// The buttons begin to count a moment after the question has come.
     @State private var isSettled = false
-    /// "For good" is asked once more.
-    @State private var asksForGood = false
+    /// "For good" is asked once more, whatever else stands on the card.
+    @State private var asksForGood: Question.Choice?
 
     private var allow: Question.Choice? { question.choices.first { $0.role == .allow } }
     private var isReadable: Bool { question.canBeAllowed }
     private var deny: Question.Choice? { question.choices.first { $0.role == .deny } }
     private var always: Question.Choice? { question.choices.first { $0.role == .always } }
-    /// A question for a permission has a yes and a no. Any other one shows its own words.
-    private var isPermission: Bool { allow != nil && deny != nil && !question.choices.contains { $0.role == .other } }
+    /// Any other question shows its own words.
+    private var isPermission: Bool { question.isPlainPermission }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -110,7 +110,7 @@ struct QuestionCard: View {
                         .accessibilityLabel(Text("Answer in the terminal"))
                 }
                 if let always, isReadable {
-                    Button { asksForGood = true } label: {
+                    Button { asksForGood = always } label: {
                         Text(verbatim: TalkText.clean(always.label))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.color(.honey))
@@ -118,17 +118,12 @@ struct QuestionCard: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .confirmationDialog(Text(verbatim: TalkText.clean(always.label)), isPresented: $asksForGood, titleVisibility: .visible) {
-                        Button("Allow from now on") { answer(always) }
-                    } message: {
-                        Text("She will not ask you again for this.")
-                    }
                 }
             } else {
                 ForEach(question.open) { choice in
-                    Button { answer(choice) } label: {
-                        // The computer writes "No" for a no: the person reads it in the own language.
-                        Text(verbatim: choice.role == .deny ? String(localized: "Deny") : TalkText.clean(choice.label))
+                    Button { if choice.asksOnceMore { asksForGood = choice } else { answer(choice) } } label: {
+                        // The computer writes "No" for a no: the person reads it in the own language. Two of them keep their words.
+                        Text(verbatim: choice.role == .deny && question.choices.count { $0.role == .deny } == 1 ? String(localized: "Deny") : TalkText.clean(choice.label))
                             .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .buttonStyle(WaxButtonStyle())
@@ -137,6 +132,12 @@ struct QuestionCard: View {
             }
         }
         .disabled(!isSettled)
+        .confirmationDialog(Text(verbatim: TalkText.clean(asksForGood?.label ?? "")), isPresented: Binding { asksForGood != nil } set: { if !$0 { asksForGood = nil } },
+                            titleVisibility: .visible, presenting: asksForGood) { choice in
+            Button("Allow from now on") { answer(choice) }
+        } message: { _ in
+            Text("She will not ask you again for this.")
+        }
         if !isReadable {
             Label { question.isCut ? Text("This command is longer than what came here. It can be allowed only at the computer.")
                         : Text("This question has hidden characters. It can be allowed only at the computer.") } icon: { Image(systemName: "eye.slash") }

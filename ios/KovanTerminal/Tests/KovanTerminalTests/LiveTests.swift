@@ -13,17 +13,20 @@ private final class Computer: AgentSource, @unchecked Sendable {
         self.thinks = thinks
     }
 
+    private var asShells: [Bool] = []
     var lines: [Line] { lock.withLock { opened } }
     var sizes: [TerminalSize] { lock.withLock { asked } }
+    var shells: [Bool] { lock.withLock { asShells } }
 
     func read() async throws -> AgentReading { .init(sessions: [], inbox: nil) }
     func talk(with agent: AgentID, _ part: TalkPart) async throws -> TalkPage { throw TalkError.noTalk }
     func say(_ text: String, to agent: AgentID, id: UUID) async -> SayResult { .notReady(.unknown) }
 
-    func terminal(of agent: AgentID, size: TerminalSize) async throws -> any TerminalLink {
+    func terminal(of agent: AgentID, size: TerminalSize, asShell: Bool) async throws -> any TerminalLink {
         if let thinks { try? await Task.sleep(for: thinks) }
         return try lock.withLock {
             asked.append(size)
+            asShells.append(asShell)
             if !refusals.isEmpty { throw refusals.removeFirst() }
             let line = Line()
             opened.append(line)
@@ -145,6 +148,40 @@ final class LiveTests: XCTestCase {
         computer.lines[1].computer.yield(.bytes(Data("back".utf8)))
         await wait("back") { self.engine.rows.first == "back" }
         XCTAssertEqual(terminal.phase, .live)
+    }
+
+    func testAShellIsKnownAlsoOverABrokenLine() async {
+        let computer = Computer(), terminal = await live(computer)
+        XCTAssertFalse(terminal.isShell)
+        computer.lines[0].computer.yield(.shell)
+        await wait("a shell") { terminal.isShell }
+        computer.lines[0].computer.yield(.ended(.lost))
+        await wait("another line") { computer.lines.count == 2 }
+        XCTAssertTrue(terminal.isShell, "another program may stand in front while the line is new")
+        XCTAssertEqual(computer.shells, [false, true], "and the computer is told which shell it was")
+    }
+
+    func testWhoComesBackToAShellNamesIt() async {
+        let computer = Computer(), terminal = LiveTerminal(agent: agent, source: computer, engine: engine, isShell: true, pauses: quick)
+        terminal.fit(.init(columns: 56, rows: 40))
+        await wait("a line") { computer.lines.count == 1 }
+        XCTAssertEqual(computer.shells, [true])
+    }
+
+    func testWhatTheComputerClosedForAReasonOfItsOwnCanBeOpenedAgain() async {
+        // "mode": a shell that has just started tells its terminal about pasting, and KOVAN lets go of the view.
+        for why in ["mode", "late", "a word of tomorrow"] {
+            let computer = Computer(), terminal = await live(computer)
+            computer.lines[0].computer.yield(.ended(.other(why)))
+            await wait("the end") { terminal.phase == .ended(.other(why)) }
+            XCTAssertTrue(terminal.canOpenAgain, why)
+            terminal.again()
+            await wait("another line") { computer.lines.count == 2 }
+        }
+        let computer = Computer(), terminal = await live(computer)
+        computer.lines[0].computer.yield(.ended(.refused(.managed)))
+        await wait("the end") { terminal.phase == .ended(.refused(.managed)) }
+        XCTAssertFalse(terminal.canOpenAgain, "a no stays a no")
     }
 
     func testTheLastPictureStaysWhenTheViewCloses() async {

@@ -3,7 +3,9 @@ of screen.py. Nothing here types into a pane."""
 
 from __future__ import annotations
 
+import collections
 import contextlib
+import ctypes
 import json
 import os
 import re
@@ -14,7 +16,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import say, talk
+from . import ask, say, talk
 from .fit import Fit
 from .screen import PaneGone, Screen, core_path
 from .terminal import Ended
@@ -23,6 +25,8 @@ NAME_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,47}")   # KOVAN's name rule: 
 PANE_RE = re.compile(r"%[0-9]{1,9}")
 TIMEOUT_S = 15
 VIEW_FLAGS = {"--sight", "--present", "--last"}   # what a phone needs of KOVAN's own view
+FOLLOWS = "--follow-pane"                         # the view stays with the pane's first program, whatever runs in it
+SHELLS = {"sh", "bash", "dash", "zsh", "fish", "ksh", "mksh", "tcsh", "csh", "nu", "pwsh"}
 QUESTION_LINES = 14   # of a waiting agent's screen
 OUTPUT_LIMIT = 8 * 1024 * 1024
 SESSION_UNAVAILABLE = "KOVAN could not list this session"   # the only text a phone gets for it
@@ -36,6 +40,26 @@ def pin_text(pin: object) -> str | None:
     """KOVAN's own way to write a pin, as `machine-join` takes it."""
     names = ("server", "started", "session", "window", "pane", "pid")
     return ".".join(str(pin[name]) for name in names) if isinstance(pin, dict) and all(name in pin for name in names) else None
+
+
+def is_shell(row: dict, own_view, program: str | None) -> bool:
+    """Whether the program in front is a shell and the pane's own first program. Its terminal stays while others come and go
+    in it. Never one of an agent: when she ends, a key for her would reach the shell behind her."""
+    process = row.get("process") or {}
+    return FOLLOWS in own_view and row.get("kind") == "terminal" and not row.get("agent") \
+        and process.get("pid") == row["pin"]["pid"] and os.path.basename(program or "") in SHELLS
+
+
+def program_of(pid: int) -> str | None:
+    """The file of the program that a process runs now. It changes when the process becomes another one (exec)."""
+    if sys.platform == "linux":
+        try:
+            return os.readlink(f"/proc/{pid}/exe").removesuffix(" (deleted)")   # an update has taken its place
+        except OSError:
+            return None
+    path = ctypes.create_string_buffer(4096)
+    size = ctypes.CDLL(None).proc_pidpath(pid, path, len(path))
+    return os.fsdecode(path.raw[:size]) if size > 0 else None
 
 
 def process_text(process: object) -> str | None:
@@ -186,6 +210,19 @@ class Kovan:
         self._who(pin, process, typing=False)
         return talk.page(*talk.record(process), after, before)
 
+    def lines(self, pin: str, process: str) -> tuple[list[str], bool, bool]:
+        """What stood in her terminal. Whoever may look at it could turn the wheel through the same lines."""
+        self._who(pin, process, typing=False)
+        server, *_, pane, _ = pin.split(".")
+        try:
+            found = Screen(self.program, self.route()).back(f"%{pane}", int(server))
+        except PaneGone:
+            raise Ended("changed") from None
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            raise KovanError("the terminal core did not answer") from None
+        self._who(pin, process, typing=False)   # nobody else has come into the pane meanwhile
+        return found
+
     def speaker(self, pin: str, process: str) -> say.Speaker:
         """Types for this agent, one message or one Esc."""
         pane, screen = "%" + pin.split(".")[4], Screen(self.program, self.route())
@@ -200,39 +237,62 @@ class Kovan:
                            lambda: talk.turn(process))
 
     def _sizes(self) -> dict[str, tuple[int, int, int, int]]:
-        """pane: (server, columns, rows, panes beside each other in its window; KOVAN's own sidebar does not count)."""
+        """pane: (server, columns, rows, panes beside each other in its window; KOVAN's own sidebar does not count).
+        They are counted here: a listing whose format goes through the neighbours (#{P:}) loses panes, seen with 3.8a."""
         try:
             text = Screen(self.program, self.route())._run(
-                "list-panes", "-a", "-F", "#{pane_id} #{pid} #{pane_width} #{pane_height} #{P:#{?@kovan-sidebar,,x}}")
+                "list-panes", "-a", "-F", "#{pane_id} #{pid} #{pane_width} #{pane_height} #{window_id} #{?@kovan-sidebar,side,own}")
         except (OSError, PaneGone, subprocess.TimeoutExpired):
             raise KovanError("the terminal core did not answer") from None
-        found = {}
-        for line in text.splitlines():
-            pane, server, columns, rows, beside = (line + " ").split(" ")[:5]
-            found[pane] = int(server), int(columns), int(rows), len(beside)
-        return found
+        rows = {line.split(" ")[0]: line.split(" ")[1:] for line in text.splitlines()}   # a window of two sessions comes twice
+        beside = collections.Counter(window for *_, window, kind in rows.values() if kind == "own")
+        return {pane: (int(server), int(columns), int(height), beside[window])
+                for pane, (server, columns, height, window, _) in rows.items()}
 
-    def _who(self, pin: str, process: str, typing: bool = True) -> dict:
-        """The snapshot, when this program runs in this pane now. Else Ended says why not."""
+    def _pane(self, pin: str, typing: bool = True) -> dict:
+        """The pane as it is now, whoever runs in it. Ended when it is not there any more."""
         seen = self.run([*self.route(), "snapshot", "--views"])
         rows = [p for p in seen.get("panes", []) if pin_text(p.get("pin")) == pin]
         if not rows or rows[0].get("state") == "down":
             raise Ended("changed")
         if typing and not VIEW_FLAGS <= set(seen.get("own_view", [])):
             raise Ended("refused", "old_core")
-        if rows[0].get("process") is None:
-            raise Ended("refused", "no_process")
-        if process_text(rows[0]["process"]) != process:
-            raise Ended("agent_ended")
-        return rows[0]
+        return {**rows[0], "own_view": seen.get("own_view", [])}
 
-    def view(self, pin: str, process: str) -> tuple[list[str], int, int]:
-        """The command of KOVAN's own view of this agent, and the size of its pane."""
-        self._who(pin, process)
+    def _who(self, pin: str, process: str, typing: bool = True) -> dict:
+        """The same, when this program stands in front there. Else Ended says why not."""
+        row = self._pane(pin, typing)
+        if row.get("process") is None:
+            raise Ended("refused", "no_process")
+        if process_text(row["process"]) != process:
+            raise Ended("agent_ended")
+        return row
+
+    def shell(self, pin: str, process: str, again: bool = False) -> str | None:
+        """The program of the shell that stands in front in this pane as its first program, else None. `again`: a phone had its
+        terminal and names it, so it does not matter who stands in front now. Ended when it is not that very shell."""
+        pid, started = (int(part) for part in process.split("."))
+        program = program_of(pid)
+        if not again:
+            row = self._who(pin, process)
+            return program if is_shell(row, row["own_view"], program) else None
+        row = self._pane(pin)
+        first = {**row, "kind": "terminal", "agent": None, "process": {"pid": pid}}
+        if ask.family(pid)[:1] != [(pid, started)] or not is_shell(first, row["own_view"], program):
+            raise Ended("agent_ended")
+        return program
+
+    def view(self, pin: str, process: str, stays: bool = False) -> tuple[list[str], int, int]:
+        """The command of KOVAN's own view of this agent, and the size of its pane. `stays`: with the shell in it."""
+        if stays:
+            self._pane(pin)
+        else:
+            self._who(pin, process)
         size = self.pane_size(pin)
         if size is None:
             raise Ended("changed")
-        return ([self.program, *self.route(), "machine-join", pin, "--interactive", "--own-window", *sorted(VIEW_FLAGS)],
+        return ([self.program, *self.route(), "machine-join", pin, "--interactive", "--own-window", *([FOLLOWS] if stays else []),
+                 *sorted(VIEW_FLAGS)],
                 *size)
 
     def still(self, pin: str, process: str) -> None:

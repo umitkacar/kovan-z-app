@@ -115,7 +115,7 @@ struct SessionsView: View {
                         // Shells and other programs: a person who looks for an agent does not walk past them.
                         DisclosureGroup(isExpanded: Binding(get: { unfolded.contains(group.id) },
                                                             set: { if $0 { unfolded.insert(group.id) } else { unfolded.remove(group.id) } })) {
-                            rows(group.panes.filter { ($0.agent ?? "").isEmpty }, of: group, labels)
+                            rows(group.panes.filter { !$0.isAgent }, of: group, labels)
                         } label: {
                             Text("\(group.otherPaneCount) other panes").font(.subheadline).foregroundStyle(Theme.textSecondary)
                         }

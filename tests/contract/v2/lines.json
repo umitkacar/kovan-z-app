@@ -1,0 +1,24 @@
+{
+ "reply": {
+  "body": {
+   "captured_ms": 1797801049282,
+   "data": {
+    "alternate": false,
+    "lines": [
+     "$ swift test",
+     "",
+     "Test Suite 'All tests' passed.",
+     "Günaydın 🐝"
+    ],
+    "more": true
+   },
+   "version": 2
+  },
+  "status": 200
+ },
+ "request": {
+  "method": "GET",
+  "path": "/v2/lines",
+  "query": "pin=4242.1797800000.0.0.0.4250&process=4260.1797800100000000"
+ }
+}

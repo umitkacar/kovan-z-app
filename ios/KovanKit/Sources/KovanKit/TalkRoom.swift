@@ -104,7 +104,8 @@ public final class TalkRoom: ObservableObject {
     private var cursor: String?
     private var lastRead: String?
     @Published private var working = false
-    private var remembered = false   // the note was read, so it may be written
+    /// The note was read, so it may be written. Before that nothing is sent: an older message may stand in it.
+    @Published private var remembered = false
     private var unsaved = false
     private var busy = false
     private var retries = 0
@@ -302,7 +303,7 @@ public final class TalkRoom: ObservableObject {
     // MARK: writing
 
     public var canSend: Bool {
-        gate == .open && outgoing == nil && files.allSatisfy { $0.state == .there } && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        gate == .open && remembered && outgoing == nil && files.allSatisfy { $0.state == .there } && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// Takes the draft as my message. It leaves with this call, or waits until she is ready.
@@ -360,6 +361,7 @@ public final class TalkRoom: ObservableObject {
         case .sending, .sent, .uncertain, .failed, nil:
             return
         }
+        let wasTried = message.tried
         // The mark goes to the disk before the first key: after a sudden end the app must not send it again.
         if !message.tried {
             message.tried = true
@@ -376,20 +378,27 @@ public final class TalkRoom: ObservableObject {
         if fate != .unsure { fate = .sending }
         let result = await source.say(message.text, to: agent, id: message.id, files: message.files?.map(\.id) ?? [])
         guard outgoing?.id == message.id, fate != .sent else { return }
+        /// Nothing was typed, so it waits like a new one.
+        func wait(_ why: SayResult.Why) {
+            fate = .waiting(why)
+            message.tried = false
+            outgoing = message
+            unsaved = true
+        }
         switch result {
         case .sent: fate = items.contains { $0.said == message.id } ? nil : .sent
         case .agentEnded: fate = .failed(.ended)
         case .changed: fate = .failed(.changed)
         case .badText: fate = .failed(.badText)
-        case .clock: fate = .failed(.clock)
+        // The computer says these two before it looks the message up. About an earlier try they say nothing: that one may
+        // have been typed, and only its answer was lost.
+        case .clock: fate = wasTried ? .unsure : .failed(.clock)
+        case .takenOff:
+            if wasTried { fate = .unsure } else { wait(.unknown) }
         case .noFile: fate = .failed(.noFile)
         case .uncertain: fate = .uncertain
         case .noAnswer: fate = .unsure
-        case .notReady(let why):
-            fate = .waiting(why)
-            message.tried = false
-            outgoing = message
-            unsaved = true
+        case .notReady(let why): wait(why)
         }
         if fate == nil { finish() }
     }

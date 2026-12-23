@@ -273,7 +273,7 @@ class Fits(test_terminal.Live):
         self.assertEqual(self.size(), ("118x32", ""))
         thread.join()
         self.assertEqual(self.size(), ("60x20", "manual"))
-        fit.without_keeper(first.file, first.number)   # the first one looks again: that note is not his
+        fit.without_keeper(first.file, first.mark)   # the first one looks again: that note is not his
         self.assertEqual(self.size(), ("60x20", "manual"))
         second.end()
         self.assertEqual((self.size(), self.left()), (("118x32", ""), []))
@@ -355,11 +355,11 @@ class Notes(unittest.TestCase):
             empty.touch()
             fit.put_back(Path(folder))
             other = Path(folder) / fit.FOLDER / "3.json"
-            text = json.dumps({"command": ["/bin/sh", "-c", "echo no server running on x >&2; exit 1", "x"], "window": "@1", "server": "1.1"})
+            text = json.dumps({"command": ["/bin/sh", "-c", "echo no server running on x >&2; exit 1", "x"], "window": "@1", "server": "1.1", "mark": "now"})
             other.write_text(text)
-            fit.without_keeper(other, other.stat().st_ino + 1)
+            fit.without_keeper(other, "before")   # the same name and the same file number, as Linux gives them again at once
             self.assertTrue(other.exists(), "the note of somebody else")
-            fit.without_keeper(other, other.stat().st_ino)
+            fit.without_keeper(other, "now")
             self.assertFalse(other.exists())
             self.assertFalse(empty.exists(), "nothing was changed for it, and it must not close the window for ever")
 

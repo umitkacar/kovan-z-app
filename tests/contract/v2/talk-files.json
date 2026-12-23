@@ -1,0 +1,41 @@
+{
+ "about": "The words stand without the line that was typed for the files. kind is one of file-limits.json, or gone: then there is no name any more. Another kind may come.",
+ "reply": {
+  "body": {
+   "captured_ms": 1797801049282,
+   "data": {
+    "cursor": "c-1",
+    "doing": null,
+    "items": [
+     {
+      "at_ms": 1797800959282,
+      "files": [
+       {
+        "kind": "jpeg",
+        "name": "Garden.jpg"
+       },
+       {
+        "kind": "gone",
+        "name": ""
+       }
+      ],
+      "id": "i-1",
+      "said": "A4C81F02-3E5D-4B79-8C60-1D2E3F405162",
+      "text": "Bu çiçek ne?",
+      "who": "me"
+     }
+    ],
+    "more": false,
+    "question": null,
+    "source": "s-1"
+   },
+   "version": 2
+  },
+  "status": 200
+ },
+ "request": {
+  "method": "GET",
+  "path": "/v2/talk",
+  "query": "pin=4242.1797800000.0.0.0.4250&process=4260.1797800100000000"
+ }
+}

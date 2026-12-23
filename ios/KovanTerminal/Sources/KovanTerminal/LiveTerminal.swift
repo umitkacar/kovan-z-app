@@ -10,6 +10,8 @@ public final class LiveTerminal {
     public private(set) var phase = TerminalSession.Phase.opening
     /// Her pane on the computer, when the computer told it.
     public private(set) var pane: TerminalSize?
+    /// The terminal of a plain shell: another program in front is no reason to close it. The computer ends it.
+    public private(set) var isShell: Bool
     /// The line is broken for the moment, the picture is old, and the link is trying by itself.
     public private(set) var isWaiting = false
     /// The line was slow, and what was typed meanwhile was not sent.
@@ -46,15 +48,17 @@ public final class LiveTerminal {
     /// For the canvas.
     @ObservationIgnored var keyPressed: (() -> Void)?
 
-    public convenience init(agent: AgentID, source: any AgentSource) {
-        self.init(agent: agent, source: source, engine: SwiftTermEngine())
+    /// - Parameter isShell: the computer said so before, when this terminal was open already.
+    public convenience init(agent: AgentID, source: any AgentSource, isShell: Bool = false) {
+        self.init(agent: agent, source: source, engine: SwiftTermEngine(), isShell: isShell)
     }
 
-    init(agent: AgentID, source: any AgentSource, engine: any TerminalEngine, pauses: [Duration] = [.seconds(1), .seconds(2), .seconds(4)],
+    init(agent: AgentID, source: any AgentSource, engine: any TerminalEngine, isShell: Bool = false, pauses: [Duration] = [.seconds(1), .seconds(2), .seconds(4)],
          secondLook: Duration = .milliseconds(1500)) {
         self.agent = agent
         self.source = source
         self.engine = engine
+        self.isShell = isShell
         self.pauses = pauses
         self.secondLook = secondLook
 #if canImport(UIKit)
@@ -154,7 +158,7 @@ public final class LiveTerminal {
     /// Whether another try can help: not when the computer refuses this phone or this kind of terminal.
     public var canOpenAgain: Bool {
         switch phase {
-        case .ended(.lost), .ended(.other("late")), .ended(.agentEnded), .ended(.paneChanged): true
+        case .ended(.lost), .ended(.other), .ended(.agentEnded), .ended(.paneChanged): true
         default: false
         }
     }
@@ -183,11 +187,11 @@ public final class LiveTerminal {
     private func open(after pause: Duration? = nil) {
         guard let size else { return }
         isTryingAgain = pause != nil
-        opening = Task { [weak self, agent, source] in
+        opening = Task { [weak self, agent, source, isShell] in
             if let pause { try? await Task.sleep(for: pause) }
             guard !Task.isCancelled else { return }
             let result: Result<any TerminalLink, Error>
-            do { result = .success(try await source.terminal(of: agent, size: size)) } catch { result = .failure(error) }
+            do { result = .success(try await source.terminal(of: agent, size: size, asShell: isShell)) } catch { result = .failure(error) }
             // Closed while the computer was still thinking: nobody would ever read this line.
             guard let self, !Task.isCancelled else {
                 if case .success(let link) = result { link.close() }
@@ -212,6 +216,7 @@ public final class LiveTerminal {
         session.changed = { [weak self, weak session] in
             guard let self, let session, session === self.session else { return }
             self.pane = session.pane ?? self.pane
+            self.isShell = self.isShell || session.isShell
             self.droppedKeys = session.droppedKeys
             self.isWaiting = session.isWaiting
             if session.fitWords != known {

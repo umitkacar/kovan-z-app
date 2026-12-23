@@ -80,8 +80,13 @@ private actor OneAgent: AgentSource {
         }
     }
 
+    private var refusals: [SayResult] = []
+    /// Said before the message is looked up, as the computer does it with a signature that it does not take.
+    func refuseAnyNext(_ result: SayResult) { refusals.append(result) }
+
     func say(_ text: String, to agent: AgentID, id: UUID) async -> SayResult {
         asked += 1
+        if !refusals.isEmpty { return refusals.removeFirst() }
         if results[id] == nil {
             if !next.isEmpty { return next.removeFirst() }
             typed.append(text)
@@ -91,7 +96,7 @@ private actor OneAgent: AgentSource {
         return results[id]!
     }
 
-    func terminal(of agent: AgentID, size: TerminalSize) async throws -> any TerminalLink { throw KovanError.notFound }
+    func terminal(of agent: AgentID, size: TerminalSize, asShell: Bool) async throws -> any TerminalLink { throw KovanError.notFound }
 }
 
 @MainActor
@@ -368,6 +373,37 @@ final class TalkRoomTests: XCTestCase {
         XCTAssertEqual(asked, 4)
     }
 
+    /// The computer says these two before it looks the message up: about the first try they say nothing.
+    func testADoubtStaysADoubtWhenTheComputerRefusesTheSecondTry() async {
+        for refusal in [SayResult.clock, .takenOff] {
+            let room = room()
+            await her.loseNextAnswers(1)
+            room.draft = "once"
+            await room.send()
+            XCTAssertEqual(room.fate, .unsure)
+            await her.refuseAnyNext(refusal)
+            await room.look()
+            XCTAssertEqual(room.fate, .unsure, "\(refusal)")
+            XCTAssertFalse(room.canTakeBack, "it was typed: a second send would type it twice")
+            XCTAssertEqual(self.room().fate, .uncertain, "over a restart as well")
+            await room.look()
+            XCTAssertEqual(room.fate, .sent)
+            await her.add("once", who: .me, said: room.outgoing!.id)
+            await room.look()
+        }
+        let typed = await her.typed
+        XCTAssertEqual(typed, ["once", "once"], "once for each of the two rooms")
+    }
+
+    func testAFirstTryThatTheComputerDoesNotKnowWaits() async {
+        let room = room()
+        await her.refuseNext(.takenOff)
+        room.draft = "hello"
+        await room.send()
+        XCTAssertEqual(room.fate, .waiting(.unknown))
+        XCTAssertEqual(self.room().draft, "hello", "nothing was typed, so it is a draft after a restart")
+    }
+
     func testAfterEnoughTriesThePersonLooks() async {
         let room = room()
         await her.loseNextAnswers(1000)
@@ -516,6 +552,7 @@ final class TalkRoomTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file)
         let second = room()
         second.draft = "second"
+        XCTAssertFalse(second.canSend, "an older message may stand in the note")
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file)
         second.save()
         let third = room()

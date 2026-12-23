@@ -26,9 +26,9 @@ public final class ComputerTerminal: TerminalLink, @unchecked Sendable {
     /// Without a size the picture is as large as her pane, and the phone moves over it.
     /// `isListed` asks the computer whether this phone is still on its list; nil when it does not answer.
     /// `deaths`: ends this terminal as lost when its way to the computer is gone, long before the silence would tell.
-    convenience init(base: URL, signer: RequestSigner, agent: AgentID, size: TerminalSize? = nil, address: Address? = nil,
+    convenience init(base: URL, signer: RequestSigner, agent: AgentID, size: TerminalSize? = nil, asShell: Bool = false, address: Address? = nil,
                      deaths: AsyncStream<Address>? = nil, isListed: @escaping @Sendable () async -> Bool?) throws {
-        try self.init(base: base, signer: signer, agent: agent, size: size, patience: Patience(), isListed: isListed)
+        try self.init(base: base, signer: signer, agent: agent, size: size, asShell: asShell, patience: Patience(), isListed: isListed)
         guard let address, let deaths else { return }
         let farewell = Task { [weak self] in
             for await gone in deaths where gone == address { return self?.end(.lost) ?? () }
@@ -36,10 +36,10 @@ public final class ComputerTerminal: TerminalLink, @unchecked Sendable {
         lock.withLock { if isOver { farewell.cancel() } else { work.append(farewell) } }
     }
 
-    init(base: URL, signer: RequestSigner, agent: AgentID, size: TerminalSize?, patience: Patience,
+    init(base: URL, signer: RequestSigner, agent: AgentID, size: TerminalSize?, asShell: Bool = false, patience: Patience,
          isListed: @escaping @Sendable () async -> Bool?) throws {
         now = signer.now
-        let request = try Self.request(base: base, signer: signer, agent: agent, size: size)
+        let request = try Self.request(base: base, signer: signer, agent: agent, size: size, asShell: asShell)
         // Its own session: the limits of the short calls would end a terminal after some seconds.
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 60
@@ -74,7 +74,7 @@ public final class ComputerTerminal: TerminalLink, @unchecked Sendable {
 
     deinit { close() }
 
-    static func request(base: URL, signer: RequestSigner, agent: AgentID, size: TerminalSize?) throws -> URLRequest {
+    static func request(base: URL, signer: RequestSigner, agent: AgentID, size: TerminalSize?, asShell: Bool = false) throws -> URLRequest {
         guard let process = agent.process else { throw KovanError.notFound }
         guard var parts = URLComponents(url: base.appendingPathComponent("v2/terminal"), resolvingAgainstBaseURL: false) else {
             throw KovanError.badReply("bad url")
@@ -84,6 +84,8 @@ public final class ComputerTerminal: TerminalLink, @unchecked Sendable {
             parts.queryItems?.insert(URLQueryItem(name: "columns", value: String(size.columns)), at: 0)
             parts.queryItems?.append(URLQueryItem(name: "rows", value: String(size.rows)))
         }
+        // An older computer passes the word over.
+        if asShell { parts.queryItems?.append(URLQueryItem(name: "shell", value: "1")) }
         parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         guard let url = parts.url else { throw KovanError.badReply("bad url") }
         var request = URLRequest(url: url)
@@ -111,7 +113,7 @@ public final class ComputerTerminal: TerminalLink, @unchecked Sendable {
         let why: String?
         let refusal: AgentReach.Refusal?
         let columns: Int?, rows: Int?, bytes: Int?
-        let fits: Bool?, on: Bool?
+        let fits: Bool?, on: Bool?, shell: Bool?
 
         /// The size of her pane. A strange one is left out: the screen then keeps what it has.
         var size: TerminalSize? {
@@ -132,6 +134,7 @@ public final class ComputerTerminal: TerminalLink, @unchecked Sendable {
             switch word.t {
             case "open", "pane":
                 if word.t == "open" { out.yield(.opened) }
+                if word.t == "open", word.shell == true { out.yield(.shell) }
                 if let size = word.size { out.yield(.size(size)) }
                 if word.t == "open", word.fits == true { out.yield(.fit(.possible)) }
             case "fitted":

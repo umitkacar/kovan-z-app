@@ -18,7 +18,7 @@ final class CanvasTests: XCTestCase {
         func read() async throws -> AgentReading { .init(sessions: [], inbox: nil) }
         func talk(with agent: AgentID, _ part: TalkPart) async throws -> TalkPage { throw TalkError.noTalk }
         func say(_ text: String, to agent: AgentID, id: UUID) async -> SayResult { .notReady(.unknown) }
-        func terminal(of agent: AgentID, size: TerminalSize) async throws -> any TerminalLink { line }
+        func terminal(of agent: AgentID, size: TerminalSize, asShell: Bool) async throws -> any TerminalLink { line }
     }
 
     override func setUp() async throws {

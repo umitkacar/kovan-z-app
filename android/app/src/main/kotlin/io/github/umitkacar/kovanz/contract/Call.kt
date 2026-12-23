@@ -1,5 +1,6 @@
 package io.github.umitkacar.kovanz.contract
 
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** Which agent: the computer's name of the pane and the program that runs in it. The phone sends both back unread. */
@@ -10,7 +11,12 @@ class Call private constructor(val method: String, val path: String, val query: 
     /** What stands after the address of the computer. */
     val target: String get() = if (query.isEmpty()) path else "$path?$query"
 
+    /** The body is the file itself. Its SHA-256 goes along in a header: the computer checks the signature before it reads. */
+    val isFile: Boolean get() = method == "POST" && path == FILE
+
     companion object {
+        private const val FILE = "/v2/file"
+
         fun agents() = get("/v2/agents")
 
         fun talk(agent: AgentId) = get("/v2/talk", *agent.pairs())
@@ -23,9 +29,23 @@ class Call private constructor(val method: String, val path: String, val query: 
             "/v2/terminal", "columns" to columns.coerceIn(20, 500).toString(), *agent.pairs(), "rows" to rows.coerceIn(5, 300).toString(),
         )
 
-        /** The same [id] never types twice. */
-        fun say(agent: AgentId, id: String, text: String) =
-            post("/v2/say", "id" to id, "pin" to agent.pin, "process" to agent.process, "text" to text)
+        /** What stood in her terminal. An older computer does not know the call. */
+        fun lines(agent: AgentId) = get("/v2/lines", *agent.pairs())
+
+        /** The same [id] never types twice. [files] are ids of files that the computer has already; it takes [FileLimits.withWords] at most. */
+        fun say(agent: AgentId, id: String, text: String, files: List<String> = emptyList()): Call {
+            val words = arrayOf<Pair<String, Any>>("id" to id, "pin" to agent.pin, "process" to agent.process, "text" to text)
+            return if (files.isEmpty()) post("/v2/say", *words) else post("/v2/say", *words, "files" to JSONArray(files))
+        }
+
+        /** What this computer takes. An older one does not know the call. */
+        fun fileLimits() = get(FILE)
+
+        /** The same [id] with the same bytes is the same file. */
+        fun file(id: String, name: String, bytes: ByteArray) = Call("POST", FILE, query("id" to id, "name" to name), bytes)
+
+        /** Takes back a file that no message has used. */
+        fun forgetFile(id: String) = post("$FILE/forget", "id" to id)
 
         /** [hash] names the question that the person read, [n] the choice. The same [id] counts only once. */
         fun answer(agent: AgentId, id: String, hash: String, n: Int) =
@@ -58,7 +78,9 @@ class Call private constructor(val method: String, val path: String, val query: 
         private fun AgentId.pairs() = arrayOf("pin" to pin, "process" to process)
 
         private fun get(path: String, vararg query: Pair<String, String>) =
-            Call("GET", path, query.joinToString("&") { (name, value) -> "$name=${encoded(value)}" }, ByteArray(0))
+            Call("GET", path, query(*query), ByteArray(0))
+
+        private fun query(vararg query: Pair<String, String>) = query.joinToString("&") { (name, value) -> "$name=${encoded(value)}" }
 
         private fun post(path: String, vararg body: Pair<String, Any>) =
             Call("POST", path, "", JSONObject().apply { body.forEach { (name, value) -> put(name, value) } }.toString().toByteArray())

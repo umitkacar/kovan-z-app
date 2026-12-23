@@ -344,4 +344,51 @@ final class LiveComputerTests: XCTestCase {
         XCTAssertNil(trouble)
         XCTAssertNil(room.tasks.first { $0.id == id })
     }
+
+    /// The search on both sides, with a real Claude Code in the session KOVAN_APP_E2E_SEARCH that nobody has spoken to.
+    /// KOVAN_APP_E2E_WHOLE_SCREEN=1 when she draws on the alternate screen and so keeps no older lines.
+    @MainActor
+    func testASearchInHerTalkAndInHerTerminal() async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let link = env["KOVAN_APP_E2E_LINK2"], let session = env["KOVAN_APP_E2E_SEARCH"] else {
+            throw XCTSkip("KOVAN_APP_E2E_LINK2 and KOVAN_APP_E2E_SEARCH not set: no live agent for this run")
+        }
+        let isWhole = env["KOVAN_APP_E2E_WHOLE_SCREEN"] == "1"
+        let key = PhoneKey(P256.Signing.PrivateKey())
+        let pairing = try await KovanClient.pair(offer: PairingOffer.parse(link), deviceName: "My iPhone", key: (key, Data("test".utf8)),
+                                                 every: .milliseconds(200), limit: .seconds(30))
+        let source = ComputerSource(first: pairing.firstAddress, fingerprint: pairing.fp, device: pairing.deviceID, key: key)
+        let reading = try await source.read()
+        let agent = try XCTUnwrap(reading.sessions.first { $0.session == session }?.panes.first?.reach).agent
+        for n in 0..<18 {   // more than one page of the talk
+            let id = UUID(), end = Date() + 20
+            var result = SayResult.noAnswer
+            while Date() < end {
+                result = await source.say("Işık \(n)\nikinci satır", to: agent, id: id)
+                if result == .sent { break }
+                try await Task.sleep(for: .milliseconds(200))
+            }
+            XCTAssertEqual(result, .sent)
+        }
+        try await Task.sleep(for: .seconds(1))
+
+        var page = try await source.talk(with: agent, .latest)
+        var items = page.items
+        XCTAssertTrue(page.more, "one page is not all")
+        while page.more, let first = items.first {
+            page = try await source.talk(with: agent, .older(before: first.id))
+            items = page.items + items
+        }
+        let talk = OldLines(talk: items, more: page.more) { $0.who == .me ? "me" : "she" }
+        XCTAssertEqual(talk.places(of: "isik").flatMap(\.found).count, 18)
+        XCTAssertEqual(talk.places(of: "ışık 17").flatMap(\.found).count, 1)
+
+        let start = ContinuousClock.now
+        let answer = try await source.oldLines(of: agent)
+        let old = try XCTUnwrap(answer)
+        print("LIVE \(old.lines.count) lines of the terminal in \(start.duration(to: .now)), whole screen \(old.isWholeScreen), light found \(old.places(of: "isik").flatMap(\.found).count)")
+        XCTAssertEqual(old.isWholeScreen, isWhole)
+        XCTAssertFalse(old.places(of: "ışık 17").isEmpty, "the last one is on the screen")
+        XCTAssertEqual(old.places(of: "ışık 0").isEmpty, isWhole, "the first one has scrolled away")
+    }
 }

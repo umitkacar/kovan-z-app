@@ -26,7 +26,7 @@ final class AnsweringTests: XCTestCase {
         func read() async throws -> AgentReading { AgentReading(sessions: [], inbox: nil) }
         func talk(with agent: AgentID, _ part: TalkPart) async throws -> TalkPage { throw TalkError.noTalk }
         func say(_ text: String, to agent: AgentID, id: UUID) async -> SayResult { .notReady(.unknown) }
-        func terminal(of agent: AgentID, size: TerminalSize) async throws -> any TerminalLink { throw KovanError.notFound }
+        func terminal(of agent: AgentID, size: TerminalSize, asShell: Bool) async throws -> any TerminalLink { throw KovanError.notFound }
     }
 
     private let watch = Watch()
@@ -40,6 +40,19 @@ final class AnsweringTests: XCTestCase {
         answering.show(question(hash), of: her)
         watch.pass(Answering.settling)
         return answering
+    }
+
+    func testTwoWordsSayItOnlyWhenNothingIsLeftOut() {
+        func isPlain(_ roles: Question.Choice.Role...) -> Bool {
+            Question(hash: "h", title: "May I?", choices: roles.enumerated().map { .init(n: $0.offset + 1, label: "words \($0.offset)", role: $0.element) }).isPlainPermission
+        }
+        XCTAssertTrue(isPlain(.allow, .deny))
+        XCTAssertTrue(isPlain(.allow, .always, .deny))
+        XCTAssertFalse(isPlain(.allow, .allow, .deny), "a second yes would not be shown")
+        XCTAssertFalse(isPlain(.allow, .deny, .deny))
+        XCTAssertFalse(isPlain(.allow, .always, .always, .deny))
+        XCTAssertFalse(isPlain(.allow, .deny, .other))
+        XCTAssertFalse(isPlain(.allow, .always))
     }
 
     func testOneTapIsOneAnswer() async {
@@ -93,6 +106,12 @@ final class AnsweringTests: XCTestCase {
         let asked = await computer.asked
         XCTAssertEqual(asked.count, 3)
         XCTAssertEqual(Set(asked.map(\.id)).count, 1)
+    }
+
+    func testAClockAfterALostWordIsStillADoubt() async {
+        let computer = Computer([.noAnswer, .clock, .clock]), answering = answering()
+        await answering.answer(1, to: "a", from: computer)
+        XCTAssertEqual(answering.phase, .unsure, "the first word may have arrived")
     }
 
     func testWhatNobodyKnowsIsNotCalledSent() async {

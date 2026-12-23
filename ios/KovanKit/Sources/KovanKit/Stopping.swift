@@ -69,6 +69,8 @@ public final class Stopping: ObservableObject {
         var result = StopResult.noAnswer
         for attempt in 1...Self.tries {
             result = await source.stop(turn, of: agent, id: id)
+            // Both are said before the computer looks the wish up. About a try whose answer was lost they say nothing.
+            if attempt > 1, result == .clock || result == .notPossible { result = .noAnswer }
             guard result == .noAnswer, attempt < Self.tries else { break }
             try? await Task.sleep(for: pause)
         }

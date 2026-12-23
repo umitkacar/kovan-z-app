@@ -232,6 +232,47 @@
         }
       }
     },
+    "%lld lines found" : {
+      "comment" : "Above the results of a search in the terminal",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld line found"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld lines found"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld satır bulundu"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld satır bulundu"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld other panes" : {
       "localizations" : {
         "en" : {
@@ -436,6 +477,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Adres"
+          }
+        }
+      }
+    },
+    "All places" : {
+      "comment" : "Button: back from one place in the text to all that were found",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bütün yerler"
           }
         }
       }
@@ -737,6 +789,28 @@
         }
       }
     },
+    "Clear the search" : {
+      "comment" : "Accessibility: button in the search field",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aramayı temizle"
+          }
+        }
+      }
+    },
+    "Close" : {
+      "comment" : "Button: closes a page",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kapat"
+          }
+        }
+      }
+    },
     "Close the keyboard" : {
       "localizations" : {
         "tr" : {
@@ -1008,7 +1082,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Konuşmanın öncesi"
+            "value" : "Sohbetin öncesi"
           }
         }
       }
@@ -2164,6 +2238,16 @@
         }
       }
     },
+    "Only the newest part is searched. The rest is on the computer." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yalnızca en yeni bölüm aranıyor. Gerisi bilgisayarda."
+          }
+        }
+      }
+    },
     "Open Hive-Z only for you?" : {
       "localizations" : {
         "tr" : {
@@ -2448,6 +2532,16 @@
         }
       }
     },
+    "Reading earlier messages…" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Önceki mesajlar okunuyor…"
+          }
+        }
+      }
+    },
     "Reading only: KOVAN on the computer is too old." : {
       "localizations" : {
         "tr" : {
@@ -2503,7 +2597,17 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Konuşma okunuyor"
+            "value" : "Sohbet okunuyor"
+          }
+        }
+      }
+    },
+    "Reading the talk and the terminal" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sohbet ve terminal okunuyor"
           }
         }
       }
@@ -2556,6 +2660,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Çıkan kodu buradan ya da iPhone kamerasıyla okutun."
+          }
+        }
+      }
+    },
+    "Search" : {
+      "comment" : "The text field for a search",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ara"
           }
         }
       }
@@ -2816,6 +2931,17 @@
         }
       }
     },
+    "Shows this place in the whole text" : {
+      "comment" : "Accessibility hint",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu yeri bütün metnin içinde gösterir"
+          }
+        }
+      }
+    },
     "Skips the opening" : {
       "localizations" : {
         "tr" : {
@@ -2843,6 +2969,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bazı öğeler eksik olabilir. Yenilemek için aşağı çekin."
+          }
+        }
+      }
+    },
+    "Some long messages are searched only in their beginning." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bazı uzun mesajların yalnızca başı aranıyor."
           }
         }
       }
@@ -2998,7 +3134,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Konuş"
+            "value" : "Sohbet"
           }
         }
       }
@@ -3530,12 +3666,32 @@
         }
       }
     },
+    "There is no record of this talk." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu sohbetin kaydı yok."
+          }
+        }
+      }
+    },
+    "This agent has ended." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu ajan kapandı."
+          }
+        }
+      }
+    },
     "This agent has ended. You can still read." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu ajan kapandı. Konuşmayı yine de okuyabilirsiniz."
+            "value" : "Bu ajan kapandı. Sohbeti yine de okuyabilirsiniz."
           }
         }
       }
@@ -3620,6 +3776,16 @@
         }
       }
     },
+    "This phone has no voice of its own for this language." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu telefonda bu dil için telefonun kendi sesi yok."
+          }
+        }
+      }
+    },
     "This phone is no longer paired with the computer. Scan a new code." : {
       "localizations" : {
         "tr" : {
@@ -3646,6 +3812,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bu telefon okur ve yazar. Yazdıklarınız bilgisayarınızdaki ajana gider."
+          }
+        }
+      }
+    },
+    "This program keeps its older lines to itself. Look in the talk." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu program eski satırlarını terminalde bırakmıyor. Sohbette arayın."
           }
         }
       }
@@ -3691,6 +3867,16 @@
         }
       }
     },
+    "This terminal has ended. This is its last picture." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu terminal kapandı. Gördüğünüz, son ekranı."
+          }
+        }
+      }
+    },
     "Three" : {
       "comment" : "The key 3, read aloud",
       "localizations" : {
@@ -3728,6 +3914,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dinlemek için bir parçaya dokunun. İşaretli olan, uygulama açılırken bir kez çalar."
+          }
+        }
+      }
+    },
+    "Try again" : {
+      "comment" : "Button",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yeniden dene"
           }
         }
       }
@@ -4059,6 +4256,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Evet, her açılışta sor"
+          }
+        }
+      }
+    },
+    "You" : {
+      "comment" : "Over a message of the person, in a search",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siz"
+          }
+        }
+      }
+    },
+    "You can add one in the settings of the phone." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefonun ayarlarından ekleyebilirsiniz."
           }
         }
       }

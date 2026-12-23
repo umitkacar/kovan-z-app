@@ -112,7 +112,7 @@ public actor SampleSource: AgentSource {
         return true
     }
 
-    public func terminal(of id: AgentID, size: TerminalSize) async throws -> any TerminalLink {
+    public func terminal(of id: AgentID, size: TerminalSize, asShell: Bool) async throws -> any TerminalLink {
         guard let agent = agent(id) else { throw KovanError.notFound }
         if visits[agent.name]?.opened == nil { visits[agent.name, default: Visit()].opened = now() }
         return SampleTerminalLink(source: self, agent: id, ended: agent.state == .down)

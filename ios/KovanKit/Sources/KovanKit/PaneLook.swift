@@ -63,7 +63,7 @@ public extension Pane {
 
 public extension SessionGroup {
     /// The panes that run an agent: each has a cell in the hive.
-    var agentPanes: [Pane] { panes.filter { !($0.agent ?? "").isEmpty } }
+    var agentPanes: [Pane] { panes.filter(\.isAgent) }
     /// Shells and other programs: no bee and no cell, only counted under the comb.
     var otherPaneCount: Int { panes.count - agentPanes.count }
 

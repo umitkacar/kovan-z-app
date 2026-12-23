@@ -332,13 +332,86 @@ class ContractTwoTest {
         assertEquals(Refusal.Kind.BEGUN to Refusal.Kind.OPEN, read(file.getJSONObject("refused")).refusal!!.kind to read(forget.getJSONObject("refused")).refusal!!.kind)
     }
 
+    // ---- files
+
+    @Test fun aFileIsSignedByItsOwnBytes() {
+        val file = vector("file")
+        val bytes = byteArrayOf(-1, -40, -1, 0, 10)
+        val call = Call.file("0B2E9C54-6D1A-4F0E-9A57-3C1D2E4F5A6B", "Garden.jpg", bytes)
+        val request = file.getJSONObject("request")
+        assertEquals(listOf("method", "path", "query").map(request::getString), listOf(call.method, call.path, call.query))
+        assertArrayEquals("the body is the file itself", bytes, call.body)
+
+        val headers = signer(signed.getString("device")).headers(call)
+        assertEquals(request.getJSONObject("headers").keys().asSequence().toSet() - "Content-Length", headers.keys - setOf("Kovan-Device", "Kovan-Time", "Kovan-Nonce", "Kovan-Signature"))
+        assertEquals(DIGEST, headers["Kovan-Body"])
+        val text = RequestSigner.text(signed.getString("fingerprint"), call, signed.getString("now_ms"), signed.getString("nonce"))
+        assertEquals("the same one stands in the signed text", DIGEST, text.lines().last())
+        assertTrue(isGood(headers.getValue("Kovan-Signature"), text))
+        for (other in listOf(Call.fileLimits(), Call.forgetFile("x"), Call.say(agent, "x", "y"))) assertFalse(other.path, "Kovan-Body" in signer(signed.getString("device")).headers(other))
+        assertEquals("id=x&name=a%20%26%20b%2F%C3%A7.jpg", Call.file("x", "a & b/ç.jpg", bytes).query)
+
+        val id = UUID.fromString("0b2e9c54-6d1a-4f0e-9a57-3c1d2e4f5a6b")
+        assertEquals(SentFile(id, "Garden.jpg", FileKind.JPEG, 482913), SentFile.of(reply("file")))
+        assertEquals(FileKind.OTHER, SentFile.of(reply("file") { it.getJSONObject("file").put("kind", "a_new_word") }).kind)
+        assertThrows(NotTheContract::class.java) { SentFile.of(reply("file") { it.getJSONObject("file").put("id", "1") }) }
+        assertEquals(listOf("bad_file", "place"), reply("bad-file").refusal!!.run { listOf(kind.name.lowercase(), why!!.name.lowercase()) })
+        for (why in listOf("kind", "broken")) assertEquals(why.uppercase(), reply("bad-file") { it.put("why", why) }.refusal!!.why!!.name)
+    }
+
+    @Test fun aComputerSaysWhichFilesItTakes() {
+        assertCall("file-limits", Call.fileLimits())
+        assertEquals(FileLimits(mapOf(FileKind.JPEG to 10_000_000L, FileKind.PDF to 10_000_000L, FileKind.PNG to 10_000_000L, FileKind.TEXT to 250_000L), 4), FileLimits.of(reply("file-limits")))
+        val tomorrow = FileLimits.of(reply("file-limits") { it.getJSONObject("limits").put("a_new_kind", 5).put("gone", 5).remove("pdf") })
+        assertEquals("a kind that this app cannot send is no kind to choose", setOf(FileKind.JPEG, FileKind.PNG, FileKind.TEXT), tomorrow.largest.keys)
+        assertThrows(NotTheContract::class.java) { FileLimits.of(reply("file-limits") { it.getJSONObject("limits").put("jpeg", "much") }) }
+        assertEquals("an older one", Refusal.Kind.NOT_FOUND, reply("not-found").refusal!!.kind)
+    }
+
+    @Test fun filesGoWithAMessageAndStandInTheTalk() {
+        assertCall("say-files", Call.say(agent, "A4C81F02-3E5D-4B79-8C60-1D2E3F405162", "Bu çiçek ne?", listOf("0B2E9C54-6D1A-4F0E-9A57-3C1D2E4F5A6B", "7D2E4A10-93BC-4F58-B1C6-5E0F9A8B7C6D")))
+        assertEquals(listOf(true, false), vector("say-files").getJSONArray("result").texts().map { result -> reply("say-files") { it.put("result", result) }.isSent })
+        assertFalse("none is none, for an older computer too", JSONObject(String(Call.say(agent, "i", "look").body)).has("files"))
+        val call = Call.forgetFile("x")
+        assertEquals(listOf("POST", "/v2/file/forget", """{"id":"x"}"""), listOf(call.method, call.path, String(call.body)))
+        assertCall("talk-files", Call.talk(agent))
+        val said = TalkPage.of(reply("talk-files")).items.single()
+        assertEquals(listOf(TalkFile("Garden.jpg", FileKind.JPEG), TalkFile("", FileKind.GONE)), said.files)
+        assertEquals("Bu çiçek ne?" to UUID.fromString("A4C81F02-3E5D-4B79-8C60-1D2E3F405162"), said.text to said.said)
+        assertEquals("a talk without files", List(3) { emptyList<TalkFile>() }, TalkPage.of(reply("talk")).items.map { it.files })
+    }
+
+    @Test fun theLinesOfATerminal() {
+        assertCall("lines", Call.lines(agent))
+        assertEquals(Lines(listOf("$ swift test", "", "Test Suite 'All tests' passed.", "Günaydın 🐝"), true, false, 1797801049282), Lines.of(reply("lines")))
+        fun changed(name: String, value: Any?) = reply("lines") { it.getJSONObject("data").put(name, value) }
+        assertEquals("the other way round", false to true, Lines.of(reply("lines") { it.getJSONObject("data").put("more", false).put("alternate", true) }).run { hasMore to isScreenOnly })
+        assertEquals("an empty terminal", emptyList<String>(), Lines.of(changed("lines", JSONArray())).lines)
+        // A search must not say "not there" about a line that this app could not read, nor keep silent about older ones.
+        for ((name, value) in listOf("lines" to null, "lines" to "a", "lines" to JSONArray("""["a",7]"""), "lines" to JSONArray("""["a",null]"""), "more" to null, "more" to "true", "more" to 1, "alternate" to null, "alternate" to "false"))
+            assertThrows("$name $value", NotTheContract::class.java) { Lines.of(changed(name, value)) }
+        assertThrows(NotTheContract::class.java) { Lines.of(reply("lines") { it.remove("captured_ms") }) }
+    }
+
+    @Test fun aFileThatCannotBeReadNeverHidesTheTalk() {
+        fun files(value: Any) = TalkPage.of(reply("talk-files") { it.getJSONObject("data").getJSONArray("items").getJSONObject(0).put("files", value) }).items.single().run {
+            assertEquals("the words stay", "Bu çiçek ne?", text)
+            files
+        }
+        val good = TalkFile("Garden.jpg", FileKind.JPEG)
+        for (odd in listOf("null", "7", "\"x.jpg\"", "[]", "{}", """{"kind":"jpeg"}""", """{"name":null,"kind":"jpeg"}""", """{"name":7,"kind":"jpeg"}""", """{"name":"x"}""", """{"name":"x","kind":7}"""))
+            assertEquals(odd, listOf(good, good), files(JSONArray("""[{"name":"Garden.jpg","kind":"jpeg"},$odd,{"name":"Garden.jpg","kind":"jpeg"}]""")))
+        assertEquals("a kind of tomorrow is a file all the same", listOf(TalkFile("x", FileKind.OTHER)), files(JSONArray("""[{"name":"x","kind":"a_new_word"}]""")))
+        for (none in listOf(JSONObject.NULL, "x", 7, JSONObject())) assertEquals("$none", emptyList<TalkFile>(), files(none))
+    }
+
     // ---- no
 
     private val refusals = mapOf(
-        "agent-ended" to Refusal.Kind.AGENT_ENDED, "bad-request" to Refusal.Kind.BAD_REQUEST, "bad-text" to Refusal.Kind.BAD_TEXT, "busy" to Refusal.Kind.BUSY, "changed" to Refusal.Kind.CHANGED,
-        "clock" to Refusal.Kind.CLOCK, "kovan-failed" to Refusal.Kind.KOVAN_FAILED, "no-project" to Refusal.Kind.NO_PROJECT, "no-talk" to Refusal.Kind.NO_TALK, "not-found" to Refusal.Kind.NOT_FOUND,
+        "agent-ended" to Refusal.Kind.AGENT_ENDED, "bad-file" to Refusal.Kind.BAD_FILE, "bad-request" to Refusal.Kind.BAD_REQUEST, "bad-text" to Refusal.Kind.BAD_TEXT, "busy" to Refusal.Kind.BUSY, "changed" to Refusal.Kind.CHANGED,
+        "clock" to Refusal.Kind.CLOCK, "kovan-failed" to Refusal.Kind.KOVAN_FAILED, "no-file" to Refusal.Kind.NO_FILE, "no-project" to Refusal.Kind.NO_PROJECT, "no-room" to Refusal.Kind.NO_ROOM, "no-talk" to Refusal.Kind.NO_TALK, "not-found" to Refusal.Kind.NOT_FOUND,
         "not-ready" to Refusal.Kind.NOT_READY, "question-changed" to Refusal.Kind.QUESTION_CHANGED, "refused" to Refusal.Kind.REFUSED,
-        "pair-refused" to Refusal.Kind.PAIRING_REFUSED, "repeated" to Refusal.Kind.REPEATED, "too-many" to Refusal.Kind.TOO_MANY, "unauthorized" to Refusal.Kind.UNAUTHORIZED,
+        "pair-refused" to Refusal.Kind.PAIRING_REFUSED, "repeated" to Refusal.Kind.REPEATED, "too-long" to Refusal.Kind.TOO_LONG, "too-many" to Refusal.Kind.TOO_MANY, "unauthorized" to Refusal.Kind.UNAUTHORIZED,
     )
 
     @Test fun everyNoIsKnown() {
@@ -412,8 +485,13 @@ class ContractTwoTest {
 
     /** A new file of the contract fails here until this app reads it. */
     @Test fun noFileOfTheContractIsLeftOut() {
-        val read = refusals.keys + setOf("agents", "answer", "pair-claim", "pair-paired", "projects", "say", "signature", "stop", "talk", "task-drop", "task-new", "tasks", "terminal")
+        val read = refusals.keys + setOf("agents", "answer", "file", "file-limits", "lines", "pair-claim", "pair-paired", "projects", "say", "say-files", "signature", "stop", "talk", "talk-files", "task-drop", "task-new", "tasks", "terminal")
         assertEquals(folder.listFiles()!!.map { it.nameWithoutExtension }.toSet(), read)
-        assertEquals(30, read.size)
+        assertEquals(39, read.size)
+    }
+
+    private companion object {
+        /** SHA-256 of the five bytes FF D8 FF 00 0A, by another program. */
+        const val DIGEST = "b1fe42f3bf098a42773bcaad527bd3416a0b8b5f0e00610aa022d217b36d3b05"
     }
 }

@@ -8,6 +8,10 @@ struct TerminalScreen: View {
     /// Nil: she is gone. No terminal is opened and none stays open.
     let reach: AgentReach?
     let source: any AgentSource
+    /// False: a shell or another program, and nothing is said of "her" end.
+    var isAgent = true
+    /// Set when the computer says that this is the terminal of a plain shell.
+    var isShell = Binding.constant(false)
     /// The computer knows no live terminal: whoever shows this screen may have something older to show.
     var isTooOld: () -> Void = {}
     /// Another agent may be in her place by now. True: the page has turned to that one.
@@ -32,7 +36,7 @@ struct TerminalScreen: View {
                         if live.canFit, reach?.canType == true, live.phase == .live { FitButton(live: live) }
                     }
                     .overlay(alignment: .top) {
-                        TerminalNotice(live: live) { if !opensAnother() { live.again() } }
+                        TerminalNotice(live: live, isAgent: isAgent) { if !opensAnother() { live.again() } }
                     }
                 if let reach { foot(live, reach) }
             } else {
@@ -42,6 +46,7 @@ struct TerminalScreen: View {
         .background(Ink.paper)
         .toolbar(.hidden, for: .tabBar)
         .onChange(of: reach, initial: true) { _, now in take(now) }
+        .onChange(of: live?.isShell) { _, now in if now == true { isShell.wrappedValue = true } }
         .onChange(of: live?.phase) { _, phase in if phase == .ended(.refused(.oldCore)) { isTooOld() } }
         .onChange(of: scenePhase) { _, phase in live?.show(phase == .active) }
         .onAppear { Turning.allow(true) }
@@ -80,7 +85,7 @@ struct TerminalScreen: View {
         }
         if live == nil || wasMissing {
             wasMissing = false
-            live = LiveTerminal(agent: agent, source: source)
+            live = LiveTerminal(agent: agent, source: source, isShell: isShell.wrappedValue)
         }
         live?.takesKeys = reach.canType
     }
@@ -108,6 +113,7 @@ enum Ink {
 /// One line over the picture when something is to be said. The picture under it stays.
 private struct TerminalNotice: View {
     let live: LiveTerminal
+    var isAgent = true
     let again: () -> Void
 
     var body: some View {
@@ -153,7 +159,7 @@ private struct TerminalNotice: View {
             case nil: return nil
             }
         case .ended(.lost): return live.isTryingAgain ? Text("The line broke. Connecting again…") : Text("The line is broken.")
-        case .ended(.agentEnded): return Text("She has ended. This is her last picture.")
+        case .ended(.agentEnded): return isAgent ? Text("She has ended. This is her last picture.") : Text("This terminal has ended. This is its last picture.")
         case .ended(.paneChanged): return Text("Her window on the computer has changed. Open her again from the hive.")
         case .ended(.revoked): return Text("The computer has taken this phone off its list.")
         case .ended(.refused(.oldCore)): return Text("The live terminal needs a newer KOVAN on the computer.")

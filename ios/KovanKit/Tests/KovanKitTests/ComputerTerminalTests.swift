@@ -103,6 +103,11 @@ final class ComputerTerminalTests: XCTestCase {
                               .size(TerminalSize(columns: 90, rows: 20)), .ended(.agentEnded)], "half a size and a size of nothing are left out")
     }
 
+    func testTheComputerSaysThatItIsAShell() async throws {
+        let seen = await events(try terminal("shell"))
+        XCTAssertEqual(seen.dropFirst(2), [.opened, .shell, .size(TerminalSize(columns: 80, rows: 24)), .fit(.possible), .opened, .ended(.agentEnded)])
+    }
+
     func testThePictureOfNowIsToldWithItsCount() async throws {
         let seen = await events(try terminal("present"))
         XCTAssertEqual(seen.dropFirst(2), [.present(bytes: 120), .ended(.agentEnded)], "a word without a count is passed over")
@@ -259,6 +264,10 @@ final class WireV2VectorTests: XCTestCase {
         XCTAssertEqual(whole?.path, "/v2/terminal")
         let sized = try ComputerTerminal.request(base: base, signer: signer, agent: agent, size: .init(columns: 60, rows: 30)).url
         XCTAssertEqual(sized?.query, (example["with_size"] as? [String: String])?["query"])
+        let shell = AgentID(pin: agent.pin, process: "4250.1797800000500000")
+        XCTAssertEqual(try ComputerTerminal.request(base: base, signer: signer, agent: shell, size: nil, asShell: true).url?.query, (example["shell_again"] as? [String: String])?["query"])
+        let open = try JSONDecoder().decode(ComputerTerminal.Word.self, from: JSONSerialization.data(withJSONObject: try XCTUnwrap(example["shell_open"])))
+        XCTAssertEqual([open.t == "open", open.shell], [true, true])
     }
 
     func testLimitsAreThoseOfTheComputer() throws {

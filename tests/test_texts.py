@@ -38,7 +38,7 @@ NOT_A_TEXT = {
 
 # Small words in the code that no person reads: names of pictures, tags and states as KOVAN sends them.
 IDENTIFIERS = {"blocked", "cell", "checkmark", "clock", "dance", "doc", "en", "end", "exclamationmark", "eye", "faceid",
-               "hexagon", "hive", "house", "idle", "keyboard", "kovan", "late", "list", "lproj", "minus", "mov", "pane",
+               "hexagon", "hive", "house", "idle", "keyboard", "kovan", "late", "list", "lproj", "magnifyingglass", "minus", "mov", "pane",
                "paperclip", "photo", "qrcode", "queen", "return", "running", "terminal", "touchid", "tr", "xmark"}
 
 

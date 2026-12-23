@@ -105,6 +105,9 @@ struct TalkScreen: View {
             room.save()
             voice.stop() // nobody hears her words behind the closed door of the app
         }
+        .alert("This phone has no voice of its own for this language.", isPresented: $voice.hasNoVoice) {
+            Button("OK") {}
+        } message: { Text("You can add one in the settings of the phone.") }
         .onDisappear {
             room.save()
             voice.stop()

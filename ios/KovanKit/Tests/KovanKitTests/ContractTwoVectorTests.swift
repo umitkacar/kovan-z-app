@@ -33,6 +33,18 @@ final class ContractTwoVectorTests: XCTestCase {
         XCTAssertNoThrow(try JSONDecoder().decode(InboxReport.self, from: JSONSerialization.data(withJSONObject: all["inbox"]!)))
     }
 
+    /// The same examples as on Android, so that a question looks and asks alike on both phones.
+    func testTheExampleQuestions() throws {
+        let examples = try XCTUnwrap(try vector("agents")["questions"] as? [[String: Any]])
+        XCTAssertGreaterThanOrEqual(examples.count, 7)
+        for example in examples {
+            let about = try XCTUnwrap(example["about"] as? String)
+            let question = try JSONDecoder().decode(Question.self, from: JSONSerialization.data(withJSONObject: XCTUnwrap(example["question"])))
+            XCTAssertEqual(question.isPlainPermission, try XCTUnwrap(example["plain"] as? Bool), about)
+            XCTAssertEqual(question.choices.filter(\.asksOnceMore).map(\.n), try XCTUnwrap(example["asks_once_more"] as? [Int]), about)
+        }
+    }
+
     func testEveryNoHasItsMeaning() throws {
         func answer(_ name: String) throws -> ComputerSource.Answer {
             let reply = try XCTUnwrap(try vector(name)["reply"] as? [String: Any])
@@ -53,15 +65,36 @@ final class ContractTwoVectorTests: XCTestCase {
             return .init(status: try XCTUnwrap(reply["status"] as? Int), body: try JSONSerialization.data(withJSONObject: body))
         }
         let id = try XCTUnwrap(UUID(uuidString: "0B2E9C54-6D1A-4F0E-9A57-3C1D2E4F5A6B"))
-        XCTAssertEqual(ComputerSource.put(try answer("file")), .there(SentFile(id: id, name: "Garden.jpg", kind: .jpeg)))
-        XCTAssertEqual(ComputerSource.put(try answer("bad-file")), .hasPlace)
-        XCTAssertEqual(ComputerSource.put(try answer("bad-file", why: "kind")), .wrongKind)
-        XCTAssertEqual(ComputerSource.put(try answer("bad-file", why: "broken")), .noAnswer, "the same bytes once more")
-        XCTAssertEqual(ComputerSource.put(try answer("too-long")), .tooLong)
-        XCTAssertEqual(ComputerSource.put(try answer("no-room")), .noRoom)
+        XCTAssertEqual(ComputerSource.put(try answer("file"), of: id), .there(SentFile(id: id, name: "Garden.jpg", kind: .jpeg)))
+        XCTAssertEqual(ComputerSource.put(try answer("file"), of: UUID()), .notAllowed, "the answer to another file")
+        XCTAssertEqual(ComputerSource.put(try answer("bad-file"), of: id), .hasPlace)
+        XCTAssertEqual(ComputerSource.put(try answer("bad-file", why: "kind"), of: id), .wrongKind)
+        XCTAssertEqual(ComputerSource.put(try answer("bad-file", why: "broken"), of: id), .noAnswer, "the same bytes once more")
+        XCTAssertEqual(ComputerSource.put(try answer("too-long"), of: id), .tooLong)
+        XCTAssertEqual(ComputerSource.put(try answer("no-room"), of: id), .noRoom)
         XCTAssertEqual(try answer("no-file").refusal?.error, "no_file")
         let limits = try JSONDecoder().decode(FileLimits.self, from: try answer("file-limits").body)
         XCTAssertEqual([limits.largest(.text), limits.largest(.other), limits.withWords], [250_000, nil, 4])
+    }
+
+    func testTheTalkNamesTheFilesAndAnOddOneHidesNothing() throws {
+        var talk = try data("talk-files")
+        func files() throws -> [TalkItem.File] {
+            let page = try JSONDecoder().decode(TalkPage.self, from: JSONSerialization.data(withJSONObject: talk))
+            let item = try XCTUnwrap(page.items.first { !$0.files.isEmpty })
+            guard case .text(let text, _) = item.body else { XCTFail("no words"); return [] }
+            XCTAssertFalse(text.isEmpty)
+            return item.files
+        }
+        let now = try files()
+        XCTAssertEqual(now.count, 2)
+        XCTAssertEqual(now.last?.kind, .gone)
+        var items = try XCTUnwrap(talk["items"] as? [[String: Any]])
+        let place = try XCTUnwrap(items.firstIndex { $0["files"] != nil })
+        let own = try XCTUnwrap(items[place]["files"] as? [Any])
+        items[place]["files"] = [["name": 7], "x", ["name": "Film.mov", "kind": "film"]] + own
+        talk["items"] = items
+        XCTAssertEqual(try files().map(\.kind), [.other] + now.map(\.kind))
     }
 
     func testTheSignatureOfAFileCoversItsBytes() throws {

@@ -140,6 +140,43 @@ final class TalkRoomTests: XCTestCase {
         XCTAssertEqual([room.files.isEmpty, room.outgoing?.files?.map(\.name) == ["notes.txt"]], [true, true])
     }
 
+    func testTheWordsWaitForWhatWasChosenAndIsNotReadYet() async throws {
+        let room = room()
+        await room.look()
+        room.draft = "Read it"
+        let ids = room.expect(["a.txt", "b.txt", "c.txt"], isPhoto: false)
+        XCTAssertEqual(ids.count, 2, "no more than the computer takes with one message")
+        XCTAssertEqual(room.files.map(\.state), [.coming, .coming])
+        XCTAssertEqual(room.placesLeft, 0)
+        XCTAssertFalse(room.canSend, "the words would go without them, and nobody would say so")
+        await room.send()
+        XCTAssertNil(room.outgoing)
+
+        await room.attach(Data("b".utf8), as: ids[1], isPhoto: false)
+        XCTAssertEqual(room.files.map(\.state), [.coming, .there])
+        XCTAssertFalse(room.canSend, "one of the two is still being read")
+        await room.attach(Data("a".utf8), as: ids[0], isPhoto: false)
+        XCTAssertTrue(room.canSend)
+        await room.send()
+        let went = await her.went
+        XCTAssertEqual(went, [ids], "both, in the order of the choice")
+    }
+
+    func testWhatCannotBeReadOrWasTakenAwayGivesItsPlaceBack() async throws {
+        let room = room()
+        await room.look()
+        room.draft = "Read it"
+        let ids = room.expect(["a.txt", "b.txt"], isPhoto: false)
+        await room.attach(nil, as: ids[0], isPhoto: false)
+        XCTAssertEqual(room.files.map(\.id), [ids[1]])
+        await room.detach(ids[1])
+        await room.attach(Data("b".utf8), as: ids[1], isPhoto: false)
+        XCTAssertEqual(room.files.count, 0, "the person took it away before it was read")
+        XCTAssertTrue(room.canSend)
+        let kept = await her.kept
+        XCTAssertTrue(kept.isEmpty, "and it never left the phone")
+    }
+
     func testWhatNoComputerTakesNeverLeavesThePhone() async throws {
         let room = room()
         await room.look()
@@ -633,6 +670,56 @@ final class TalkRoomTests: XCTestCase {
         await her.fail(TalkError.noTalk)
         await room.look()
         XCTAssertEqual(room.phase, .noTalk)
+    }
+
+    /// The computer fell silent before her talk was read. The field is empty as soon as I send: my words must stand somewhere.
+    func testMyWordsStandThereThoughTheTalkWasNeverRead() async {
+        let room = room()
+        XCTAssertTrue(room.isBlank)
+        await her.fail(KovanError.unreachable("silent"))
+        await room.look()
+        XCTAssertTrue(room.isBlank, "nothing of anybody: the page says why")
+        await her.loseNextAnswers(1)
+        room.draft = "are you there"
+        await room.send()
+        XCTAssertEqual(room.fate, .unsure)
+        XCTAssertFalse(room.isBlank)
+    }
+
+    func testTheFirstWordsToSomebodyNewStandThereWhileTheyWait() async {
+        let room = room()
+        await room.look()
+        XCTAssertTrue(room.isBlank)
+        await her.refuseNext(.notReady(.draft))
+        room.draft = "hello"
+        await room.send()
+        XCTAssertEqual(room.fate, .waiting(.draft))
+        XCTAssertFalse(room.isBlank)
+    }
+
+    /// A message of before, whose fate nobody knows, does not come before the talk: the page would open at the wrong place.
+    func testAnOldMessageWaitsForTheTalk() async {
+        let first = room()
+        await her.loseNextAnswers(1)
+        first.draft = "old"
+        await first.send()
+        let again = room()
+        XCTAssertEqual(again.fate, .uncertain)
+        XCTAssertTrue(again.isBlank)
+        await her.fail(KovanError.unreachable("silent"))
+        await again.look()
+        XCTAssertFalse(again.isBlank, "the talk does not come now")
+    }
+
+    /// Her pane is another one's now. The computer has just said so: it is not silent.
+    func testAnAgentThatIsGoneIsNoSilentComputer() async {
+        await her.add("one")
+        let room = room()
+        await room.look()
+        await her.fail(TalkError.changed)
+        await room.look()
+        XCTAssertEqual(room.phase, .noTalk)
+        XCTAssertEqual(room.items.count, 1, "what was read stays")
     }
 
     func testTwoLooksNeverRunAtOnceAndASendWaitsForThem() async {

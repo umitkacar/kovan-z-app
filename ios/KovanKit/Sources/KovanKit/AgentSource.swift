@@ -83,6 +83,17 @@ public protocol AgentSource: Sendable {
     /// The computer forgets the address and the key.
     func alertsOff() async -> AlertAnswer
     func tryAlert() async -> AlertTrial
+    /// Nil in `passes`: an older computer, which knows no ways.
+    func alertWord() async -> AlertWord
+    /// As above, and `by` whom they may go when this computer has no key of its own.
+    func wantAlerts(at address: String, app: String, key: AlertKey, by: AlertHelper?) async -> AlertWord
+    /// Whoever brings this slip may wake this phone, for the alerts of `computer`.
+    func giveSlip(_ slip: String, for computer: String, name: String, address: String, app: String) async -> AlertAnswer
+    /// True when this computer has said that it passes nothing on for `computer` any more.
+    func endSlip(for computer: String) async -> Bool
+    /// For whom this computer passes alerts on. Nil: it has not answered, or it is an older one.
+    func passesFor() async -> [PassedOn]?
+    func endPassing(_ row: PassedOn.ID) async -> Bool
 
     /// One look at the connection. Nil: there is none, as in the sample hive, or the pairing is one of version 1.
     func checkConnection() async -> ConnectionReport?
@@ -131,6 +142,14 @@ extension AgentSource {
     public func alerts() async -> AlertAnswer { .oldHost }
     public func alertsOff() async -> AlertAnswer { .oldHost }
     public func tryAlert() async -> AlertTrial { .notReady(.off) }
+    public func alertWord() async -> AlertWord { AlertWord(await alerts()) }
+    public func wantAlerts(at address: String, app: String, key: AlertKey, by: AlertHelper?) async -> AlertWord {
+        AlertWord(await wantAlerts(at: address, app: app, key: key))
+    }
+    public func giveSlip(_ slip: String, for computer: String, name: String, address: String, app: String) async -> AlertAnswer { .oldHost }
+    public func endSlip(for computer: String) async -> Bool { false }
+    public func passesFor() async -> [PassedOn]? { nil }
+    public func endPassing(_ row: PassedOn.ID) async -> Bool { false }
     public func checkConnection() async -> ConnectionReport? { nil }
 
     public func readParts() async -> ReadingParts {

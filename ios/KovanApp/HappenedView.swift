@@ -24,7 +24,7 @@ struct HappenedView: View {
             }
         }
         .hiveGround()
-        .navigationTitle("What happened")
+        .navigationTitle(String(localized: "What happened"))
         .refreshable { await room.refresh() }
         .task(id: phase) {
             // As on the page of the tasks: it never opens on nothing.

@@ -33,22 +33,42 @@ struct SameProjectLines: View {
     let names: [String: String]
     /// Where there is little room: only what a person should act on.
     var onlyUrgent = false
+    /// It stands above something that needs the page. In the largest letters it would push that off: there it is two lines of the
+    /// most urgent one, and a tap opens the rest.
+    var folds = false
+    @State private var isOpen = false
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         let found = others.same(as: project).filter { names[$0.computer] != nil && (!onlyUrgent || $0.bothOpen) }
-        if !found.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(found) { one in
-                    Label { Self.sentence(one, on: names[one.computer] ?? "") } icon: {
-                        Image(systemName: one.bothOpen ? "exclamationmark.triangle" : "arrow.triangle.branch")
+        if let first = found.first(where: \.bothOpen) ?? found.first {
+            if folds, textSize.isAccessibilitySize {
+                Button { isOpen.toggle() } label: {
+                    HStack(alignment: .firstTextBaseline) {
+                        lines(isOpen ? found : [first]).lineLimit(isOpen ? nil : 2)
+                        Image(systemName: isOpen ? "chevron.up" : "chevron.down").font(.footnote).foregroundStyle(Theme.textSecondary)
                     }
-                    .font(.footnote)
-                    .foregroundStyle(one.bothOpen ? Theme.warning : Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+            } else {
+                lines(found)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private func lines(_ shown: [SameProject]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(shown) { one in
+                Label { Self.sentence(one, on: names[one.computer] ?? "") } icon: {
+                    Image(systemName: one.bothOpen ? "exclamationmark.triangle" : "arrow.triangle.branch")
+                }
+                .font(.footnote)
+                .foregroundStyle(one.bothOpen ? Theme.warning : Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     static func sentence(_ one: SameProject, on name: String) -> Text {
@@ -154,7 +174,7 @@ struct ComputersPage: View {
             }
         }
         .hiveGround()
-        .navigationTitle("Computers")
+        .navigationTitle(String(localized: "Computers"))
         .task { await model.lookAtOthers() }
         .task(id: model.pairing?.computer) { further = []; further = await names() }
         .refreshable { await model.lookAtOthers(); further = await names() }

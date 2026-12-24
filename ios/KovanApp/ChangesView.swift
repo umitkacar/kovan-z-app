@@ -20,7 +20,7 @@ struct ChangesView: View {
                 }
             }
             .hiveGround()
-            .navigationTitle("Changes in this folder")
+            .navigationTitle(String(localized: "Changes in this folder"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
             .task { await room.read() }

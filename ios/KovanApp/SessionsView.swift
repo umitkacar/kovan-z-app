@@ -21,7 +21,7 @@ struct SessionsView: View {
         Group {
             if layout == "list" { list } else { hive }
         }
-        .navigationTitle("Hive")
+        .navigationTitle(String(localized: "Hive"))
         // Under a large title the name in the bar is not shown, and with it the way to another computer.
         .navigationBarTitleDisplayMode(model.nameBesideOthers == nil ? .automatic : .inline)
         .refreshable { await model.refresh() }

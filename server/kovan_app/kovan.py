@@ -201,6 +201,8 @@ class Kovan:
                                   stdin=subprocess.DEVNULL)
         except subprocess.TimeoutExpired:
             raise KovanError("kovan timed out") from None
+        except OSError as error:   # it is not there any more, or may not run: an update can move it while this host goes on
+            raise KovanError(f"{self.program} cannot be started: {error.strerror or error}") from None
         if done.returncode not in ok:
             message = done.stderr.decode("utf-8", "replace").strip().splitlines()
             raise KovanError(message[-1][:300] if message else f"kovan exited {done.returncode}")

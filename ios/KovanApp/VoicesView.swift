@@ -38,7 +38,7 @@ struct VoicesView: View {
             .waxRows()
         }
         .hiveGround()
-        .navigationTitle("What the bees say")
+        .navigationTitle(String(localized: "What the bees say"))
         .navigationBarTitleDisplayMode(.inline)
     }
 

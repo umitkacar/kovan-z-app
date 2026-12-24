@@ -1,19 +1,21 @@
 import Combine
 import Foundation
 
-/// Photos and files that go with the next words, in a talk or in a new task. Each leaves the phone when it is chosen; the
-/// words go when all are there.
+/// Photos and files that go with the next words, in a talk or in a new task. Each has its place from the moment it is chosen, and
+/// leaves the phone when it has been read; the words go when all are there.
 @MainActor
 public final class FileBasket: ObservableObject {
     public struct Attachment: Identifiable, Equatable, Sendable {
         public enum State: Equatable, Sendable {
+            /// Chosen, and not read yet: a photo can be large, or come down from the cloud first.
+            case coming
             case going, there, failed(PutResult)
             /// It had arrived, and the computer says now that one of them is not there any more.
             case lost
         }
         public let id: UUID
         public let name: String
-        public let kind: FileKind
+        public fileprivate(set) var kind: FileKind
         public fileprivate(set) var state: State
 
         public init(id: UUID, name: String, kind: FileKind, state: State) {
@@ -38,20 +40,36 @@ public final class FileBasket: ObservableObject {
 
     public var isWhole: Bool { files.allSatisfy { $0.state == .there } }
 
-    /// A photo is drawn anew first, any other file goes as it is. `places`: how many more may go, asked before and after that.
-    func attach(_ data: Data, name: String, isPhoto: Bool, places: () -> Int) async {
-        guard places() > 0, let limits else { return }
-        let id = UUID()
-        let (ready, kind) = await Task.detached(priority: .userInitiated) { FileForm.ready(data, isPhoto: isPhoto) }.value ?? (Data(), .other)
-        guard places() > 0 else { return }
-        var one = Attachment(id: id, name: name, kind: kind, state: .going)
+    /// A place for each that the person has chosen, before any of them is read: until then the words would go without it, and nobody
+    /// would say so. `places`: how many more may go.
+    func expect(_ names: [String], isPhoto: Bool, places: Int) -> [UUID] {
+        guard limits != nil else { return [] }
+        let new = names.prefix(max(0, places)).map { Attachment(id: UUID(), name: $0, kind: isPhoto ? .jpeg : .other, state: .coming) }
+        files += new
+        return new.map(\.id)
+    }
+
+    /// What was chosen has been read, or, without data, cannot be. A photo is drawn anew first, any other file goes as it is.
+    func attach(_ data: Data?, as id: UUID, isPhoto: Bool) async {
+        guard isComing(id) != nil else { return } // taken away before it was read
+        let read = await Task.detached(priority: .userInitiated) { data.map { FileForm.ready($0, isPhoto: isPhoto) ?? (Data(), .other) } }.value
+        guard let place = isComing(id) else { return }
+        guard let (ready, kind) = read, let limits else {
+            files.remove(at: place)
+            changed()
+            return
+        }
+        var one = files[place]
+        (one.kind, one.state) = (kind, .going)
         // Looked at here: the computer would only cut the line in the middle of a file that is too large.
         if let largest = limits.largest(kind) { if ready.count > largest { one.state = .failed(.tooLong) } } else { one.state = .failed(.wrongKind) }
-        files.append(one)
+        files[place] = one
         guard one.state == .going else { return }
         bytes[id] = ready
         await carry(id)
     }
+
+    private func isComing(_ id: UUID) -> Int? { files.firstIndex { $0.id == id && $0.state == .coming } }
 
     /// Once more, after a line that broke.
     public func retry(_ id: UUID) async {

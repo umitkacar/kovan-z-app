@@ -50,10 +50,10 @@ What nothing stops: a first computer in wrong hands can name a computer of its o
 
 ## Managing phones
 
-```sh
-kovan-app devices            # paired phones: id, name, when paired, last seen
-kovan-app revoke DEVICE_ID   # that phone loses access at once
-```
+| Type | What it does |
+| --- | --- |
+| `kovan-app devices` | lists the paired phones: ID, name, when paired, last seen |
+| `kovan-app revoke DEVICE_ID` | that phone loses access at once |
 
 On the phone, Settings, then Unpair, forgets the computer and deletes what the phone needs to reach it.
 

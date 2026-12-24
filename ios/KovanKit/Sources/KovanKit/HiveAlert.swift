@@ -6,15 +6,32 @@ public struct AlertKey: Codable, Equatable, Sendable {
     /// Names the key in the open, so that an alert of an older one is known at once.
     public let id: String
     public let key: Data
+    /// Nil: they come directly from the computer that seals them. An app that knows no ways reads the rest all the same.
+    public internal(set) var way: AlertWay?
 
     public init() {
         id = Base64URL.written(SymmetricKey(size: .bits128).withUnsafeBytes { Data($0) })
         key = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
     }
-    init(id: String, key: Data) { (self.id, self.key) = (id, key) }
+    init(id: String, key: Data, way: AlertWay? = nil) { (self.id, self.key, self.way) = (id, key, way) }
 
     /// As the computer wants to have it.
     public var written: String { Base64URL.written(key) }
+}
+
+/// The way of the alerts of a computer that has no key of Apple's push service: another computer of this phone has one, and passes
+/// them on, sealed. The slip is this phone's word to both. Whoever brings it can wake this phone and read nothing.
+public struct AlertWay: Codable, Equatable, Sendable {
+    /// The computer that passes them on, by its certificate.
+    public let computer: String
+    public let slip: String
+    /// The address of this phone with which it has taken the slip. Nil: it has not said so yet.
+    var address: String?
+
+    init(by computer: String) {
+        self.computer = computer
+        slip = Base64URL.written(SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) })
+    }
 }
 
 /// What the computer had to say while nobody was at it. An alert proves nothing and permits nothing: an answer goes to the

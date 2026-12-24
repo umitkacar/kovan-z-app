@@ -36,7 +36,13 @@ class Word(unittest.TestCase):
 
 @unittest.skipUnless(GIT, "NOT RUN: no git here")
 class Look(unittest.TestCase):
-    setUp, new, no_folder_is_left, program, trapped = (getattr(test_changes.Read, name) for name in ("setUp", "new", "no_folder_is_left", "program", "trapped"))
+    new, no_folder_is_left, program, trapped = (getattr(test_changes.Read, name) for name in ("new", "no_folder_is_left", "program", "trapped"))
+
+    def setUp(self):
+        test_changes.Read.setUp(self)
+        # Behind five seconds the host says that it does not know, and a full computer needs longer.
+        self.addCleanup(setattr, alike_projects, "TIME_S", alike_projects.TIME_S)
+        alike_projects.TIME_S = 60.0
 
     def its(self):
         return look(self.work, self.home)
@@ -89,6 +95,11 @@ class Look(unittest.TestCase):
         before = all()
         self.assertEqual(self.its(), {"same": SAME, "branch": "main", "open": True})
         self.assertEqual((all(), self.hits.exists()), (before, False))
+
+    def test_a_folder_that_takes_too_long_is_not_known(self):
+        git(self.work, "remote", "add", "origin", "git@git.example.com:a/b")
+        alike_projects.TIME_S = 0.0
+        self.assertIsNone(look(self.work, self.home))
 
     def test_while_somebody_commits(self):
         """Her git holds the lock of the index: we do not wait for it, and we take none."""

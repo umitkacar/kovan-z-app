@@ -74,12 +74,12 @@ struct TalkScreen: View {
     var body: some View {
         ScrollViewReader { proxy in
             Group {
-                if room.entries.isEmpty { empty } else { talk(proxy) }
+                if room.isBlank { empty } else { talk(proxy) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
-                    if case .broken = room.phase, let time = room.readAt { StaleNote(time: time) }
+                    if case .broken = room.phase, !room.isBlank { StaleNote(time: room.readAt) }
                     if room.notSaved { NotSavedNote() }
                     if voice.reading != nil { ReadingNote(stop: voice.stop) }
                     if ear.phase == .listening { ListeningNote() }
@@ -102,8 +102,8 @@ struct TalkScreen: View {
         }
         .background(Theme.background.ignoresSafeArea())
         .navigationDestination(item: .init(get: { shelf.shown }, set: { if $0 == nil { shelf.close() } })) { GivenPage(shown: $0) }
-        .modifier(FilePicking(photos: $choosesPhotos, documents: $choosesFiles, places: room.placesLeft) { data, name, isPhoto in
-            await room.attach(data, name: name, isPhoto: isPhoto)
+        .modifier(FilePicking(photos: $choosesPhotos, documents: $choosesFiles, places: room.placesLeft, expect: room.expect) { data, id, isPhoto in
+            await room.attach(data, as: id, isPhoto: isPhoto)
         })
         .sensoryFeedback(.success, trigger: room.fate) { $0 != .sent && $1 == .sent }
         .sensoryFeedback(.error, trigger: room.fate) { _, now in if case .failed = now { return true } else { return false } }
@@ -386,12 +386,14 @@ private struct TalkRow: View {
     }
 }
 
-/// What is on the screen is old, and it says how old.
+/// What is on the screen is old, and it says how old. Nil: her talk was never read, and only my own words stand there.
 private struct StaleNote: View {
-    let time: Date
+    let time: Date?
 
     var body: some View {
-        Label("The computer does not answer. As of \(time.momentText(.shortened)).", systemImage: "wifi.exclamationmark")
+        Label {
+            if let time { Text("The computer does not answer. As of \(time.momentText(.shortened)).") } else { Text("The computer does not answer") }
+        } icon: { Image(systemName: "wifi.exclamationmark") }
             .modifier(SmallNote())
     }
 }

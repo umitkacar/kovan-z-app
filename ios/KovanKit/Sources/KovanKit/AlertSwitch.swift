@@ -16,6 +16,12 @@ public enum AlertState: Equatable, Sendable {
         case address
         /// The computer cannot speak with Apple, or did not reach it the last time.
         case noWay = "no_way"
+        /// The computer that passes them on was not reached.
+        case silent
+        /// That one passes nothing on for this computer any more: a person has ended it there, or it has forgotten this phone.
+        case noSlip = "no_slip"
+        /// The owner of one of the two does not want alerts to go by way of another computer.
+        case closed
         case other
     }
 }
@@ -76,8 +82,23 @@ public final class AlertSwitch: ObservableObject {
     /// This computer can send alerts. The key for that belongs to whoever publishes the app, so most computers have none, and a person
     /// is not shown a switch that can never work.
     @Published private var canSend = false
-    /// Also when they were switched on and the computer has lost its key since: then the page says why nothing comes.
-    public var isOffered: Bool { canSend || isWanted }
+    /// It has no key of its own and can hand them to another one.
+    @Published private var knowsWays = false
+    /// Also when they were switched on and the computer has lost its key since: then the page says why nothing comes. With several
+    /// computers the page finds out whether one of the others can pass them on.
+    public var isOffered: Bool { canSend || isWanted || knowsWays && !others().isEmpty }
+    /// What the person calls the computer by whose way they go, or would go. Nil: they come directly, or nobody can pass them on.
+    @Published public private(set) var helper: String?
+    /// The page has asked the others whether one can pass them on.
+    @Published public private(set) var hasAsked = false
+    /// Directly or by way of another one.
+    public var canCome: Bool { canSend || helper != nil }
+    /// For whom this computer passes alerts on.
+    @Published public private(set) var passesFor: [PassedOn] = []
+    /// The other computers of this phone, and what the person calls this one.
+    public var others: () -> [OtherSender] = { [] }
+    public var name: () -> String = { "" }
+    private var found: OtherSender?
     /// Called when the address had to be given back. Another computer sends to the same one, so it has to be asked for again at once.
     public var gaveBack: () -> Void = {}
     public var isWanted: Bool { keys.key(of: computer) != nil }
@@ -96,11 +117,61 @@ public final class AlertSwitch: ObservableObject {
     }
 
     /// Whether there is anything to offer. A broken line has said nothing.
-    public func look() async {
-        switch await source.alerts() {
+    public func look() async { hear(await source.alertWord()) }
+
+    private func hear(_ word: AlertWord) {
+        switch word.answer {
         case .state(.unavailable(.noKey)), .oldHost, .notAllowed: canSend = false
-        case .state: canSend = true
-        case .noAnswer: break
+        case .state: canSend = word.by == nil
+        case .noAnswer: return
+        }
+        knowsWays = !canSend && word.passes != nil
+    }
+
+    /// The page is open. Here, and not at each start of the app, the others are asked, and the computer says how it stands now: one
+    /// whose alerts go by way of another asks that one first.
+    public func open() async {
+        await start()
+        await alone {
+            let word = await source.alertWord()
+            hear(word)
+            if let way = keys.key(of: computer)?.way {
+                helper = others().first { $0.computer == way.computer }?.name
+                if word.by == way.computer {
+                    switch word.answer {
+                    case .state(.on): phase = .on
+                    case .state(.unavailable(let why)): phase = .unavailable(why)
+                    default: break
+                    }
+                }
+            } else if canSend {
+                (helper, found) = (nil, nil)
+            } else if knowsWays {
+                await find()
+            }
+            passesFor = word.passes == true ? await source.passesFor() ?? [] : []
+        }
+        hasAsked = true
+    }
+
+    /// The first of the others, in the order of the person, that has a key and passes on.
+    private func find() async {
+        let all = others()
+        let can = await withTaskGroup(of: String?.self) { group in
+            for one in all { group.addTask { await one.source.alertWord().passes == true ? one.computer : nil } }
+            var can = Set<String>()
+            for await one in group { if let one { can.insert(one) } }
+            return can
+        }
+        found = all.first { can.contains($0.computer) }
+        helper = found?.name
+    }
+
+    /// The person ends what this computer does for another one.
+    public func end(_ row: PassedOn.ID) async {
+        await alone {
+            _ = await source.endPassing(row)
+            if let now = await source.passesFor() { passesFor = now }
         }
     }
 
@@ -109,8 +180,10 @@ public final class AlertSwitch: ObservableObject {
         await alone {
             guard await phone.mayShow(asks: true) else { return phase = .notAllowedHere }
             guard let address = await phone.address() else { return phase = .failed }
-            let key = AlertKey()
-            // First on this phone: the computer may send the first one at once.
+            var key = AlertKey()
+            if !canSend, knowsWays, found == nil { await find() } // switched off a moment ago, for example
+            if !canSend, let found { key.way = AlertWay(by: found.computer) }
+            // First on this phone: the computer may send the first one at once. And no slip goes out that this phone could not take back.
             guard keys.save(key, of: computer) else { return phase = .failed }
             await tell(address, key)
         }
@@ -125,6 +198,7 @@ public final class AlertSwitch: ObservableObject {
             guard await phone.mayShow(asks: false) else {
                 // The key stays: when the person allows it again, the next start brings them back.
                 _ = await source.alertsOff()
+                _ = await endWay(key)
                 told = nil
                 return phase = .notAllowedHere
             }
@@ -135,14 +209,69 @@ public final class AlertSwitch: ObservableObject {
     }
 
     private func tell(_ address: Data, _ key: AlertKey) async {
-        switch await source.wantAlerts(at: address.map { String(format: "%02x", $0) }.joined(), app: app, key: key) {
+        let written = address.map { String(format: "%02x", $0) }.joined()
+        var key = key, by: AlertHelper?
+        if var way = key.way {
+            if let other = others().first(where: { $0.computer == way.computer }) {
+                helper = other.name
+                // The one that passes them on hears of the address first: else this computer would send to where nobody is.
+                switch await other.source.giveSlip(way.slip, for: computer, name: name(), address: written, app: app) {
+                case .state(.on), .state(.unavailable(.noWay)): way.address = written
+                case .state(.unavailable(let why)): return phase = .unavailable(why)
+                // It has the slip, with this very address. Whether the two reach each other this computer says itself.
+                case .noAnswer where way.address == written: break
+                case .noAnswer, .state(.off): return phase = .unavailable(.silent)
+                case .oldHost, .notAllowed: return phase = .unavailable(.noSlip)
+                }
+                key.way = way
+                _ = keys.save(key, of: computer)
+                by = AlertHelper(fingerprint: other.computer, name: other.name, addresses: other.addresses, slip: way.slip)
+            } else { // taken off this phone meanwhile
+                (key.way, helper) = (nil, nil)
+                _ = keys.save(key, of: computer)
+            }
+        }
+        let word = await source.wantAlerts(at: written, app: app, key: key, by: by)
+        switch word.answer {
         case .state(.on): (phase, told) = (.on, address)
         case .state(.unavailable(let why)): phase = .unavailable(why)
         // Said to somebody who has just asked for them: that is no yes.
-        case .state(.off), .noAnswer: phase = .unsure
+        case .state(.off), .noAnswer: return phase = .unsure
         case .oldHost: (phase, _) = (.oldHost, keys.remove(of: computer))
         case .notAllowed: (phase, _) = (.notAllowedThere, keys.remove(of: computer))
         }
+        // It has a key of its own by now, or cannot do this: then nobody needs the slip, and it does not stay behind.
+        if by != nil, word.by == nil {
+            _ = await endWay(key)
+            helper = nil
+            key.way = nil
+            if isWanted { _ = keys.save(key, of: computer) }
+        }
+    }
+
+    /// True when the computer that passes them on has said that it does so no more.
+    private func endWay(_ key: AlertKey?) async -> Bool {
+        guard let way = key?.way, let other = others().first(where: { $0.computer == way.computer }) else { return false }
+        return await other.source.endSlip(for: computer)
+    }
+
+    /// The computer that passes them on is taken off this phone. Another one takes its place, or this one hears that there is none.
+    public func loses(_ other: OtherSender) async {
+        var isGone = true
+        await alone {
+            guard var key = keys.key(of: computer), key.way?.computer == other.computer else { return }
+            isGone = await other.source.endSlip(for: computer)
+            (told, helper) = (nil, nil)
+            await find()
+            key.way = found.map { AlertWay(by: $0.computer) }
+            _ = keys.save(key, of: computer)
+            guard let address = await phone.address() else { return phase = .unsure }
+            await tell(address, key)
+            // This computer has let go of the old slip when it has answered.
+            if phase != .unsure { isGone = true }
+            if !isGone { phone.giveBack() }
+        }
+        if !isGone { gaveBack() }
     }
 
     /// The person switches them off, or takes this phone away from the computer. True when the computer has said that it
@@ -153,11 +282,13 @@ public final class AlertSwitch: ObservableObject {
         var isGone = true
         await alone {
             guard isWanted || phase != .off else { return }
+            async let hasEnded = endWay(keys.key(of: computer))
             switch await source.alertsOff() {
             case .state(.on), .noAnswer: isGone = false
             // It has forgotten this phone, or never knew alerts: there is nothing that it could send.
             case .state, .oldHost, .notAllowed: break
             }
+            if await hasEnded { isGone = true } // without the slip nothing of it comes through
             told = nil
             if !isGone { phone.giveBack() }
             keys.remove(of: computer)

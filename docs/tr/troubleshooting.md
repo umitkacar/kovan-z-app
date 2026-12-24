@@ -36,6 +36,7 @@
 | `kovan not found: pass --kovan /absolute/path/to/kovan` | KOVAN'ın kurulumu PATH'inize dokunmaz; sunucu programı bulamıyor. | `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc` (Ubuntu'da `~/.bashrc`), sonra yeni bir pencere. Ya da kurulumun yazdığı yolu `--kovan` ile verin. |
 | `This computer's firewall is on.` | Ubuntu'nun güvenlik duvarı, siz izin verene kadar hiçbir telefonu içeri almaz. Telefonda `Bilgisayara ulaşılamıyor` ya da bilgisayarın yanıt vermediği yazar; bilgisayarın kendisinde `curl` yine de çalışır. Daha eski bir sunucu bunu söylemez: `sudo ufw status` ile bakın. | `sudo ufw allow from 192.168.0.0/24 to any port 8765 proto tcp`; `192.168.0.0/24` yerine kendi ağınızı yazın (`ip -4 addr` çıktısında `inet` yanında yazar; `127.0.0.1` satırı değil), kapı numarası için de sunucunun söylediği sayıyı. Geri almak için: `sudo ufw delete` ve aynı satırın devamı. Başka bir güvenlik duvarı, örneğin Fedora'daki `firewalld`, telefonu aynı biçimde durdurur; `kovan-app` onu görmez. |
 | `needs Python 3.11+ built with OpenSSL` | Bu, macOS ile gelen eski Python. | `brew install python`, sonra yeni bir terminal penceresi. |
+| port sözünün ardında `cannot be opened` | Bu portu başka bir program kullanıyor ya da kendi klasörüyle başka bir `kovan-app serve` çalışıyor. | Çalışanı kullanın ya da başka bir port verin: `--port 8766` ekleyin ve yeniden eşleştirin. |
 | `no Tailscale address found` | Tailscale kapalı. | Tailscale'i açın ya da kendi ağınız için `--host lan` ekleyin. |
 | `this window is too small for the code` | Yeni açılan terminal penceresi çoğu zaman kod için kısa kalır; kamera yarım kodu okuyamaz. | Pencereyi büyütün, kod kendiliğinden çıkar. Ya da `kovan-app pair --png kod.png` yazıp resmi açın. |
 | `no server is running` | `kovan-app serve` kapanmış. | Başka bir pencerede `kovan-app serve` başlatın, açık bırakın ve `kovan-app pair` komutunu yeniden çalıştırın. |
@@ -45,14 +46,14 @@
 | `names no computer that can be introduced` | `--machines` ile verilen dosyada hem `ssh` hem `input = true` satırı olan bir bilgisayar yok. | [Çalışan en küçük dosyaya bakın](start.md#i̇kinci-bilgisayar-kod-okutmadan), sonra sunucuyu yeniden başlatın. |
 | ``start `kovan-app serve` first`` | `pair` için sunucu gerekir. | Başka bir pencerede `kovan-app serve -L kovan` başlatın. |
 | `the pairing code expired` | 5 dakikadan çok geçmiş. | `kovan-app pair` komutunu yeniden çalıştırın. |
-| QR kod sığmıyor | Pencere küçük: yaklaşık 61 sütun ve 32 satır gerekir. | Pencereyi büyütün ya da `kovan-app pair --png code.png` çalıştırıp resmi açın. Sonra resmi silin. |
+| QR kod sığmıyor | Pencere küçük: 61 sütun ve yaklaşık 40 satır gerekir. | Pencereyi büyütün ya da `kovan-app pair --png code.png` çalıştırıp resmi açın. Sonra resmi silin. |
 
 ## Telefonum kayboldu
 
-```sh
-kovan-app devices            # telefonlarınız, her biri kimliğiyle
-kovan-app revoke DEVICE_ID   # bu telefonun erişimi hemen kesilir
-```
+| Yazın | Ne yapar |
+| --- | --- |
+| `kovan-app devices` | telefonlarınızı kimlikleriyle gösterir |
+| `kovan-app revoke DEVICE_ID` | bu telefonun erişimi hemen kesilir |
 
 Ajanlarınız çalışmayı sürdürür.
 

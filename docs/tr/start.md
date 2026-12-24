@@ -50,9 +50,16 @@ chmod +x ~/.local/bin/kovan-app
 
 ## 2. Başlatın
 
+Bilgisayarda da telefonda da Tailscale varsa:
+
 ```sh
-kovan-app serve -L kovan              # Tailscale ile
-kovan-app serve -L kovan --host lan   # Tailscale yoksa: yalnızca evde
+kovan-app serve -L kovan
+```
+
+Yoksa, yalnızca evde:
+
+```sh
+kovan-app serve -L kovan --host lan
 ```
 
 `kovan not found` mı yazıyor? KOVAN'ın kurulumu PATH'inize dokunmaz. `kovan`'ın yerini kabuğunuza bir kez söyleyin, sonra yeni bir pencere açın: `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc` (Ubuntu'da `~/.bashrc`). Ya da programı adıyla verin: `kovan-app serve -L kovan --kovan ~/.local/bin/kovan` (kurulum, yolu en sonda yazdı).
@@ -63,7 +70,7 @@ Ubuntu'nun güvenlik duvarını açtıysanız, izin vermeden telefon bilgisayar�
 
 ## 3. Kodu gösterin
 
-İkinci bir pencerede; pencereyi büyütün: kod 61 sütun ve 35 satır ister, yeni açılan pencere daha küçüktür.
+İkinci bir pencerede; pencereyi büyütün: kod 61 sütun ve yaklaşık 40 satır ister, yeni açılan pencere daha küçüktür. Pencere küçükse bunu söyler; yer açılınca kod kendiliğinden görünür.
 
 ```sh
 kovan-app pair
@@ -79,7 +86,7 @@ iPhone'da Kovan-Z'yi açın, **Eşleştirme kodunu okut** düğmesine dokunun, k
 
 ## Bilgisayar yeniden başlayınca
 
-Bir terminal açıp 2. adımdaki satırı çalıştırın. Eşleşmiş telefonlar eşleşmiş kalır. Kovan o sırada boştur: ilk ajanı telefondan başlatın ya da bilgisayarda `kovan start` yazın. Önceden çalışan bir ajan `claude --resume` ile kaldığı yerden sürer.
+Bir terminal açıp 2. adımdaki satırı çalıştırın. Eşleşmiş telefonlar eşleşmiş kalır. Kovan o sırada boştur: ilk ajanı telefondan başlatın ya da bilgisayarda `kovan start` yazın. KOVAN orada eski pencerelerinizi geri getirsin mi diye sorar: <kbd>Enter</kbd> getirir, içlerindeki ajanları başlatmaz. Her ajanın yanında onu kaldığı yerden sürdüren satır durur, örneğin `claude --continue`.
 
 ## Telefonda İzin ver ve Reddet
 
@@ -176,12 +183,12 @@ kovan-app serve -L kovan --machines ~/.config/kovan-app/machines.toml
 
 **Geri almak için**, ikinci bilgisayarda:
 
-```sh
-kovan-app devices                       # her telefon, kimliği ve onu kimin getirdiği
-kovan-app revoke DEVICE_ID              # bu telefonun erişimi hemen kesilir
-kovan-app revoke --introduced-by NAME   # ya da bu bilgisayarın getirdiklerinin hepsi
-kovan-app introductions off             # artık kimse telefon getiremez
-```
+| Yazın | Ne yapar |
+| --- | --- |
+| `kovan-app devices` | her telefonu, kimliğini ve onu kimin getirdiğini gösterir |
+| `kovan-app revoke DEVICE_ID` | bu telefonun erişimi hemen kesilir |
+| `kovan-app revoke --introduced-by NAME` | bu bilgisayarın getirdiklerinin hepsinin erişimi kesilir |
+| `kovan-app introductions off` | artık kimse telefon getiremez |
 
 Birinci bilgisayardan çıkardığınız telefon, siz onu orada da çıkarana kadar ikincisinde kalır; birincideki `revoke` nerede kaldığını söyler. `introductions off` bir duvar değildir: o bilgisayara SSH ile girebilen biri onu yeniden açabilir.
 

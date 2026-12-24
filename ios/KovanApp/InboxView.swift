@@ -56,7 +56,7 @@ struct InboxView: View {
             .waxRows()
         }
         .hiveGround()
-        .navigationTitle("Inbox")
+        .navigationTitle(String(localized: "Inbox"))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if model.pairing?.canType == true, let source = model.source {

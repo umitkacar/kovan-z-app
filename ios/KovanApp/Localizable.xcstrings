@@ -2039,6 +2039,16 @@
         }
       }
     },
+    "KOVAN on the computer does not answer. The connection check in Settings shows what to do." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayardaki KOVAN yanıt vermiyor. Ne yapacağınızı Ayarlar'daki Bağlantı kontrolü gösterir."
+          }
+        }
+      }
+    },
     "KOVAN does not answer. Type on the computer: `kovan doctor`" : {
       "localizations" : {
         "tr" : {
@@ -2680,6 +2690,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Yolda"
+          }
+        }
+      }
+    },
+    "The phone is reading it" : {
+      "comment" : "A photo or file was chosen and is not read yet",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefon okuyor"
           }
         }
       }
@@ -7823,6 +7844,126 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tamamını göster"
+          }
+        }
+      }
+    },
+    "Alerts come by way of %@." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildirimler %@ üzerinden gelir."
+          }
+        }
+      }
+    },
+    "%@ does not answer, so nothing can come now." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ yanıt vermiyor. Bu yüzden şu anda bildirim gelemez."
+          }
+        }
+      }
+    },
+    "%@ sends them on, since this computer has no key of its own. %@ sees that somebody waits here, not what they ask. Open the app once in two weeks where it can reach %@." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu bilgisayarın kendi anahtarı olmadığı için bildirimleri %1$@ iletir. %2$@ burada bir ajanın beklediğini görür, ne sorduğunu göremez. En az iki haftada bir, %3$@ ile bağlantı kurulabilen bir yerde uygulamayı açın."
+          }
+        }
+      }
+    },
+    "%@ sends nothing on for this computer any more. Switch alerts off and on again." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ artık bu bilgisayarın bildirimlerini iletmiyor. Bildirimleri kapatıp yeniden açın."
+          }
+        }
+      }
+    },
+    "Sending alerts on is switched off at one of the two computers." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildirim iletme, iki bilgisayardan birinde kapatılmış."
+          }
+        }
+      }
+    },
+    "This computer has no key of its own, and none of your other computers can send its alerts on." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu bilgisayarın kendi anahtarı yok ve öteki bilgisayarlarınızdan hiçbiri onun bildirimlerini iletemiyor."
+          }
+        }
+      }
+    },
+    "The other computer" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öteki bilgisayar"
+          }
+        }
+      }
+    },
+    "Sends alerts on for" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildirimlerini ilettiği bilgisayarlar"
+          }
+        }
+      }
+    },
+    "These computers have no key of their own. This one brings their sealed alerts to Apple and cannot read them." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listedeki bilgisayarların kendi anahtarı yok. Mühürlü bildirimlerini Apple'a bu bilgisayar iletir, ama içlerini okuyamaz."
+          }
+        }
+      }
+    },
+    "For another phone: %@" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Başka bir telefon için: %@"
+          }
+        }
+      }
+    },
+    "End" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durdur"
+          }
+        }
+      }
+    },
+    "End the alerts of %@" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ için bildirim iletmeyi durdur"
           }
         }
       }

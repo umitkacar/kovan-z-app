@@ -13,9 +13,17 @@ struct AlertsPage: View {
                     trial = nil
                     Task { if on { await alerts.turnOn() } else { await alerts.turnOff() } }
                 }))
-                .disabled(alerts.isBusy)
-                if let words = Self.words(alerts.phase) {
+                .disabled(alerts.isBusy || isHopeless)
+                if let words = Self.words(alerts.phase, by: alerts.helper) {
                     Text(verbatim: words).font(.subheadline).foregroundStyle(Theme.textSecondary)
+                }
+                // Before the tap: who takes part, what they see of it, and what keeps it alive.
+                if !alerts.isWanted, let name = alerts.helper {
+                    Text("\(name) sends them on, since this computer has no key of its own. \(name) sees that somebody waits here, not what they ask. Open the app once in two weeks where it can reach \(name).")
+                        .font(.subheadline).foregroundStyle(Theme.textSecondary)
+                } else if isHopeless {
+                    Text("This computer has no key of its own, and none of your other computers can send its alerts on.")
+                        .font(.subheadline).foregroundStyle(Theme.textSecondary)
                 }
                 if alerts.phase == .notAllowedHere {
                     Button("Open the settings") {
@@ -29,10 +37,33 @@ struct AlertsPage: View {
                 }
             } }
             .waxRows()
+            if !alerts.passesFor.isEmpty {
+                Section {
+                    ForEach(alerts.passesFor) { one in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(verbatim: one.name).foregroundStyle(Theme.textPrimary)
+                                if !one.isMine { Text("For another phone: \(one.phone)").font(.caption).foregroundStyle(Theme.textSecondary) }
+                            }
+                            Spacer()
+                            // Its own colour: the red that iOS gives such a button is pale on wax by day.
+                            Button(role: .destructive) { Task { await alerts.end(one.id) } } label: { Text("End").foregroundStyle(Theme.danger) }
+                                .buttonStyle(.borderless).disabled(alerts.isBusy)
+                                .accessibilityLabel(Text("End the alerts of \(one.name)"))
+                        }
+                    }
+                } header: {
+                    Text("Sends alerts on for").foregroundStyle(Theme.textSecondary)
+                } footer: {
+                    Text("These computers have no key of their own. This one brings their sealed alerts to Apple and cannot read them.")
+                        .foregroundStyle(Theme.textSecondary)
+                }
+                .waxRows()
+            }
             if alerts.phase == .on {
                 Section {
                     Button("Send a trial") { Task { trial = await alerts.trial() } }.disabled(alerts.isBusy)
-                    if let words = trial.flatMap(Self.words) {
+                    if let words = trial.flatMap({ Self.words($0, by: alerts.helper) }) {
                         Text(verbatim: words).font(.subheadline).foregroundStyle(Theme.textSecondary)
                     }
                 }
@@ -40,16 +71,20 @@ struct AlertsPage: View {
             }
         }
         .hiveGround()
-        .navigationTitle("Alerts")
+        .navigationTitle(String(localized: "Alerts"))
         .navigationBarTitleDisplayMode(.inline)
-        .task { await alerts.start() }
+        .task { await alerts.open() }
     }
 
-    static func words(_ phase: AlertSwitch.Phase) -> String? {
+    /// Asked everywhere, and nobody can: a switch that never works is not offered to a finger.
+    private var isHopeless: Bool { alerts.hasAsked && !alerts.isWanted && !alerts.canCome }
+
+    static func words(_ phase: AlertSwitch.Phase, by name: String? = nil) -> String? {
         switch phase {
-        case .unknown, .off, .on: nil
+        case .on: name.map { String(localized: "Alerts come by way of \($0).") }
+        case .unknown, .off: nil
         case .notAllowedHere: String(localized: "Alerts are not allowed for this app. You can allow them in the settings of the phone.")
-        case .unavailable(let why): words(why)
+        case .unavailable(let why): words(why, by: name)
         case .oldHost: String(localized: "The computer needs a newer kovan-app for alerts.")
         case .notAllowedThere: String(localized: "The computer does not allow it from this phone.")
         case .failed: String(localized: "Apple gave this phone no address for alerts. Try again when it is online.")
@@ -57,8 +92,12 @@ struct AlertsPage: View {
         }
     }
 
-    private static func words(_ why: AlertState.Why) -> String {
-        switch why {
+    private static func words(_ why: AlertState.Why, by name: String?) -> String {
+        let other = name ?? String(localized: "The other computer")
+        return switch why {
+        case .silent: String(localized: "\(other) does not answer, so nothing can come now.")
+        case .noSlip: String(localized: "\(other) sends nothing on for this computer any more. Switch alerts off and on again.")
+        case .closed: String(localized: "Sending alerts on is switched off at one of the two computers.")
         case .noKey: String(localized: "This computer is not set up for alerts yet, so it cannot send any.")
         case .otherApp: String(localized: "The computer is set up for alerts of another version of the app.")
         case .refused: String(localized: "Apple does not let the computer send alerts any more. They have to be set up there again.")
@@ -68,12 +107,12 @@ struct AlertsPage: View {
         }
     }
 
-    static func words(_ trial: AlertTrial) -> String? {
+    static func words(_ trial: AlertTrial, by name: String? = nil) -> String? {
         switch trial {
         case .sent: String(localized: "Sent. It comes in a moment.")
         case .busy: String(localized: "The last one is only a moment old. Wait ten seconds.")
         case .unsure, .noAnswer: String(localized: "Nobody knows whether it was sent.")
-        case .notReady(.unavailable(let why)): words(why)
+        case .notReady(.unavailable(let why)): words(why, by: name)
         case .notReady: String(localized: "The computer did not send it. Switch alerts off and on again.")
         }
     }

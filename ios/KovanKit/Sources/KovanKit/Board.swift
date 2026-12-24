@@ -158,6 +158,11 @@ public final class BoardRoom: ObservableObject {
     private let order = ReadOrder()
     private let isInSight: @MainActor () -> Bool
     private var cursor: String?
+    /// How many were left out of each answer, by the oldest message that came with it: when that one goes, so does its number.
+    private var left: [String: Int] = [:]
+
+    /// Messages between those that are shown, which the computer could not read or keeps to itself.
+    public var leftOut: Int { left.values.reduce(0, +) }
     private var isReadingFeed = false
 
     public var computer: String { source.computer }
@@ -205,13 +210,16 @@ public final class BoardRoom: ObservableObject {
         let place = cursor
         let new = try await source.feed(place.map { .after(cursor: $0) } ?? .newest)
         if place == nil || !new.isComplete {
-            (messages, hasEarlier, hasGap) = (Self.each(new.messages), new.hasEarlier, place != nil)
+            (messages, hasEarlier, hasGap, left) = (Self.each(new.messages), new.hasEarlier, place != nil, [:])
+            count(new)
             cursor = new.cursor
             return 0
         }
+        count(new)
         messages = Self.each(messages + new.messages)
         // Only when new ones came: what the person has just fetched from before stays there.
         if !new.messages.isEmpty, messages.count > Self.most {
+            for gone in messages.prefix(messages.count - Self.most) { left[gone.id] = nil }
             messages.removeFirst(messages.count - Self.most)
             hasEarlier = true
         }
@@ -226,6 +234,7 @@ public final class BoardRoom: ObservableObject {
         defer { isReadingFeed = false }
         do {
             let new = try await source.feed(.before(message: first.id))
+            count(new)
             messages = Self.each(new.messages + messages)
             hasEarlier = new.hasEarlier
         } catch BoardError.noPlace {
@@ -240,7 +249,11 @@ public final class BoardRoom: ObservableObject {
     /// The message that this one answers, when it is shown.
     public func answered(by message: Feed.Message) -> Feed.Message? { message.answers.flatMap { id in messages.first { $0.id == id } } }
 
-    private func forget() { (messages, hasEarlier, hasGap, cursor) = ([], false, false, nil) }
+    private func forget() { (messages, hasEarlier, hasGap, cursor, left) = ([], false, false, nil, [:]) }
+
+    private func count(_ new: Feed) {
+        if new.leftOut > 0 { left[new.messages.first?.id ?? messages.last?.id ?? "", default: 0] += new.leftOut }
+    }
 
     private static func each(_ all: [Feed.Message]) -> [Feed.Message] {
         var seen = Set<String>()

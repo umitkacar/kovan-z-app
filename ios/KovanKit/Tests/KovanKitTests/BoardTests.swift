@@ -25,6 +25,9 @@ final class BoardTests: XCTestCase {
         nonisolated let computer = "studio"
         var book = "a", all: [String] = [], trouble: Error?, boardTrouble: Error?
         private(set) var asked: [FeedPart] = []
+        /// So many the next answer leaves out.
+        var leaves = 0
+        func leave(_ count: Int) { leaves = count }
         func write(_ count: Int) { all += (all.count..<all.count + count).map { "m\($0)" } }
         func beginAnew(_ ids: [String]) { (book, all) = ("b", ids) }
         func fail(_ error: Error?) { trouble = error }
@@ -54,7 +57,7 @@ final class BoardTests: XCTestCase {
                 page = all.prefix(at).suffix(30)
                 earlier = at > 30
             }
-            return try BoardTests.read(["name": "Garden", "messages": page.map { BoardTests.message($0) }, "cursor": cursor, "complete": complete, "earlier": earlier, "left_out": 0] as [String: Any])
+            return try BoardTests.read(["name": "Garden", "messages": page.map { BoardTests.message($0) }, "cursor": cursor, "complete": complete, "earlier": earlier, "left_out": leaves] as [String: Any])
         }
     }
 
@@ -238,6 +241,31 @@ final class BoardTests: XCTestCase {
         await room.refresh()
         XCTAssertEqual(room.messages.count, 1_000)
         XCTAssertEqual(room.messages.last?.id, "m1200")
+    }
+
+    func testHowManyAreNotShown() async {
+        let garden = Garden(), room = BoardRoom(garden)
+        await garden.write(70)
+        await garden.leave(2)
+        await room.refresh()
+        XCTAssertEqual(room.leftOut, 2)
+        await garden.leave(0)
+        await room.refresh()
+        XCTAssertEqual(room.leftOut, 2, "a look without news changes nothing")
+        await garden.leave(1)
+        await room.refresh()
+        XCTAssertEqual(room.leftOut, 3, "a new one that is kept back comes without a message")
+        await garden.leave(3)
+        await room.readEarlier()
+        XCTAssertEqual(room.leftOut, 6, "and those between the earlier ones")
+        await garden.leave(0)
+        await garden.write(1_100)
+        await room.refresh()
+        XCTAssertEqual(room.leftOut, 0, "what was let go takes its number along")
+        await garden.leave(4)
+        await garden.beginAnew(["n0"])
+        await room.refresh()
+        XCTAssertEqual(room.leftOut, 4, "another list, another number")
     }
 
     func testBehindAClosedDoorNothingIsAsked() async {

@@ -78,7 +78,7 @@ struct NewAgentView: View {
                 if hasFoot, textSize.isAccessibilitySize { Section { foot.listRowInsets(EdgeInsets()).listRowBackground(Color.clear) } }
             }
             .hiveGround()
-            .navigationTitle("New agent")
+            .navigationTitle(String(localized: "New agent"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button { dismiss() } label: { if hasBegun { Text("Close") } else { Text("Cancel") } } } }
             .safeAreaInset(edge: .bottom) { if hasFoot, !textSize.isAccessibilitySize { foot } }

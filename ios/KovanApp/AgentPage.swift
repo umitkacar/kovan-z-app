@@ -120,7 +120,7 @@ struct AgentPage: View {
                 if !isTerminalOnItsSide {
                     ComputerLine().padding(.top, 4).padding(.horizontal, 16)
                     // The terminal needs its rows: there only what a person should act on.
-                    SameProjectLines(project: hers?.reach?.project, others: model.others, names: model.names, onlyUrgent: side == .terminal)
+                    SameProjectLines(project: hers?.reach?.project, others: model.others, names: model.names, onlyUrgent: side == .terminal, folds: true)
                         .padding(.top, 4).padding(.horizontal, 16)
                     Picker("View", selection: $side) {
                         Text("Terminal").tag(Side.terminal)

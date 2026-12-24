@@ -43,7 +43,7 @@ struct HelpView: View {
             .waxRows()
         }
         .hiveGround()
-        .navigationTitle("Help")
+        .navigationTitle(String(localized: "Help"))
         .navigationBarTitleDisplayMode(.inline)
     }
 

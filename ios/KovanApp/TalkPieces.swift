@@ -432,12 +432,15 @@ struct TalkField: View {
                     }
                 }
             } else {
-                Label { Text(verbatim: words).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: symbol).accessibilityHidden(true) }
+                Label { Text(verbatim: words).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: symbol) }
                     .font(.subheadline)
                     .foregroundStyle(Theme.textSecondary)
                     .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 2)
+                    // Its words alone: the sign was read aloud as "Block", also when it was hidden by itself.
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: words))
             }
         }
         .background(Theme.cellFill, in: RoundedRectangle(cornerRadius: 24, style: .continuous))

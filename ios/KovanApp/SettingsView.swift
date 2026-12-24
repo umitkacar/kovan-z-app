@@ -65,7 +65,7 @@ struct SettingsView: View {
             .waxRows()
         }
         .hiveGround()
-        .navigationTitle("Settings")
+        .navigationTitle(String(localized: "Settings"))
     }
 }
 
@@ -101,7 +101,8 @@ private struct ComputerCard: View {
                 Text(verbatim: model.names[pairing.computer] ?? clean(pairing.name))
                     .font(.system(.title3, design: .rounded).weight(.bold))
                     .foregroundStyle(Theme.textPrimary)
-                    .lineLimit(2)
+                    // Whole: two computers of one name differ in their last signs, and here somebody looks which one it is.
+                    .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 6) {
                     Circle().fill(Theme.color(isLive ? .leaf : .coral)).frame(width: 8, height: 8).accessibilityHidden(true)
                     Text(verbatim: [model.linkText, model.lastGood?.momentText(.shortened)].compactMap { $0 }.joined(separator: " · "))
@@ -161,7 +162,7 @@ struct ConnectionDetails: View {
             }
         }
         .hiveGround()
-        .navigationTitle("Connection details")
+        .navigationTitle(String(localized: "Connection details"))
         .navigationBarTitleDisplayMode(.inline)
         .confirmsUnpairing($confirm) { model.unpair() }
     }

@@ -38,7 +38,7 @@ struct CommandsPage: View {
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Find a command"))
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
-            .navigationTitle("Her commands")
+            .navigationTitle(String(localized: "Her commands"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
         }

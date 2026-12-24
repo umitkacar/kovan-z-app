@@ -70,7 +70,9 @@ class Nobody(test_tasks.Given):
         (closed / "s").touch()
         os.chmod(closed, 0)
         self.addCleanup(os.chmod, closed, 0o700)
-        for name, kovan in (("no right to look", Kovan(KOVAN, socket=str(closed / "s"))),
+        # An update has moved it while this host runs. Without an answer iOS sends the same signed call again by itself, and the phone shows "repeated".
+        for name, kovan in (("a program that is not there any more", Kovan(str(self.tmp / "gone" / "bin" / "kovan"), socket=self.sock)),
+                            ("no right to look", Kovan(KOVAN, socket=str(closed / "s"))),
                             ("a program that says nothing", Kovan(program(self.tmp / "silent", "#!/bin/sh\nexit 3\n"), socket=self.sock))):
             with self.subTest(name):
                 self.with_kovan(kovan)

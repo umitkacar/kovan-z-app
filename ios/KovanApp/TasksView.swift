@@ -25,7 +25,7 @@ struct TasksView: View {
             }
         }
         .hiveGround()
-        .navigationTitle("Tasks")
+        .navigationTitle(String(localized: "Tasks"))
         .toolbar {
             if canGive {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -250,7 +250,7 @@ struct TaskPage: View {
             }
         }
         .background(Theme.background.ignoresSafeArea())
-        .navigationTitle("Task")
+        .navigationTitle(String(localized: "Task"))
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: room.tasks, initial: true) { _, now in if let found = now.first(where: { $0.id == id }) { last = found } }
         .confirmationDialog("Delete this task?", isPresented: $asks, titleVisibility: .visible) {
@@ -333,7 +333,7 @@ struct NewTaskView: View {
                 if textSize.isAccessibilitySize { Section { foot.listRowInsets(EdgeInsets()).listRowBackground(Color.clear) } }
             }
             .hiveGround()
-            .navigationTitle("New task")
+            .navigationTitle(String(localized: "New task"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .safeAreaInset(edge: .bottom) { if !textSize.isAccessibilitySize { foot } }
@@ -343,8 +343,8 @@ struct NewTaskView: View {
                 isWriting = true
             }
             .task { await room.askForFiles() }
-            .modifier(FilePicking(photos: $choosesPhotos, documents: $choosesFiles, places: room.placesLeft) { data, name, isPhoto in
-                await room.attach(data, name: name, isPhoto: isPhoto)
+            .modifier(FilePicking(photos: $choosesPhotos, documents: $choosesFiles, places: room.placesLeft, expect: room.expect) { data, id, isPhoto in
+                await room.attach(data, as: id, isPhoto: isPhoto)
             })
             .interactiveDismissDisabled(room.giving == .sending || !text.isEmpty || !room.files.isEmpty)
         }

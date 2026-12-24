@@ -88,9 +88,14 @@ public final class TaskRoom: ObservableObject {
     public var takesFiles: Bool { limits?.withTasks == true }
     public var placesLeft: Int { takesFiles && giving != .sending ? max(0, (limits?.withWords ?? 0) - files.count) : 0 }
 
-    public func attach(_ data: Data, name: String, isPhoto: Bool) async {
+    /// As in a talk: a place for each at once, and the task waits for them.
+    public func expect(_ names: [String], isPhoto: Bool) -> [UUID] {
         forgetRefusal()
-        await basket.attach(data, name: name, isPhoto: isPhoto) { placesLeft }
+        return basket.expect(names, isPhoto: isPhoto, places: placesLeft)
+    }
+    public func attach(_ data: Data?, as id: UUID, isPhoto: Bool) async { await basket.attach(data, as: id, isPhoto: isPhoto) }
+    public func attach(_ data: Data, name: String, isPhoto: Bool) async {
+        for id in expect([name], isPhoto: isPhoto) { await attach(data, as: id, isPhoto: isPhoto) }
     }
     public func retry(_ id: UUID) async { await basket.retry(id) }
     public func canRetry(_ id: UUID) -> Bool { basket.canRetry(id) }

@@ -342,21 +342,65 @@ public struct ComputerSource: AgentSource {
 
     // MARK: Alerts
 
-    private struct Wanted: Encodable { let address: String, app: String, key: String, key_id: String }
+    private struct Wanted: Encodable { let address: String, app: String, key: String, key_id: String, by: AlertHelper? }
     private struct Alerts: Decodable {
-        struct Its: Decodable { let state: String, why: String? }
+        struct Its: Decodable {
+            struct By: Decodable { let fingerprint: String }
+            let state: String, why: String?, passes: Bool?, by: By?
+        }
         let version: Int, alerts: Its
     }
+    private struct Slip: Encodable { let `for`: String, name: String, slip: String, address: String, app: String }
+    private struct EndOf: Encodable { let `for`: String?, id: String? }
+    private struct Passing: Decodable { let version: Int, passing: Alerts.Its }
+    private struct PassesFor: Decodable { let version: Int, passes_for: [PassedOn] }
 
     public func wantAlerts(at address: String, app: String, key: AlertKey) async -> AlertAnswer {
-        guard let body = Self.body(Wanted(address: address, app: app, key: key.written, key_id: key.id)),
-              let answer = try? await call("v2/alerts", body: body) else { return .noAnswer }
-        return Self.alerts(answer)
+        await wantAlerts(at: address, app: app, key: key, by: nil).answer
     }
 
-    public func alerts() async -> AlertAnswer {
-        guard let answer = try? await call("v2/alerts") else { return .noAnswer }
-        return Self.alerts(answer)
+    public func wantAlerts(at address: String, app: String, key: AlertKey, by: AlertHelper?) async -> AlertWord {
+        guard let body = Self.body(Wanted(address: address, app: app, key: key.written, key_id: key.id, by: by)),
+              let answer = try? await call("v2/alerts", body: body) else { return AlertWord(.noAnswer) }
+        return Self.alertWord(answer)
+    }
+
+    public func alerts() async -> AlertAnswer { await alertWord().answer }
+
+    public func alertWord() async -> AlertWord {
+        guard let answer = try? await call("v2/alerts") else { return AlertWord(.noAnswer) }
+        return Self.alertWord(answer)
+    }
+
+    static func alertWord(_ answer: Answer) -> AlertWord {
+        let its = answer.status == 200 ? try? JSONDecoder().decode(Alerts.self, from: answer.body) : nil
+        return AlertWord(alerts(answer), passes: its?.alerts.passes, by: its?.alerts.by?.fingerprint)
+    }
+
+    public func giveSlip(_ slip: String, for computer: String, name: String, address: String, app: String) async -> AlertAnswer {
+        guard let body = Self.body(Slip(for: computer, name: name, slip: slip, address: address, app: app)),
+              let answer = try? await call("v2/pass/slip", body: body) else { return .noAnswer }
+        return Self.passing(answer)
+    }
+
+    static func passing(_ answer: Answer) -> AlertAnswer {
+        guard answer.status == 200 else { return alerts(answer) } // the refusals mean the same
+        guard let said = try? JSONDecoder().decode(Passing.self, from: answer.body), said.version == 2 else { return .noAnswer }
+        return .state(state(said.passing.state, said.passing.why))
+    }
+
+    public func endSlip(for computer: String) async -> Bool { await end(EndOf(for: computer, id: nil)) }
+    public func endPassing(_ row: PassedOn.ID) async -> Bool { await end(EndOf(for: nil, id: row)) }
+
+    private func end(_ which: EndOf) async -> Bool {
+        guard let body = Self.body(which), let answer = try? await call("v2/pass/end", body: body) else { return false }
+        return answer.status == 200 || answer.status == 404 // an older one has never had any
+    }
+
+    public func passesFor() async -> [PassedOn]? {
+        guard let answer = try? await call("v2/pass"), answer.status == 200,
+              let said = try? JSONDecoder().decode(PassesFor.self, from: answer.body), said.version == 2 else { return nil }
+        return said.passes_for
     }
 
     public func alertsOff() async -> AlertAnswer {

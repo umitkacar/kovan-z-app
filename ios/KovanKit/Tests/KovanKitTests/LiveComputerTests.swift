@@ -742,6 +742,85 @@ final class LiveComputerTests: XCTestCase {
         XCTAssertEqual(late, .notReady(.off))
     }
 
+    /// Two real computers, one without a key: its alerts go by way of the other. KOVAN_APP_E2E_LINK2 is the one without, KOVAN_APP_E2E_LINK_KEY
+    /// the one with it; the file and the agent are as above.
+    @MainActor
+    func testAlertsGoByWayOfAnotherRealComputer() async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let link = env["KOVAN_APP_E2E_LINK2"], let linkOfTheOther = env["KOVAN_APP_E2E_LINK_KEY"], let apple = env["KOVAN_APP_E2E_APPLE"],
+              let app = env["KOVAN_APP_E2E_APP"] else {
+            throw XCTSkip("KOVAN_APP_E2E_LINK2, _LINK_KEY, _APPLE and _APP not set: no live computers for this run")
+        }
+        final class Phone: AlertPhone {
+            func mayShow(asks: Bool) async -> Bool { true }
+            func address() async -> Data? { Data(repeating: 0xAB, count: 32) }
+            func giveBack() {}
+        }
+        final class Keys: AlertKeys, @unchecked Sendable {
+            var one: AlertKey?
+            func key(of computer: String) -> AlertKey? { one }
+            func save(_ key: AlertKey, of computer: String) -> Bool { one = key; return true }
+            func remove(of computer: String) { one = nil }
+            var computers: [String] { one == nil ? [] : ["one"] }
+        }
+        func paired(_ link: String) async throws -> (Pairing, ComputerSource) {
+            let key = PhoneKey(P256.Signing.PrivateKey())
+            let pairing = try await KovanClient.pair(offer: PairingOffer.parse(link), deviceName: "My iPhone", key: (key, Data("test".utf8)),
+                                                     every: .milliseconds(200), limit: .seconds(30))
+            return (pairing, ComputerSource(first: pairing.firstAddress, fingerprint: pairing.fp, device: pairing.deviceID, key: key))
+        }
+        let (here, source) = try await paired(link), (there, other) = try await paired(linkOfTheOther)
+        let keys = Keys()
+        func start() async -> AlertSwitch {
+            let one = AlertSwitch(source, phone: Phone(), keys: keys, computer: here.fp, app: app)
+            one.others = { [OtherSender(computer: there.fp, name: "studio", addresses: [there.firstAddress], source: other)] }
+            one.name = { "garden-pc" }
+            await one.look()
+            await one.open()
+            return one
+        }
+        let alerts = await start()
+        XCTAssertEqual([alerts.isOffered, alerts.canCome, alerts.isWanted, alerts.helper == "studio"], [true, true, false, true])
+        await alerts.turnOn()
+        XCTAssertEqual(alerts.phase, .on)
+        let mine = try XCTUnwrap(keys.one)
+
+        func arrives(_ n: Int) async throws -> HiveAlert {
+            for _ in 0..<150 {
+                let lines = ((try? String(contentsOfFile: apple, encoding: .utf8)) ?? "").split(separator: "\n")
+                if lines.count > n {
+                    let message = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(lines[n].utf8)) as? [String: Any])
+                    return try XCTUnwrap(HiveAlert.open(message["kovan"], with: mine), "it does not open")
+                }
+                try await Task.sleep(for: .milliseconds(200))
+            }
+            throw KovanError.unreachable("message \(n) did not come")
+        }
+        let trial = await alerts.trial()
+        XCTAssertEqual(trial, .sent)
+        let hello = try await arrives(0), asked = try await arrives(1)
+        XCTAssertEqual(hello.kind, .hello)
+        guard case .question(let question) = asked.kind, let allow = asked.buttons.allow, let agent = asked.agent else { return XCTFail("\(asked)") }
+        // The answer goes to the computer that asks, and not to the one that has sent it on.
+        let answer = await source.answer(allow, to: question.hash, of: agent, id: UUID())
+        XCTAssertEqual(answer, .sent)
+        let over = try await arrives(2)
+        XCTAssertEqual(over.kind, .over)
+
+        let all = await other.passesFor(), rows = try XCTUnwrap(all), row = try XCTUnwrap(rows.first)
+        XCTAssertEqual([rows.count == 1, row.name == "garden-pc", row.isMine, row.usedAt != nil], [true, true, true, true])
+        let hasEnded = await other.endPassing(row.id)
+        XCTAssertTrue(hasEnded)
+        let next = await start()
+        XCTAssertEqual(next.phase, .unavailable(.noSlip), "a no of a person does not come back by itself")
+        await next.turnOff()
+        await next.turnOn()
+        XCTAssertEqual(next.phase, .on)
+        let isOff = await next.turnOff(), left = await other.passesFor()
+        XCTAssertEqual([isOff, left?.isEmpty == true], [true, true])
+        print("LIVE by way of another computer: hello, question, answer, over; ended by hand, and begun anew")
+    }
+
     /// Both ends of the check: a real computer says how it is, and after its end only the phone has a word.
     func testTheConnectionCheckAgainstARealComputer() async throws {
         let env = ProcessInfo.processInfo.environment

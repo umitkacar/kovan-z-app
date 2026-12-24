@@ -24,7 +24,7 @@ struct LicencesPage: View {
             }
         }
         .hiveGround()
-        .navigationTitle("Open source licences")
+        .navigationTitle(String(localized: "Open source licences"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             parts = (Bundle.main.urls(forResourcesWithExtension: "txt", subdirectory: nil) ?? []).compactMap { file in

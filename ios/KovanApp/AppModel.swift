@@ -124,7 +124,14 @@ final class AppModel: ObservableObject {
         guard pairing.canType else { return nil }
         let its = AlertSwitch(source, phone: AlertPost.shared, keys: AlertPost.keys, computer: pairing.computer, app: Bundle.main.bundleIdentifier ?? "")
         its.gaveBack = { [weak self] in self?.renewAlerts() }
+        its.name = { [weak self] in self?.names[pairing.computer] ?? pairing.name }
+        its.others = { [weak self] in self?.paired.filter { $0.computer != pairing.computer }.compactMap { self?.sender($0) } ?? [] }
         return its
+    }
+
+    private func sender(_ one: Pairing) -> OtherSender? {
+        guard one.canType, let source = Self.source(of: one) else { return nil }
+        return OtherSender(computer: one.computer, name: names[one.computer] ?? one.name, addresses: [one.firstAddress] + (one.learned ?? []), source: source)
     }
 
     private func alertSwitch(of one: Pairing) -> AlertSwitch? {
@@ -135,11 +142,17 @@ final class AppModel: ObservableObject {
     /// The computer is told while the phone still has its key; when it cannot be told, the phone gives its address back. Also for one
     /// that is not open.
     private func endAlerts(of computer: String) {
-        guard AlertPost.keys.key(of: computer) != nil, let its = paired.first(where: { $0.computer == computer }).flatMap(alertSwitch(of:)) else { return }
+        guard let one = paired.first(where: { $0.computer == computer }) else { return }
+        let its = AlertPost.keys.key(of: computer) != nil ? alertSwitch(of: one) : nil
+        // Those whose alerts go by way of it lose that way in the same turn.
+        let through = paired.filter { AlertPost.keys.key(of: $0.computer)?.way?.computer == computer }.compactMap(alertSwitch(of:))
+        let other = through.isEmpty ? nil : sender(one)
+        guard its != nil || other != nil else { return }
         switches[computer] = nil
         leaving.insert(computer)
         Task {
-            await its.turnOff()
+            if let other { for one in through { await one.loses(other) } }
+            await its?.turnOff()
             leaving.remove(computer)
         }
     }
@@ -521,6 +534,8 @@ final class AppModel: ObservableObject {
             link = .failing(String(localized: "The computer's server does not offer this."))
         case .pairingRefused:
             link = .failing(String(localized: "Pairing refused."))
+        case .server(502, _): // the host is there, and the program behind it says nothing
+            link = .failing(String(localized: "KOVAN on the computer does not answer. The connection check in Settings shows what to do."))
         case .server(let code, let text):
             link = .failing(String(localized: "Server error \(Self.reason(code, text))", comment: "The argument is a number, sometimes with a reason"))
         case .badReply(let what):

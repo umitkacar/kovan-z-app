@@ -36,6 +36,7 @@
 | `kovan not found: pass --kovan /absolute/path/to/kovan` | The KOVAN installer leaves your PATH alone, so the server does not find it. | `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc` (on Ubuntu `~/.bashrc`), then a new window. Or add `--kovan` with the path the installer printed. |
 | `This computer's firewall is on.` | The firewall of Ubuntu lets no phone in until you allow it. The phone says `Computer unreachable`, or that the computer did not answer; `curl` on the computer itself works all the same. An older server says nothing about it: look with `sudo ufw status`. | `sudo ufw allow from 192.168.0.0/24 to any port 8765 proto tcp`, with your own network in place of `192.168.0.0/24` (what stands behind `inet` in `ip -4 addr`, but not the line with `127.0.0.1`), and with the port that the server names. To take it back: `sudo ufw delete` and the rest of the same line. Another firewall, such as `firewalld` on Fedora, stops a phone in the same way, and `kovan-app` does not see it. |
 | `needs Python 3.11+ built with OpenSSL` | This is the old Python that comes with macOS. | `brew install python`, then a new terminal window. |
+| `cannot be opened` behind the word port | Another program has this port, or another `kovan-app serve` runs with a folder of its own. | Use the one that runs, or take another port: add `--port 8766`, and pair again. |
 | `no Tailscale address found` | Tailscale is off. | Start Tailscale, or add `--host lan` for your own network. |
 | `this window is too small for the code` | A new terminal window is often lower than the code, and a camera reads nothing of a half. | Make the window larger: the code appears by itself. Or `kovan-app pair --png code.png`, and open the picture. |
 | `no server is running` | `kovan-app serve` has ended. | Start `kovan-app serve` in another window, leave it open, and run `kovan-app pair` again. |
@@ -45,14 +46,14 @@
 | `names no computer that can be introduced` | The file behind `--machines` has no computer with both `ssh` and `input = true`. | [Look at the smallest file that works](start.md#a-second-computer-without-a-code), then start the server again. |
 | ``start `kovan-app serve` first`` | `pair` needs the server. | Start `kovan-app serve -L kovan` in another window. |
 | `the pairing code expired` | More than 5 minutes have passed. | Run `kovan-app pair` again. |
-| The QR code does not fit | The window is too small: it needs about 61 columns and 32 rows. | Enlarge the window, or run `kovan-app pair --png code.png` and open the picture. Delete it afterwards. |
+| The QR code does not fit | The window is too small: it needs 61 columns and about 40 rows. | Enlarge the window, or run `kovan-app pair --png code.png` and open the picture. Delete it afterwards. |
 
 ## My phone is lost
 
-```sh
-kovan-app devices            # your phones, each with its ID
-kovan-app revoke DEVICE_ID   # this one is out at once
-```
+| Type | What it does |
+| --- | --- |
+| `kovan-app devices` | shows your phones, each with its ID |
+| `kovan-app revoke DEVICE_ID` | this one is out at once |
 
 Your agents keep running.
 

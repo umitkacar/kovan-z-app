@@ -24,14 +24,14 @@ struct FileTray: View {
                     }
                     .accessibilityElement(children: .combine)
                     Spacer(minLength: 4)
-                    if file.state == .going { ProgressView().accessibilityHidden(true) }
+                    if file.state == .going || file.state == .coming { ProgressView().accessibilityHidden(true) }
                     if failed(file), canRetry(file.id) {
                         button("arrow.clockwise") { retry(file.id) }.accessibilityLabel(Text("Send \(file.name) again"))
                     }
                     button("xmark") { remove(file.id) }.accessibilityLabel(Text("Remove \(file.name)"))
                 }
             }
-            if files.contains(where: { !$0.kind.isPicture }) {
+            if files.contains(where: { !$0.kind.isPicture && $0.state != .coming }) {
                 Text("The agent reads this file. Send only files whose origin you know.")
                     .font(.footnote).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 4)
@@ -53,12 +53,13 @@ struct FileTray: View {
     private func failed(_ file: FileBasket.Attachment) -> Bool {
         switch file.state {
         case .failed, .lost: return true
-        case .going, .there: return false
+        case .coming, .going, .there: return false
         }
     }
 
     private func words(_ file: FileBasket.Attachment) -> String {
         switch file.state {
+        case .coming: return String(localized: "The phone is reading it", comment: "A photo or file was chosen and is not read yet")
         case .going: return String(localized: "On its way to the computer", comment: "A file is being sent")
         case .there: return String(localized: "On the computer", comment: "The file has arrived")
         case .lost: return String(localized: "Remove it and add it again.")
@@ -134,7 +135,10 @@ struct FilePicking: ViewModifier {
     @Binding var photos: Bool
     @Binding var documents: Bool
     let places: Int
-    let take: (_ data: Data, _ name: String, _ isPhoto: Bool) async -> Void
+    /// At the moment of the choice: a place for each, so that nothing is sent without them.
+    let expect: (_ names: [String], _ isPhoto: Bool) -> [UUID]
+    /// Without data: it cannot be read.
+    let take: (_ data: Data?, _ id: UUID, _ isPhoto: Bool) async -> Void
     @State private var picked: [PhotosPickerItem] = []
     @State private var unread = false
 
@@ -147,19 +151,23 @@ struct FilePicking: ViewModifier {
             .onChange(of: picked) { _, now in
                 guard !now.isEmpty else { return }
                 picked = []
+                let ids = expect(now.map { _ in String(localized: "Photo") + ".jpg" }, true)
                 Task {
-                    for item in now {
-                        guard let data = try? await item.loadTransferable(type: Data.self) else { unread = true; continue }
-                        await take(data, String(localized: "Photo") + ".jpg", true)
+                    for (item, id) in zip(now, ids) {
+                        let data = try? await item.loadTransferable(type: Data.self)
+                        if data == nil { unread = true }
+                        await take(data, id, true)
                     }
                 }
             }
             .fileImporter(isPresented: $documents, allowedContentTypes: [.pdf, .text, .image], allowsMultipleSelection: true) { result in
                 guard case .success(let urls) = result else { return }
+                let ids = expect(urls.map(\.lastPathComponent), false)
                 Task {
-                    for url in urls.prefix(places) {
-                        guard let data = await Self.read(url) else { unread = true; continue }
-                        await take(data, url.lastPathComponent, false)
+                    for (url, id) in zip(urls, ids) {
+                        let data = await Self.read(url)
+                        if data == nil { unread = true }
+                        await take(data, id, false)
                     }
                 }
             }

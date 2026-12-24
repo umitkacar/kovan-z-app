@@ -52,7 +52,7 @@ struct PairView: View {
                 if !busy, model.pendingLink == nil, !typing, !textSize.isAccessibilitySize { scan }
             }
             .background(Theme.background.ignoresSafeArea())
-            .navigationTitle("Pair with your computer")
+            .navigationTitle(String(localized: "Pair with your computer"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // Whoever came here for one more computer has a hive to go back to.

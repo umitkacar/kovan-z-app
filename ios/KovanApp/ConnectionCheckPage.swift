@@ -68,7 +68,7 @@ struct ConnectionCheckPage: View {
         }
         .labeledContentStyle(RoomyContentStyle())
         .hiveGround()
-        .navigationTitle("Connection check")
+        .navigationTitle(String(localized: "Connection check"))
         .navigationBarTitleDisplayMode(.inline)
         .task(id: round) {
             looks = true

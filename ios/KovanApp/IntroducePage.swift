@@ -31,7 +31,7 @@ struct IntroducePage: View {
                     .readableColumn()
             }
             .hiveGround()
-            .navigationTitle("Add a computer")
+            .navigationTitle(String(localized: "Add a computer"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { if !room.phase.isBusy { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } } }
         }

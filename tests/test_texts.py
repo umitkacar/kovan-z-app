@@ -164,6 +164,13 @@ class Texts(unittest.TestCase):
                 if re.search(r"\.formatted\(|with: \.current|Locale\.current|bundle: \.main", line):
                     self.assertIn("AppLanguage.now.locale", line, f"{path.name}:{number}")
 
+    def test_titles_of_pages_follow_the_chosen_language(self):
+        """`navigationTitle("...")` asks the main bundle, which keeps the language of the start: 'Settings' stood over a Turkish page
+        until the app was started anew (seen on a phone)."""
+        found = [f"{file.name}:{number}" for file in sorted(APP.glob("*.swift")) for number, line in enumerate(file.read_text(encoding="utf-8").splitlines(), 1)
+                 if 'navigationTitle("' in line]
+        self.assertEqual(found, [])
+
     def test_verbatim_is_not_for_sentences(self):
         """`verbatim:` is for names, codes and terminal lines. Two words in a row are a text for a person."""
         for path in sorted(APP.glob("**/*.swift")):

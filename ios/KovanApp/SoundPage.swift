@@ -56,7 +56,7 @@ struct SoundPage: View {
             .waxRows()
         }
         .hiveGround()
-        .navigationTitle("Music and sounds")
+        .navigationTitle(String(localized: "Music and sounds"))
         .onDisappear(perform: stop)
     }
 

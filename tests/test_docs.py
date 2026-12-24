@@ -80,6 +80,14 @@ class Docs(unittest.TestCase):
         found = subprocess.run(["git", "grep", "--untracked", "-nIE", r"192\.168\.1\.[0-9]|10\.10\.10\.[0-9]"], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual((found.returncode, found.stdout), (1, ""))
 
+    def test_a_line_can_be_pasted_as_it_stands(self):
+        """The shell of a Mac takes a # in a typed line for a word: `kovan-app serve -L kovan   # with Tailscale` was refused on every new
+        Mac, and on Ubuntu it worked. What a line does stands beside the block and not in it."""
+        for page in [ROOT / "README.md", ROOT / "README.tr.md", *(ROOT / "docs").glob("*.md"), *(ROOT / "docs/tr").glob("*.md")]:
+            for block in re.findall(r"^```(?:sh|bash|console|zsh)\n(.*?)^```", page.read_text(encoding="utf-8"), re.S | re.M):
+                for line in block.splitlines():
+                    self.assertNotRegex(line, r"(^|\s)#", f"{page.relative_to(ROOT)}: {line}")
+
     def test_both_languages_have_the_same_parts(self):
         def shape(page: Path) -> tuple:
             text = page.read_text(encoding="utf-8")

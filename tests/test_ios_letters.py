@@ -58,6 +58,12 @@ class Letters(unittest.TestCase):
                  if re.search(r'LabeledContent\("[^"]+", value:', line)]
         self.assertEqual(found, [])
 
+    def test_the_card_in_settings_says_the_whole_name_of_the_computer(self):
+        """Two of one name are told apart by their address, which stands at the end."""
+        card = self.pages["SettingsView.swift"].split("struct ComputerCard")[1].split("struct ConnectionDetails")[0]
+        self.assertIn("model.names[pairing.computer]", card)
+        self.assertNotIn("lineLimit", card)
+
 
 if __name__ == "__main__":
     unittest.main()

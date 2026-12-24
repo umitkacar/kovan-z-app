@@ -57,6 +57,10 @@ public final class TalkRoom: ObservableObject {
     /// Everything in the order in which it happened.
     public var entries: [TalkEntry] { TalkEntry.order(items, given, more: more) }
 
+    /// Nothing stands here, so the page says why. My own words are something, also when her talk was never read or has not begun. Only a
+    /// message of before waits for the talk while that is being read: the page opens at the first thing that is new.
+    public var isBlank: Bool { entries.isEmpty && (outgoing == nil || phase == .loading && fate == .uncertain) }
+
     /// What to show as going on now. Nil when nothing goes on, and also when it is not certain: an old reading, a
     /// question, an end. Then a moving line would be a lie.
     public enum Activity: Equatable, Sendable {
@@ -174,7 +178,8 @@ public final class TalkRoom: ObservableObject {
             } else {
                 begin(with: try await source.talk(with: agent, .latest))
             }
-        } catch TalkError.noTalk {
+        } catch TalkError.noTalk, TalkError.changed {
+            // Also when another one stands in her pane now: the computer has said so, and is not silent.
             phase = .noTalk
         } catch {
             if Task.isCancelled { return } // the screen went away; that is not a broken line
@@ -256,8 +261,12 @@ public final class TalkRoom: ObservableObject {
     /// How many more go with the next words.
     public var placesLeft: Int { gate == .open && outgoing == nil ? max(0, (limits?.withWords ?? 0) - files.count) : 0 }
 
+    /// A place for each at once, in the order of the names. The words wait for them.
+    public func expect(_ names: [String], isPhoto: Bool) -> [UUID] { basket.expect(names, isPhoto: isPhoto, places: placesLeft) }
+    /// Without data it could not be read, and gives its place back.
+    public func attach(_ data: Data?, as id: UUID, isPhoto: Bool) async { await basket.attach(data, as: id, isPhoto: isPhoto) }
     public func attach(_ data: Data, name: String, isPhoto: Bool) async {
-        await basket.attach(data, name: name, isPhoto: isPhoto) { placesLeft }
+        for id in expect([name], isPhoto: isPhoto) { await attach(data, as: id, isPhoto: isPhoto) }
     }
     public func retry(_ id: UUID) async { await basket.retry(id) }
     public func canRetry(_ id: UUID) -> Bool { basket.canRetry(id) }

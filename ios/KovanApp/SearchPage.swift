@@ -34,7 +34,7 @@ struct SearchPage: View {
             }
             .foregroundStyle(Ink.text)
             .background(Ink.paper.ignoresSafeArea())
-            .navigationTitle("Search")
+            .navigationTitle(String(localized: "Search"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
             .toolbarBackground(Ink.bar, for: .navigationBar)

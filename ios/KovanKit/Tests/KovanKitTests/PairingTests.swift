@@ -22,6 +22,8 @@ final class PairingTests: XCTestCase {
         // The fault being guarded: locale-aware formatting of the same port in Turkish adds a separator.
         XCTAssertEqual(18783.formatted(.number.locale(Locale(identifier: "tr_TR"))), "18.783")
         XCTAssertFalse(o.address.contains("18.783"))
+        let long = String(repeating: "ğ", count: 1_000)
+        XCTAssertEqual(Pairing(offer: o, token: "t", deviceID: "d", serverName: long).name, String(long.prefix(64)), "a page shows it whole")
         let pairing = Pairing(offer: o, token: "t", deviceID: "d", serverName: "my-mac")
         XCTAssertEqual(pairing.address, "100.64.0.1:18783")
     }

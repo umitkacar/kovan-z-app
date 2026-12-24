@@ -39,9 +39,11 @@ public struct PairingOffer: Equatable, Sendable {
         else { throw Invalid.port }
         guard let fp = q["fp"], Fingerprint.isValid(fp) else { throw Invalid.fingerprint }
         guard let code = q["code"], validCode(code) else { throw Invalid.code }
-        let name = q["name"].flatMap { $0.isEmpty ? nil : String($0.prefix(64)) }
+        let name = q["name"].flatMap { $0.isEmpty ? nil : String($0.prefix(longestName)) }
         return PairingOffer(host: host, port: port, fp: fp, code: code, name: name)
     }
+
+    static let longestName = 64
 
     /// An IPv4 or IPv6 literal, or a host name (for example a tailnet name). No ports, paths or user info.
     static func validHost(_ host: String) -> Bool {
@@ -108,7 +110,8 @@ public struct Pairing: Codable, Equatable, Sendable {
         fp = offer.fp
         self.token = token
         self.deviceID = deviceID
-        name = serverName.flatMap { $0.isEmpty ? nil : $0 } ?? offer.name ?? offer.host
+        // As much as a link may bring: the computer says its name itself, and pages show it whole.
+        name = serverName.flatMap { $0.isEmpty ? nil : String($0.prefix(PairingOffer.longestName)) } ?? offer.name ?? offer.host
     }
 
     public var baseURL: URL? { serverURL(host: host, port: port) }

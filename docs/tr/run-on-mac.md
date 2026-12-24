@@ -40,7 +40,7 @@ caffeinate -is kovan-app serve -L kovan
 kovan-app pair
 ```
 
-QR kod yaklaşık 61 sütun, 32 satırlık bir pencere ister. Sığmazsa pencereyi büyütün ya da `pair --png DOSYA` ile resme yazdırıp açın; resmi kimseye vermeyin ve eşleştirmeden sonra silin.
+QR kod 61 sütun, yaklaşık 40 satırlık bir pencere ister. Sığmazsa pencereyi büyütün ya da `pair --png DOSYA` ile resme yazdırıp açın; resmi kimseye vermeyin ve eşleştirmeden sonra silin.
 
 `pair`, sunucunun yanıt verip vermediğini denetlemez. Başlattığınız pencere açık kalsın; sunucu durduysa önce onu yeniden başlatın, sonra yeni bir kod için `pair` komutunu yeniden çalıştırın.
 

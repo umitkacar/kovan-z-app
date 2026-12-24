@@ -49,9 +49,16 @@ chmod +x ~/.local/bin/kovan-app
 
 ## 2. Start it
 
+With Tailscale on the computer and on the phone:
+
 ```sh
-kovan-app serve -L kovan              # with Tailscale
-kovan-app serve -L kovan --host lan   # without it: at home only
+kovan-app serve -L kovan
+```
+
+Without it, at home only:
+
+```sh
+kovan-app serve -L kovan --host lan
 ```
 
 It says `kovan not found`? The KOVAN installer leaves your PATH alone. Tell your shell once where it put `kovan`, then open a new window: `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc` (on Ubuntu `~/.bashrc`). Or name the program: `kovan-app serve -L kovan --kovan ~/.local/bin/kovan` (the installer printed the path at its end).
@@ -62,7 +69,7 @@ On Ubuntu with its firewall switched on, the phone finds nothing until you let i
 
 ## 3. Show the code
 
-In a second window, and make it large: the code needs 61 columns and 35 rows, more than a new window has.
+In a second window, and make it large: the code needs 61 columns and about 40 rows, more than a new window has. The window says when it is too small, and the code appears by itself as soon as there is room.
 
 ```sh
 kovan-app pair
@@ -78,7 +85,7 @@ Open Hive-Z on the iPhone, tap **Scan pairing code**, and allow the camera and t
 
 ## After a restart of the computer
 
-Open a terminal and type the line of step 2. Paired phones stay paired. The hive is empty then: start the first agent from the phone, or type `kovan start` at the computer. An agent that ran before goes on with `claude --resume`.
+Open a terminal and type the line of step 2. Paired phones stay paired. The hive is empty then: start the first agent from the phone, or type `kovan start` at the computer. KOVAN asks there whether it shall bring your windows back: <kbd>Enter</kbd> does it, without the agents in them, and beside each one stands the line that lets her go on, such as `claude --continue`.
 
 ## Allow and Deny on the phone
 
@@ -175,12 +182,12 @@ kovan-app serve -L kovan --machines ~/.config/kovan-app/machines.toml
 
 **Take it back**, on the second computer:
 
-```sh
-kovan-app devices                       # each phone, with its ID and who has brought it
-kovan-app revoke DEVICE_ID              # this one is out at once
-kovan-app revoke --introduced-by NAME   # or all that this computer has brought
-kovan-app introductions off             # and nobody brings one any more
-```
+| Type | What it does |
+| --- | --- |
+| `kovan-app devices` | shows each phone, with its ID and who has brought it |
+| `kovan-app revoke DEVICE_ID` | this one is out at once |
+| `kovan-app revoke --introduced-by NAME` | all that this computer has brought are out |
+| `kovan-app introductions off` | nobody brings one any more |
 
 A phone that you take off the first computer stays on the second until you take it off there too; `revoke` on the first tells you where. And `introductions off` is no wall: whoever can enter that computer by SSH can switch it on again.
 

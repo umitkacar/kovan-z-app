@@ -89,7 +89,7 @@ struct BoardView: View {
             }
         }
         .hiveGround()
-        .navigationTitle("The agents' board")
+        .navigationTitle(String(localized: "The agents' board"))
         .refreshable { await room.refresh() }
         .task(id: phase) {
             while phase == .active, !Task.isCancelled {
@@ -166,6 +166,7 @@ struct BoardView: View {
                 }
             } footer: { Quiet {
                 VStack(alignment: .leading, spacing: 6) {
+                    if room.leftOut > 0 { Text("Not shown here: \(room.leftOut)", comment: "How many rows of a list the computer keeps to itself or cannot read") }
                     Text("The seal means: the program that writes this list has checked who sent the message. KOVAN has not.")
                     Text("Nothing can be written from here.")
                 }

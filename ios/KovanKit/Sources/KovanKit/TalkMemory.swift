@@ -62,8 +62,9 @@ public struct TalkMemory: Sendable {
         born = Self.clears.withLock { $0[folder.path, default: 0] }
     }
 
-    public static func standard() -> TalkMemory {
-        TalkMemory(folder: URL.applicationSupportDirectory.appending(path: "talk", directoryHint: .isDirectory))
+    /// The drafts of one computer, apart from those of any other.
+    public static func standard(of computer: String) -> TalkMemory {
+        TalkMemory(folder: Computers.talk(of: computer, in: .applicationSupportDirectory))
     }
 
     /// There is a note and it cannot be read now: the phone is locked. It is not the same as no note.

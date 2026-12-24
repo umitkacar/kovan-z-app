@@ -137,7 +137,7 @@ class Given(test_say.Disturbed):
 
     def setUp(self):
         super().setUp()
-        for name, value in (("TEMPORARY", ()), ("PACE_S", 0.2), ("KNOWN_S", 0)):
+        for name, value in (("TEMPORARY", ()), ("PACE_S", 0.2), ("KNOWN_S", 0), ("SETTLED_MS", 0), ("SILENT_MS", 300)):
             self.addCleanup(setattr, tasks, name, getattr(tasks, name))
             setattr(tasks, name, value)
         self.garden = (self.tmp / "garden").resolve()
@@ -207,6 +207,44 @@ class Given(test_say.Disturbed):
         self.assertEqual(self.ends("forget", id), (200, {"version": 2, "result": "forgotten"}))
         self.assertNotIn("Run the tests", (self.tmp / "phones" / "tasks.json").read_text())
 
+    def test_her_last_words_can_come_after_her_note(self):
+        """The note says that she rests, and the record is still behind it. Done is for ever, so it waits for them."""
+        me, looks, words = ("me", "Run the tests."), (("agent", "I look first."), ("call", "make test")), ("agent", "All pass.")
+        # What the record has when she rests, and how much later the rest comes. Words that stand last may be the ones before.
+        for early, late in ((None, 1), ((me,), 1), ((me, *looks), 1), ((me, looks[0]), 0.5)):
+            with self.subTest(early and len(early)):
+                tasks.SETTLED_MS, tasks.SILENT_MS = 1_000, 5_000
+                id = self.new(agent=self.worker())[1]["task"]["id"]
+                self.task(id, "working")
+                note = json.loads(self.note.read_text())
+                if early:
+                    self.record(note, *early)
+                self.change(status="idle", statusUpdatedAt=int(time.time() * 1000))
+                time.sleep(late)
+                self.assertEqual(self.task(id, "working", wait=0.2)["result"], None)
+                self.record(note, me, *looks, words)
+                self.assertEqual(self.task(id, "done", wait=2)["result"], "All pass.")
+                self.tmux("kill-session", "-t", "work")
+
+    def test_a_turn_can_end_without_words(self):
+        for said, result in (((("me", "Run the tests."),), None),
+                             ((("me", "Run the tests."), ("agent", "I look first."), ("call", "make test")), "I look first.")):
+            with self.subTest(result):
+                tasks.SILENT_MS = 1_500
+                id = self.new(agent=self.worker())[1]["task"]["id"]
+                self.task(id, "working")
+                self.record(json.loads(self.note.read_text()), *said)
+                self.change(status="idle", statusUpdatedAt=int(time.time() * 1000))
+                time.sleep(0.7)
+                self.task(id, "working", wait=0.2)
+                self.assertEqual(self.task(id, "done", wait=3)["result"], result)
+                self.tmux("kill-session", "-t", "work")
+        # The clock of the computer was set back: her note lies in the future, and nobody waits until then.
+        id = self.new(agent=self.worker())[1]["task"]["id"]
+        self.task(id, "working")
+        self.change(status="idle", statusUpdatedAt=int(time.time() * 1000) + 60_000)
+        self.task(id, "done", wait=2)
+
     def test_it_waits_until_she_is_free_and_can_be_taken_back(self):
         who = self.worker(status="busy")
         first, second = (self.new(agent=who)[1]["task"]["id"] for _ in range(2))
@@ -247,7 +285,7 @@ class Given(test_say.Disturbed):
             def phone(this, device):   # noqa: N805
                 looks.append(device)
                 return self.store.phone(device) if len(looks) == 1 else None
-        last = tasks.Tasks(self.tmp / "phones", self.store.clock, self.kovan, Leaving(), say.Turns())
+        last = tasks.Tasks(self.tmp / "phones", self.store.clock, self.kovan, Leaving(), say.Turns(), self.tasks.files)
         last.look()
         self.assertEqual((len(looks), self.log(), last.listed(None)[0]["state"]), (2, b"", "waiting"))
         last.look()
@@ -294,7 +332,7 @@ class Given(test_say.Disturbed):
         self.tasks.close()
         id = self.new(agent=self.worker())[1]["task"]["id"]
         self.assertTrue(self.tasks.book.change(id, ("waiting",), state="typing", agent=None, typed_ms=1))
-        again = tasks.Tasks(self.tmp / "phones", self.store.clock, self.kovan, self.store, say.Turns())
+        again = tasks.Tasks(self.tmp / "phones", self.store.clock, self.kovan, self.store, say.Turns(), self.tasks.files)
         again.start()
         self.addCleanup(again.close)
         self.assertEqual(self.task(id, "unknown")["why"], "uncertain")
@@ -336,7 +374,10 @@ class Given(test_say.Disturbed):
         id = self.new()[1]["task"]["id"]
         agent = self.task(id, "waiting", why="trust", wait=12)["agent"]
         self.assertEqual((agent["name"], agent["process"]), ("kovan-garden", self.who("kovan-garden")[1]))
-        self.assertEqual((self.garden / "log").read_bytes(), b"")
+        log, end = self.garden / "log", time.monotonic() + 5   # her note is there before it
+        while not log.exists() and time.monotonic() < end:
+            time.sleep(0.05)
+        self.assertEqual(log.read_bytes(), b"")
 
     def test_five_tasks_at_once_and_three_new_agents(self):
         self.pane("other", "exec cat")
@@ -359,7 +400,9 @@ class Given(test_say.Disturbed):
         place = self.tmp / ".claude" / "projects" / "talk"
         place.mkdir(parents=True, exist_ok=True)
         rows = [{"type": "user", "origin": {"kind": "human"}, "message": {"content": text}} if who == "me" else
-                {"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}} for who, text in said]
+                {"type": "assistant", "message": {"content": [{"type": "text", "text": text} if who == "agent" else
+                                                              {"type": "tool_use", "id": "t", "name": "Bash", "input": {"command": text}}]}}
+                for who, text in said]
         now = time.strftime("%Y-%m-%dT%H:%M:%S.500Z", time.gmtime(time.time() + 1))
         text = "".join(json.dumps({**row, "timestamp": now, "cwd": str(self.garden)}) + "\n" for row in rows)
         (place / f"{note['sessionId']}.jsonl").write_text(text)
@@ -385,6 +428,19 @@ class Given(test_say.Disturbed):
         third = self.new("Three.")[1]["task"]["id"]
         self.assertNotEqual(self.task(third, "working", wait=12)["agent"]["process"], process)
         self.assertEqual(len(self.sessions()), 2)
+
+    def test_a_turn_that_no_status_has_noticed(self):
+        """Some milliseconds long: her note says only when the text came."""
+        who = self.worker()
+        id = self.new(agent=who)[1]["task"]["id"]
+        self.task(id, "working")
+        typed = self.tasks.book.tasks()[0]["typed_ms"]
+        self.change(status="idle", statusUpdatedAt=typed - 330, promptedAt=typed - 1)
+        time.sleep(1)
+        self.assertEqual(self.phone.ask("GET", "/v2/tasks")[1]["data"]["tasks"][0]["state"], "working", "that was the text before")
+        self.record(json.loads(self.note.read_text()), ("me", "Run the tests."), ("agent", "All green."))
+        self.change(promptedAt=typed + 117)
+        self.assertEqual(self.task(id, "done")["result"], "All green.")
 
     def test_an_agent_of_the_person_is_left_alone(self):
         """She rests in this very folder. Perhaps she has just asked something in plain words."""

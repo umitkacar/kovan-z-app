@@ -5,6 +5,290 @@
   "tr": "Örnek kovan"
  },
  "session": "sample",
+ "projects": [
+  {
+   "name": "garden",
+   "where": "~/work/garden",
+   "asks": true
+  },
+  {
+   "name": "bookshelf",
+   "where": "~/work/bookshelf",
+   "asks": false
+  }
+ ],
+ "changes": {
+  "ios-builder": {
+   "list": {
+    "folder": "~/work/garden",
+    "branch": "inbox-jumps",
+    "base": {
+     "commit": "3f2a9c1",
+     "title": "The queen calls for you",
+     "at_ms": 1797790000000
+    },
+    "files": [
+     {
+      "id": "5b1c0a9d3e7f2468",
+      "name": "Sources/InboxRow.swift",
+      "was": null,
+      "state": "changed",
+      "added": 3,
+      "removed": 2,
+      "binary": false,
+      "secret": false,
+      "stamp": "5b1c0a9d3e7f2468"
+     },
+     {
+      "id": "0d4e8f1a2b3c5967",
+      "name": "Sources/InboxView.swift",
+      "was": null,
+      "state": "changed",
+      "added": 2,
+      "removed": 1,
+      "binary": false,
+      "secret": false,
+      "stamp": "0d4e8f1a2b3c5967"
+     },
+     {
+      "id": "77aa12bc34de56f0",
+      "name": "Tests/InboxTests.swift",
+      "was": null,
+      "state": "new",
+      "added": 8,
+      "removed": 0,
+      "binary": false,
+      "secret": false,
+      "stamp": "77aa12bc34de56f0"
+     },
+     {
+      "id": "c0ffee0012345678",
+      "name": ".env",
+      "was": null,
+      "state": "new",
+      "added": null,
+      "removed": null,
+      "binary": false,
+      "secret": true,
+      "stamp": "c0ffee0012345678"
+     }
+    ],
+    "more": false
+   },
+   "files": [
+    {
+     "file": {
+      "id": "5b1c0a9d3e7f2468",
+      "name": "Sources/InboxRow.swift",
+      "was": null,
+      "state": "changed",
+      "added": 3,
+      "removed": 2,
+      "binary": false,
+      "secret": false,
+      "stamp": "5b1c0a9d3e7f2468"
+     },
+     "pieces": [
+      {
+       "from_old": 8,
+       "from_new": 8,
+       "lines": [
+        {
+         "mark": " ",
+         "text": "struct InboxRow: View {"
+        },
+        {
+         "mark": " ",
+         "text": "    let item: Item"
+        },
+        {
+         "mark": " ",
+         "text": ""
+        },
+        {
+         "mark": "-",
+         "text": "    var id: Int { Int.random(in: 0..<1_000_000) }"
+        },
+        {
+         "mark": "+",
+         "text": "    /// The same row keeps its place when a new one comes."
+        },
+        {
+         "mark": "+",
+         "text": "    var id: String { item.id }"
+        },
+        {
+         "mark": " ",
+         "text": ""
+        },
+        {
+         "mark": " ",
+         "text": "    var body: some View {"
+        }
+       ]
+      },
+      {
+       "from_old": 31,
+       "from_new": 32,
+       "lines": [
+        {
+         "mark": " ",
+         "text": "        }"
+        },
+        {
+         "mark": "-",
+         "text": "        .animation(.default, value: UUID())"
+        },
+        {
+         "mark": "+",
+         "text": "        .animation(.default, value: item)"
+        },
+        {
+         "mark": " ",
+         "text": "    }"
+        }
+       ]
+      }
+     ],
+     "cut": false,
+     "altered": false,
+     "look_alikes": []
+    },
+    {
+     "file": {
+      "id": "0d4e8f1a2b3c5967",
+      "name": "Sources/InboxView.swift",
+      "was": null,
+      "state": "changed",
+      "added": 2,
+      "removed": 1,
+      "binary": false,
+      "secret": false,
+      "stamp": "0d4e8f1a2b3c5967"
+     },
+     "pieces": [
+      {
+       "from_old": 20,
+       "from_new": 20,
+       "lines": [
+        {
+         "mark": " ",
+         "text": "        List {"
+        },
+        {
+         "mark": "-",
+         "text": "            ForEach(items.indices, id: \\.self) { InboxRow(item: items[$0]) }"
+        },
+        {
+         "mark": "+",
+         "text": "            // By the item and not by its number: only a new row moves."
+        },
+        {
+         "mark": "+",
+         "text": "            ForEach(items) { InboxRow(item: $0) }"
+        },
+        {
+         "mark": " ",
+         "text": "        }"
+        }
+       ]
+      }
+     ],
+     "cut": false,
+     "altered": false,
+     "look_alikes": []
+    },
+    {
+     "file": {
+      "id": "77aa12bc34de56f0",
+      "name": "Tests/InboxTests.swift",
+      "was": null,
+      "state": "new",
+      "added": 8,
+      "removed": 0,
+      "binary": false,
+      "secret": false,
+      "stamp": "77aa12bc34de56f0"
+     },
+     "pieces": [
+      {
+       "from_old": 0,
+       "from_new": 1,
+       "lines": [
+        {
+         "mark": "+",
+         "text": "import XCTest"
+        },
+        {
+         "mark": "+",
+         "text": ""
+        },
+        {
+         "mark": "+",
+         "text": "final class InboxTests: XCTestCase {"
+        },
+        {
+         "mark": "+",
+         "text": "    func testOnlyTheNewRowMoves() {"
+        },
+        {
+         "mark": "+",
+         "text": "        let before = rows([1, 2]), after = rows([3, 1, 2])"
+        },
+        {
+         "mark": "+",
+         "text": "        XCTAssertEqual(after.suffix(2), before)"
+        },
+        {
+         "mark": "+",
+         "text": "    }"
+        },
+        {
+         "mark": "+",
+         "text": "}"
+        }
+       ]
+      }
+     ],
+     "cut": false,
+     "altered": false,
+     "look_alikes": []
+    }
+   ]
+  }
+ },
+ "newcomer": {
+  "name": "newcomer",
+  "program": "Claude Code",
+  "state": "idle",
+  "task": {
+   "en": "Just started",
+   "tr": "Yeni başladı"
+  },
+  "talk": [],
+  "reply": {
+   "en": "Got it. Starting now.",
+   "tr": "Anladım. Hemen başlıyorum."
+  },
+  "recap": {
+   "line": {
+    "en": "Waiting for the first task.",
+    "tr": "İlk işini bekliyor."
+   },
+   "bar": [
+    [
+     "idle",
+     1
+    ]
+   ]
+  },
+  "terminal": [
+   [
+    0,
+    "> "
+   ]
+  ]
+ },
  "extras": [
   {
    "name": "old-task",
@@ -388,7 +672,7 @@
      0,
      "\u001b[1m●\u001b[0m ",
      {
-      "en": "I read what has changed since 0.1 and sort it by what a person notices.",
+      "en": "Sorting the changes since 0.1 by what you notice.",
       "tr": "0.1'den beri değişenleri okuyup, kullanıcının fark edeceği sıraya diziyorum."
      },
      "\r\n\r\n"
@@ -955,8 +1239,8 @@
      "ago_s": 11100,
      "who": "agent",
      "text": {
-      "en": "Done: 180 words and one picture. A newcomer is running in three steps.\n\n- Install it\n- Start one agent\n- Talk to it\n\n```\nkovan start\n```",
-      "tr": "Hazır: 180 kelime ve bir resim. Yeni gelen biri üç adımda başlıyor.\n\n- Kur\n- Bir ajan başlat\n- Onunla konuş\n\n```\nkovan start\n```"
+      "en": "Done: 180 words and one picture. A newcomer is running in three steps.\n\n- Start KOVAN\n- Start one agent\n- Talk to it\n\n```\nkovan start\n```",
+      "tr": "Hazır: 180 kelime ve bir resim. Yeni gelen biri üç adımda başlıyor.\n\n- KOVAN'ı başlat\n- Bir ajan başlat\n- Onunla konuş\n\n```\nkovan start\n```"
      }
     }
    ],
@@ -990,6 +1274,19 @@
      },
      "\u001b[0m\r\n"
     ]
+   ],
+   "gives": [
+    {
+     "ago_s": 11101,
+     "name": {
+      "en": "First steps.md",
+      "tr": "İlk adımlar.md"
+     },
+     "text": {
+      "en": "# First steps\n\nOne minute, and your first agent has her bee.\n\n## 1. Start KOVAN\n\nIt runs in the terminal of a Mac or a Linux computer.\n\n```\nkovan start\n```\n\n## 2. Start one agent\n\nOpen a folder and start Claude Code or Codex in it. She works as always; KOVAN only looks after her.\n\n## 3. Talk to her\n\nWrite one sentence: what you want, and how you will know that it is done.\n\n> Make the start page shorter. It is done when it can be read in one minute.\n\n**When she needs you, the queen calls.** Answer at the computer or from your phone.\n",
+      "tr": "# İlk adımlar\n\nBir dakikada ilk ajanınızın arısı kovanda.\n\n## 1. KOVAN'ı başlatın\n\nMac'te ve Linux'ta terminalde çalışır.\n\n```\nkovan start\n```\n\n## 2. Bir ajan başlatın\n\nBir klasör açın, içinde Claude Code'u ya da Codex'i başlatın. Ajan her zamanki gibi çalışır; KOVAN ona yalnızca göz kulak olur.\n\n## 3. Onunla konuşun\n\nTek cümle yazın: ne istiyorsunuz, bittiğini nasıl anlayacaksınız?\n\n> Ana sayfayı kısalt. Bir dakikada okunuyorsa bitmiştir.\n\n**Size ihtiyacı olunca kraliçe çağırır.** Bilgisayarda da telefonda da yanıtlayabilirsiniz.\n"
+     }
+    }
    ]
   },
   {

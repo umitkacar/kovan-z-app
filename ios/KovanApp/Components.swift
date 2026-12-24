@@ -36,6 +36,7 @@ struct StateBadge: View {
 /// Shown above every list: says plainly whether the data is live or the last good reading.
 struct LinkBanner: View {
     @EnvironmentObject var model: AppModel
+    @State private var confirms = false
 
     var body: some View {
         switch model.link {
@@ -45,6 +46,14 @@ struct LinkBanner: View {
             banner(String(localized: "Computer unreachable"), detail: since, systemImage: "wifi.exclamationmark", color: Theme.danger, help: .unreachable)
         case .failing(let text):
             banner(text, detail: since, systemImage: "exclamationmark.triangle", color: Theme.warning)
+        case .off:
+            VStack(alignment: .leading, spacing: 4) {
+                banner(String(localized: "The computer has taken this phone off its list."),
+                       detail: String(localized: "What you have written here is kept. Scan a new code with the camera of this phone, or unpair it."),
+                       systemImage: "iphone.slash", color: Theme.danger, help: .pairing)
+                Button(role: .destructive) { confirms = true } label: { Text("Unpair this phone").fingertip() }.foregroundStyle(Theme.danger)
+            }
+            .confirmsUnpairing($confirms) { model.unpair() }
         }
     }
 
@@ -96,3 +105,16 @@ struct SampleBar: View {
 }
 
 func clean(_ text: String?) -> String { Display.clean(text ?? "") }
+
+extension View {
+    /// Room for a finger. It belongs to the label of a button: a frame around the button leaves only its letters to be hit.
+    func fingertip() -> some View { frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
+
+    /// The one question before a pairing goes, wherever it is asked.
+    func confirmsUnpairing(_ asks: Binding<Bool>, unpair: @escaping () -> Void) -> some View {
+        confirmationDialog("Forget the pairing on this phone?", isPresented: asks, titleVisibility: .visible) {
+            Button("Unpair", role: .destructive, action: unpair)
+        } message: { Text("Your unsent messages to its agents go with it.") }
+        .whenLeft { asks.wrappedValue = false }
+    }
+}

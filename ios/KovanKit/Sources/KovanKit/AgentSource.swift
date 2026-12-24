@@ -4,6 +4,8 @@ import Foundation
 public protocol AgentSource: Sendable {
     /// Prepared agents, for a person without a computer. The app says so on every page.
     var isSample: Bool { get }
+    /// Which computer this is (`Pairing.computer`). Whatever the phone keeps about it is kept under this name.
+    var computer: String { get }
     /// Where the drafts and the messages on their way are kept.
     var memory: TalkMemory { get }
 
@@ -13,6 +15,8 @@ public protocol AgentSource: Sendable {
     func readParts() async -> ReadingParts
     /// Throws `TalkError`, or `KovanError` when the computer does not answer.
     func talk(with agent: AgentID, _ part: TalkPart) async throws -> TalkPage
+    /// What can be written to her with a "/" in front. Nil: this computer has no list of it.
+    func commands(of agent: AgentID) async throws -> [HerCommand]?
     /// Never throws: a broken line is `.noAnswer`, and the same id may be sent again.
     func say(_ text: String, to agent: AgentID, id: UUID) async -> SayResult
     /// The same with files that this computer has already.
@@ -27,6 +31,10 @@ public protocol AgentSource: Sendable {
     func put(_ data: Data, name: String, id: UUID) async -> PutResult
     /// The computer throws it away. When the word is lost it goes by itself after some days.
     func forgetFile(_ id: UUID) async
+    /// The copy of a file that she has given to the person. Never throws.
+    func given(_ file: GivenFile) async -> GivenResult
+    /// Her own file stays where it is. True: the computer has the copy no more.
+    func forgetGiven(_ id: String) async -> Bool
     /// `asShell`: the computer said that this is a plain shell. It opens it again then, whoever stands in front now.
     func terminal(of agent: AgentID, size: TerminalSize, asShell: Bool) async throws -> any TerminalLink
     /// The choice `n` of the question with this hash. Never throws, and the same id counts only once.
@@ -36,40 +44,88 @@ public protocol AgentSource: Sendable {
     func projects() async throws -> [Project]
     /// Newest first.
     func tasks() async throws -> [HiveTask]
+    /// What the agents did behind this place in the computer's book; without one, during the last day.
+    func happened(after cursor: String?) async throws -> HappenedReading
     /// The computer chooses who does it. The same id again is the same task.
     func give(_ text: String, in project: String, id: UUID) async -> GiveResult
+    /// The same with files that this computer has already. Only for one whose `FileLimits` say `withTasks`.
+    func give(_ text: String, in project: String, id: UUID, files: [UUID]) async -> GiveResult
     /// Takes back what nobody has begun.
     func drop(_ task: UUID) async -> RemoveResult
     /// Deletes what is over, with its text and the answer.
     func forget(_ task: UUID) async -> RemoveResult
 
+    /// What is not committed in her folder. Both throw `ChangesError`.
+    func changes(of agent: AgentID) async throws -> Changes
+    /// One file of that list by its id.
+    func change(_ file: ChangedFile.ID, of agent: AgentID) async throws -> Change
+
+    /// The names of the computers to which this one can bring the phone. None with an older one, or where the owner named none.
+    func machines() async throws -> [String]
+    /// `id` belongs to one wish: the same id gives the same answer, and never a second code.
+    func introduce(_ name: String, id: UUID) async -> IntroduceResult
+
     /// Stops the turn with this name and no other. Never throws, and the same id presses only once.
     func stop(_ turn: String, of agent: AgentID, id: UUID) async -> StopResult
+    /// Starts a new agent in this folder. The same `id` again starts none.
+    func begin(in project: String, id: UUID) async -> BeginResult
+    /// Ends her program. `seen`: how she stood when the person looked (`AgentReach.moment`); else she is left alone.
+    func close(_ agent: AgentID, seen: String, id: UUID) async -> CloseResult
+
+    /// Alerts for this phone: where Apple finds it, for which app, and the key that seals them. The same again is no harm.
+    func wantAlerts(at address: String, app: String, key: AlertKey) async -> AlertAnswer
+    /// How it stands, and whether this computer can send any at all. It changes nothing.
+    func alerts() async -> AlertAnswer
+    /// The computer forgets the address and the key.
+    func alertsOff() async -> AlertAnswer
+    func tryAlert() async -> AlertTrial
+
+    /// One look at the connection. Nil: there is none, as in the sample hive, or the pairing is one of version 1.
+    func checkConnection() async -> ConnectionReport?
 }
 
 public typealias ReadingParts = (sessions: Result<[SessionGroup], KovanError>, inbox: Result<InboxReport, KovanError>)
 
 extension AgentSource {
     public var isSample: Bool { false }
-    public var memory: TalkMemory { .standard() }
+    public var computer: String { "" }
+    public var memory: TalkMemory { .standard(of: computer) }
 
     public func say(_ text: String, to agent: AgentID, id: UUID, files: [UUID]) async -> SayResult {
         files.isEmpty ? await say(text, to: agent, id: id) : .noFile
     }
+    public func commands(of agent: AgentID) async throws -> [HerCommand]? { nil }
     public func oldLines(of agent: AgentID) async throws -> OldLines? { nil }
     public func fileLimits() async throws -> FileLimits? { nil }
     public func put(_ data: Data, name: String, id: UUID) async -> PutResult { .notAllowed }
     public func forgetFile(_ id: UUID) async {}
+    public func given(_ file: GivenFile) async -> GivenResult { .gone }
+    public func forgetGiven(_ id: String) async -> Bool { false }
 
     public func projects() async throws -> [Project] { throw TasksError.oldHost }
     public func tasks() async throws -> [HiveTask] { throw TasksError.oldHost }
+    public func happened(after cursor: String?) async throws -> HappenedReading { throw TasksError.oldHost }
     public func give(_ text: String, in project: String, id: UUID) async -> GiveResult { .notAllowed }
+    public func give(_ text: String, in project: String, id: UUID, files: [UUID]) async -> GiveResult {
+        files.isEmpty ? await give(text, in: project, id: id) : .noFile
+    }
     public func drop(_ task: UUID) async -> RemoveResult { .notAllowed }
     public func forget(_ task: UUID) async -> RemoveResult { .notAllowed }
 
     /// A source that only shows.
     public func answer(_ n: Int, to hash: String, of agent: AgentID, id: UUID) async -> AnswerResult { .notPossible }
     public func stop(_ turn: String, of agent: AgentID, id: UUID) async -> StopResult { .notPossible }
+    public func begin(in project: String, id: UUID) async -> BeginResult { .oldHost }
+    public func changes(of agent: AgentID) async throws -> Changes { throw ChangesError.oldHost }
+    public func change(_ file: ChangedFile.ID, of agent: AgentID) async throws -> Change { throw ChangesError.oldHost }
+    public func machines() async throws -> [String] { [] }
+    public func introduce(_ name: String, id: UUID) async -> IntroduceResult { .notAllowed }
+    public func close(_ agent: AgentID, seen: String, id: UUID) async -> CloseResult { .notPossible }
+    public func wantAlerts(at address: String, app: String, key: AlertKey) async -> AlertAnswer { .oldHost }
+    public func alerts() async -> AlertAnswer { .oldHost }
+    public func alertsOff() async -> AlertAnswer { .oldHost }
+    public func tryAlert() async -> AlertTrial { .notReady(.off) }
+    public func checkConnection() async -> ConnectionReport? { nil }
 
     public func readParts() async -> ReadingParts {
         switch await KovanClient.capture({ try await read() }) {
@@ -180,7 +236,8 @@ extension TerminalLink {
 /// A computer that speaks only contract version 1: it shows states and live terminals, and nobody types.
 public struct ReadOnlySource: AgentSource {
     private let client: KovanClient
-    public init(client: KovanClient) { self.client = client }
+    public let computer: String
+    public init(client: KovanClient, computer: String = "") { (self.client, self.computer) = (client, computer) }
 
     /// Version 1 names a pane by its session and number. That is enough to look and never enough to type, so there is
     /// no process in it.

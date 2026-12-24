@@ -123,11 +123,10 @@ private struct LocalNetworkButton: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        Button("Open the settings of the phone") {
+        Button {
             if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-        }
+        } label: { Text("Open the settings of the phone").fingertip() }
         .font(.callout.weight(.semibold))
-        .frame(minHeight: 44)
     }
 }
 

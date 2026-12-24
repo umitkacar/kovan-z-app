@@ -7,19 +7,70 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		1F3DC799705AACE7FF79C671 /* KovanAlert.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 668060DA18E1DFDEDC7C4D9C /* KovanAlert.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		36F710CA3F2A3EBF65655034 /* TalkText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A060A9EF183508CED47DA33 /* TalkText.swift */; };
+		3BC7228611792299A9DDC85F /* HiveAlert.swift in Sources */ = {isa = PBXBuildFile; fileRef = 832C6ECD27A405B169397559 /* HiveAlert.swift */; };
+		412DC84B2AE95F9C188CEF37 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 82C5CE61B88967D97487F4DB /* Localizable.xcstrings */; };
 		4ED229F6365248D863AA0399 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F204A4AEF4A3B066E85B3289 /* Assets.xcassets */; };
+		5CAD4C80D39535689371E165 /* LookAlike.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC089DA5A62EFBA348CF38C5 /* LookAlike.swift */; };
+		726ABD9D7459E98F43C5FCED /* Base64URL.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9757EE711616DBC0FF177679 /* Base64URL.swift */; };
 		798BB9649C285CED30C65E11 /* KovanKit in Frameworks */ = {isa = PBXBuildFile; productRef = 0305FFCD8AF43FAAA584F047 /* KovanKit */; };
 		811DB0E15D87A324EF5F59E7 /* KovanTerminal in Frameworks */ = {isa = PBXBuildFile; productRef = EED472C33ECA7245BE04D2BD /* KovanTerminal */; };
+		9CA548AEFD5324D3C62A1000 /* AlertKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8B9DF964E9E742330C6C3D9 /* AlertKeys.swift */; };
+		B3809BD07F27666EE20C17BE /* AgentReach.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF53201F7075BF903F1E205E /* AgentReach.swift */; };
+		C36A8046F6C9197C061D52E8 /* Display.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D54F124417666653D21D9CB /* Display.swift */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		BEB7CCE0298CBC3E85AC6694 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1DB7304A4FEE6A9E3B5B8E8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B6F8B9ED2CD037BADD3A2F77;
+			remoteInfo = KovanAlert;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A0C47EAA0F8540A506805A5A /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				1F3DC799705AACE7FF79C671 /* KovanAlert.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		5D54F124417666653D21D9CB /* Display.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Display.swift; path = KovanKit/Sources/KovanKit/Display.swift; sourceTree = "<group>"; };
+		668060DA18E1DFDEDC7C4D9C /* KovanAlert.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = KovanAlert.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		82C5CE61B88967D97487F4DB /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		832C6ECD27A405B169397559 /* HiveAlert.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HiveAlert.swift; path = KovanKit/Sources/KovanKit/HiveAlert.swift; sourceTree = "<group>"; };
 		83CAF3396936924AA2BB3EAA /* KovanTerminal */ = {isa = PBXFileReference; lastKnownFileType = folder; name = KovanTerminal; path = KovanTerminal; sourceTree = SOURCE_ROOT; };
+		8A060A9EF183508CED47DA33 /* TalkText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TalkText.swift; path = KovanKit/Sources/KovanKit/TalkText.swift; sourceTree = "<group>"; };
+		9757EE711616DBC0FF177679 /* Base64URL.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Base64URL.swift; path = KovanKit/Sources/KovanKit/Base64URL.swift; sourceTree = "<group>"; };
+		BC089DA5A62EFBA348CF38C5 /* LookAlike.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LookAlike.swift; path = KovanKit/Sources/KovanKit/LookAlike.swift; sourceTree = "<group>"; };
 		C36FFDC95D90370C69763BEA /* KovanApp.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = KovanApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		DF53201F7075BF903F1E205E /* AgentReach.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AgentReach.swift; path = KovanKit/Sources/KovanKit/AgentReach.swift; sourceTree = "<group>"; };
 		E270A973D477C0DEF3570559 /* KovanKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = KovanKit; path = KovanKit; sourceTree = SOURCE_ROOT; };
 		F204A4AEF4A3B066E85B3289 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		F8B9DF964E9E742330C6C3D9 /* AlertKeys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AlertKeys.swift; path = KovanKit/Sources/KovanKit/AlertKeys.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		1F2F71E0A8FFE5BC950676C9 /* KovanAlert */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = KovanAlert;
+			sourceTree = "<group>";
+		};
 		F6C29EB37E1F2F847B367F1D /* KovanApp */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			explicitFileTypes = {
@@ -57,15 +108,41 @@
 			isa = PBXGroup;
 			children = (
 				F204A4AEF4A3B066E85B3289 /* Assets.xcassets */,
+				1F2F71E0A8FFE5BC950676C9 /* KovanAlert */,
 				F6C29EB37E1F2F847B367F1D /* KovanApp */,
+				86288DDF3581F2D3F8803D6B /* KovanAlertWords */,
 				2D30897184D829848D66FC99 /* Packages */,
+				5A178B7DCA5F0D8A9624A626 /* Shared */,
 				9EA1267C0DB5C9E074395756 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		5A178B7DCA5F0D8A9624A626 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				DF53201F7075BF903F1E205E /* AgentReach.swift */,
+				F8B9DF964E9E742330C6C3D9 /* AlertKeys.swift */,
+				9757EE711616DBC0FF177679 /* Base64URL.swift */,
+				5D54F124417666653D21D9CB /* Display.swift */,
+				832C6ECD27A405B169397559 /* HiveAlert.swift */,
+				BC089DA5A62EFBA348CF38C5 /* LookAlike.swift */,
+				8A060A9EF183508CED47DA33 /* TalkText.swift */,
+			);
+			name = Shared;
+			sourceTree = "<group>";
+		};
+		86288DDF3581F2D3F8803D6B /* KovanAlertWords */ = {
+			isa = PBXGroup;
+			children = (
+				82C5CE61B88967D97487F4DB /* Localizable.xcstrings */,
+			);
+			path = KovanAlertWords;
 			sourceTree = "<group>";
 		};
 		9EA1267C0DB5C9E074395756 /* Products */ = {
 			isa = PBXGroup;
 			children = (
+				668060DA18E1DFDEDC7C4D9C /* KovanAlert.appex */,
 				C36FFDC95D90370C69763BEA /* KovanApp.app */,
 			);
 			name = Products;
@@ -74,6 +151,27 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		B6F8B9ED2CD037BADD3A2F77 /* KovanAlert */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C5201D52C9D5A461111DB368 /* Build configuration list for PBXNativeTarget "KovanAlert" */;
+			buildPhases = (
+				F14FFA1BC2EBE305457D9CC2 /* Sources */,
+				EAA8F6855DAAC9999106E086 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				1F2F71E0A8FFE5BC950676C9 /* KovanAlert */,
+			);
+			name = KovanAlert;
+			packageProductDependencies = (
+			);
+			productName = KovanAlert;
+			productReference = 668060DA18E1DFDEDC7C4D9C /* KovanAlert.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		FE45CBFD11FFF18A63FC7EF9 /* KovanApp */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 7C8EB0447271A205D6A933DD /* Build configuration list for PBXNativeTarget "KovanApp" */;
@@ -81,10 +179,12 @@
 				1E5B807E194223AB3240837F /* Sources */,
 				13D50322A64CE04013B4687B /* Resources */,
 				D285196F4F9428188554AE76 /* Frameworks */,
+				A0C47EAA0F8540A506805A5A /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				EF7AF463DF43477E96C07090 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				F6C29EB37E1F2F847B367F1D /* KovanApp */,
@@ -107,6 +207,10 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
+					B6F8B9ED2CD037BADD3A2F77 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
 					FE45CBFD11FFF18A63FC7EF9 = {
 						DevelopmentTeam = "";
 						ProvisioningStyle = Automatic;
@@ -131,6 +235,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+				B6F8B9ED2CD037BADD3A2F77 /* KovanAlert */,
 				FE45CBFD11FFF18A63FC7EF9 /* KovanApp */,
 			);
 		};
@@ -145,6 +250,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		EAA8F6855DAAC9999106E086 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				412DC84B2AE95F9C188CEF37 /* Localizable.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -155,7 +268,29 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F14FFA1BC2EBE305457D9CC2 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B3809BD07F27666EE20C17BE /* AgentReach.swift in Sources */,
+				9CA548AEFD5324D3C62A1000 /* AlertKeys.swift in Sources */,
+				726ABD9D7459E98F43C5FCED /* Base64URL.swift in Sources */,
+				C36A8046F6C9197C061D52E8 /* Display.swift in Sources */,
+				3BC7228611792299A9DDC85F /* HiveAlert.swift in Sources */,
+				5CAD4C80D39535689371E165 /* LookAlike.swift in Sources */,
+				36F710CA3F2A3EBF65655034 /* TalkText.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		EF7AF463DF43477E96C07090 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B6F8B9ED2CD037BADD3A2F77 /* KovanAlert */;
+			targetProxy = BEB7CCE0298CBC3E85AC6694 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		05392F31D1D4C853305B29DB /* Debug */ = {
@@ -227,6 +362,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = "$(KOVAN_ENTITLEMENTS)";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_PREVIEWS = YES;
@@ -236,10 +372,14 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "Hive-Z scans the pairing QR code shown on your computer.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Hive-Z opens only for you, because this phone may type on your computer.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Hive-Z connects to your own computer over your local network.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Hive-Z listens only while you speak a message.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "This phone turns your words into text by itself. Hive-Z sends nothing of it to Apple.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				KOVAN_APP_ID = dev.kovan.app;
+				KOVAN_ENTITLEMENTS = KovanApp.entitlements;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -249,14 +389,38 @@
 				PRODUCT_NAME = KOVAN;
 				SDKROOT = iphoneos;
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
+		};
+		82BD24D30EBEC2239B31E21E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = KovanAlert.entitlements;
+				CURRENT_PROJECT_VERSION = 2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "KovanAlert-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Hive-Z";
+				KOVAN_APP_ID = dev.kovan.app;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(KOVAN_APP_ID).alert";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
 		};
 		9A75EB9E30C497D632000CA3 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = "$(KOVAN_ENTITLEMENTS)";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_PREVIEWS = YES;
@@ -266,10 +430,14 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "Hive-Z scans the pairing QR code shown on your computer.";
 				INFOPLIST_KEY_NSFaceIDUsageDescription = "Hive-Z opens only for you, because this phone may type on your computer.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Hive-Z connects to your own computer over your local network.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Hive-Z listens only while you speak a message.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "This phone turns your words into text by itself. Hive-Z sends nothing of it to Apple.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				KOVAN_APP_ID = dev.kovan.app;
+				KOVAN_ENTITLEMENTS = KovanApp.entitlements;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -279,7 +447,7 @@
 				PRODUCT_NAME = KOVAN;
 				SDKROOT = iphoneos;
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
 		};
@@ -341,6 +509,29 @@
 			};
 			name = Release;
 		};
+		C255591567C7FF39F4B8B08D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = KovanAlert.entitlements;
+				CURRENT_PROJECT_VERSION = 2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "KovanAlert-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Hive-Z";
+				KOVAN_APP_ID = dev.kovan.app;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(KOVAN_APP_ID).alert";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -358,6 +549,15 @@
 			buildConfigurations = (
 				05392F31D1D4C853305B29DB /* Debug */,
 				B6F7B483522FB0D67C43C2E4 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C5201D52C9D5A461111DB368 /* Build configuration list for PBXNativeTarget "KovanAlert" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C255591567C7FF39F4B8B08D /* Debug */,
+				82BD24D30EBEC2239B31E21E /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

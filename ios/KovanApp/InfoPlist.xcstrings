@@ -71,6 +71,42 @@
           }
         }
       }
+    },
+    "NSMicrophoneUsageDescription" : {
+      "comment" : "Why the app asks for the microphone",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hive-Z listens only while you speak a message."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kovan-Z yalnızca siz bir mesaj söylerken dinler."
+          }
+        }
+      }
+    },
+    "NSSpeechRecognitionUsageDescription" : {
+      "comment" : "Why the app asks for speech recognition",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This phone turns your words into text by itself. Hive-Z sends nothing of it to Apple."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sözlerinizi yazıya bu telefonun kendisi çevirir. Kovan-Z bunları Apple'a göndermez."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

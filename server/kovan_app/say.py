@@ -19,6 +19,7 @@ import threading
 import time
 from pathlib import Path
 
+from .screen import PaneGone
 from .talk import NoTalk
 from .terminal import View
 
@@ -26,6 +27,7 @@ TEXT_MAX = 16_384       # bytes
 KEPT = 500              # messages whose ids are remembered, for each phone
 SEEN_S, SENT_S = 3.0, 3.0
 STOPPED_S = 4.0
+ENDED_S = 5.0
 TURN_S = 5.0            # the wait for the message before this one
 READY = {"idle", "shell"}   # "shell": she waits, and a program that she started runs on
 NOT_WRITING = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\ud800-\udfff]")
@@ -191,10 +193,11 @@ def stands(text: str, written: str) -> bool:
 class Speaker:
     """Types one message into one agent. `open` gives the command and the size of KOVAN's own view, `same` raises when the
     agent has ended, `state` gives (KOVAN's word for the pane, her own status), `screen` (rows, cursor, whether somebody
-    scrolls there), and `turn` the name of the turn in which she works, or None."""
+    scrolls there), `turn` the name of the turn in which she works, or None, and `arrived` whether something else than her
+    empty field shows that she took a text."""
 
-    def __init__(self, open, same, state, screen, turn=lambda: None):
-        self.open, self.same, self.state, self.screen, self.turn = open, same, state, screen, turn
+    def __init__(self, open, same, state, screen, turn=lambda: None, arrived=lambda text, since_ms: False):
+        self.open, self.same, self.state, self.screen, self.turn, self.arrived = open, same, state, screen, turn, arrived
         self.asked = b""
 
     def ready(self) -> None:
@@ -227,10 +230,16 @@ class Speaker:
             self.pump(view, 5, keys=keys)
             if not self.wait(view, SEEN_S, lambda found: found is not None and stands(text, found[1])):
                 return False
+            since_ms = int(time.time() * 1000)
             self.pump(view, 1, keys=b"\r")
-            took = self.wait(view, SENT_S, lambda found: found is not None and not found[1])
-            view.leave()
-            return took
+            try:
+                took = self.wait(view, SENT_S, lambda found: found is not None and not found[1])
+                view.leave()
+            except (Closed, PaneGone):
+                if self.arrived(text, since_ms):
+                    return True
+                raise
+            return took or self.arrived(text, since_ms)
         finally:
             view.close()
 
@@ -269,6 +278,41 @@ class Speaker:
                     over = self.turn() != turn
             view.leave()
             return over
+        finally:
+            view.close()
+
+    def ends(self, seen: str, moment) -> None:
+        """Only while she does what the person saw: `moment` names that, also a question, or words that nobody has read yet.
+        Her end would take along what somebody has begun to write."""
+        rows, _, scrolled = self.screen()
+        found = field(rows)
+        state, status = self.state()
+        asked = state == "blocked" or status == "waiting"
+        if scrolled:
+            raise NotReady("scrolled")
+        if status is None or (found is None and not asked):
+            raise NotReady("unknown")
+        if found is not None and found[1]:
+            raise NotReady("draft")
+        if moment() != seen:
+            raise NotReady("over")
+
+    def end(self, seen: str, moment, begin, ask, lives) -> bool:
+        """She is asked to end, and no key is typed: `ask` sends the signal to that very process, `lives` looks for it. KOVAN's
+        view stands open meanwhile, so whoever may not type there may not end her either. False: she still runs."""
+        self.ends(seen, moment)
+        command, columns, rows = self.open()
+        view = View(command, columns, rows)
+        try:
+            self.pump(view, 5, lambda drawn: drawn > 0)
+            self.same()
+            self.ends(seen, moment)
+            begin()
+            ask()
+            end = time.monotonic() + ENDED_S
+            while lives() and time.monotonic() < end:
+                time.sleep(0.02)
+            return not lives()
         finally:
             view.close()
 

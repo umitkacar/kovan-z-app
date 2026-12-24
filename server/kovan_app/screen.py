@@ -139,7 +139,8 @@ class Screen:
     def read(self, session: str, pane: str, since: str = "", history: int | None = None, wait_ms: int = 0) -> dict:
         """The picture, as soon as it differs from the one named by `since`, else `unchanged` after `wait_ms`.
         `history` is what the reader has seen of the lines that scrolled away; the missing ones come along."""
-        if pane not in self._run("list-panes", "-s", "-t", f"={session}", "-F", "#{pane_id}").split("\n"):
+        # Compared here and not asked for by name: to the terminal core a name like "$x" is the number of a session.
+        if f"{pane} {session}" not in self._run("list-panes", "-a", "-F", "#{pane_id} #{session_name}").split("\n"):
             raise PaneGone("not in this session")
         begin = time.monotonic()
         end = begin + min(max(wait_ms, 0) / 1000, LONGEST_WAIT_S)

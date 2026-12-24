@@ -20,6 +20,12 @@
 | `Yalnız izleme. Bilgisayardaki penceresinde birden çok panel var.` | Bölünmüş pencerede bir tuş yanlış ajana gidebilir. | Ajana kendi penceresini verin ya da bilgisayarda yazın. |
 | `Yanıtınızı bekliyor.` yazıyor, İzin ver ve Reddet yok | Claude Code sorularını henüz iletmiyor ya da bu oturum ayardan önce başlamış. | [Ayarı ekleyin](start.md#telefonda-i̇zin-ver-ve-reddet) ve yeni bir oturum başlatın. O zamana dek terminalde yanıtlayın. Öteki ajanlarda bu düğmeler henüz yok. |
 | `Bu soru yalnız terminalde yanıtlanabilir.` | Evet ya da hayır denecek bir soru değil: size bir plan gösteriyor ya da seçim soruyor. | Dokunup terminali açın, orada yanıtlayın. |
+| `Telefonun klavye ayarlarında bu dil için dikteyi açın, sonra yeniden deneyin.` | Telefon konuşmayı yazıya kendisi çevirir; bunun için o dilin telefonda olması gerekir. | Telefonun Ayarlar'ında Genel, Klavye: dikteyi açın ve dili seçin. Wi-Fi'da biraz bekleyip yeniden deneyin. |
+| `Bu telefon bu dili kendi başına yazıya çeviremiyor; bu yüzden dinlemiyor.` | Telefonunuzda ya da iOS sürümünde bu dil yok. Uygulama sesinizi başka bir yere göndermez. | Yazın ya da klavyenin kendi mikrofon tuşunu kullanın; onda Apple'ın kuralları geçerlidir. |
+| `Aralarında SSH'nin parolasız çalışıp çalışmadığına bakın.` | Birinci bilgisayar ikincisine giremedi ya da SSH bir şey sormak istedi. | Birinci bilgisayarda, dosyanızdaki adla `ssh -o BatchMode=yes studio true` yazın. Hiçbir şey yazmadan bitmeli. Ötekini henüz tanımıyorsa bir kez elle girin. Parolalı bir anahtar için sunucunun da tanıdığı bir SSH agent gerekir. |
+| `ya da eski bir sürüm. Orada başlatın, sonra yeniden deneyin.` | İkinci bilgisayarda bu hesapla `kovan-app serve` çalışmıyor ya da sürümü bunu henüz yapamıyor. | Orada başlatın. Yeni sürüm için orada `git -C ~/kovan-app pull` çalıştırın, sonra yeniden başlatın. |
+| `üzerinde bu yol kapatılmış. Bunun yerine kodunu okutun.` | Orada `kovan-app introductions off` yazılmış. | Kodunu okutun ya da orada `kovan-app introductions on` yazın. |
+| Birinci bilgisayar ötekinin adını "artık tanımıyor" | Adı dosyadan çıkmış ya da `input = true` eksik. | `--machines` ile verdiğiniz dosyaya bakın, sonra kovanı aşağı çekin. |
 | Harfler küçük ya da satırlar kesik | Bilgisayardaki pencere telefondan geniş. | İki parmağınızla yakınlaştırın, sürükleyin ya da telefonu yan çevirin. |
 
 ## Bilgisayarda
@@ -27,12 +33,16 @@
 | Gördüğünüz | Anlamı | Yapmanız gereken |
 |---|---|---|
 | `command not found: kovan-app` | Bu pencere kısa adı henüz bilmiyor. | Yeni bir terminal penceresi açın ya da [1. adımı](start.md#1-küçük-sunucuyu-indirin) yineleyin. |
-| `kovan not found: pass --kovan /absolute/path/to/kovan` | KOVAN'ın kurulumu PATH'inize dokunmaz; sunucu programı bulamıyor. | `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc`, sonra yeni bir pencere. Ya da kurulumun yazdığı yolu `--kovan` ile verin. |
+| `kovan not found: pass --kovan /absolute/path/to/kovan` | KOVAN'ın kurulumu PATH'inize dokunmaz; sunucu programı bulamıyor. | `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc` (Ubuntu'da `~/.bashrc`), sonra yeni bir pencere. Ya da kurulumun yazdığı yolu `--kovan` ile verin. |
+| Telefonda `Bilgisayara ulaşılamıyor` yazıyor, sunucu çalışıyor ve Ubuntu'da `sudo ufw status` `active` diyor | Ubuntu'nun güvenlik duvarı hiçbir telefonu içeri almaz. Bilgisayarın kendisinde `curl` yine de çalışır. | `sudo ufw allow from 192.168.0.0/24 to any port 8765 proto tcp`; `192.168.0.0/24` yerine kendi ağınızı yazın (`ip -4 addr` çıktısında `inet` yanında yazar; `127.0.0.1` satırı değil). Geri almak için: `sudo ufw delete` ve aynı satırın devamı. |
 | `needs Python 3.11+ built with OpenSSL` | Bu, macOS ile gelen eski Python. | `brew install python`, sonra yeni bir terminal penceresi. |
-| `no Tailscale address found` | Tailscale kapalı. | Tailscale'i açın ya da `--host` ile bilgisayarın kendi adresini yazın. |
+| `no Tailscale address found` | Tailscale kapalı. | Tailscale'i açın ya da kendi ağınız için `--host lan` ekleyin. |
+| `this window is too small for the code` | Yeni açılan terminal penceresi çoğu zaman kod için kısa kalır; kamera yarım kodu okuyamaz. | Pencereyi büyütün, kod kendiliğinden çıkar. Ya da `kovan-app pair --png kod.png` yazıp resmi açın. |
+| `no server is running` | `kovan-app serve` kapanmış. | Başka bir pencerede `kovan-app serve` başlatın, açık bırakın ve `kovan-app pair` komutunu yeniden çalıştırın. |
 | `only a private IPv4 address` | `--host` ile verilen adrese bütün internet ulaşabilir. | Kendi ağınızdaki adresi yazın, örneğin `192.168.0.20`. |
 | `is no address of this computer for the moment` | Bilgisayar o ağdan çıkmış ya da Tailscale kapalı. | Bir şey yapmayın. Adres geri gelince kendiliğinden açılır. Eşleşmiş telefonlar eşleşmiş kalır. Bilgisayarın adresi kalıcı olarak değiştiyse ve Tailscale yoksa bir kez daha eşleştirin. |
 | `runs already with this state folder` | `serve` başka bir pencerede çalışıyor. | O pencereyi kullanın ya da orada Ctrl-C ile durdurun. |
+| `names no computer that can be introduced` | `--machines` ile verilen dosyada hem `ssh` hem `input = true` satırı olan bir bilgisayar yok. | [Çalışan en küçük dosyaya bakın](start.md#i̇kinci-bilgisayar-kod-okutmadan), sonra sunucuyu yeniden başlatın. |
 | ``start `kovan-app serve` first`` | `pair` için sunucu gerekir. | Başka bir pencerede `kovan-app serve -L kovan` başlatın. |
 | `the pairing code expired` | 5 dakikadan çok geçmiş. | `kovan-app pair` komutunu yeniden çalıştırın. |
 | QR kod sığmıyor | Pencere küçük: yaklaşık 61 sütun ve 32 satır gerekir. | Pencereyi büyütün ya da `kovan-app pair --png code.png` çalıştırıp resmi açın. Sonra resmi silin. |

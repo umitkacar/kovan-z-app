@@ -37,6 +37,7 @@ public final class SwiftTermEngine: TerminalEngine {
         second.inputAccessoryView = nil
         second.font = .monospacedSystemFont(ofSize: Self.letters, weight: .regular)
 #endif
+        screen.heard = { [weak self] in Self.lastWords(of: self?.rows ?? []) }
         screen.answer = { [weak self] in self?.output?(.answer($0)) }
         host.typed = { [weak self] in self?.output?(.typed($0)) }
         screen.terminalDelegate = host
@@ -92,6 +93,18 @@ public final class SwiftTermEngine: TerminalEngine {
             return text
         }
     }
+
+    /// What a voice says of the picture: its last eight lines that hold a word. Frames and rules are lines too, and nobody wants to hear them.
+    static func lastWords(of rows: [String]) -> String {
+        rows.filter { $0.contains { $0.isLetter || $0.isNumber } }.suffix(8).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: "\n")
+    }
+
+#if canImport(UIKit)
+    var name: String? {
+        get { screen.accessibilityLabel }
+        set { screen.accessibilityLabel = newValue }
+    }
+#endif
 
     /// The picture cell by cell, for the tests that hold it against the one of the computer.
     var picture: TerminalContentSnapshot? { screen.terminalContentSnapshot(region: .history(maximumScrollbackRows: 0)) }
@@ -169,6 +182,10 @@ public final class SwiftTermEngine: TerminalEngine {
     }
 
     /// The engine selects by itself only while the phone's keyboard is open. The canvas does it instead, for everybody.
+    func letTapsWait(for other: UIGestureRecognizer) {
+        for case let tap as UITapGestureRecognizer in (screen.gestureRecognizers ?? []) + (older.gestureRecognizers ?? []) { tap.require(toFail: other) }
+    }
+
     func leaveSelectingToTheCanvas() {
         for gesture in screen.gestureRecognizers ?? [] {
             if gesture is UILongPressGestureRecognizer || (gesture as? UITapGestureRecognizer).map({ $0.numberOfTapsRequired > 1 }) == true {
@@ -211,6 +228,11 @@ public final class SwiftTermEngine: TerminalEngine {
 
 /// SwiftTerm's view with our rule for its replies.
 private final class Screen: TerminalView {
+    /// For whoever does not see it: the name of the picture, and its last lines when they are asked for.
+    var heard: (() -> String)?
+#if canImport(UIKit)
+    override var accessibilityValue: String? { get { heard?() } set {} }
+#endif
     var answer: ((Data) -> Void)?
     var takesKeys = true
 

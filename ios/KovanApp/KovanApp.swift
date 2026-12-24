@@ -27,6 +27,10 @@ struct KovanApp: App {
                         model.pendingLink = url.absoluteString
                     }
                 }
+                // The phone can say a moment after the app has come to the front that it is unlocked.
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+                    if phase == .active { model.start() }
+                }
                 .onChange(of: phase) { _, now in
                     if now == .active { model.start() } else { model.stop() }
                     Appearance.wear(appearance) // a window that has come since then
@@ -47,11 +51,14 @@ struct RootView: View {
     @State private var gate: AppGate?
 
     /// Only a phone that may type has a door.
-    private var isNeeded: Bool { asks && model.pairing?.canType == true }
-    private var isClosed: Bool { !(gate?.isOpen ?? !isNeeded) }
+    private var isNeeded: Bool { asks && model.mayType }
+    private var isClosed: Bool { AppGate.isClosed(gate, isRead: model.isRead, isNeeded: isNeeded) }
 
     /// Outside the views that a new language draws again, so the person stays in Settings.
     @State private var tab = Tab.hive
+    /// Whom an alert spoke of, when she is not there any more.
+    @State private var missed: String?
+    @State private var follows: Task<Void, Never>?
     @EnvironmentObject private var language: LanguageChoice
 
     enum Tab { case hive, inbox, settings }
@@ -60,17 +67,13 @@ struct RootView: View {
         ZStack {
             content
                 .id(language.language)
-                // Behind the closed door nothing can be seen, touched, read aloud or typed.
+                // Behind the closed door nothing can be seen, touched, read aloud or typed. The door itself, and the cover
+                // for the app switcher, stand in a window above this one: `DoorWindow`.
                 .opacity(isClosed ? 0 : 1)
                 .disabled(isClosed)
-                // Hide pane text in the app switcher snapshot.
-                .blur(radius: phase == .active ? 0 : 12)
-                .animation(.default, value: phase)
                 .accessibilityHidden(showSplash || isClosed)
 
             if !isClosed { DanceFloor(waiting: max(model.story.tally.waiting, model.call == nil ? 0 : 1)) }
-
-            if isClosed { DoorView(isAsking: gate?.isAsking ?? false) { knock(byItself: false) } }
 
             if showSplash {
                 SplashView {
@@ -82,17 +85,31 @@ struct RootView: View {
                 .zIndex(1)
             }
         }
+        .onAppear { DoorWindow.shared.knock = { knock(byItself: false) } }
+        .onChange(of: isClosed, initial: true) { _, now in DoorWindow.shared.isClosed = now }
+        .onChange(of: gate?.isAsking ?? false) { _, now in DoorWindow.shared.isAsking = now }
+        .onChange(of: showSplash, initial: true) { _, now in DoorWindow.shared.isFilm = now }
         .onChange(of: phase, initial: true) { _, now in
-            if gate == nil { gate = AppGate(isNeeded: isNeeded) }
+            hangDoor()
             switch now {
             case .background:
                 Sounds.shared.endSong()
                 gate?.leave(isNeeded: isNeeded)
+                // At once, and not with the next pass of the views: one that is left out while the app rests would open the page
+                // for a moment when the person comes back.
+                DoorWindow.shared.isClosed = !model.isRead || isNeeded
                 // A keyboard of glass or of keys must not go on typing behind the door.
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             case .active: knock(byItself: true)
             default: break // the question itself lies over the app
             }
+        }
+        // The pairings were read later than the app was born: only now it is known whether there is a door.
+        .onChange(of: model.isLate) { DoorWindow.shared.isLate = model.isLate }
+        .onChange(of: model.isRead, initial: true) {
+            DoorWindow.shared.isUnread = !model.isRead
+            hangDoor()
+            if phase == .active { knock(byItself: true) }
         }
         .onChange(of: language.language) { if model.isSample { model.startSample() } }
         .onChange(of: isNeeded) { _, needed in if !needed { gate?.remove() } }
@@ -114,6 +131,14 @@ struct RootView: View {
             guard let turn, !isClosed, !showSplash else { return }
             Dance.shared.buzzes(for: turn)
         }
+        // A tap on an alert. Behind the closed door it waits: nothing of a hive is opened before the owner is there.
+        .onReceive(AlertPost.shared.visited.receive(on: RunLoop.main)) { follow() }
+        .onChange(of: isClosed || showSplash, initial: true) { follow() }
+        .alert("\(missed ?? "") is not there any more", isPresented: .init(get: { missed != nil }, set: { if !$0 { missed = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text("The alert is older than what the computer shows now.")
+        }
         .onChange(of: model.pairing) { old, now in
             guard now?.canType == true, old?.deviceID != now?.deviceID, !wasOffered, !asks else { return }
             offers = true
@@ -126,6 +151,21 @@ struct RootView: View {
         }
     }
 
+    private func follow() {
+        guard !isClosed, !showSplash, let visit = AlertPost.shared.takeVisit() else { return }
+        follows?.cancel()
+        follows = Task {
+            tab = .hive
+            let isGone = await model.follow(visit)
+            if isGone, !Task.isCancelled { missed = clean(visit.name) }
+        }
+    }
+
+    /// Once, and not before it is known whether this phone may type.
+    private func hangDoor() {
+        if gate == nil, model.isRead { gate = AppGate(isNeeded: isNeeded) }
+    }
+
     private func knock(byItself: Bool) {
         guard let id = gate?.ask(byItself: byItself) else { return }
         Task {
@@ -135,12 +175,15 @@ struct RootView: View {
     }
 
     @ViewBuilder var content: some View {
-        if model.pairing == nil && !model.isSample || model.pendingLink != nil {
+        if !model.isRead {
+            Theme.background.ignoresSafeArea()
+        } else if model.pairing == nil && !model.isSample || model.pendingLink != nil || model.pairsAnother {
             PairView()
         } else {
             VStack(spacing: 0) {
-                if model.isSample { SampleBar() }
-                tabs
+                if model.isSample { SampleBar().dynamicTypeSize(...DynamicTypeSize.xxxLarge) } // it stands over every page and must leave room for it
+                // Another computer is another hive: every page that was open belongs to the one before.
+                tabs.id(model.computer).environment(\.computerName, model.nameBesideOthers)
             }
             .background(Theme.background.ignoresSafeArea())
         }
@@ -148,7 +191,7 @@ struct RootView: View {
 
     private var tabs: some View {
         TabView(selection: $tab) {
-            NavigationStack { SessionsView() }
+            HiveTab()
                 .tabItem { Label("Hive", systemImage: "hexagon") }
                 .tag(Tab.hive)
             NavigationStack { InboxView() }

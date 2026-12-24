@@ -50,12 +50,15 @@ public struct HiveTask: Decodable, Identifiable, Equatable, Sendable {
         case uncertain
         /// The phone that gave it was taken off the list, or the owner allows no typing any more.
         case refused
+        /// One of its files was taken out of the folder at the computer. Nothing was typed.
+        case noFile = "no_file"
         case other
     }
 
     public struct Agent: Decodable, Equatable, Sendable {
         public let name: String, pin: String, process: String?
         public var id: AgentID { AgentID(pin: pin, process: process) }
+        init(name: String, pin: String, process: String?) { (self.name, self.pin, self.process) = (name, pin, process) }
     }
 
     public let id: UUID
@@ -70,11 +73,13 @@ public struct HiveTask: Decodable, Identifiable, Equatable, Sendable {
     /// The last thing she said in it.
     public let result: String?
     public let isResultCut: Bool
+    /// What went along with the text, by its names.
+    public let files: [TalkItem.File]
     /// False: the computer named a state that this app does not know. It may well be one in which she still works.
     private let isKnown: Bool
 
     enum CodingKeys: String, CodingKey {
-        case id, project, text, state, why, agent, result, made = "made_ms", since = "since_ms", isResultCut = "result_cut"
+        case id, project, text, state, why, agent, result, files, made = "made_ms", since = "since_ms", isResultCut = "result_cut"
     }
 
     public init(from decoder: Decoder) throws {
@@ -92,11 +97,13 @@ public struct HiveTask: Decodable, Identifiable, Equatable, Sendable {
         since = (try? c.decode(Double.self, forKey: .since)).map { Date(timeIntervalSince1970: $0 / 1000) } ?? made
         result = try c.decodeIfPresent(String.self, forKey: .result).map(TalkText.clean)
         isResultCut = (try? c.decode(Bool.self, forKey: .isResultCut)) ?? false
+        files = TalkItem.files(c, .files)
     }
 
     init(id: UUID, project: String, text: String, state: State, why: Why?, agent: Agent?, made: Date, since: Date, result: String?) {
         (self.id, self.project, self.text, self.state, self.why) = (id, project, text, state, why)
         (self.agent, self.made, self.since, self.result, isResultCut, isKnown) = (agent, made, since, result, false, true)
+        files = []
     }
 
     /// Nobody has begun it: it can be taken back.
@@ -113,6 +120,10 @@ public enum GiveResult: Equatable, Sendable {
     case given(HiveTask)
     /// Nothing was started.
     case noProject, badText, tooMany, notAllowed, clock
+    /// The computer has not got all of its files any more.
+    case noFile
+    /// Claude Code is not found there.
+    case noClaude
     /// The line broke before the word came. The same id may be sent again: it makes one task only.
     case noAnswer
 }

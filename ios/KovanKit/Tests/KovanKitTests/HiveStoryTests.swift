@@ -176,6 +176,22 @@ final class HiveStoryTests: XCTestCase {
         XCTAssertEqual(story.tally, HiveStory.Tally())
     }
 
+    /// Seen on a phone: "The hive is empty", and her cell stood right under it.
+    func testAnAgentWhoseStateNobodyKnowsIsNotNobody() throws {
+        var story = HiveStory()
+        story.read([try reading([("%1", "unknown"), ("%2", "down"), ("%3", "-")]), try reading([("%4", "idle")], session: "other")], at: t0)
+        XCTAssertEqual([story.tally.unclear, story.tally.down, story.tally.resting, story.tally.unread], [1, 1, 1, 0], "down is a known state, and a window without an agent is not counted")
+        story.read([try reading([], unavailable: true), try reading([("%4", "unknown")], session: "other")], at: t0 + 3)
+        XCTAssertEqual([story.tally.unclear, story.tally.down, story.tally.resting, story.tally.unread], [1, 1, 1, 1], "a session that cannot be read keeps hers; one who was known has her bee")
+        story.read([try reading([("%1", "working")])], at: t0 + 6)
+        XCTAssertEqual([story.tally.unclear, story.tally.down, story.tally.working], [0, 0, 1])
+        story.read([], at: t0 + 9)
+        XCTAssertEqual(story.tally, HiveStory.Tally())
+        var fresh = HiveStory()
+        fresh.read([try reading([], unavailable: true)], at: t0)
+        XCTAssertNotEqual(fresh.tally, HiveStory.Tally(), "nobody knows whether that one is empty")
+    }
+
     func testTheSamePaneIdInTwoSessionsIsTwoWorkers() throws {
         var story = HiveStory()
         story.read([try reading([("%1", "idle")]), try reading([("%1", "working")], session: "other")], at: t0)

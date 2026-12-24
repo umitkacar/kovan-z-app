@@ -7,13 +7,14 @@
   },
   "status": 409
  },
- "when": "say and stop: the agent cannot take it now. Nothing was typed. over comes from stop only: that turn is not going on any more",
+ "when": "say, stop, close, a new agent, an answer: it cannot be done now. Nothing was typed or ended. over: what the person saw is not so any more. late: it was too long on its way, and nobody knows whether that is still so",
  "why": [
   "question",
   "working",
   "draft",
   "scrolled",
   "unknown",
-  "over"
+  "over",
+  "late"
  ]
 }

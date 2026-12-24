@@ -184,6 +184,23 @@ final class CanvasTests: XCTestCase {
         try picture("brought-back")
     }
 
+    func testATapOnAnAddressAsksForThePage() async throws {
+        await show(.init(columns: 56, rows: 34), (0..<200).map { "line \($0) at https://example.org/\($0)." }.joined(separator: "\r\n"))
+        let marker = try XCTUnwrap(scroller.marker)
+        func point(_ line: Int, _ column: Int) -> CGPoint {
+            let foot = scroller.foot(of: .init(line: line, column: column), after: false)
+            return CGPoint(x: foot.x + 2, y: foot.y - 3)
+        }
+        XCTAssertNil(marker.address(at: point(190, 14)), "nobody takes it: it is text")
+        marker.openAddress = { _ in }
+        XCTAssertEqual(marker.address(at: point(190, 14))?.shown, "https://example.org/190")
+        XCTAssertEqual(marker.address(at: point(150, 30))?.shown, "https://example.org/150", "in the older lines too")
+        XCTAssertNil(marker.address(at: point(190, 2)))
+        XCTAssertNil(marker.address(at: point(190, 50)), "beside the text the keyboard opens")
+        marker.begin(at: point(190, 14))
+        XCTAssertNil(marker.address(at: point(150, 30)), "while something is marked a tap lets it go")
+    }
+
     func testAWordIsMarkedByALongPressAndCopied() async throws {
         await show(.init(columns: 56, rows: 34), (0..<200).map { "line \($0) in ~/work/file-\($0).swift ok" }.joined(separator: "\r\n"))
         let marker = try XCTUnwrap(scroller.marker)

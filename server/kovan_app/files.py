@@ -139,6 +139,7 @@ class Files:
         self.guard = threading.Lock()
         self.coming: dict[str, str] = {}             # phones whose file is on its way, and its name until it is whole
         self.held: dict[tuple[str, str], int] = {}   # files that a message under way names
+        self.waited = set                            # gives those that a task names which nobody has begun: (phone, id)
         self.swept = 0.0
 
     def _place(self) -> Path:
@@ -267,7 +268,9 @@ class Files:
 
     def _in_use(self, phone: str, id: str, one: dict) -> bool:
         with self.guard:
-            return bool(self.held.get((phone, id))) or 0 <= self.clock() - one.get("typed_ms", -10**15) < REST_S * 1000
+            if self.held.get((phone, id)) or 0 <= self.clock() - one.get("typed_ms", -10**15) < REST_S * 1000:
+                return True
+        return (phone, id) in self.waited()
 
     def line(self, phone: str, ids: list[str]) -> str:
         """What is typed before the words. Claude Code reads what is named so and shows it to the agent."""
@@ -277,17 +280,18 @@ class Files:
                 raise NoFile
             return " ".join(f'@"{self.folder / mine[id]["disk"]}"' for id in ids)
 
+    def named(self, phone: str, ids: list[str]) -> list[dict]:
+        with self._open() as data:
+            return [{"name": data[phone][id]["name"], "kind": data[phone][id]["kind"]} for id in ids]
+
     @contextlib.contextmanager
     def held_for(self, phone: str, ids: list[str]):
-        """While a message that names them is typed, they stay."""
+        """While a message or a task that names them is on its way, they stay."""
         keys = [(phone, id) for id in ids]
         with self._open() as data:
-            mine = data.get(phone, {})
+            self._all_here(data.get(phone, {}), ids)
             for id in ids:
-                one = mine.get(id)
-                if one is None or one.get("gone") or not self._stands(one):
-                    raise NoFile
-                one["used_ms"] = self.clock()
+                data[phone][id]["used_ms"] = self.clock()
             with self.guard:
                 for key in keys:
                     self.held[key] = self.held.get(key, 0) + 1
@@ -303,6 +307,15 @@ class Files:
                     self.held[key] -= 1
                     if not self.held[key]:
                         del self.held[key]
+
+    def here(self, phone: str, ids: list[str]) -> None:
+        """The last look before the first key: a person can take a file out of the folder at any time."""
+        with self._open() as data:
+            self._all_here(data.get(phone, {}), ids)
+
+    def _all_here(self, mine: dict, ids: list[str]) -> None:
+        if any(id not in mine or mine[id].get("gone") or not self._stands(mine[id]) for id in ids):
+            raise NoFile
 
     def _stands(self, one: dict) -> bool:
         try:

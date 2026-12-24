@@ -1,0 +1,37 @@
+{
+ "about": "The commands of one agent. of: project is the folder in which she works, owner is every project of this computer's owner, other comes with Claude Code or a plugin. hint is what may stand behind the name.",
+ "reply": {
+  "body": {
+   "captured_ms": 1797801049282,
+   "data": {
+    "commands": [
+     {
+      "about": "Builds the app and writes what is new.",
+      "hint": "[version]",
+      "name": "release",
+      "of": "project"
+     },
+     {
+      "about": "Reads the changes of today.",
+      "hint": null,
+      "name": "review",
+      "of": "owner"
+     },
+     {
+      "about": "Looks something up in the documentation.",
+      "hint": null,
+      "name": "docs:look-up",
+      "of": "other"
+     }
+    ]
+   },
+   "version": 2
+  },
+  "status": 200
+ },
+ "request": {
+  "method": "GET",
+  "path": "/v2/commands",
+  "query": "pin=4242.1797800000.0.0.0.4250&process=4260.1797800100000000"
+ }
+}

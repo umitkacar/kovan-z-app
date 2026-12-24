@@ -31,7 +31,7 @@ def known_tests() -> set[tuple[str, str, str]]:
     found = set()
     for side, files, group, one in (
             ("server", (ROOT / "tests").glob("test_*.py"), r"^class (\w+)", r"^    def (test\w+)"),
-            ("ios", (ROOT / "ios").glob("*/Tests/**/*.swift"), r"^final class (\w+)", r"^    func (test\w+)")):
+            ("ios", (ROOT / "ios").glob("*/Tests/**/*.swift"), r"^(?:@\w+ )*final class (\w+)", r"^    func (test\w+)")):
         for path in files:
             current = ""
             for line in path.read_text(encoding="utf-8").splitlines():
@@ -57,6 +57,8 @@ def problems(table: list[dict], app: str, tests: set[tuple[str, str, str]]) -> l
             found.append(f"{what}: {row['since']} is out and no test proves it")
         if not named and row["tests"] != "planned":
             found.append(f"{what}: {row['tests']!r} is neither a test nor \"planned\"")
+        if len(named) != row["tests"].count("`") // 2:
+            found.append(f"{what}: a name in {row['tests']!r} is no test")
         found += [f"{what}: there is no test {side} {group}.{one}" for side, group, one in named if (side, group, one) not in tests]
     return found
 
@@ -92,7 +94,7 @@ class Parity(unittest.TestCase):
         tests = {("server", "A", "test_a")}
         self.assertEqual(problems([good], "0.2.0", tests), [])
         self.assertEqual(problems([good | {"since": "0.3", "tests": "planned"}], "0.2.0", tests), [])
-        for change in ({"tests": "planned"}, {"tests": ""}, {"tests": "server `A.test_b`"}, {"tests": "ios `A.test_a`"},
+        for change in ({"tests": "planned"}, {"tests": ""}, {"tests": "server `A.test_b`"}, {"tests": "ios `A.test_a`"}, {"tests": "server `A.test_a`, ios `.test_a`"},
                        {"since": "0.3", "tests": "later"}, {"how": "PC", "where": ""}, {"how": "Soon"}, {"since": ""}):
             with self.subTest(change=change):
                 self.assertNotEqual(problems([good | change], "0.2.0", tests), [])

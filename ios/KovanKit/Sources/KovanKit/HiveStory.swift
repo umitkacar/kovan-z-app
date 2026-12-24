@@ -42,6 +42,10 @@ public struct HiveStory: Equatable, Sendable {
 
     public struct Tally: Equatable, Sendable {
         public var working = 0, resting = 0, done = 0, waiting = 0
+        /// Agents without a bee: her program is not running, or nobody knows what she does. The hive is not empty with them.
+        public var down = 0, unclear = 0
+        /// Sessions that could not be read: whether agents are in them nobody can say.
+        public var unread = 0
         public init() {}
     }
 
@@ -89,6 +93,8 @@ public struct HiveStory: Equatable, Sendable {
     private var states: [String: PaneState] = [:]
     /// Agents whose state could not be read the last time.
     private var doubtful: Set<String> = []
+    /// Agents without a bee, and whether that is because she is down.
+    private var beeless: [String: Bool] = [:]
 
     public init() {}
 
@@ -163,7 +169,15 @@ public struct HiveStory: Equatable, Sendable {
         }
 
         (workers, known, states, doubtful) = (nextWorkers, nextKnown, nextStates, nextDoubtful)
+        let seen = Set(workers.map(\.id))
+        beeless = sessions.reduce(into: [:]) { all, group in
+            if group.unavailable { return all.merge(beeless.filter { $0.key.hasPrefix(group.id + " ") }) { $1 } }
+            for pane in group.agentPanes where !seen.contains(group.id + " " + pane.id) { all[group.id + " " + pane.id] = pane.state == .down }
+        }
         tally = Tally()
+        tally.down = beeless.values.count { $0 }
+        tally.unclear = beeless.count - tally.down
+        tally.unread = sessions.count { $0.unavailable }
         for worker in workers {
             switch states[worker.id] {
             case .working: tally.working += 1

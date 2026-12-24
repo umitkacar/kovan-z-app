@@ -1,0 +1,99 @@
+{
+ "about": "What this computer can say about itself. The phone has the words; a word that it does not know is shown as not known, never as good.",
+ "reply": {
+  "body": {
+   "captured_ms": 1797801049282,
+   "data": {
+    "checks": [
+     {
+      "id": "kovan",
+      "state": "ok"
+     },
+     {
+      "id": "claude",
+      "state": "ok"
+     },
+     {
+      "id": "questions",
+      "state": "ok"
+     },
+     {
+      "id": "wifi",
+      "state": "ok"
+     },
+     {
+      "id": "tailscale",
+      "state": "ok"
+     }
+    ],
+    "kovan_version": "kovan 0.9.0-alpha.5"
+   },
+   "version": 2
+  },
+  "status": 200
+ },
+ "trouble": {
+  "about": "KOVAN is too old to type, nobody added the hook, and Tailscale does not run.",
+  "body": {
+   "captured_ms": 1797801049282,
+   "data": {
+    "checks": [
+     {
+      "id": "kovan",
+      "state": "old"
+     },
+     {
+      "id": "claude",
+      "state": "ok"
+     },
+     {
+      "id": "questions",
+      "state": "off"
+     },
+     {
+      "id": "wifi",
+      "state": "ok"
+     },
+     {
+      "id": "tailscale",
+      "state": "off"
+     }
+    ],
+    "kovan_version": "kovan 0.9.0-alpha.5"
+   },
+   "version": 2
+  }
+ },
+ "unknown": {
+  "about": "The settings of Claude Code cannot be read, and the owner serves only one way.",
+  "body": {
+   "captured_ms": 1797801049282,
+   "data": {
+    "checks": [
+     {
+      "id": "kovan",
+      "state": "ok"
+     },
+     {
+      "id": "claude",
+      "state": "ok"
+     },
+     {
+      "id": "questions",
+      "state": "unknown"
+     },
+     {
+      "id": "wifi",
+      "state": "unused"
+     },
+     {
+      "id": "tailscale",
+      "state": "ok"
+     }
+    ],
+    "kovan_version": "kovan 0.9.0-alpha.5"
+   },
+   "version": 2
+  }
+ }
+}

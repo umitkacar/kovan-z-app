@@ -1,6 +1,7 @@
 """A real TLS server that answers with the shared examples of contract 2 (tests/contract/v2) and checks every signature
 with openssl over the raw request line. argv: cert key port-file public-key.pem fingerprint vectors-dir mode
-mode: plain | skew (its clock is two hours ahead) | restarted (the first call is `repeated`) | old (knows only version 1) | tokenless (old, and its token is empty)"""
+mode: plain | skew (its clock is two hours ahead) | restarted (the first call is `repeated`) | old (knows only version 1) | tokenless (old, and its token is empty) | trouble (its check finds some)
+| mute (it stands there and never answers a signed call) | narrow (its list of agents never arrives)"""
 import base64, hashlib, json, os, socket, ssl, subprocess, sys, tempfile, threading, time, urllib.parse
 cert, key, port_file, public_pem, fingerprint, vectors, mode = sys.argv[1:8]
 words, typed, polls, lock = set(), {}, [0], threading.Lock()
@@ -16,6 +17,7 @@ def checked(method, target, head, body):
     return good
 
 def reply(method, target, head, body):
+    if (mode == "mute" and "kovan-device" in head) or (mode == "narrow" and target.startswith("/v2/agents")): threading.Event().wait()
     path, _, query = target.partition("?"); q = dict(urllib.parse.parse_qsl(query, keep_blank_values=True))
     if path == "/v1/pair" and mode in ("old", "tokenless"):
         sent = json.loads(body)
@@ -44,6 +46,9 @@ def reply(method, target, head, body):
     if path == "/v2/talk":
         if q["pin"] in ("changed", "agent-ended"): r = vector(q["pin"])["reply"]; return r["status"], r["body"]
         r = vector("talk")["reply"]; r["body"]["data"]["source"] = query; return r["status"], r["body"]
+    if path == "/v2/commands":
+        if q["pin"] in ("changed", "agent-ended"): r = vector(q["pin"])["reply"]; return r["status"], r["body"]
+        r = vector("commands")["reply"]; return (404, {"version": 2, "error": "not_found"}) if q["pin"] == "older" else (r["status"], r["body"])
     if path == "/v2/say":
         sent = json.loads(body); name = sent["text"]
         if name == "garbage": return 200, {"version": 1, "result": "sent"}
@@ -52,13 +57,24 @@ def reply(method, target, head, body):
         if name.startswith("not-ready "): return 409, {"version": 2, "error": "not_ready", "why": name.split(" ")[1]}
         if os.path.exists(os.path.join(vectors, name + ".json")): r = vector(name)["reply"]; return r["status"], r["body"]
         typed[sent["id"]] = sent; return 200, {"version": 2, "result": "sent"}
+    if path == "/v2/happened":
+        if q.get("after") == "later": return 200, {"version": 2, "captured_ms": 1797801049282, "data": vector("happened")["nothing"]["data"]}
+        if query not in ("", vector("happened")["request"]["query"]): return 400, {"version": 2, "error": "bad_request"}
+        r = vector("happened")["reply"]; return r["status"], r["body"]
+    if path == "/v2/check": r = vector("check"); return 200, (r["trouble"] if mode == "trouble" else r["reply"])["body"]
     if path == "/v2/projects": r = vector("projects")["reply"]; return r["status"], r["body"]
+    if path == "/v2/machines": r = vector("machines")["reply"]; return r["status"], r["body"]
+    if path == "/v2/machines/introduce":
+        sent = json.loads(body)
+        r = vector("introduce" if set(sent) == {"id", "name"} and sent["name"] == vector("introduce")["request"]["body"]["name"] else "not-introduced")["reply"]; return r["status"], r["body"]
     if path == "/v2/tasks" and method == "GET": r = vector("tasks")["reply"]; return r["status"], r["body"]
     if path == "/v2/tasks":
         sent = json.loads(body)
-        if set(sent) != set(vector("task-new")["request"]["body"]) or sent["agent"] is not None: return 400, {"version": 2, "error": "bad_request"}
+        if set(sent) != set(vector("task-files" if "files" in sent else "task-new")["request"]["body"]) or sent["agent"] is not None: return 400, {"version": 2, "error": "bad_request"}
         if sent["project"] == "gone": r = vector("no-project")["reply"]; return r["status"], r["body"]
-        r = vector("task-new")["reply"]; r["body"]["task"].update(id=sent["id"], text=sent["text"], project=sent["project"]); return r["status"], r["body"]
+        if sent["project"] == "no-file": r = vector("no-file")["reply"]; return r["status"], r["body"]
+        if "files" in sent and not (isinstance(sent["files"], list) and all(isinstance(f, str) for f in sent["files"])): return 400, {"version": 2, "error": "bad_request"}
+        r = vector("task-files" if "files" in sent else "task-new")["reply"]; r["body"]["task"].update(id=sent["id"], text=sent["text"], project=sent["project"]); return r["status"], r["body"]
     if path in ("/v2/tasks/drop", "/v2/tasks/forget"):
         sent = json.loads(body); r = vector("task-drop")["refused" if sent["id"].endswith("0") else "reply"]; return r["status"], r["body"]
     if path == "/v2/stop":
@@ -67,6 +83,19 @@ def reply(method, target, head, body):
         if turn.startswith("not-ready "): return 409, {"version": 2, "error": "not_ready", "why": turn.split(" ")[1]}
         if os.path.exists(os.path.join(vectors, turn + ".json")): r = vector(turn)["reply"]; return r["status"], r["body"]
         return 200, {"version": 2, "result": "unknown"}
+    if path in ("/v2/agents/new", "/v2/agents/close"):
+        example = vector("agent-new" if path.endswith("new") else "agent-close"); sent = json.loads(body)
+        if set(sent) != set(example["request"]["body"]): return 400, {"version": 2, "error": "bad_request"}
+        if sent.get("project") == "gone": r = vector("no-project")["reply"]; return r["status"], r["body"]
+        if "another" in sent.values(): return 409, {"version": 2, "error": "not_ready", "why": "over"}
+        return example["reply"]["status"], example["reply"]["body"]
+    if path == "/v2/given":
+        if set(q) != {"id"} or q["id"][0] == "4": return 404, vector("given")["gone"]["body"]
+        return (503, {"version": 2, "error": "busy"}) if q["id"][0] == "5" else (200, b"%PDF-1.7 " + q["id"].encode() + bytes(range(256)) * 9000)
+    if path == "/v2/given/forget": sent = json.loads(body); return (200, vector("given")["forget"]["reply"]["body"]) if set(sent) == {"id"} and sent["id"][0] != "4" else (400, {"version": 2, "error": "bad_request"})
+    if path == "/v2/changes": r = vector("changes")["reply"]; return r["status"], r["body"]
+    if path == "/v2/change":
+        r = vector("change" if set(q) == {"pin", "process", "id"} and q["id"] == vector("change")["reply"]["body"]["data"]["file"]["id"] else "no-change")["reply"]; return r["status"], r["body"]
     if path == "/typed": return 200, {"version": 2, "data": list(typed.values())}
     return 404, {"version": 2, "error": "not_found"}
 
@@ -76,7 +105,7 @@ def serve(c):
         head = {}
         while (l := r.readline().decode().strip()): k, _, v = l.partition(":"); head[k.lower()] = v.strip()
         method, target, _ = line.split(" "); body = r.read(int(head.get("content-length", 0)))
-        status, answer = reply(method, target, head, body); data = json.dumps(answer).encode()
+        status, answer = reply(method, target, head, body); data = answer if isinstance(answer, bytes) else json.dumps(answer).encode()
         c.sendall(f"HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {len(data)}\r\n\r\n".encode() + data)
 
 s = socket.create_server(("127.0.0.1", 0)); x = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); x.load_cert_chain(cert, key)

@@ -244,7 +244,7 @@ extension View {
             switch now {
             case .stopped: Sounds.shared.play(.sent)
             case .failed(.over), .failed(.question), .ready, .sending: break
-            case .failed, .unsure: Sounds.shared.play(.failed)
+            case .failed, .unsure, .goesOn: Sounds.shared.play(.failed)
             }
         }
     }

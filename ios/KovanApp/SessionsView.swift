@@ -5,7 +5,15 @@ struct SessionsView: View {
     @EnvironmentObject var model: AppModel
     /// The hive is the default; the list stays as the plain, text-first alternative.
     @AppStorage("sessions.layout") private var layout = "hive"
-    @State private var target: HiveTarget?
+    /// Whose page is open.
+    @Binding var target: HiveTarget?
+    @Environment(\.dynamicTypeSize) private var textSize
+    /// Her page stands at the right of the hive; else it comes over it.
+    var isBeside = false
+    @State private var begins = false
+    @State private var changes = false
+    /// Whoever was just started. Her page opens when the sheet has gone.
+    @State private var newcomer: HiveTarget?
     /// The sessions of the list whose other panes are unfolded.
     @State private var unfolded: Set<String> = []
 
@@ -14,22 +22,41 @@ struct SessionsView: View {
             if layout == "list" { list } else { hive }
         }
         .navigationTitle("Hive")
+        // Under a large title the name in the bar is not shown, and with it the way to another computer.
+        .navigationBarTitleDisplayMode(model.nameBesideOthers == nil ? .automatic : .inline)
         .refreshable { await model.refresh() }
         .overlay {
             if model.sessions.isEmpty, model.link == .starting { ProgressView() }
         }
         .toolbar {
+            if model.canBegin, model.link == .live {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { begins = true } label: { Label("New agent", systemImage: "plus") }
+                }
+            }
+            if let name = model.nameBesideOthers {
+                ToolbarItem(placement: .principal) { ComputerTitle(name: name, others: model.others) { changes = true } }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Picker("Layout", selection: $layout) {
-                    Label("Hive", systemImage: "hexagon").tag("hive")
-                    Label("List", systemImage: "list.bullet").tag("list")
+                    // A segment shows the picture alone and takes its name from there: a label beside it is never said.
+                    Image(systemName: "hexagon").accessibilityLabel(Text("Hive")).tag("hive")
+                    Image(systemName: "list.bullet").accessibilityLabel(Text("List")).tag("list")
                 }
                 .pickerStyle(.segmented)
                 .fixedSize()
             }
         }
         .onChange(of: layout) { Sounds.shared.touch() }
-        .navigationDestination(item: $target) { t in
+        .sheet(isPresented: $changes) {
+            NavigationStack {
+                ComputersPage(others: model.others).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { changes = false } } }
+            }
+        }
+        .sheet(isPresented: $begins, onDismiss: { if let newcomer { (target, self.newcomer) = (newcomer, nil) } }) {
+            if let source = model.source { NewAgentView(source: source) { newcomer = $0 } }
+        }
+        .navigationDestination(item: isBeside ? .constant(nil) : $target) { t in
             // A page belongs to one agent. Another target is another page, never the old terminal under a new name.
             AgentPage(target: t).id(t)
         }
@@ -47,8 +74,8 @@ struct SessionsView: View {
                     HiveHero(bees: model.story.workers, mood: model.story.mood, tally: model.story.tally) { $0.name }
                 }
                 // Only a live reading may ask: an old question is not one any more.
-                if model.link == .live, let call = model.call {
-                    let open = { target = HiveTarget(session: call.session, pane: call.pane, title: call.name) }
+                if model.link == .live, let call = model.call, !isOpenBeside(call) {
+                    let open = { target = HiveTarget(computer: model.computer, session: call.session, pane: call.pane, title: call.name) }
                     Group {
                         if let question = call.question, let source = model.source {
                             QuestionCard(name: call.name, others: call.others, question: question, answering: model.answering, answer: { choice in
@@ -72,7 +99,19 @@ struct SessionsView: View {
                                 .font(.subheadline)
                                 .foregroundStyle(Theme.warning)
                         }
-                        HiveCluster(group: group, live: model.link == .live, workers: model.story.workers) { target = $0 }
+                        if textSize.isAccessibilitySize {
+                            // A cell holds three of such letters. Here each agent has a row of her own, with the whole of her name.
+                            let labels = group.paneLabels
+                            ForEach(group.agentPanes) { pane in
+                                let name = clean(labels[pane.id] ?? pane.name)
+                                Button { target = HiveTarget(computer: model.computer, session: group.session, pane: pane.id, title: name) } label: {
+                                    PaneRow(pane: pane, name: name).frame(maxWidth: .infinity, alignment: .leading).waxCard().contentShape(.rect)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        } else {
+                            HiveCluster(computer: model.computer, group: group, live: model.link == .live, workers: model.story.workers) { target = $0 }
+                        }
                         if group.otherPaneCount > 0 {
                             Button {
                                 unfolded.insert(group.id)
@@ -126,16 +165,24 @@ struct SessionsView: View {
                 .waxRows()
             }
         }
+        .listStyle(.insetGrouped) // also where the system would take the one of a side bar
         .hiveGround()
     }
+
+    /// Her question stands on her own page already. One question has one place to answer it.
+    private func isOpenBeside(_ call: HiveCall) -> Bool { isBeside && target?.session == call.session && target?.pane == call.pane }
 
     private func rows(_ panes: [Pane], of group: SessionGroup, _ labels: [String: String]) -> some View {
         ForEach(panes) { pane in
             let name = clean(labels[pane.id] ?? pane.name)
-            NavigationLink {
-                AgentPage(target: HiveTarget(session: group.session, pane: pane.id, title: name))
-            } label: {
-                PaneRow(pane: pane, name: name)
+            let hers = HiveTarget(computer: model.computer, session: group.session, pane: pane.id, title: name)
+            if isBeside {
+                Button { target = hers } label: { PaneRow(pane: pane, name: name).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
+                    .buttonStyle(.plain)
+                    .listRowBackground(target == hers ? Theme.cellLight : Theme.cellFill)
+                    .accessibilityAddTraits(target == hers ? .isSelected : [])
+            } else {
+                NavigationLink { AgentPage(target: hers) } label: { PaneRow(pane: pane, name: name) }
             }
         }
     }

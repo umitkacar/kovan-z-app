@@ -2,7 +2,8 @@ import Foundation
 
 /// The agents of a paired computer over contract version 2: every call signed by the key of this phone.
 public struct ComputerSource: AgentSource {
-    private let ways: Ways
+    public let computer: String
+    let ways: Ways
     private let client: KovanClient
     /// A file over a slow line takes longer than a word.
     private let carrier: KovanClient
@@ -29,7 +30,8 @@ public struct ComputerSource: AgentSource {
     }
 
     init(first: Address, learned: [Address] = [], fingerprint: String, device: String, key: PhoneKey, accepts: @escaping @Sendable (Address) -> Bool = \.canBeLearned,
-         phone: @escaping @Sendable () -> Date = { Date() }) {
+         patience: TimeInterval = 10, phone: @escaping @Sendable () -> Date = { Date() }) {
+        computer = fingerprint.lowercased()
         ways = Ways(first: first, learned: learned, accepts: accepts) { address, patience in
             // Unsigned on purpose: any answer on the pinned certificate is the computer, and nothing is told to whoever
             // else stands at this address.
@@ -39,7 +41,7 @@ public struct ComputerSource: AgentSource {
             return (try? await client.answer(to: URLRequest(url: url))) != nil
         }
         // `say` looks at the screen before and after it types: more patience than a reading needs.
-        client = KovanClient(base: URL(fileURLWithPath: "/"), fingerprint: fingerprint, token: nil, timeout: 10) // every call brings its address
+        client = KovanClient(base: URL(fileURLWithPath: "/"), fingerprint: fingerprint, token: nil, timeout: patience) // every call brings its address
         carrier = KovanClient(base: URL(fileURLWithPath: "/"), fingerprint: fingerprint, token: nil, timeout: 60)
         let clock = Clock(phone: phone)
         var signer = RequestSigner(device: device, fingerprint: fingerprint, key: key)
@@ -80,6 +82,24 @@ public struct ComputerSource: AgentSource {
         case (409, "changed"): throw TalkError.changed
         case (409, _), (404, _): throw TalkError.noTalk
         default: return try data(of: answer)
+        }
+    }
+
+    public func commands(of agent: AgentID) async throws -> [HerCommand]? {
+        guard let process = agent.process else { return nil }
+        let answer = try await call("v2/commands", query: [URLQueryItem(name: "pin", value: agent.pin), URLQueryItem(name: "process", value: process)])
+        return try Self.commands(answer)
+    }
+
+    static func commands(_ answer: Answer) throws -> [HerCommand]? {
+        struct Whole: Decodable { let version: Int }
+        switch answer.status {
+        case 404: return nil
+        case 200:
+            guard (try? JSONDecoder().decode(Whole.self, from: answer.body))?.version == 2,
+                  let body = try JSONSerialization.jsonObject(with: answer.body) as? [String: Any], let data = body["data"] else { throw KovanError.badReply("commands") }
+            return try HerCommands.read(JSONSerialization.data(withJSONObject: data))
+        default: throw KovanError.server(answer.status, answer.refusal?.error ?? "")
         }
     }
 
@@ -138,6 +158,7 @@ public struct ComputerSource: AgentSource {
             guard let said = try? JSONDecoder().decode(Said.self, from: answer.body), said.version == 2 else { return .noAnswer }
             return said.result == "sent" ? .sent : .uncertain
         case (409, "question_changed"): return answer.refusal?.by == "desk" ? .answeredThere : .questionChanged
+        case (409, "not_ready"): return answer.refusal?.why == "late" ? .late : .notPossible
         case (409, "agent_ended"): return .agentEnded
         case (409, "changed"): return .changed
         case (409, "refused"), (400, "bad_request"), (404, _), (401, "unauthorized"): return .notPossible
@@ -161,7 +182,7 @@ public struct ComputerSource: AgentSource {
     }
 
     /// What goes over the line: a word, a file of the person, or a long answer. The last two have more time.
-    private enum Load { case word, file, long }
+    enum Load { case word, file, long }
 
     // MARK: Files
 
@@ -218,6 +239,21 @@ public struct ComputerSource: AgentSource {
         _ = try? await call("v2/file/forget", body: body)
     }
 
+    public func given(_ file: GivenFile) async -> GivenResult {
+        guard let answer = try? await call("v2/given", query: [URLQueryItem(name: "id", value: file.id)], load: .long) else { return .noAnswer }
+        switch answer.status {
+        case 200: return Fingerprint.sha256Hex(answer.body) == file.sha256 ? .here(answer.body) : .broken
+        case 404: return .gone
+        case 503: return .busy
+        default: return .noAnswer
+        }
+    }
+
+    public func forgetGiven(_ id: String) async -> Bool {
+        guard let body = Self.body(["id": id]), let answer = try? await call("v2/given/forget", body: body) else { return false }
+        return answer.status == 200
+    }
+
     // MARK: Projects and tasks
 
     private struct Projects: Decodable { let projects: [Project] }
@@ -231,13 +267,22 @@ public struct ComputerSource: AgentSource {
         do { return try data(of: try await call("v2/tasks"), as: Tasks.self).tasks } catch KovanError.notFound { throw TasksError.oldHost }
     }
 
+    public func happened(after cursor: String?) async throws -> HappenedReading {
+        do {
+            let answer: Envelope<Happened> = try envelope(of: try await call("v2/happened", query: cursor.map { [URLQueryItem(name: "after", value: $0)] } ?? []))
+            guard let at = answer.capturedMS else { throw KovanError.badReply("no time") }
+            return HappenedReading(happened: answer.data, at: Date(timeIntervalSince1970: Double(at) / 1000))
+        } catch KovanError.notFound { throw TasksError.oldHost }
+    }
+
     private struct NewTask: Encodable {
         // `agent` is written as null: the computer chooses.
-        let id: String, project: String, text: String
-        enum CodingKeys: CodingKey { case agent, id, project, text }
+        let id: String, project: String, text: String, files: [String]
+        enum CodingKeys: CodingKey { case agent, files, id, project, text }
         func encode(to encoder: Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encodeNil(forKey: .agent)
+            if !files.isEmpty { try c.encode(files, forKey: .files) }
             try c.encode(id, forKey: .id)
             try c.encode(project, forKey: .project)
             try c.encode(text, forKey: .text)
@@ -245,8 +290,10 @@ public struct ComputerSource: AgentSource {
     }
     private struct Given: Decodable { let version: Int, task: HiveTask }
 
-    public func give(_ text: String, in project: String, id: UUID) async -> GiveResult {
-        guard let body = Self.body(NewTask(id: id.uuidString, project: project, text: text)),
+    public func give(_ text: String, in project: String, id: UUID) async -> GiveResult { await give(text, in: project, id: id, files: []) }
+
+    public func give(_ text: String, in project: String, id: UUID, files: [UUID]) async -> GiveResult {
+        guard let body = Self.body(NewTask(id: id.uuidString, project: project, text: text, files: files.map(\.uuidString))),
               let answer = try? await call("v2/tasks", body: body) else { return .noAnswer }
         return Self.given(answer)
     }
@@ -258,8 +305,10 @@ public struct ComputerSource: AgentSource {
             guard let given = try? JSONDecoder().decode(Given.self, from: answer.body), given.version == 2 else { return .noAnswer }
             return .given(given.task)
         case (409, "no_project"): return .noProject
+        case (409, "no_file"): return .noFile
         case (400, "bad_text"), (400, "bad_request"): return .badText
         case (409, "too_many"): return .tooMany
+        case (409, "no_claude"): return .noClaude
         case (401, "clock"): return .clock
         case (409, "refused"), (403, _), (401, "unauthorized"), (404, _): return .notAllowed
         default: return .noAnswer
@@ -279,6 +328,70 @@ public struct ComputerSource: AgentSource {
         case (200, _): return (try? JSONDecoder().decode(Said.self, from: answer.body))?.version == 2 ? .removed : .noAnswer
         case (409, "begun"), (409, "open"): return .underway
         case (409, "refused"), (403, _), (401, "unauthorized"), (404, _): return .notAllowed
+        default: return .noAnswer
+        }
+    }
+
+    // MARK: Alerts
+
+    private struct Wanted: Encodable { let address: String, app: String, key: String, key_id: String }
+    private struct Alerts: Decodable {
+        struct Its: Decodable { let state: String, why: String? }
+        let version: Int, alerts: Its
+    }
+
+    public func wantAlerts(at address: String, app: String, key: AlertKey) async -> AlertAnswer {
+        guard let body = Self.body(Wanted(address: address, app: app, key: key.written, key_id: key.id)),
+              let answer = try? await call("v2/alerts", body: body) else { return .noAnswer }
+        return Self.alerts(answer)
+    }
+
+    public func alerts() async -> AlertAnswer {
+        guard let answer = try? await call("v2/alerts") else { return .noAnswer }
+        return Self.alerts(answer)
+    }
+
+    public func alertsOff() async -> AlertAnswer {
+        guard let answer = try? await call("v2/alerts/off", body: Data("{}".utf8)) else { return .noAnswer }
+        return Self.alerts(answer)
+    }
+
+    static func alerts(_ answer: Answer) -> AlertAnswer {
+        switch (answer.status, answer.refusal?.error) {
+        case (200, _):
+            guard let said = try? JSONDecoder().decode(Alerts.self, from: answer.body), said.version == 2 else { return .noAnswer }
+            return .state(state(said.alerts.state, said.alerts.why))
+        case (404, _): return .oldHost
+        case (403, _), (409, "refused"): return .notAllowed
+        // Also 401: a busy computer has said "unauthorized" when it could not check. Whether this phone is still paired is for
+        // the pairing to find out, and here nothing is known.
+        default: return .noAnswer
+        }
+    }
+
+    /// A word of tomorrow is never taken for "on".
+    private static func state(_ word: String, _ why: String?) -> AlertState {
+        switch word {
+        case "on": .on
+        case "off": .off
+        default: .unavailable(why.flatMap(AlertState.Why.init) ?? .other)
+        }
+    }
+
+    public func tryAlert() async -> AlertTrial {
+        guard let answer = try? await call("v2/alerts/try", body: Data("{}".utf8)) else { return .noAnswer }
+        return Self.trial(answer)
+    }
+
+    static func trial(_ answer: Answer) -> AlertTrial {
+        switch (answer.status, answer.refusal?.error) {
+        case (200, _):
+            guard let said = try? JSONDecoder().decode(Said.self, from: answer.body), said.version == 2 else { return .noAnswer }
+            return said.result == "sent" ? .sent : .unsure
+        case (409, "not_ready"):
+            let why = answer.refusal?.why
+            return .notReady(why == "off" ? .off : state("unavailable", why))
+        case (503, _): return .busy
         default: return .noAnswer
         }
     }
@@ -311,6 +424,7 @@ public struct ComputerSource: AgentSource {
         case (409, "not_ready"):
             switch answer.refusal?.why {
             case "over": return .over
+            case "late": return .late
             case "question": return .question
             default: return .notPossible
             }
@@ -318,6 +432,131 @@ public struct ComputerSource: AgentSource {
         case (409, "changed"), (409, "refused"), (400, "bad_request"), (404, _), (401, "unauthorized"): return .notPossible
         case (401, "clock"): return .clock
         default: return .noAnswer
+        }
+    }
+
+    private struct Began: Decodable {
+        let version: Int
+        let agent: HiveTask.Agent?
+    }
+
+    public func begin(in project: String, id: UUID) async -> BeginResult {
+        guard let body = Self.body(["id": id.uuidString, "project": project]),
+              let answer = try? await call("v2/agents/new", body: body) else { return .noAnswer }
+        return Self.began(answer)
+    }
+
+    static func began(_ answer: Answer) -> BeginResult {
+        switch (answer.status, answer.refusal?.error) {
+        case (200, _):
+            guard let began = try? JSONDecoder().decode(Began.self, from: answer.body), began.version == 2 else { return .noAnswer }
+            return .began(began.agent)
+        // An older computer says "over" for the same thing: here there is nothing that could be over.
+        case (409, "not_ready"): return ["late", "over"].contains(answer.refusal?.why) ? .late : .notAllowed
+        case (409, "no_project"): return .noProject
+        case (409, "too_many"): return .tooMany
+        case (409, "no_claude"): return .noClaude
+        case (502, _): return .kovanFailed
+        case (404, _): return .oldHost
+        case (409, "refused"), (400, "bad_request"), (403, _), (401, "unauthorized"): return .notAllowed
+        case (401, "clock"): return .clock
+        default: return .noAnswer
+        }
+    }
+
+    private struct Close: Encodable {
+        let id: String, pin: String, process: String, moment: String
+    }
+
+    public func close(_ agent: AgentID, seen: String, id: UUID) async -> CloseResult {
+        guard let process = agent.process else { return .notPossible }
+        guard let body = Self.body(Close(id: id.uuidString, pin: agent.pin, process: process, moment: seen)),
+              let answer = try? await call("v2/agents/close", body: body) else { return .noAnswer }
+        return Self.closed(answer)
+    }
+
+    /// As with `result`: whatever this app does not understand is `.noAnswer`, never "nothing was done".
+    static func closed(_ answer: Answer) -> CloseResult {
+        switch (answer.status, answer.refusal?.error) {
+        case (200, _):
+            guard let said = try? JSONDecoder().decode(Said.self, from: answer.body), said.version == 2 else { return .noAnswer }
+            return said.result == "closed" ? .closed : .uncertain
+        case (409, "agent_ended"): return .ended
+        case (409, "not_ready"):
+            switch answer.refusal?.why {
+            case "over": return .movedOn
+            case "late": return .late
+            case "draft": return .draft
+            case "scrolled": return .scrolled
+            case "unknown": return .unclear
+            default: return .notPossible
+            }
+        case (409, "changed"): return .changed
+        case (409, "refused"), (400, "bad_request"), (403, _), (404, _), (401, "unauthorized"): return .notPossible
+        case (401, "clock"): return .clock
+        default: return .noAnswer
+        }
+    }
+
+    public func changes(of agent: AgentID) async throws -> Changes { try data(of: Self.changed(try await callOfHers("v2/changes", agent))) }
+    public func change(_ file: ChangedFile.ID, of agent: AgentID) async throws -> Change {
+        try data(of: Self.changed(try await callOfHers("v2/change", agent, [URLQueryItem(name: "id", value: file)])))
+    }
+
+    private struct Machines: Decodable {
+        struct One: Decodable { let name: String }
+        let machines: [One]
+    }
+
+    public func machines() async throws -> [String] {
+        let answer = try await call("v2/machines")
+        if answer.status == 404 { return [] }
+        let came: Machines = try data(of: answer)
+        return came.machines.map(\.name)
+    }
+
+    public func introduce(_ name: String, id: UUID) async -> IntroduceResult {
+        // The computer gives SSH twelve seconds.
+        guard let body = Self.body(["id": id.uuidString, "name": name]),
+              let answer = try? await call("v2/machines/introduce", body: body, load: .long) else { return .noAnswer }
+        return Self.introduced(answer)
+    }
+
+    private struct Introduced: Decodable {
+        struct Offer: Decodable { let host: String, port: Int, fingerprint: String, code: String, name: String? }
+        let version: Int
+        let introduced: Offer
+    }
+
+    static func introduced(_ answer: Answer) -> IntroduceResult {
+        switch (answer.status, answer.refusal?.error) {
+        case (200, _):
+            guard let came = try? JSONDecoder().decode(Introduced.self, from: answer.body), came.version == 2,
+                  let offer = PairingOffer(introduced: came.introduced.host, port: came.introduced.port, fingerprint: came.introduced.fingerprint,
+                                           code: came.introduced.code, name: came.introduced.name) else { return .not(.noHost) }
+            return .introduced(offer)
+        case (409, "not_introduced"): return .not(answer.refusal?.why.flatMap(IntroduceResult.Why.init) ?? .noHost)
+        case (503, _): return .busy
+        case (400, _), (401, _), (403, _), (404, _), (409, _): return .notAllowed
+        default: return .noAnswer
+        }
+    }
+
+    private func callOfHers(_ path: String, _ agent: AgentID, _ more: [URLQueryItem] = []) async throws -> Answer {
+        guard let process = agent.process else { throw ChangesError.gone }
+        return try await call(path, query: [URLQueryItem(name: "pin", value: agent.pin), URLQueryItem(name: "process", value: process)] + more, load: .long)
+    }
+
+    /// The same answer when it is one, else what it says.
+    static func changed(_ answer: Answer) throws -> Answer {
+        switch (answer.status, answer.refusal?.error) {
+        case (404, _): throw ChangesError.oldHost
+        case (409, "no_repository"): throw ChangesError.noRepository
+        case (409, "no_change"): throw ChangesError.noChange
+        case (409, "too_slow"): throw ChangesError.tooSlow
+        case (409, _): throw ChangesError.gone
+        case (503, _): throw ChangesError.busy
+        default: return answer
         }
     }
 
@@ -352,7 +591,7 @@ public struct ComputerSource: AgentSource {
     public var addresses: [Address] { get async { await ways.addresses } }
     public var address: Address { get async { await ways.current } }
 
-    private func call(_ path: String, query: [URLQueryItem] = [], body: Data? = nil, load: Load = .word) async throws -> Answer {
+    func call(_ path: String, query: [URLQueryItem] = [], body: Data? = nil, load: Load = .word) async throws -> Answer {
         let answer = try await reached(path, query, body, load)
         guard answer.status == 401, let refusal = answer.refusal else { return answer }
         // Both mean that the call was not carried out. A new signature is all it needs, and one is enough.

@@ -132,9 +132,10 @@ struct AnswerButtons: View {
     let isReading: Bool
     let read: () -> Void
     @State private var copied = false
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        HStack(spacing: 22) {
+        (textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 22))) {
             Button(action: read) {
                 look(isReading ? Text("Stop reading") : Text("Read aloud"), isReading ? "stop.fill" : "speaker.wave.2")
             }

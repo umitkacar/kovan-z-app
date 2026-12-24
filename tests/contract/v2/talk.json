@@ -24,6 +24,16 @@
       }
      ]
     },
+    "given": [
+     {
+      "at_ms": 1797801040000,
+      "id": "9d3c1f0a7b5e4d2c8a6f1e0b3c5d7f92",
+      "kind": "pdf",
+      "name": "Ders 2.pdf",
+      "sha256": "4f8b1c7e2a9d3056b8c1e7f4a2d6095b3c8e1f7a4d2b6095c8e1f7a4d2b60953",
+      "size": 184320
+     }
+    ],
     "items": [
      {
       "at_ms": 1797800959282,

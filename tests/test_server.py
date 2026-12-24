@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import contextlib
 import errno
+import fcntl
 import hashlib
 import http.client
 import io
@@ -14,17 +15,22 @@ import json
 import os
 import pty
 import pwd
+import re
 import select
 import shutil
 import signal
+import socket
 import ssl
+import struct
 import subprocess
 import sys
 import tempfile
+import termios
 import threading
 import time
 import unittest
 from pathlib import Path
+from socketserver import BaseRequestHandler
 from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -36,10 +42,16 @@ from kovan_app.cli import (  # noqa: E402
     fit_name,
     pairing_link,
 )
+from kovan_app.doors import OneServer  # noqa: E402
 from kovan_app.http import (  # noqa: E402
+    LINES_EACH,
+    LINES_MAX,
+    Guests,
+    Server,
     address_is_here,
     bind_error_means_gone,
     check_bind_address,
+    make_handler,
     make_server,
     serve_in_thread,
 )
@@ -197,11 +209,40 @@ class StoreRules(unittest.TestCase):
         self.assertIsNone(self.store.redeem(late, claim=claim), "an expired code is refused")
         self.assertEqual(PAIRING_TTL_MS, 5 * 60 * 1000)
 
-    def test_bad_codes_cancel_every_pending_code(self):
+    def test_a_stranger_without_the_code_stops_no_pairing(self):
         good, _ = self.store.new_code()
-        for _ in range(MAX_BAD_CODES):
+        for _ in range(MAX_BAD_CODES + 1):
             self.assertIsNone(self.store.redeem("wrong", "x"))
-        self.assertIsNone(self.store.redeem(good, "phone"), "after 5 wrong codes the pending code is gone")
+        self.assertEqual(self.store.redeem(good, "phone")["status"], "waiting")
+
+    def test_an_unknown_code_writes_nothing_unless_an_old_one_goes(self):
+        file = self.tmp / "state" / "devices.json"
+        self.store.new_code()
+        before = os.stat(file)
+        self.assertIsNone(self.store.redeem("wrong", "x"))
+        self.assertEqual((os.stat(file).st_ino, os.stat(file).st_mtime_ns), (before.st_ino, before.st_mtime_ns))
+        self.time[0] += PAIRING_TTL_MS + 1
+        self.assertIsNone(self.store.redeem("wrong", "x"))
+        self.assertEqual(json.loads(file.read_text())["codes"], [])
+
+    def test_all_doors_count_together(self):
+        handler = make_handler(self.store, None, "studio")
+        doors = [Server(("127.0.0.1", 0), handler, None) for _ in range(3)]
+        for door in doors:
+            self.addCleanup(door.server_close)
+        for n in range(LINES_MAX):
+            self.assertTrue(doors[n % 3].verify_request(None, (f"10.0.{n % 9}.1", 1)))
+        for door in doors:
+            self.assertFalse(door.verify_request(None, ("192.168.0.9", 1)))
+        doors[0].guests.go("10.0.0.1")
+        self.assertTrue(doors[2].verify_request(None, ("192.168.0.9", 1)), "a place that is free at one is free at all")
+
+    def test_a_known_code_with_wrong_claims_is_cancelled(self):
+        good, _ = self.store.new_code()
+        claim = self.store.redeem(good, "phone")["claim"]
+        for _ in range(MAX_BAD_CODES):
+            self.assertIsNone(self.store.redeem(good, claim="wrong"))
+        self.assertIsNone(self.store.redeem(good, claim=claim))
         self.assertIsNone(self.store.pending(good))
 
     def test_only_digests_are_stored_and_revoke_works(self):
@@ -230,6 +271,61 @@ class BindAddress(unittest.TestCase):
         for host in ("0.0.0.0", "8.8.8.8", "100.128.0.1", "172.32.0.1", "localhost", "::1", ""):
             with self.subTest(host=host), self.assertRaises(ValueError):
                 check_bind_address(host)
+
+
+class Lines(unittest.TestCase):
+    def test_one_address_cannot_take_every_line(self):
+        class Quiet(BaseRequestHandler):
+            guests = Guests()
+
+            def handle(self):
+                self.request.recv(1)
+
+        class Plain(Server):   # the count comes before TLS
+            def get_request(self):
+                return self.socket.accept()
+
+            def finish_request(self, request, client_address):
+                Quiet(request, client_address, self)
+
+            def service_actions(self):
+                pass
+        server = Plain(("127.0.0.1", 0), Quiet, None)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+
+        def line():
+            one = socket.create_connection(server.server_address, timeout=5)
+            self.addCleanup(one.close)
+            return one
+
+        def count(want):
+            end = time.monotonic() + 5
+            while sum(server.guests.lines.values()) != want and time.monotonic() < end:
+                time.sleep(0.01)
+            self.assertEqual(sum(server.guests.lines.values()), want)
+        held = [line() for _ in range(LINES_EACH)]
+        count(LINES_EACH)
+        self.assertEqual(line().recv(1), b"", "one more is closed at once")
+        held.pop().close()
+        count(LINES_EACH - 1)
+        held.append(line())
+        count(LINES_EACH)
+        for one in held:
+            one.close()
+        count(0)
+        self.assertEqual(server.guests.lines, {})
+
+    def test_the_limit_of_files(self):
+        child = ("import resource, sys\nfrom kovan_app.http import more_files\n"
+                 "soft, hard = (int(n) for n in sys.argv[1:])\nresource.setrlimit(resource.RLIMIT_NOFILE, (soft, hard))\n"
+                 "more_files()\nprint(*resource.getrlimit(resource.RLIMIT_NOFILE))\n")
+        for soft, hard, then in ((256, 2048, 1024), (256, 512, 512), (1024, 1024, 1024), (1500, 2048, 1500)):
+            with self.subTest(soft=soft, hard=hard):
+                done = subprocess.run([sys.executable, "-B", "-c", child, str(soft), str(hard)], env={"PATH": "/usr/bin:/bin",
+                                      "PYTHONPATH": str(ROOT / "server")}, capture_output=True, text=True, timeout=30, check=False)
+                self.assertEqual(done.stdout.split(), [str(then), str(hard)], done.stderr)
 
 
 ABSENT = "192.0.2.123"   # TEST-NET-1 (RFC 5737): never configured on a computer
@@ -411,6 +507,7 @@ class PairCtrlCBeforeTheLoop(unittest.TestCase):
         store = Store(tmp / "state")
         (tmp / "state" / "endpoint.json").write_text(json.dumps(
             {"host": "127.0.0.1", "port": 45000, "name": "fixture", "fingerprint": "0" * 64}))
+        self.addCleanup(OneServer(tmp / "state").leave)   # a server runs
         master, slave = pty.openpty()
         self.addCleanup(os.close, master)
         try:
@@ -429,6 +526,79 @@ class PairCtrlCBeforeTheLoop(unittest.TestCase):
 
     def test_as_the_wait_loop_is_entered(self):
         self.interrupt_at("confirm_phone", "call")
+
+
+class PairNeedsRoom(unittest.TestCase):
+    """Seen on a new Ubuntu: a window of 80 x 24 showed the lower half of the code, and nothing said so."""
+
+    def pair(self, columns, lines, server=True):
+        tmp = short_tmp("kapw-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        self.store = Store(tmp / "state")
+        (tmp / "state" / "endpoint.json").write_text(json.dumps(
+            {"host": "192.168.0.20", "port": 8765, "name": "Çalışma Odası", "fingerprint": "ab" * 32}))
+        if server:
+            self.addCleanup(OneServer(tmp / "state").leave)
+        self.master, slave = pty.openpty()
+        self.addCleanup(os.close, self.master)
+        self.size(columns, lines)
+        proc = subprocess.Popen([sys.executable, "-B", str(ROOT / "server" / "kovan-app"), "--state-dir", str(tmp / "state"), "pair"],
+                                stdin=slave, stdout=slave, stderr=slave, close_fds=True, env={"PATH": "/usr/bin:/bin", "HOME": str(tmp)})
+        os.close(slave)
+        self.addCleanup(proc.wait, 10)
+        self.addCleanup(lambda: proc.poll() is None and proc.kill())
+        return proc
+
+    def size(self, columns, lines):
+        fcntl.ioctl(self.master, termios.TIOCSWINSZ, struct.pack("HHHH", lines, columns, 0, 0))
+
+    def read(self, text, seconds=20):
+        """What the terminal shows up to this text. Decoded as a whole: a letter may come in two pieces."""
+        out, end = b"", time.monotonic() + seconds
+        while text.encode() not in out and time.monotonic() < end:
+            if select.select([self.master], [], [], 0.2)[0]:
+                try:
+                    out += os.read(self.master, 65536)
+                except OSError:   # the program has ended, on Linux
+                    break
+        self.assertIn(text, out.decode(errors="replace"))
+        return out.decode()
+
+    def test_it_says_how_large_and_draws_it_when_it_fits(self):
+        proc = self.pair(80, 24)
+        said = self.read("Now 80 x 24")
+        width, height = map(int, re.search(r"Make it (\d+) wide and (\d+) high", said).groups())
+        self.assertNotIn("\u2580", said, "no half of a code")
+        self.assertEqual(self.store._read()["codes"], [], "its minutes have not begun")
+        self.size(80, height - 1)
+        self.assertNotIn("\u2580", self.read(f"Now 80 x {height - 1}"))
+        self.size(80, height)
+        shown = self.read("Waiting for the phone... (Ctrl-C cancels)\r\n")
+        shown = re.sub(r"\x1b\[[0-9;]*[mK]", "", shown[shown.index("\x1b[97;"):])
+        rows = re.split("\r+\n", shown)   # macOS writes the end of a line twice when its terminal is full
+        self.assertEqual({len(r) for r in rows if "\u2580" in r}, {width})
+        self.assertLessEqual(sum(max(1, -(-len(r) // 80)) for r in rows), height, "all of it stands in the window at once")
+        self.assertEqual(len(self.store._read()["codes"]), 1)
+        proc.send_signal(signal.SIGINT)
+        self.read("the code no longer works")
+
+    def test_ctrl_c_while_it_waits_for_room(self):
+        proc = self.pair(80, 24)
+        self.read("Now 80 x 24")
+        proc.send_signal(signal.SIGINT)
+        self.read("pairing cancelled")
+        self.assertEqual((proc.wait(10), self.store._read()["codes"]), (130, []))
+
+    def test_a_window_that_does_not_say_its_size(self):
+        self.pair(0, 0)
+        self.assertNotIn("too small", self.read("Waiting for the phone"))
+
+    def test_no_server_no_code(self):
+        """endpoint.json stays when a server ends: the code would lead the phone to nobody."""
+        proc = self.pair(120, 60, server=False)
+        said = self.read("leave it open")
+        self.assertNotIn("\u2580", said)
+        self.assertEqual((proc.wait(10), self.store._read()["codes"]), (2, []))
 
 
 class NameFitsTheQr(unittest.TestCase):
@@ -746,7 +916,7 @@ class LiveServer(LiveBase):
     def test_bad_parameters_are_refused_before_kovan_runs(self):
         token, _, _ = self.pair()
         self.kovan.calls.clear()
-        for path in ("/v1/preview?session=demo&pane=0", "/v1/preview?session=-x&pane=%250",
+        for path in ("/v1/preview?session=demo&pane=0", "/v1/preview?session=x%1b&pane=%250", "/v1/preview?session=&pane=%250",
                      "/v1/preview?session=demo&pane=%250&lines=501", "/v1/preview?session=demo&pane=%250&lines=x",
                      "/v1/preview?session=demo&pane=%250;send-keys", "/v1/flow?project=a%20b", "/v1/flow"):
             with self.subTest(path=path):
@@ -871,7 +1041,7 @@ class LiveScreen(LiveBase):
 
     def test_bad_parameters_run_nothing(self):
         token, _, _ = self.pair()
-        for query in ("session=-x&pane=%251", "session=demo&pane=1", "session=demo&pane=%251&since=xyz",
+        for query in ("session=x%1b&pane=%251", f"session={'x' * 257}&pane=%251", "session=demo&pane=1", "session=demo&pane=%251&since=xyz",
                       "session=demo&pane=%251&wait=-1", "session=demo&pane=%251&history=no", "session=demo&pane=%251&wait=99999999"):
             self.assertEqual(self.request("GET", f"/v1/screen?{query}", token=token)[0], 400, query)
 

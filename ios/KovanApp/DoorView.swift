@@ -5,6 +5,10 @@ import SwiftUI
 /// What a person sees while the door is closed: the queen sleeps, and one button wakes her.
 struct DoorView: View {
     let isAsking: Bool
+    /// The queen alone, for the app switcher. She lies where she lies in the door, so nothing jumps when it closes.
+    var isCover = false
+    /// The phone keeps its pairings back: words, and no button.
+    var isLate = false
     /// The way in of this phone: "faceid", "touchid" or "lock.open".
     var sign = Owner.sign
     let open: () -> Void
@@ -29,20 +33,25 @@ struct DoorView: View {
             .frame(maxWidth: 300, maxHeight: 300)
             .accessibilityHidden(true)
             VStack(spacing: 10) {
-                Text("The hive is closed")
+                (isLate ? Text("One moment") : Text("The hive is closed"))
                     .font(.system(.title, design: .rounded).weight(.bold))
                     .foregroundStyle(Theme.textPrimary)
                     .accessibilityAddTraits(.isHeader)
-                Text("Your agents go on working. Open it to see them and to write.")
+                (isLate ? Text("The phone does not give out its pairing yet. Hive-Z asks again each second.")
+                    : Text("Your agents go on working. Open it to see them and to write."))
                     .font(.body)
                     .foregroundStyle(Theme.textSecondary)
             }
             .multilineTextAlignment(.center)
             .padding(.top, 28)
+            .opacity(isCover && !isLate ? 0 : 1)
+            .accessibilityHidden(isCover && !isLate)
             Spacer(minLength: 24)
             Button(action: open) { Label("Open the hive", systemImage: sign) }
                 .buttonStyle(HoneyButtonStyle())
-                .disabled(isAsking)
+                .disabled(isAsking || isCover)
+                .opacity(isCover ? 0 : 1)
+                .accessibilityHidden(isCover)
         }
         .padding(.horizontal, 28)
         .padding(.bottom, 24)
@@ -67,7 +76,13 @@ enum Owner {
         }
     }
 
-    static func isThere() async -> Bool {
+    /// Without a passcode there is nobody to ask. The door lets such a phone in; what needs the owner's yes does not take it for one.
+    static var hasPasscode: Bool {
+        var problem: NSError?
+        return LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: &problem) || problem?.domain != LAErrorDomain || problem?.code != LAError.Code.passcodeNotSet.rawValue
+    }
+
+    static func isThere(for reason: String = String(localized: "Hive-Z opens only for you.")) async -> Bool {
         let context = LAContext()
         var problem: NSError?
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &problem) else {
@@ -75,6 +90,6 @@ enum Owner {
             // phone from asking is no yes; the door stays closed and the person can ask again.
             return problem?.domain == LAErrorDomain && problem?.code == LAError.Code.passcodeNotSet.rawValue
         }
-        return (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: String(localized: "Hive-Z opens only for you."))) ?? false
+        return (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) ?? false
     }
 }

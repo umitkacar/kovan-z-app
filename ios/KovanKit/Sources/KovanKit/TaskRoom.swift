@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// The page of the tasks, without a picture and without words: what is there, and the one new task that is being given.
@@ -25,6 +26,13 @@ public final class TaskRoom: ObservableObject {
     @Published public private(set) var giving = Giving.ready
     /// The project that the person sees marked for a new task. It never moves by itself, whatever the list does.
     @Published public private(set) var chosen: Project.ID?
+    /// Photos and files that go with the new task.
+    private let basket: FileBasket
+    private var link: AnyCancellable?
+    /// Files of a try whose answer was lost. An agent may be reading them, so the computer is not told to throw them away.
+    private var perhapsGiven: Set<UUID> = []
+    public var files: [FileBasket.Attachment] { basket.files }
+    public var limits: FileLimits? { basket.limits }
     /// Tasks whose end is on its way, so that nobody touches them twice.
     @Published public private(set) var leaving: Set<UUID> = []
 
@@ -33,10 +41,17 @@ public final class TaskRoom: ObservableObject {
     private let pause: Duration
     private let order = ReadOrder()
     /// The task that is being given keeps its id until the computer has spoken, also when the person asks again.
-    private var draft: (id: UUID, text: String, project: String, isDoubtful: Bool)?
+    private var draft: (id: UUID, text: String, project: String, files: [UUID], isDoubtful: Bool)?
 
-    public init(_ source: any AgentSource) { (self.source, pause) = (source, .seconds(1)) }
-    init(_ source: any AgentSource, pause: Duration) { (self.source, self.pause) = (source, pause) }
+    /// Whose tasks these are.
+    public var computer: String { source.computer }
+
+    public convenience init(_ source: any AgentSource) { self.init(source, pause: .seconds(1)) }
+    init(_ source: any AgentSource, pause: Duration) {
+        (self.source, self.pause) = (source, pause)
+        basket = FileBasket(source)
+        link = basket.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
+    }
 
     /// In the order in which a person needs them; empty groups are left out.
     public var groups: [(state: HiveTask.State, tasks: [HiveTask])] {
@@ -62,6 +77,39 @@ public final class TaskRoom: ObservableObject {
         forgetRefusal()
     }
 
+    // MARK: files of the new task
+
+    /// Asked at each opening of the page: the program on the computer may be a newer one by now.
+    public func askForFiles() async {
+        do { basket.limits = try await source.fileLimits() } catch {} // a broken line has said nothing: what was known stays
+    }
+
+    /// False: the computer would start the task without them, or takes none at all.
+    public var takesFiles: Bool { limits?.withTasks == true }
+    public var placesLeft: Int { takesFiles && giving != .sending ? max(0, (limits?.withWords ?? 0) - files.count) : 0 }
+
+    public func attach(_ data: Data, name: String, isPhoto: Bool) async {
+        forgetRefusal()
+        await basket.attach(data, name: name, isPhoto: isPhoto) { placesLeft }
+    }
+    public func retry(_ id: UUID) async { await basket.retry(id) }
+    public func canRetry(_ id: UUID) -> Bool { basket.canRetry(id) }
+
+    public func detach(_ id: UUID) async {
+        guard giving != .sending else { return }
+        forgetRefusal()
+        await basket.detach(id, forgets: !perhapsGiven.contains(id))
+    }
+
+    /// The page is closed. What was chosen for a task that was never given leaves the computer again.
+    public func leave() async {
+        guard giving != .sending else { return }
+        await basket.empty(but: perhapsGiven)
+    }
+
+    /// Everything for the new task is there: words that can be given, and all of its files.
+    public func canGive(_ text: String) -> Bool { giving != .sending && Self.canGive(text) && basket.isWhole }
+
     public func refresh() async {
         let ticket = order.ticket()
         do {
@@ -85,22 +133,27 @@ public final class TaskRoom: ObservableObject {
     /// try after a broken line never makes a second task.
     @discardableResult
     public func give(_ text: String, in project: String) async -> Bool {
-        guard giving != .sending, Self.canGive(text) else { return false }
-        if draft?.text != text || draft?.project != project { draft = (UUID(), text, project, false) }
+        guard canGive(text) else { return false }
+        let ids = files.map(\.id)
+        if draft?.text != text || draft?.project != project || draft?.files != ids { draft = (UUID(), text, project, ids, false) }
         guard let id = draft?.id else { return false }
         giving = .sending
         var result = GiveResult.noAnswer
         for attempt in 1...Self.tries {
-            result = await source.give(text, in: project, id: id)
+            result = await source.give(text, in: project, id: id, files: ids)
             // Both are said before the computer looks the task up. About a try whose answer was lost they say nothing.
             if draft?.isDoubtful == true, result == .clock || result == .notAllowed { result = .noAnswer }
-            if result == .noAnswer { draft?.isDoubtful = true }
+            if result == .noAnswer {
+                draft?.isDoubtful = true
+                perhapsGiven.formUnion(ids)
+            }
             guard result == .noAnswer, attempt < Self.tries else { break }
             try? await Task.sleep(for: pause)
         }
         switch result {
         case .given(let task):
             (draft, giving) = (nil, .ready)
+            basket.take()
             if !tasks.contains(where: { $0.id == task.id }) { tasks.insert(task, at: 0) }
             await refresh()
             return true
@@ -109,10 +162,13 @@ public final class TaskRoom: ObservableObject {
             await refresh()
             if tasks.contains(where: { $0.id == id }) {
                 (draft, giving) = (nil, .ready)
+                basket.take()
                 return true
             }
             giving = .unsure
-        default: giving = .failed(result)
+        default:
+            if result == .noFile { basket.lose() }
+            giving = .failed(result)
         }
         return false
     }

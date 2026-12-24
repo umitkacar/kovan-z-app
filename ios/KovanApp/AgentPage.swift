@@ -12,6 +12,8 @@ struct AgentPage: View {
     @Environment(\.verticalSizeClass) private var height
     @Environment(\.dismiss) private var dismiss
     let target: HiveTarget
+    /// Beside the hive there is no way back: the place at the right becomes free.
+    var close: (() -> Void)?
     /// The first agent that was certain here. Nobody else ever takes her place on this page.
     @State private var opened: AgentID?
     /// She is an agent and no other program. It decides the words, not the rights.
@@ -21,10 +23,13 @@ struct AgentPage: View {
     @State private var side = Side.terminal
     @State private var hasNoTerminal = false
     @State private var searches = false
+    @StateObject private var ending = Ending()
+    @State private var closes = false
+    @State private var readsChanges = false
 
     /// Whoever is in that pane now.
     private var pane: Pane? {
-        model.sessions.first { $0.session == target.session }?.panes.first { $0.id == target.pane }
+        target.pane(in: model.sessions, of: model.computer)
     }
 
     private var place: OpenedPane? { opened.map { OpenedPane($0, in: pane, isShell: isShell) } }
@@ -39,19 +44,20 @@ struct AgentPage: View {
 
     var body: some View {
         // On its side the phone has few rows, and the terminal gets them all.
-        TerminalEdge(isOn: isTerminalOnItsSide, name: target.title, pane: shown, back: { dismiss() }) { content }
+        TerminalEdge(isOn: isTerminalOnItsSide, name: target.title, pane: shown, back: { leave() }) { content }
             .toolbar(isTerminalOnItsSide ? .hidden : .automatic, for: .navigationBar)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) { AgentTitle(name: target.title, pane: shown) }
-                if opened != nil {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { searches = true } label: { Image(systemName: "magnifyingglass") }.accessibilityLabel("Search")
-                    }
-                }
-            }
+            .toolbar { bar }
             .sheet(isPresented: $searches) {
                 if let opened, let source = model.source { SearchPage(agent: opened, name: target.title, source: source, side: side) }
+            }
+            .sheet(isPresented: $readsChanges) {
+                if let opened, let source = model.source { ChangesView(source: source, agent: opened) }
+            }
+            .sheet(isPresented: $closes, onDismiss: { if ending.phase == .over { leave() } else { ending.keep() } }) { endCard }
+            .whenLeft { closes = false }
+            .onChange(of: model.readingAsked) { _, asked in
+                if let now = hers?.reach { ending.show(now.moment, asked: asked) }
             }
             .onChange(of: side) { Sounds.shared.touch() }
             .task {
@@ -62,6 +68,40 @@ struct AgentPage: View {
                 guard let reach, reach.agent.process != nil, opened == nil else { return }
                 open(reach.agent)
             }
+    }
+
+    private func leave() { if let close { close() } else { dismiss() } }
+
+    @ViewBuilder private var endCard: some View {
+        if let opened, let source = model.source {
+            EndCard(ending: ending, name: target.title, place: target.session, pane: hers, agent: opened, source: source) {
+                side = .terminal
+                closes = false
+            }
+        }
+    }
+
+    @ToolbarContentBuilder private var bar: some ToolbarContent {
+        ToolbarItem(placement: .principal) { AgentTitle(name: target.title, pane: shown) }
+        if opened != nil {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { searches = true } label: { Image(systemName: "magnifyingglass") }.accessibilityLabel("Search")
+            }
+            if isAgent, let reach = hers?.reach {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button { readsChanges = true } label: { Label("Changes in this folder", systemImage: "plus.forwardslash.minus") }
+                        // Here alone, never in a list: whoever closes her stands on her page.
+                        if reach.closes, let moment = reach.moment {
+                            Button(role: .destructive) {
+                                ending.ask(moment)
+                                closes = true
+                            } label: { Label("Close this agent", systemImage: "xmark.circle") }
+                        }
+                    } label: { Label("More", systemImage: "ellipsis") }
+                }
+            }
+        }
     }
 
     private var isTerminalOnItsSide: Bool { height == .compact && side == .terminal && !hasNoTerminal }
@@ -76,6 +116,7 @@ struct AgentPage: View {
         if let opened, let source = model.source {
             VStack(spacing: 0) {
                 if !isTerminalOnItsSide {
+                    ComputerLine().padding(.top, 4).padding(.horizontal, 16)
                     Picker("View", selection: $side) {
                         Text("Terminal").tag(Side.terminal)
                         Text("Talk").tag(Side.talk)
@@ -87,7 +128,7 @@ struct AgentPage: View {
                 // Without her `reach` is nil: nothing can be sent, what was read stays.
                 // The talk stays behind the terminal: a message that waits for her still goes.
                 ZStack {
-                    TalkScreen(agent: opened, name: target.title, pane: hers, reach: hers?.reach, source: source, front: side == .talk) {
+                    TalkScreen(agent: opened, name: target.title, pane: hers, reach: hers?.reach, left: model.readingAsked, source: source, front: side == .talk) {
                         side = .terminal
                     }
                     .opacity(side == .talk ? 1 : 0)
@@ -151,6 +192,9 @@ struct AgentTitle: View {
                     .foregroundStyle(Theme.color(look?.tone ?? .gray))
             }
         }
+        // A bar does not grow with the letters: larger ones would leave one of her name.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .accessibilityShowsLargeContentViewer { Text(verbatim: name) }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }

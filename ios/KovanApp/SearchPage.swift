@@ -68,18 +68,13 @@ struct SearchPage: View {
         talk = .reading
         defer { goesOn = false }
         do {
-            var page = try await source.talk(with: agent, .latest)
-            let record = page.source
-            var items = page.items
-            show(items, more: page.more)
-            while page.more, items.count < Self.most, let first = items.first, !Task.isCancelled {
-                goesOn = true
-                page = try await source.talk(with: agent, .older(before: first.id))
-                guard page.source == record, !page.items.isEmpty else { break }
-                items = page.items + items
-            }
+            let latest = try await source.talk(with: agent, .latest)
+            show(latest.items, more: latest.more)
+            guard latest.more else { return }
+            goesOn = true
             // Once and not page by page: whoever reads already is moved one time at most.
-            if goesOn, !Task.isCancelled { show(items, more: page.more) }
+            let all = try await source.everything(before: latest, with: agent, most: Self.most)
+            if !Task.isCancelled { show(all.items, more: all.more) }
         } catch is TalkError {
             if lines(.talk) == nil { talk = Phase.none }
         } catch {
@@ -137,6 +132,7 @@ struct SearchPage: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Ink.text.opacity(0.7)).accessibilityHidden(true)
                 TextField(text: $query, prompt: Text("Search").foregroundColor(Ink.text.opacity(0.6))) { Text("Search") }
+                    .accessibilityLabel(Text("Search"))
                     .focused($typing)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
@@ -199,7 +195,7 @@ struct SearchPage: View {
         case .broken:
             VStack(spacing: 12) {
                 note(Text("The computer does not answer"), "wifi.exclamationmark")
-                Button("Try again") { tries += 1 }.foregroundStyle(Ink.cursor).frame(minHeight: 44)
+                Button { tries += 1 } label: { Text("Try again").fingertip() }.foregroundStyle(Ink.cursor)
             }
         }
     }

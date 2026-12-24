@@ -21,18 +21,25 @@ import time
 from pathlib import Path
 
 from . import say, talk
+from .files import Files, NoFile
+from .kovan import KovanError, is_claude_code
 from .screen import PaneGone, Screen
 from .terminal import Ended
 
 KEPT = 200
 OPEN_MAX = 50              # tasks that are not finished
 AT_WORK_MAX = 3            # agents that tasks have started and that have one now: a turn costs money
-STARTED_MAX = 8            # and with those that only rest
+STARTED_MAX = 8            # and with those that only rest, or that a phone has started without a task
+BEGINNING_MS = 10_000
+OPENED_KEPT = 200          # whose ids are remembered
+NAMED_S = 3.0              # so long a new agent may take to be named in the answer
 LATE_MS = 24 * 3_600_000   # a sentence of yesterday starts no work
 RESULT_MAX = 2_000
 PACE_S = 1.5
 LOG_END = 400_000
 KNOWN_S = 20.0
+SETTLED_MS = 1_000         # so long she rests before what stands last in her record is taken for her last words
+SILENT_MS = 5_000          # and before a turn is over in which no words stand last
 TEMPORARY = ("/tmp/", "/private/", "/var/", "/dev/", "/proc/")
 OPEN = ("waiting", "typing", "working", "needs_you")
 # Modes in which Claude Code asks before she changes something, and rules that take the question away for a whole tool.
@@ -48,6 +55,10 @@ MANAGED = (Path("/Library/Application Support/ClaudeCode"), Path("/etc/claude-co
 
 class NoProject(Exception):
     pass
+
+
+class NoClaude(Exception):
+    """The host has not found a Claude Code, so nothing was started and nothing will be."""
 
 
 class Begun(Exception):
@@ -169,12 +180,28 @@ class Book:
             return True
 
 
+def last_ms(note: dict) -> int:
+    """When something last happened to her. A turn of some milliseconds ends without a new time of her status: then only the
+    time at which the text came says that there was one."""
+    return max((note[k] for k in ("statusUpdatedAt", "promptedAt") if type(note.get(k)) is int), default=-1)
+
+
+def running(data: dict, server: str, there: set[str], now_ms: int) -> int:
+    """How many agents that a task or a phone has started still run, with those that are being started in this moment."""
+    data["started"] = [one for one in data["started"] if one["server"] == server and one["pane"] in there]
+    return len(data["started"]) + sum(one["server"] == server and (one["pane"] in there or (
+        one["pane"] is None and now_ms - one["at_ms"] < BEGINNING_MS)) for one in data.get("opened", []))
+
+
 class Tasks:
-    def __init__(self, folder: Path, clock, kovan, store, turns: say.Turns):
+    def __init__(self, folder: Path, clock, kovan, store, turns: say.Turns, files: Files):
         self.book, self.clock, self.kovan, self.store, self.turns = Book(folder, clock), clock, kovan, store, turns
         self.wake, self.over = threading.Event(), threading.Event()
         self.known: tuple[float, dict[str, int]] = (-1e9, {})
+        self.first = threading.Lock()   # KOVAN is begun once, however many ask in the same moment
         self.claude = shutil.which("claude")
+        self.files = files
+        files.waited = self._files_that_wait
 
     # What a phone asks
 
@@ -195,25 +222,131 @@ class Tasks:
     def listed(self, project: str | None) -> list[dict]:
         return [told(t) for t in reversed(self.book.tasks()) if project in (None, project_id(t["folder"]))]
 
-    def add(self, phone: str, id: str, project: str, text: str, agent: dict | None) -> dict:
+    def _files_that_wait(self) -> set[tuple[str, str]]:
+        return {(t["phone"], id) for t in self.book.tasks() if t["state"] in ("waiting", "typing") for id in t.get("files", [])}
+
+    def add(self, phone: str, id: str, project: str, text: str, agent: dict | None, files: list[str] = ()) -> dict:
         folder = next((path for path in self.folders() if project_id(path) == project), None)
         if folder is None or not is_project(folder):
             raise NoProject
-        now = self.clock()
+        now, given = self.clock(), (phone, folder, text, agent, list(files))
+
+        def same(all: list[dict]) -> dict | None:
+            one = next((t for t in all if t["id"] == id), None)
+            if one and (one["phone"], one["folder"], one["text"], one["wanted"], one.get("files", [])) != given:
+                raise ValueError("the same id for another task")
+            return told(one) if one else None
+        # The same id again is the same task, also when its files have gone meanwhile.
+        if there := same(self.book.tasks()):
+            return there
+        if agent is None and self.claude is None:
+            raise NoClaude
+        with self.files.held_for(phone, files) if files else contextlib.nullcontext():
+            its = {"files": list(files), "line": self.files.line(phone, files), "named": self.files.named(phone, files)} if files else {}
+            say.checked(typed({"text": text, **its}))
+            task = self._write_down(now, id, given, its, same)
+        self.wake.set()
+        return task
+
+    def _write_down(self, now: int, id: str, given: tuple, its: dict, same) -> dict:
+        phone, folder, text, agent, _ = given
         with self.book.open() as data:
-            same = next((t for t in data["tasks"] if t["id"] == id), None)
-            if same:
-                if (same["phone"], same["folder"], same["text"], same["wanted"]) != (phone, folder, text, agent):
-                    raise ValueError("the same id for another task")
-                return told(same)
+            if there := same(data["tasks"]):
+                return there
             if sum(t["state"] in OPEN for t in data["tasks"]) >= OPEN_MAX:
                 raise Full
             task = {"id": id, "phone": phone, "folder": folder, "text": text, "wanted": agent, "agent": agent, "pane": None,
                     "state": "waiting", "why": "busy" if agent else "starting", "made_ms": now, "since_ms": now, "typed_ms": None,
-                    "result": None, "result_cut": False}
+                    "result": None, "result_cut": False, **its}
             data["tasks"].append(task)
-        self.wake.set()
         return told(task)
+
+    def new_agent(self, phone: str, id: str, project: str) -> dict | None:
+        """A new Claude Code for the person: no task goes to her by itself. None: nobody can name her yet, or no more. The word
+        stands in the book before she is started, so a host that falls in between never starts a second one."""
+        with self.book.open() as data:
+            same = next((one for one in data.setdefault("opened", []) if (one["phone"], one["id"]) == (phone, id)), None)
+            if same and project_id(same["folder"]) != project:
+                raise ValueError("the same id for another folder")
+            if not same:
+                if self.claude is None:
+                    raise NoClaude
+                folder = next((path for path in self.folders() if project_id(path) == project), None)
+                if folder is None or not is_project(folder):
+                    raise NoProject
+                server, there = self._there()
+                if running(data, server, there, self.clock()) >= STARTED_MAX:
+                    raise Full
+                data["opened"] = [*data["opened"][-OPENED_KEPT:], {"id": id, "phone": phone, "folder": folder, "server": server,
+                                                                  "pane": None, "at_ms": self.clock()}]
+        if not same:
+            try:
+                if not server:
+                    server = self._begun()
+                    with self.book.open() as data:
+                        next(one for one in data["opened"] if (one["phone"], one["id"]) == (phone, id))["server"] = server
+                pane = self._launch(folder)
+            except (KovanError, PaneGone):   # a clear no: nobody was started, and the same id may try again
+                with self.book.open() as data:
+                    data["opened"] = [one for one in data["opened"] if (one["phone"], one["id"]) != (phone, id)]
+                raise
+            with self.book.open() as data:
+                same = next(one for one in data["opened"] if (one["phone"], one["id"]) == (phone, id))
+                same["pane"] = pane
+        with contextlib.suppress(KovanError):   # she has been started: whoever cannot name her does not say that it failed
+            return self._named(same)
+        return None
+
+    def _named(self, one: dict) -> dict | None:
+        end = time.monotonic() + NAMED_S
+        while one["pane"]:
+            row = next((row for row in self.kovan.panes() if row["pane"] == one["pane"] and row["pin_text"].startswith(f"{one['server']}.")), None)
+            if row and row["process_text"] and (row.get("agent") or is_claude_code(row["process_text"])):
+                return {"pin": row["pin_text"], "process": row["process_text"], "name": str(row.get("session", ""))}
+            if row is None or time.monotonic() > end:
+                break
+            time.sleep(0.1)
+        return None
+
+    def _there(self) -> tuple[str, set[str]]:
+        """The terminal server and its panes now, or "" and none when KOVAN has no session at all."""
+        screen = Screen(self.kovan.program, self.kovan.route())
+        for last in (False, True):
+            try:
+                return screen._run("display-message", "-p", "#{pid}.#{start_time}").strip(), \
+                    set(screen._run("list-panes", "-a", "-F", "#{pane_id}").split())
+            except PaneGone:
+                if self.kovan.empty():
+                    return "", set()
+                if last:   # the first time another wish may have begun it between the two questions
+                    raise
+        raise AssertionError("the loop answers or raises")
+
+    def _begun(self) -> str:
+        """The terminal server, begun now when there is none."""
+        with self.first:
+            if not self._there()[0]:
+                self.kovan.begin()
+            server = self._there()[0]
+        if not server:
+            raise KovanError("kovan did not start")
+        return server
+
+    def _launch(self, folder: str) -> str:
+        """A new Claude Code in the folder, in a session of her own, with her owner's settings and nothing else."""
+        screen = Screen(self.kovan.program, self.kovan.route())
+        base = "kovan-" + (re.sub(r"[^A-Za-z0-9_-]+", "-", os.path.basename(folder)).strip("-")[:30] or "task")
+        taken = set(screen._run("list-sessions", "-F", "#{session_name}").split("\n"))
+        for name in (base, *(f"{base}-{k}" for k in range(2, 1000))):
+            if name in taken:
+                continue
+            try:
+                return screen._run("new-session", "-d", "-P", "-F", "#{pane_id}", "-s", name, "-x", "120", "-y", "34",
+                                   "-c", folder, shlex.quote(self.claude)).strip()
+            except PaneGone as error:
+                if not str(error).startswith("duplicate session"):   # else somebody has taken the name since then
+                    raise
+        raise KovanError("no name is left for a new agent")
 
     def drop(self, id: str) -> None:
         """Takes back a task that nobody has begun."""
@@ -244,11 +377,13 @@ class Tasks:
         self.wake.set()
 
     def _run(self) -> None:
+        said = None
         while not self.over.is_set():
             try:
-                busy = self.look()
+                busy, said = self.look(), None
             except Exception as error:   # noqa: BLE001 - one strange task must not end them all
-                print(f"kovan-app: tasks: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
+                if said != (said := f"{type(error).__name__}: {error}"):   # once, and not for as long as a task waits
+                    print(f"kovan-app: tasks: {said}", file=sys.stderr, flush=True)
                 busy = True
             self.wake.wait(PACE_S if busy else 30)
             self.wake.clear()
@@ -287,18 +422,27 @@ class Tasks:
         agent = task["agent"] or self._find(task)
         if agent is None:
             return
-        began = []
+        began, files = [], task.get("files", [])
 
         def begin():
+            if files:
+                self.files.here(task["phone"], files)
             # Between the look and the first key: is it still wanted, and by a phone that is still on the list?
             if self.store.phone(task["phone"]) is None or not self.book.change(
                     id, waiting, state="typing", why=None, agent=agent, typed_ms=self.clock()):
                 raise say.NotReady("dropped")
             began.append(True)
         try:
-            with self.turns.of(agent["pin"], ("task", id)):
-                took = self.kovan.speaker(agent["pin"], agent["process"]).say(task["text"], begin)
+            with self.files.held_for(task["phone"], files) if files else contextlib.nullcontext(), \
+                    self.turns.of(agent["pin"], ("task", id)):
+                took = self.kovan.speaker(agent["pin"], agent["process"]).say(typed(task), begin)
             self.book.change(id, ("typing",), **({"state": "working"} if took else {"state": "unknown", "why": "uncertain"}))
+        except NoFile:
+            if self.store.phone(task["phone"]) is None:   # taken off the list in this moment, and its files with it
+                with contextlib.suppress(Begun):
+                    self.drop(id)
+            else:   # somebody has taken it out of the folder. Without it the text would be another one
+                self.book.change(id, waiting, state="unknown", why="no_file")
         except (say.NotReady, say.Busy) as not_ready:
             if not began:
                 why = "draft" if str(not_ready) == "draft" else "busy"
@@ -339,7 +483,7 @@ class Tasks:
             said = [i for i in talk.page(*talk.record(process))["items"] if i["who"] == "me"]
         except (talk.NoTalk, OSError):
             return False
-        ours = {say.mark(t["text"]) for t in self.book.tasks() if t["agent"] and t["agent"]["process"] == process}
+        ours = {say.mark(typed(t)) for t in self.book.tasks() if t["agent"] and t["agent"]["process"] == process}
         return not said or say.mark(said[-1].get("text", "")) in ours
 
     def _started(self, task: dict) -> dict | None:
@@ -361,34 +505,28 @@ class Tasks:
         return None
 
     def _start(self, task: dict) -> None:
-        """A new Claude Code in the folder, in a session of her own, with her owner's settings and nothing else."""
-        screen = Screen(self.kovan.program, self.kovan.route())
         if self.claude is None:
             self.book.change(task["id"], ("waiting",), state="unknown", why="refused")
             return
         if not is_project(task["folder"]):
             self.book.change(task["id"], ("waiting",), state="unknown", why="ended")
             return
-        server = screen._run("display-message", "-p", "#{pid}.#{start_time}").strip()
-        there = set(screen._run("list-panes", "-a", "-F", "#{pane_id}").split())
+        server, there = self._there()
         with self.book.open() as data:
-            data["started"] = [one for one in data["started"] if one["server"] == server and one["pane"] in there]
+            all = running(data, server, there, self.clock())
             at_work = {t["pane"] for t in data["tasks"] if t["state"] in OPEN and t["pane"]} | {
                 f"%{t['agent']['pin'].split('.')[4]}" for t in data["tasks"] if t["state"] in OPEN and t["agent"] and not t["wanted"]}
-            full = len(at_work) >= AT_WORK_MAX or len(data["started"]) >= STARTED_MAX
+            full = len(at_work) >= AT_WORK_MAX or all >= STARTED_MAX
         if full:
             self.book.change(task["id"], ("waiting",), why="full")
             return
-        base = "kovan-" + (re.sub(r"[^A-Za-z0-9_-]+", "-", os.path.basename(task["folder"])).strip("-")[:30] or "task")
-        names = set(screen._run("list-sessions", "-F", "#{session_name}").split("\n"))
-        name = next(n for n in (base, *(f"{base}-{k}" for k in range(2, 1000))) if n not in names)
+        server = server or self._begun()
         # In one step with the word in the book. A host that is killed just between the two leaves an agent without a task.
         with self.book.open() as data:
             mine = next((t for t in data["tasks"] if t["id"] == task["id"] and t["state"] == "waiting" and not t["pane"]), None)
             if mine is None:
                 return
-            pane = screen._run("new-session", "-d", "-P", "-F", "#{pane_id}", "-s", name, "-x", "120", "-y", "34",
-                               "-c", task["folder"], shlex.quote(self.claude)).strip()
+            pane = self._launch(task["folder"])
             mine.update(pane=pane, why="starting")
             data["started"].append({"server": server, "pane": pane})
 
@@ -400,7 +538,7 @@ class Tasks:
             note = talk.note(process)
         except Ended as end:
             if end.why in ("agent_ended", "changed"):
-                self.book.change(id, now, state="unknown", why="ended", **self._result(task))
+                self.book.change(id, now, state="unknown", why="ended", **self._result(task)[0])
             return
         except talk.NoTalk:
             return
@@ -409,22 +547,34 @@ class Tasks:
             self.book.change(id, now, state="needs_you")
         elif status == "busy":
             self.book.change(id, now, state="working")
-        elif status in say.READY and type(note.get("statusUpdatedAt")) is int and note["statusUpdatedAt"] > task["typed_ms"]:
-            self.book.change(id, now, state="done", **self._result(task))
+        elif status in say.READY and (last := last_ms(note)) > task["typed_ms"]:
+            (result, over), rests = self._result(task), self.clock() - last
+            # Her note and her record are two files, and on a busy computer the record comes later. "done" is for ever, so
+            # it waits for her last words; but not for long, since a turn can end without any.
+            if not 0 <= rests < (SETTLED_MS if over else SILENT_MS):
+                self.book.change(id, now, state="done", **result)
 
-    def _result(self, task: dict) -> dict:
-        """The last thing that she said after this text and before the next one."""
+    def _result(self, task: dict) -> tuple[dict, bool]:
+        """The last thing that she said after this text and before the next one, and whether her turn seems to end there."""
         with contextlib.suppress(talk.NoTalk, talk.Changed, OSError):
-            items = talk.page(*talk.record(task["agent"]["process"]))["items"]
-            mine = [n for n, i in enumerate(items) if i["who"] == "me" and say.mark(i.get("text", "")) == say.mark(task["text"])
+            page = talk.page(*talk.record(task["agent"]["process"]))
+            items = page["items"]
+            mine = [n for n, i in enumerate(items) if i["who"] == "me" and say.mark(i.get("text", "")) == say.mark(typed(task))
                     and i["at_ms"] >= task["typed_ms"] - 2_000]
             if mine:
                 rest = items[mine[0] + 1:]
                 end = next((n for n, i in enumerate(rest) if i["who"] == "me"), len(rest))
                 words = [i["text"] for i in rest[:end] if i.get("text")]
+                over = end < len(rest) or bool(words and rest[-1].get("text") and not page["doing"])
                 if words:
-                    return {"result": words[-1][:RESULT_MAX], "result_cut": len(words[-1]) > RESULT_MAX}
-        return {}
+                    return {"result": words[-1][:RESULT_MAX], "result_cut": len(words[-1]) > RESULT_MAX}, over
+                return {}, over
+        return {}, False
+
+
+def typed(task: dict) -> str:
+    """What she gets: the words, and before them the line that names the files."""
+    return f"{task['line']}\n{task['text']}" if task.get("line") else task["text"]
 
 
 def told(task: dict) -> dict:
@@ -432,4 +582,5 @@ def told(task: dict) -> dict:
     typing = task["state"] == "typing"
     return {"id": task["id"], "project": project_id(task["folder"]), "text": task["text"], "agent": task["agent"] or task.get("begins"),
             "state": "waiting" if typing else task["state"], "why": "busy" if typing else task["why"], "made_ms": task["made_ms"],
-            "since_ms": task["since_ms"], "result": task["result"], "result_cut": task["result_cut"]}
+            "since_ms": task["since_ms"], "result": task["result"], "result_cut": task["result_cut"],
+            **({"files": task["named"]} if task.get("named") else {})}

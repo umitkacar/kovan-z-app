@@ -6,9 +6,19 @@ import UniformTypeIdentifiers
 public struct FileLimits: Decodable, Equatable, Sendable {
     public let limits: [String: Int]
     public let withWords: Int
-    enum CodingKeys: String, CodingKey { case limits, withWords = "with_words" }
+    /// A new task takes them too. An older computer would start the task without them and not say so.
+    public let withTasks: Bool
+    enum CodingKeys: String, CodingKey { case limits, withWords = "with_words", withTasks = "with_tasks" }
 
-    public init(limits: [String: Int], withWords: Int) { (self.limits, self.withWords) = (limits, withWords) }
+    public init(limits: [String: Int], withWords: Int, withTasks: Bool = false) {
+        (self.limits, self.withWords, self.withTasks) = (limits, withWords, withTasks)
+    }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        limits = try c.decode([String: Int].self, forKey: .limits)
+        withWords = try c.decode(Int.self, forKey: .withWords)
+        withTasks = (try? c.decode(Bool.self, forKey: .withTasks)) ?? false
+    }
     /// Nil: this computer does not take the kind.
     public func largest(_ kind: FileKind) -> Int? { limits[kind.rawValue] }
 }
@@ -70,6 +80,19 @@ public enum FileForm {
         guard let target = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(target, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
         return CGImageDestinationFinalize(target) ? out as Data : nil
+    }
+
+    /// A picture to look at on the phone, with at most so many dots: a small file can say that it is as large as a wall.
+    public static func picture(_ data: Data, dots: Double = 16_000_000) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let its = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = its[kCGImagePropertyPixelWidth] as? Double, let height = its[kCGImagePropertyPixelHeight] as? Double,
+              width >= 1, height >= 1, width * height <= 200_000_000 else { return nil }
+        let longest = max(width, height) * min(1, (dots / (width * height)).squareRoot())
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(1, Int(longest)), kCGImageSourceShouldCacheImmediately: true,
+        ] as [CFString: Any] as CFDictionary)
     }
 
     /// What leaves the phone. Every picture is drawn anew, wherever it was chosen and whatever its form (an iPhone

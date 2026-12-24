@@ -9,6 +9,26 @@ import XCTest
         /// How many answers are lost on the way back, after the task was made.
         var lost = 0
         var isOld = false, isGone = false
+        /// Nil: it takes no files at all.
+        var limits: FileLimits? = FileLimits(limits: ["text": 1_000], withWords: 2, withTasks: true)
+        private(set) var kept: Set<UUID> = [], forgotten: [UUID] = [], went: [[UUID]] = []
+        private var holds = false
+        func set(limits: FileLimits?) { self.limits = limits }
+        func hold(_ now: Bool) { holds = now }
+        func loseFiles() { kept = [] }
+        func fileLimits() async throws -> FileLimits? { try check(); return limits }
+        func put(_ data: Data, name: String, id: UUID) async -> PutResult {
+            while holds { try? await Task.sleep(for: .milliseconds(5)) }
+            kept.insert(id)
+            return .there(SentFile(id: id, name: name, kind: .text))
+        }
+        func forgetFile(_ id: UUID) async { forgotten.append(id); kept.remove(id) }
+        func give(_ text: String, in project: String, id: UUID, files: [UUID]) async -> GiveResult {
+            // As the real one: the same id is the same task, also when its files have gone meanwhile.
+            guard tasks[id] != nil || files.allSatisfy(kept.contains) else { calls.append(id); return .noFile }
+            went.append(files)
+            return await give(text, in: project, id: id)
+        }
         private var refusal: GiveResult?
         func refuse(_ result: GiveResult?) { refusal = result }
         var folders = [Project(id: "p", name: "garden", place: "~/work/garden", agents: 1, last: nil, asks: true)]
@@ -180,5 +200,116 @@ import XCTest
         await room.refresh()
         XCTAssertEqual(room.phase, .oldHost)
         XCTAssertTrue(room.tasks.isEmpty)
+    }
+
+    // MARK: files with a task
+
+    private func roomWithFiles(_ names: String...) async -> (Desk, TaskRoom) {
+        let desk = Desk(), room = TaskRoom(desk, pause: .zero)
+        await room.askForFiles()
+        for name in names { await room.attach(Data(name.utf8), name: name, isPhoto: false) }
+        return (desk, room)
+    }
+
+    func testFilesGoWithTheTaskAndOnlyWithThisOne() async {
+        let (desk, room) = await roomWithFiles("a.txt", "b.txt", "c.txt")
+        XCTAssertEqual(room.files.map(\.name), ["a.txt", "b.txt"], "no more than the computer takes")
+        let ids = room.files.map(\.id)
+        let isThere = await room.give("build it", in: "p")
+        XCTAssertTrue(isThere)
+        XCTAssertTrue(room.files.isEmpty)
+        await room.leave()
+        await room.give("and now rest", in: "p")
+        let (went, forgotten) = await (desk.went, desk.forgotten)
+        XCTAssertEqual(went, [ids, []])
+        XCTAssertEqual(forgotten, [], "an agent reads them now")
+    }
+
+    /// An older computer would start the task without its files and not say so.
+    func testAComputerThatDoesNotSayItGetsNoFileWithATask() async {
+        let desk = Desk(), room = TaskRoom(desk, pause: .zero)
+        XCTAssertFalse(room.takesFiles, "nobody has said yet that files are taken")
+        for limits in [FileLimits(limits: ["text": 1_000], withWords: 4), nil] {
+            await desk.set(limits: limits)
+            await room.askForFiles()
+            XCTAssertFalse(room.takesFiles)
+            await room.attach(Data("a".utf8), name: "a.txt", isPhoto: false)
+            XCTAssertTrue(room.files.isEmpty)
+        }
+        await desk.set(limits: FileLimits(limits: ["text": 1_000], withWords: 4, withTasks: true))
+        await room.askForFiles()
+        XCTAssertTrue(room.takesFiles)
+        await desk.set(isGone: true)
+        await room.askForFiles()
+        XCTAssertTrue(room.takesFiles, "a broken line has said nothing")
+    }
+
+    func testTheTaskWaitsForItsFiles() async throws {
+        let (desk, room) = await roomWithFiles()
+        await desk.hold(true)
+        let way = Task { await room.attach(Data("a".utf8), name: "a.txt", isPhoto: false) }
+        while room.files.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertFalse(room.canGive("build it"))
+        let early = await room.give("build it", in: "p")
+        XCTAssertFalse(early)
+        let calls = await desk.calls
+        XCTAssertTrue(calls.isEmpty, "it never goes without the photo")
+        await desk.hold(false)
+        await way.value
+        XCTAssertTrue(room.canGive("build it"))
+        XCTAssertFalse(room.canGive(" "), "a file without words is no task")
+    }
+
+    func testWhoeverLeavesTakesTheFilesAlong() async {
+        let (desk, room) = await roomWithFiles("a.txt", "b.txt")
+        let ids = room.files.map(\.id)
+        await room.detach(ids[0])
+        await room.leave()
+        let forgotten = await desk.forgotten
+        XCTAssertEqual(forgotten, ids)
+        XCTAssertTrue(room.files.isEmpty)
+    }
+
+    /// The answer was lost: the task may be there, and an agent may be reading the file.
+    func testAFileOfADoubtfulTaskIsNotThrownAway() async {
+        let (desk, room) = await roomWithFiles("a.txt", "b.txt")
+        let ids = room.files.map(\.id)
+        await desk.set(isGone: true)
+        let first = await room.give("build it", in: "p")
+        XCTAssertFalse(first)
+        XCTAssertEqual(room.giving, .unsure)
+        await room.detach(ids[0])
+        await room.leave()
+        let forgotten = await desk.forgotten
+        XCTAssertEqual(forgotten, [])
+    }
+
+    func testOtherFilesAreAnotherTask() async {
+        let (desk, room) = await roomWithFiles("a.txt")
+        await desk.set(isGone: true)
+        await room.give("build it", in: "p")
+        await room.give("build it", in: "p")
+        await desk.set()
+        await room.attach(Data("b".utf8), name: "b.txt", isPhoto: false)
+        await room.give("build it", in: "p")
+        let calls = await desk.calls
+        XCTAssertEqual(calls.count, 7)
+        XCTAssertEqual(Set(calls.prefix(6)).count, 1)
+        XCTAssertNotEqual(calls[0], calls[6], "the computer refuses the same id with other files")
+    }
+
+    func testAFileThatIsGoneStartsNothingAndIsChosenAnew() async {
+        let (desk, room) = await roomWithFiles("a.txt")
+        await desk.loseFiles()
+        let isThere = await room.give("build it", in: "p")
+        XCTAssertFalse(isThere)
+        XCTAssertEqual(room.giving, .failed(.noFile))
+        XCTAssertEqual(room.files.map(\.state), [.lost])
+        XCTAssertFalse(room.canGive("build it"), "never by accident without it")
+        await room.detach(room.files[0].id)
+        XCTAssertEqual(room.giving, .ready)
+        await room.attach(Data("a".utf8), name: "a.txt", isPhoto: false)
+        let again = await room.give("build it", in: "p")
+        XCTAssertTrue(again)
     }
 }

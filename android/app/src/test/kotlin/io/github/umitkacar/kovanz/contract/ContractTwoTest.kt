@@ -485,9 +485,9 @@ class ContractTwoTest {
 
     /** A new file of the contract fails here until this app reads it. */
     @Test fun noFileOfTheContractIsLeftOut() {
-        val read = refusals.keys + setOf("agents", "answer", "file", "file-limits", "lines", "pair-claim", "pair-paired", "projects", "say", "say-files", "signature", "stop", "talk", "talk-files", "task-drop", "task-new", "tasks", "terminal")
+        val read = refusals.keys + setOf("agent-close", "agent-new", "agents", "alert", "alerts", "answer", "change", "changes", "check", "commands", "file", "file-limits", "given", "happened", "introduce", "lines", "machines", "no-change", "no-claude", "no-repository", "not-introduced", "pair-claim", "pair-paired", "projects", "say", "say-files", "signature", "stop", "talk", "talk-files", "task-drop", "task-files", "task-new", "tasks", "terminal", "too-slow")
         assertEquals(folder.listFiles()!!.map { it.nameWithoutExtension }.toSet(), read)
-        assertEquals(39, read.size)
+        assertEquals(57, read.size)
     }
 
     private companion object {

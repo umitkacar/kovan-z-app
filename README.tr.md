@@ -84,7 +84,7 @@ Bir arının dansı okuduğu gibi, siz de kovanı tek bakışta okursunuz.
 ## Yalnız sizin
 
 - **Arada kimse yok.** Telefon, Wi-Fi ya da Tailscale üzerinden kendi bilgisayarınızla konuşur. Hesap yok, bize ait bir sunucu yok, izleme yok. [Gizlilik](docs/privacy.md#gizlilik)
-- **Siz onaylamadan kimse eşleşemez.** Kod bir kez ve beş dakika geçerlidir. Bir telefon okuyup yazmadan önce bilgisayar size sorar.
+- **Siz onaylamadan kimse eşleşemez.** Kod bir kez ve beş dakika geçerlidir. Bir telefon okuyup yazmadan önce bilgisayar size sorar. Bir bilgisayarınız telefonu [ötekine](docs/tr/start.md#i̇kinci-bilgisayar-kod-okutmadan) ancak onun adını bir dosyaya kendiniz yazdıysanız götürebilir; telefon da Face ID ya da kendi parolasını sorar.
 - **Telefonunuz mu kayboldu?** Tek komut erişimini keser.
 
 ## Bilmeniz iyi olur
@@ -95,6 +95,6 @@ Bir arının dansı okuduğu gibi, siz de kovanı tek bakışta okursunuz.
 ## Devamı
 
 - [Başlangıç](docs/tr/start.md) · [Sorun giderme](docs/tr/troubleshooting.md) · [Gizlilik](docs/privacy.md#gizlilik)
-- İngilizce: [sunucuyu açık tutmak](docs/run-on-mac.md) · [eşleştirme nasıl çalışır](docs/pairing.md) · [geliştiriciler için](docs/develop.md)
+- İngilizce: sunucuyu açık tutmak, [Mac'te](docs/run-on-mac.md) ve [Linux'ta](docs/run-on-linux.md) · [eşleştirme nasıl çalışır](docs/pairing.md) · [geliştiriciler için](docs/develop.md)
 
 Lisans: KOVAN gibi Apache-2.0.

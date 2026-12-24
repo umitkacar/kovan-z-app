@@ -17,10 +17,11 @@ struct SettingsView: View {
                 Section {
                     ComputerCard(pairing: p)
                     NavigationLink { ConnectionDetails().heardOpening() } label: { Text("Connection details") }
+                    NavigationLink { ComputersPage(others: model.others).heardOpening() } label: { LabeledContent("Computers") { Text(verbatim: "\(model.paired.count)") } }
                 }
                 .waxRows()
             }
-            if model.pairing?.canType == true {
+            if model.mayType {
                 Section {
                     Toggle("Ask who it is when Hive-Z opens", isOn: Binding(get: { asks }, set: { wanted in
                         guard !wanted else { return asks = true }
@@ -32,6 +33,7 @@ struct SettingsView: View {
                 }
                 .waxRows()
             }
+            if let alerts = model.alerts { AlertsSection(alerts: alerts) }
             Section {
                 NavigationLink { SoundPage().heardOpening() } label: {
                     LabeledContent("Music and sounds", value: hasMusic ? song.title : String(localized: "No music", comment: "Settings, beside Music and sounds"))
@@ -74,6 +76,22 @@ struct SettingsView: View {
     }
 }
 
+/// Only where the computer can send some.
+private struct AlertsSection: View {
+    @ObservedObject var alerts: AlertSwitch
+
+    var body: some View {
+        if alerts.isOffered {
+            Section {
+                NavigationLink { AlertsPage(alerts: alerts).heardOpening() } label: {
+                    LabeledContent("Alerts", value: alerts.isWanted ? String(localized: "On", comment: "Settings, beside Alerts") : String(localized: "Off", comment: "Settings, beside Alerts"))
+                }
+            }
+            .waxRows()
+        }
+    }
+}
+
 /// The computer this phone belongs to: awake or asleep, seen when, and what the phone may do there.
 private struct ComputerCard: View {
     @EnvironmentObject var model: AppModel
@@ -87,7 +105,7 @@ private struct ComputerCard: View {
                 .frame(width: 84, height: 84)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: clean(pairing.name))
+                Text(verbatim: model.names[pairing.computer] ?? clean(pairing.name))
                     .font(.system(.title3, design: .rounded).weight(.bold))
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(2)
@@ -127,13 +145,18 @@ struct ConnectionDetails: View {
                             LabeledContent("Way") { way.kind.words.foregroundStyle(Theme.textSecondary) }
                         }
                         LabeledContent("Certificate") {
-                            Text(verbatim: p.fp.prefix(16) + "…").font(.caption.monospaced())
+                            Text(verbatim: Fingerprint.beginning(p.fp) + " …").font(.caption.monospaced())
                         }
                         LabeledContent("Device ID", value: clean(p.deviceID))
                         LabeledContent("Connection", value: model.linkText)
                         if let t = model.lastGood {
                             LabeledContent("Last reading", value: t.momentText(.standard))
                         }
+                    }
+                    Section {
+                        NavigationLink { ConnectionCheckPage().heardOpening() } label: { Text("Connection check") }
+                    } footer: {
+                        Text("Something does not work? It looks at each way and at the computer.")
                     }
                     Section {
                         Button("Unpair this phone", role: .destructive) { confirm = true }
@@ -147,13 +170,11 @@ struct ConnectionDetails: View {
         .hiveGround()
         .navigationTitle("Connection details")
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog("Forget the pairing on this phone?", isPresented: $confirm, titleVisibility: .visible) {
-            Button("Unpair", role: .destructive) { model.unpair() }
-        }
+        .confirmsUnpairing($confirm) { model.unpair() }
     }
 }
 
-private extension Address.Kind {
+extension Address.Kind {
     var words: Text {
         switch self {
         case .wifi: Text("Wi-Fi")
@@ -170,6 +191,7 @@ private extension AppModel {
         case .live: return String(localized: "Live", comment: "The connection to the Mac works now")
         case .unreachable: return String(localized: "Computer unreachable")
         case .failing(let t): return t
+        case .off: return String(localized: "off its list", comment: "State of the connection: the computer has taken this phone off its list")
         }
     }
 }

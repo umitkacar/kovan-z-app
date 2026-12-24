@@ -2,12 +2,6 @@ import KovanKit
 import SwiftUI
 
 /// Where a tapped cell leads: the existing pane preview.
-struct HiveTarget: Hashable {
-    let session: String
-    let pane: String
-    let title: String
-}
-
 /// Pointy-top honeycomb in offset rows. Pure geometry, shared by the cell layout and the bee layer.
 struct Honeycomb {
     let columns: Int
@@ -56,6 +50,8 @@ struct HoneycombLayout: Layout {
 
 /// One session as a comb: a cell per agent, with her own bee inside.
 struct HiveCluster: View {
+    /// Whose hive this is.
+    let computer: String
     let group: SessionGroup
     /// False while the Mac is not answering: the bees rest, because nothing on screen is news.
     var live = true
@@ -75,7 +71,7 @@ struct HiveCluster: View {
             ForEach(panes) { pane in
                 let name = clean(labels[pane.id] ?? pane.name)
                 Button {
-                    open(HiveTarget(session: group.session, pane: pane.id, title: name))
+                    open(HiveTarget(computer: computer, session: group.session, pane: pane.id, title: name))
                 } label: {
                     HiveCell(pane: pane, name: name)
                 }

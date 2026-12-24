@@ -48,12 +48,22 @@ public struct AgentReach: Equatable, Sendable, Decodable {
     public let screen: [String]
     /// The name of the turn in which she works now. Nil while she does not, and with a computer that cannot stop her.
     public let turn: String?
+    /// One word of the computer for how she stands at this moment: at rest, at work, with a question, with a program behind
+    /// her. Another word means that something has happened, also when she looks the same. The phone gives it back as it is.
+    public let moment: String?
+    /// The computer can end her from here. Only a true says so, and only with the word above: without it nobody could tell
+    /// whether she still stands as the person saw her.
+    public let closes: Bool
+    /// A program that she started runs behind her, also while she seems to rest. It ends with her.
+    public let background: Bool
+    /// Where she works, as a person writes it: "~/work/garden".
+    public let folder: String?
 
     /// Keys can go to her terminal. A message needs more: see `asks`.
     public var canType: Bool { refusal == nil && !agent.pin.isEmpty && !(agent.process ?? "").isEmpty }
 
     public init(agent: AgentID, talk: Bool, refusal: Refusal? = nil, asks: Bool = false, question: Question? = nil, screen: [String] = [],
-                turn: String? = nil) {
+                turn: String? = nil, moment: String? = nil, closes: Bool = false, background: Bool = false, folder: String? = nil) {
         self.agent = agent
         self.talk = talk
         self.refusal = refusal
@@ -61,9 +71,13 @@ public struct AgentReach: Equatable, Sendable, Decodable {
         self.question = question
         self.screen = screen
         self.turn = turn
+        self.moment = moment
+        self.closes = closes && moment != nil
+        self.background = background
+        self.folder = folder
     }
 
-    enum CodingKeys: String, CodingKey { case pin, process, talk, refusal, question, screen, turn }
+    enum CodingKeys: String, CodingKey { case pin, process, talk, refusal, question, screen, turn, closes, background, moment, folder }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -78,6 +92,10 @@ public struct AgentReach: Equatable, Sendable, Decodable {
         question = try? c.decodeIfPresent(Question.self, forKey: .question)
         screen = (try? c.decodeIfPresent([String].self, forKey: .screen)) ?? []
         turn = ((try? c.decodeIfPresent(String.self, forKey: .turn)) ?? nil).flatMap { $0.isEmpty ? nil : $0 }
+        moment = ((try? c.decodeIfPresent(String.self, forKey: .moment)) ?? nil).flatMap { $0.isEmpty ? nil : $0 }
+        closes = (try? c.decodeIfPresent(Bool.self, forKey: .closes)) == true && moment != nil
+        background = (try? c.decodeIfPresent(Bool.self, forKey: .background)) == true
+        folder = ((try? c.decodeIfPresent(String.self, forKey: .folder)) ?? nil).map(Display.clean).flatMap { $0.isEmpty ? nil : $0 }
     }
 }
 
@@ -116,6 +134,9 @@ public struct Question: Equatable, Sendable, Decodable, Identifiable {
     public let isAltered: Bool
     /// False: the computer cannot carry an answer to this question. Only the terminal can.
     public let isAnswerable: Bool
+    /// Words of the command that read as something else than they are. The computer finds them, and the card says so; it
+    /// forbids nothing.
+    public let lookAlikes: LookAlikes
     public let choices: [Choice]
     public var id: String { hash }
 
@@ -140,8 +161,8 @@ public struct Question: Equatable, Sendable, Decodable, Identifiable {
     public var open: [Choice] { !isAnswerable ? [] : canBeAllowed ? choices : choices.filter { $0.role == .deny } }
 
     public init(hash: String, title: String, detail: String? = nil, command: String? = nil, isCut: Bool = false, isAltered: Bool = false, isAnswerable: Bool = true,
-                choices: [Choice]) {
-        (self.isCut, self.isAltered, self.isAnswerable) = (isCut, isAltered, isAnswerable)
+                lookAlikes: LookAlikes = .none, choices: [Choice]) {
+        (self.isCut, self.isAltered, self.isAnswerable, self.lookAlikes) = (isCut, isAltered, isAnswerable, lookAlikes)
         self.hash = hash
         self.title = title
         self.detail = detail
@@ -149,7 +170,7 @@ public struct Question: Equatable, Sendable, Decodable, Identifiable {
         self.choices = choices
     }
 
-    enum CodingKeys: String, CodingKey { case hash, title, detail, command, choices, answerable, isAltered = "command_altered", isCut = "command_cut" }
+    enum CodingKeys: String, CodingKey { case hash, title, detail, command, choices, answerable, isAltered = "command_altered", isCut = "command_cut", lookAlikes = "look_alikes" }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -163,5 +184,6 @@ public struct Question: Equatable, Sendable, Decodable, Identifiable {
         isAltered = command != nil && (try? c.decode(Bool.self, forKey: .isAltered)) != false
         // Only a computer that says so takes an answer.
         isAnswerable = (try? c.decodeIfPresent(Bool.self, forKey: .answerable)) == true
+        lookAlikes = c.lookAlikes(.lookAlikes)
     }
 }

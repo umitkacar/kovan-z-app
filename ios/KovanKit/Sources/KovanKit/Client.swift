@@ -192,7 +192,7 @@ public final class KovanClient: @unchecked Sendable {
 
     /// The whole exchange: claim, then poll every `every` until the Mac answers or `limit` passes.
     /// `waiting` is called once, after the claim, with the code to show next to "Confirm on your computer".
-    /// With a `key` it pairs by version 2; a computer that does not know it yet is paired by version 1.
+    /// With a `key` it pairs by version 2; a computer that does not know it yet is paired by version 1, unless `goesBack` is false.
     /// While it waits for the person, a missing network is waited out, and a broken line is tried `patience` times more.
     public static func pair(
         offer: PairingOffer,
@@ -201,6 +201,7 @@ public final class KovanClient: @unchecked Sendable {
         every: Duration = .seconds(1),
         limit: Duration = .seconds(300),
         networkWait: Duration = .seconds(60),
+        goesBack: Bool = true,
         onNetworkWait: @Sendable () async -> Void = {},
         waiting: @Sendable (Claim) async -> Void = { _ in }
     ) async throws -> Pairing {
@@ -208,7 +209,7 @@ public final class KovanClient: @unchecked Sendable {
         let claimed: Claim
         do {
             claimed = try await claim(offer: offer, deviceName: deviceName, key: key?.key, networkWait: networkWait, onNetworkWait: onNetworkWait)
-        } catch KovanError.notFound where key != nil {
+        } catch KovanError.notFound where key != nil && goesBack {
             // The certificate was the paired one, so this is really an older KOVAN. The code is not used up.
             key = nil
             claimed = try await claim(offer: offer, deviceName: deviceName, networkWait: networkWait, onNetworkWait: onNetworkWait)

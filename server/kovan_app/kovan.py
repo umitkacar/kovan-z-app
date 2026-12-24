@@ -6,22 +6,26 @@ from __future__ import annotations
 import collections
 import contextlib
 import ctypes
+import hashlib
 import json
 import os
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import ask, say, talk
+from . import ask, changes, commands, say, talk
+from .alike import alikes
 from .fit import Fit
 from .screen import PaneGone, Screen, core_path
 from .terminal import Ended
 
-NAME_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,47}")   # KOVAN's name rule: 1-48, not starting with '-'; fullmatch only
+NAME_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,47}")   # KOVAN's rule for a project: 1-48, not starting with '-'; fullmatch only
+SESSION_RE = re.compile(r"[^\x00-\x1f\x7f]{1,256}")   # a session has the name that its owner gave: "bahçe", "my garden". KOVAN finds it whole
 PANE_RE = re.compile(r"%[0-9]{1,9}")
 TIMEOUT_S = 15
 VIEW_FLAGS = {"--sight", "--present", "--last"}   # what a phone needs of KOVAN's own view
@@ -32,6 +36,8 @@ OUTPUT_LIMIT = 8 * 1024 * 1024
 SESSION_UNAVAILABLE = "KOVAN could not list this session"   # the only text a phone gets for it
 
 
+# What the terminal core says when no server listens there, both sentences of it. After each start of the computer it is so.
+NOBODY = re.compile(r"no server running on |error connecting to .+ \((?:No such file or directory|Connection refused)\)$")
 PIN_RE = re.compile(r"[0-9]{1,10}\.[0-9]{1,20}(?:\.[0-9]{1,10}){4}")
 PROCESS_RE = re.compile(r"[0-9]{1,10}\.[0-9]{1,20}")
 
@@ -48,6 +54,91 @@ def is_shell(row: dict, own_view, program: str | None) -> bool:
     process = row.get("process") or {}
     return FOLLOWS in own_view and row.get("kind") == "terminal" and not row.get("agent") \
         and process.get("pid") == row["pin"]["pid"] and os.path.basename(program or "") in SHELLS
+
+
+def lives(process: str) -> bool:
+    """This very process, by its number and its start, and not one that has ended and waits for its parent."""
+    pid, started = (int(part) for part in process.split("."))
+    if ask.family(pid)[:1] != [(pid, started)]:
+        return False
+    if sys.platform == "linux":
+        with contextlib.suppress(OSError):
+            return Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[0] not in "ZX"
+        return False
+    return True
+
+
+def arrived(process: str, text: str, since_ms: int) -> bool:
+    """Whether she took a text whose field has not come back: she asks something at once, a command has opened its menu, or
+    it was the command that ends her. Her own record or note says it, never the look of her screen."""
+    try:
+        if text.startswith("/"):
+            if not lives(process):
+                return True
+            note = talk.note(process)
+            if note.get("status") == "waiting" and type(note.get("statusUpdatedAt")) is int and note["statusUpdatedAt"] >= since_ms:
+                return True
+        return any(i["who"] == "me" and i["at_ms"] >= since_ms and say.mark(i.get("text", "")) == say.mark(text)
+                   for i in talk.page(*talk.record(process))["items"])
+    except (talk.NoTalk, talk.Changed, OSError):
+        return False
+
+
+def ask_to_end(process: str) -> None:
+    """SIGTERM for this very process and no other that has got its number."""
+    pid = int(process.split(".")[0])
+    if sys.platform == "linux":   # the descriptor stays with the process, whatever becomes of the number
+        try:
+            fd = os.pidfd_open(pid)
+        except ProcessLookupError:
+            raise Ended("agent_ended") from None
+        try:
+            if not lives(process):
+                raise Ended("agent_ended")
+            signal.pidfd_send_signal(fd, signal.SIGTERM)
+        except ProcessLookupError:
+            raise Ended("agent_ended") from None
+        finally:
+            os.close(fd)
+        return
+    if not lives(process):
+        raise Ended("agent_ended")
+    with contextlib.suppress(ProcessLookupError):
+        os.kill(pid, signal.SIGTERM)
+
+
+def moment(process: str) -> str | None:
+    """What she does now, in one word that nobody has to understand: at rest, at work, with a question or beside a program of
+    hers, since when, and when somebody last wrote to her: a very short turn leaves no trace in her status. Another word means
+    that something has happened. Null: she does not say it."""
+    try:
+        said = talk.note(process)
+    except talk.NoTalk:
+        return None
+    status, since = said.get("status"), said.get("statusUpdatedAt")
+    if not isinstance(status, str) or type(since) is not int:
+        return None
+    return hashlib.sha256(f"{status} {since} {said.get('promptedAt')}".encode()).hexdigest()[:16]
+
+
+def about_her(process: str | None) -> dict:
+    """What a phone needs to close her. `background`: a program that she has started runs on beside her, and ends with her."""
+    now, said = moment(process) if process else None, {}
+    if now:
+        with contextlib.suppress(talk.NoTalk):
+            said = talk.note(process)
+    folder, home = said.get("cwd"), str(Path.home())
+    if isinstance(folder, str):
+        folder = "~" + folder[len(home):] if (folder + "/").startswith(home + "/") else folder
+    return {"closes": now is not None, "moment": now, "background": said.get("status") == "shell", "folder": folder or None}
+
+
+def is_claude_code(process: str | None) -> bool:
+    """By the note that she keeps about herself, with her number and her start. How others end nobody has measured."""
+    try:
+        return process is not None and bool(talk.note(process))
+    except talk.NoTalk:
+        return False
 
 
 def program_of(pid: int) -> str | None:
@@ -118,7 +209,50 @@ class Kovan:
         try:
             return json.loads(done.stdout)
         except ValueError:
-            raise KovanError("kovan printed no JSON") from None
+            message = done.stderr.decode("utf-8", "replace").strip().splitlines()
+            raise KovanError(message[-1][:300] if message else "kovan printed no JSON") from None
+
+    def empty(self) -> bool:
+        """Whether KOVAN has no session at all. That is no failure. Only the core's own two sentences say it; whatever else it
+        says is one."""
+        try:
+            Screen(self.program, self.route())._run("display-message", "-p", "#{pid}")
+        except PaneGone as error:
+            return NOBODY.match(str(error)) is not None
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        return False
+
+    def led_by_others(self) -> bool:
+        """KOVAN's own rule for a server that somebody else leads (its docs/architecture.md): an activity feed names it. This one
+        does not read the feed, so any feed counts."""
+        return "KOVAN_ACTIVITY_FILE" in os.environ or \
+            os.path.lexists(Path(self.program).resolve().parent.parent / "lib" / "kovan" / "activity.toml")
+
+    def begin(self) -> None:
+        """KOVAN's server and the session `main` with the owner's own shell, as `kovan start --detach` at the desk makes them. Only
+        for a person who wants an agent where nobody is. Both go on when this host ends."""
+        if self.led_by_others():
+            raise KovanError("somebody else leads this server, so none is begun from here")
+        # Without a route KOVAN takes the server of this very name and its own settings, else those of the owner's tmux.
+        route = [] if self.server == "kovan" else self.route()
+        its = {k: v for k, v in os.environ.items() if not k.startswith("KOVAN_") and k not in ("TMUX", "TMUX_PANE")}
+        try:
+            done = subprocess.run([self.program, *route, "start", "--detach", "main"], capture_output=True, timeout=TIMEOUT_S,
+                                  stdin=subprocess.DEVNULL, env=its, cwd=Path.home())
+        except (OSError, subprocess.TimeoutExpired):
+            raise KovanError("kovan did not start") from None
+        if done.returncode != 0:
+            message = done.stderr.decode("utf-8", "replace").strip().splitlines()
+            raise KovanError(message[-1][:300] if message else "kovan did not start")
+
+    def has_views(self) -> bool:
+        """Whether this KOVAN can do what a phone needs, asked of its help: without a session nothing else can be asked."""
+        try:
+            done = subprocess.run([self.program, "--help"], capture_output=True, timeout=TIMEOUT_S, stdin=subprocess.DEVNULL)
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        return b"--views" in done.stdout
 
     def version(self) -> str:
         done = subprocess.run([self.program, "--version"], capture_output=True, timeout=TIMEOUT_S,
@@ -135,7 +269,7 @@ class Kovan:
         rows = []
         for session in report.get("sessions", []) if isinstance(report, dict) else []:
             name = session.get("name") if isinstance(session, dict) else None
-            if not isinstance(name, str) or not NAME_RE.fullmatch(name):
+            if not isinstance(name, str) or not SESSION_RE.fullmatch(name):
                 continue
             row = {"session": name, "id": session.get("id"), "panes": [], "unavailable": False}
             try:
@@ -149,13 +283,13 @@ class Kovan:
         return rows
 
     def preview(self, session: str, pane: str, lines: int) -> object:
-        if not NAME_RE.fullmatch(session) or not PANE_RE.fullmatch(pane) or not 1 <= lines <= 500:
+        if not SESSION_RE.fullmatch(session) or not PANE_RE.fullmatch(pane) or not 1 <= lines <= 500:
             raise ValueError("session, pane or lines out of range")
         return self.run([*self.route(), "-t", session, "preview", pane, "--json", "--lines", str(lines)])
 
     def screen(self, session: str, pane: str, since: str, history: int | None, wait_ms: int) -> dict:
         """The pane as a live picture, with colours. See screen.py."""
-        if not NAME_RE.fullmatch(session) or not PANE_RE.fullmatch(pane) or not re.fullmatch(r"[0-9a-f]{0,64}", since) \
+        if not SESSION_RE.fullmatch(session) or not PANE_RE.fullmatch(pane) or not re.fullmatch(r"[0-9a-f]{0,64}", since) \
                 or not 0 <= wait_ms <= 60_000 or (history is not None and not 0 <= history <= 10**9):
             raise ValueError("session, pane, since, history or wait out of range")
         try:
@@ -167,10 +301,16 @@ class Kovan:
         """The sessions of contract 1 and the inbox, and for each pane what a phone can do with it (`reach`)."""
         inbox = self.inbox()
         sessions = self.sessions(inbox)
-        seen = self.run([*self.route(), "snapshot", "--views"])
+        try:
+            seen = self.run([*self.route(), "snapshot", "--views"])
+        except KovanError:
+            if self.empty():
+                return {"sessions": [], "inbox": {**inbox, "errors": [], "complete": True}}
+            raise
         rows = {f"%{p['pin']['pane']}": p for p in seen.get("panes", []) if pin_text(p.get("pin"))}
         sizes = self._sizes()
         for session in sessions:
+            session["look_alikes"] = alikes(session["session"])
             for pane in session["panes"]:
                 row, size = rows.get(pane.get("id")), sizes.get(pane.get("id"))
                 # Not in all three readings: it has just come or gone, and nobody can reach it yet.
@@ -188,23 +328,40 @@ class Kovan:
             refusal = "split"
         else:
             refusal = None
-        lines = []
+        lines, about = [], about_her(process)
         if pane.get("state") == "blocked":
             # The question as it stands there, until KOVAN can name it.
             with contextlib.suppress(KovanError, ValueError):
                 lines = self.preview(session, pane["id"], QUESTION_LINES).get("lines", [])
         return {"pin": pin_text(row["pin"]), "process": process, "refusal": refusal, "talk": has_talk(process), "question": None,
-                "turn": turn_now(process), "screen": lines, "columns": size[1], "rows": size[2]}
+                "turn": turn_now(process), "screen": lines, **about, "closes": about["closes"] and refusal is None,
+                "columns": size[1], "rows": size[2]}
 
     def panes(self) -> list[dict]:
         """Every pane with its pin and its program, for the host itself."""
-        seen = self.run([*self.route(), "snapshot", "--names"])
+        try:
+            seen = self.run([*self.route(), "snapshot", "--names"])
+        except KovanError:
+            if self.empty():
+                return []
+            raise
         return [{**row, "pane": f"%{row['pin']['pane']}", "pin_text": pin_text(row["pin"]), "process_text": process_text(row.get("process"))}
                 for row in seen.get("panes", []) if pin_text(row.get("pin"))]
 
     def reached(self, pin: str, process: str) -> None:
         """Raises Ended when this process does not run in this pane any more."""
         self._who(pin, process, typing=False)
+
+    def changes(self, pin: str, process: str, id: str | None = None) -> dict:
+        self._who(pin, process, typing=False)
+        return changes.read(process, id)
+
+    def commands(self, pin: str, process: str) -> list[dict]:
+        self._who(pin, process, typing=False)
+        try:
+            return commands.of(process)
+        except talk.NoTalk:   # not Claude Code
+            return []
 
     def talk(self, pin: str, process: str, after: str | None, before: str | None) -> dict:
         self._who(pin, process, typing=False)
@@ -234,7 +391,7 @@ class Kovan:
             except talk.NoTalk:
                 return row.get("state"), None
         return say.Speaker(lambda: self.view(pin, process), lambda: self.still(pin, process), state, lambda: screen.now(pane),
-                           lambda: talk.turn(process))
+                           lambda: talk.turn(process), lambda text, since_ms: arrived(process, text, since_ms))
 
     def _sizes(self) -> dict[str, tuple[int, int, int, int]]:
         """pane: (server, columns, rows, panes beside each other in its window; KOVAN's own sidebar does not count).
@@ -251,7 +408,12 @@ class Kovan:
 
     def _pane(self, pin: str, typing: bool = True) -> dict:
         """The pane as it is now, whoever runs in it. Ended when it is not there any more."""
-        seen = self.run([*self.route(), "snapshot", "--views"])
+        try:
+            seen = self.run([*self.route(), "snapshot", "--views"])
+        except KovanError:
+            if self.empty():
+                raise Ended("changed") from None
+            raise
         rows = [p for p in seen.get("panes", []) if pin_text(p.get("pin")) == pin]
         if not rows or rows[0].get("state") == "down":
             raise Ended("changed")
@@ -267,6 +429,10 @@ class Kovan:
         if process_text(row["process"]) != process:
             raise Ended("agent_ended")
         return row
+
+    def closes(self, pin: str, process: str) -> bool:
+        self._who(pin, process)
+        return is_claude_code(process)
 
     def shell(self, pin: str, process: str, again: bool = False) -> str | None:
         """The program of the shell that stands in front in this pane as its first program, else None. `again`: a phone had its

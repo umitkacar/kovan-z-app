@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- An archive for the store gets "production" when it is signed for it. -->
+	<key>aps-environment</key>
+	<string>development</string>
+	<key>keychain-access-groups</key>
+	<array>
+		<!-- First the app's own: whatever names no group is written there, as before, and the extension cannot read it. -->
+		<string>$(AppIdentifierPrefix)$(KOVAN_APP_ID)</string>
+		<string>$(AppIdentifierPrefix)$(KOVAN_APP_ID).alerts</string>
+	</array>
+</dict>
+</plist>

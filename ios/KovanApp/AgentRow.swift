@@ -35,6 +35,7 @@ struct AgentRow: View {
     /// In small letters behind the state: since when, or where she is.
     var note: String?
     var task: String?
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         HStack(spacing: 12) {
@@ -44,7 +45,7 @@ struct AgentRow: View {
                     Text(verbatim: name)
                         .font(.system(.body, design: .rounded).weight(.semibold))
                         .foregroundStyle(Theme.textPrimary)
-                        .lineLimit(1)
+                        .lineLimit(textSize.isAccessibilitySize ? 3 : 1)
                     if look.unseen {
                         Circle().fill(Theme.accent).frame(width: 7, height: 7).accessibilityLabel("Not seen yet")
                     }

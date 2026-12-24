@@ -120,3 +120,20 @@ public struct OldLines: Equatable, Sendable {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil).replacingOccurrences(of: "ı", with: "i")
     }
 }
+
+extension AgentSource {
+    /// This page of a talk and all that came before it, up to `most` messages. A page that brings nothing new is the end: a
+    /// computer that hands over the same one for ever would fill the search with the same lines. `more`: there is still
+    /// something that was not read.
+    public func everything(before page: TalkPage, with agent: AgentID, most: Int) async throws -> (items: [TalkItem], more: Bool) {
+        var items = page.items, more = page.more, known = Set(items.map(\.id))
+        while more, items.count < most, let first = items.first, !Task.isCancelled {
+            let older = try await talk(with: agent, .older(before: first.id))
+            guard older.source == page.source else { break }
+            let new = older.items.filter { known.insert($0.id).inserted }
+            guard !new.isEmpty else { break }
+            (items, more) = (new + items, older.more)
+        }
+        return (items, more)
+    }
+}

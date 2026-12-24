@@ -7,6 +7,12 @@ public enum Fingerprint {
         fp.count == 64 && fp.unicodeScalars.allSatisfy { ("0"..."9").contains($0) || ("a"..."f").contains($0) }
     }
 
+    /// The beginning in groups of four, to hold it beside what the computer shows. A help, and no proof.
+    public static func beginning(_ fp: String) -> String {
+        let signs = Array(fp.prefix(16))
+        return stride(from: 0, to: signs.count, by: 4).map { String(signs[$0..<min($0 + 4, signs.count)]) }.joined(separator: " ")
+    }
+
     public static func sha256Hex(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }

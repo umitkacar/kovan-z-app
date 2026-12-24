@@ -38,7 +38,15 @@ Hive-Z, the phone app for KOVAN (Kovan-Z in Turkish), shows your KOVAN sessions,
 
    If the digits on both screens match and the name is your phone, answer `y`. The app opens your sessions.
 
-Nobody can pair without that answer at the computer, and the matching digits show it is your phone that asks. A photo of the QR code alone is not enough.
+Nobody can pair by a QR code without that answer at the computer, and the matching digits show it is your phone that asks. A photo of the QR code alone is not enough.
+
+## When another computer brings the phone
+
+A computer that your phone is paired with can bring it to a second one: [how to do it](start.md#a-second-computer-without-a-code). Nobody answers `y` there. In its place stands that the first computer can run any command on the second already, since it enters it by SSH with your account, that you have written its name into a file, and that the phone asks for your face or passcode.
+
+The second computer gives out a code of its own for that, which works once, for 90 seconds, and only for a phone with a key. The phone then pairs with it directly and keeps its certificate, as always. It shows the beginning of the certificate's fingerprint, and `kovan-app devices` on the second computer shows the same signs: a help and no proof.
+
+What nothing stops: a first computer in wrong hands can name a computer of its own as the second. Whoever cannot be sure of the first scans the QR code.
 
 ## Managing phones
 
@@ -53,7 +61,7 @@ On the phone, Settings, then Unpair, forgets the computer and deletes what the p
 
 | You see | Why | Do |
 | --- | --- | --- |
-| `no Tailscale address found` | Tailscale is off on the computer. | Start Tailscale, or pass `--host` with the computer's LAN address. |
+| `no Tailscale address found` | Tailscale is off on the computer. | Start Tailscale, or add `--host lan` for your own network. |
 | `only a private IPv4 address ... is allowed` | `--host` named a public or wildcard address. | Use the Tailscale or LAN address. |
 | The app says the code expired or was refused | More than 5 minutes passed, someone answered `N`, or the code was already used. | Run `pair` again. |
 | Paired, but no sessions | `serve` reads another KOVAN server than your sessions. | Restart `serve` with the `-L`/`-S` that lists them. |

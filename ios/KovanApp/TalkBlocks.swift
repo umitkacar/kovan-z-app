@@ -5,6 +5,7 @@ import SwiftUI
 /// whole width; the person's own words are the ones in honey.
 struct TalkBlocks: View {
     let blocks: [TalkText.Block]
+    @State private var address: WebAddress?
 
     init(_ text: String) {
         blocks = TalkText.blocks(text)
@@ -20,6 +21,12 @@ struct TalkBlocks: View {
         .foregroundStyle(Theme.textPrimary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .textSelection(.enabled)
+        // A tap on an address asks. Nothing in her words leads anywhere else.
+        .environment(\.openURL, OpenURLAction { url in
+            address = WebAddress(url.absoluteString)
+            return .handled
+        })
+        .opens($address)
     }
 
     @ViewBuilder private func view(of block: TalkText.Block) -> some View {
@@ -57,6 +64,14 @@ struct TalkBlocks: View {
         for run in out.runs where run.inlinePresentationIntent?.contains(.code) == true {
             out[run.range].font = .system(.callout, design: .monospaced)
             out[run.range].backgroundColor = Theme.cellFill
+        }
+        let words = String(out.characters)
+        for (range, address) in WebAddress.all(in: words) {
+            let start = out.characters.index(out.startIndex, offsetBy: words.distance(from: words.startIndex, to: range.lowerBound))
+            let end = out.characters.index(start, offsetBy: words.distance(from: range.lowerBound, to: range.upperBound))
+            out[start..<end].link = address.url
+            out[start..<end].foregroundColor = Theme.color(.honey)
+            out[start..<end].underlineStyle = .single
         }
         return out
     }

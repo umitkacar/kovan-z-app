@@ -93,7 +93,7 @@ public enum TalkText {
     }
 
     /// Bold, italic and code inside one block. A link becomes its words and its address, both readable and
-    /// neither one a button: terminal and agent text never opens anything by itself.
+    /// neither one a button here: the app marks the address alone, and asks before it opens (WebAddress).
     ///
     /// Markdown can also hide words: a link without words, a link definition, a title, an entity such as
     /// `&#x202E;`. When one letter or digit of the source would be missing, the text is shown as it was written.

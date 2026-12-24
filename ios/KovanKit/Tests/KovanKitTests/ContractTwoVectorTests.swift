@@ -5,7 +5,7 @@ import XCTest
 
 /// tests/contract/v2: what the computer answers under contract 2, read with the types of this app.
 final class ContractTwoVectorTests: XCTestCase {
-    private func vector(_ name: String) throws -> [String: Any] {
+    static func vector(_ name: String) throws -> [String: Any] {
         var folder = URL(fileURLWithPath: #filePath)
         for _ in 0..<5 { folder.deleteLastPathComponent() }
         let data = try Data(contentsOf: folder.appendingPathComponent("tests/contract/v2/\(name).json"))
@@ -13,7 +13,7 @@ final class ContractTwoVectorTests: XCTestCase {
     }
 
     private func data(_ name: String) throws -> [String: Any] {
-        let reply = try XCTUnwrap(try vector(name)["reply"] as? [String: Any])
+        let reply = try XCTUnwrap(try Self.vector(name)["reply"] as? [String: Any])
         return try XCTUnwrap((reply["body"] as? [String: Any])?["data"] as? [String: Any])
     }
 
@@ -25,6 +25,10 @@ final class ContractTwoVectorTests: XCTestCase {
         let works = try XCTUnwrap(panes[0].reach), asks = try XCTUnwrap(panes[1].reach), shell = try XCTUnwrap(panes[2].reach)
         XCTAssertTrue(works.canType && works.talk && !works.asks)
         XCTAssertTrue(asks.canType && asks.asks)
+        XCTAssertEqual([works.closes, asks.closes, shell.closes], [true, true, false])
+        XCTAssertEqual([works.folder, shell.folder], ["~/work/garden", nil])
+        XCTAssertNotEqual(works.moment, asks.moment)
+        XCTAssertNil(shell.moment)
         XCTAssertEqual(asks.question?.command, "swift test")
         XCTAssertEqual(asks.question?.choices.map(\.role), [.allow, .deny])
         XCTAssertEqual(asks.screen.count, 4)
@@ -33,9 +37,45 @@ final class ContractTwoVectorTests: XCTestCase {
         XCTAssertNoThrow(try JSONDecoder().decode(InboxReport.self, from: JSONSerialization.data(withJSONObject: all["inbox"]!)))
     }
 
+    /// The computer finds a word that reads as another one. A warning is never lost on the way to the card, and never a reason
+    /// to lose the question.
+    func testAQuestionNamesWhatIsNotWhatItSeems() throws {
+        let vector = try Self.vector("agents"), example = try XCTUnwrap(vector["look_alikes"])
+        let panes = try XCTUnwrap(((try data("agents")["sessions"] as? [[String: Any]])?.first?["panes"]) as? [[String: Any]])
+        var asked = try XCTUnwrap((panes[1]["reach"] as? [String: Any])?["question"] as? [String: Any])
+        func read() throws -> Question { try JSONDecoder().decode(Question.self, from: JSONSerialization.data(withJSONObject: asked)) }
+        XCTAssertTrue(try read().lookAlikes.isEmpty, "nothing to say about this one")
+        asked["look_alikes"] = example
+        let one = try XCTUnwrap(try read().lookAlikes.known.first)
+        XCTAssertEqual([one.written, one.reads, one.letters, one.script.rawValue], ["\u{440}\u{430}ypal", "paypal", "\u{440}\u{430}", "Cyrillic"])
+        XCTAssertTrue(try read().canBeAllowed, "named and not forbidden: nobody can say from here what was meant")
+        asked["look_alikes"] = nil
+        XCTAssertTrue(try read().lookAlikes.isEmpty, "a computer of before")
+        for odd in [["paypal"], [["word": 1]], "paypal", 7] as [Any] {
+            asked["look_alikes"] = odd
+            let question = try read()
+            XCTAssertTrue(question.lookAlikes.hasUnreadable && question.lookAlikes.known.isEmpty, "\(odd): it still says that there is something")
+            XCTAssertEqual(question.choices.count, 2)
+        }
+    }
+
+    /// Only a plain true gives the phone the right to close her, and nothing else is taken for one.
+    func testClosingIsOnlyWhereTheComputerSaysSo() throws {
+        for (word, closes) in [("true", true), ("false", false), ("null", false), ("\"true\"", false), ("1", false)] {
+            let reach = try JSONDecoder().decode(AgentReach.self, from: Data(#"{"pin": "1", "process": "2", "moment": "w", "closes": \#(word), "background": \#(word)}"#.utf8))
+            XCTAssertEqual([reach.closes, reach.background], [closes, closes], word)
+        }
+        for moment in ["null", "\"\"", "7"] {
+            let reach = try JSONDecoder().decode(AgentReach.self, from: Data(#"{"pin": "1", "process": "2", "moment": \#(moment), "closes": true}"#.utf8))
+            XCTAssertFalse(reach.closes, "nobody could tell whether she still stands as she was seen")
+        }
+        let old = try JSONDecoder().decode(AgentReach.self, from: Data(#"{"pin": "1", "process": "2"}"#.utf8))
+        XCTAssertFalse(old.closes || old.background)
+    }
+
     /// The same examples as on Android, so that a question looks and asks alike on both phones.
     func testTheExampleQuestions() throws {
-        let examples = try XCTUnwrap(try vector("agents")["questions"] as? [[String: Any]])
+        let examples = try XCTUnwrap(try Self.vector("agents")["questions"] as? [[String: Any]])
         XCTAssertGreaterThanOrEqual(examples.count, 7)
         for example in examples {
             let about = try XCTUnwrap(example["about"] as? String)
@@ -47,7 +87,7 @@ final class ContractTwoVectorTests: XCTestCase {
 
     func testEveryNoHasItsMeaning() throws {
         func answer(_ name: String) throws -> ComputerSource.Answer {
-            let reply = try XCTUnwrap(try vector(name)["reply"] as? [String: Any])
+            let reply = try XCTUnwrap(try Self.vector(name)["reply"] as? [String: Any])
             return .init(status: try XCTUnwrap(reply["status"] as? Int), body: try JSONSerialization.data(withJSONObject: XCTUnwrap(reply["body"])))
         }
         XCTAssertEqual(ComputerSource.given(try answer("too-many")), .tooMany)
@@ -59,7 +99,7 @@ final class ContractTwoVectorTests: XCTestCase {
 
     func testEveryAnswerToAFileHasItsMeaning() throws {
         func answer(_ name: String, why: String? = nil) throws -> ComputerSource.Answer {
-            let reply = try XCTUnwrap(try vector(name)["reply"] as? [String: Any])
+            let reply = try XCTUnwrap(try Self.vector(name)["reply"] as? [String: Any])
             var body = try XCTUnwrap(reply["body"] as? [String: Any])
             if let why { body["why"] = why }
             return .init(status: try XCTUnwrap(reply["status"] as? Int), body: try JSONSerialization.data(withJSONObject: body))
@@ -75,6 +115,9 @@ final class ContractTwoVectorTests: XCTestCase {
         XCTAssertEqual(try answer("no-file").refusal?.error, "no_file")
         let limits = try JSONDecoder().decode(FileLimits.self, from: try answer("file-limits").body)
         XCTAssertEqual([limits.largest(.text), limits.largest(.other), limits.withWords], [250_000, nil, 4])
+        XCTAssertTrue(limits.withTasks)
+        let old = try JSONDecoder().decode(FileLimits.self, from: Data(#"{"limits":{"text":1},"with_words":4}"#.utf8))
+        XCTAssertFalse(old.withTasks, "a computer that does not say it")
     }
 
     func testTheTalkNamesTheFilesAndAnOddOneHidesNothing() throws {
@@ -171,7 +214,7 @@ final class ContractTwoVectorTests: XCTestCase {
     }
 
     func testTheSignaturesAreGoodForCryptoKit() throws {
-        let v = try vector("signature")
+        let v = try Self.vector("signature")
         func raw(_ text: String) throws -> Data {
             var s = text.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
             while s.count % 4 != 0 { s += "=" }
@@ -204,8 +247,26 @@ final class ContractTwoVectorTests: XCTestCase {
         XCTAssertEqual(tasks.map(\.canBeForgotten), [false, false, false, true, true])
     }
 
+    func testWhatHappenedIsRead() throws {
+        let told = try read(Happened.self, "happened")
+        XCTAssertEqual(told.rows.map(\.name), ["claude %0", "claude %2"], "the latest first, as the computer says")
+        XCTAssertEqual(told.rows.map(\.finished), [3, 1])
+        XCTAssertEqual(told.rows.map(\.asked), [1, 0])
+        XCTAssertEqual(told.rows[0].agent, AgentID(pin: "4242.1797800000.0.0.0.4250", process: "4260.1797800100000000"))
+        XCTAssertNil(told.rows[0].ended)
+        XCTAssertEqual(told.rows[1].latest, Date(timeIntervalSince1970: 1_797_797_200), "her end is the latest")
+        XCTAssertEqual([told.isComplete, told.hasMore], [true, false])
+        XCTAssertEqual(told.cursor, "5b0c9e2f7a1d4c38-1f4")
+        for (name, isComplete) in [("nothing", true), ("gap", false)] {
+            let part = try XCTUnwrap(Self.vector("happened")[name] as? [String: Any])["data"]
+            let one = try JSONDecoder().decode(Happened.self, from: JSONSerialization.data(withJSONObject: XCTUnwrap(part)))
+            XCTAssertTrue(one.rows.isEmpty)
+            XCTAssertEqual(one.isComplete, isComplete, name)
+        }
+    }
+
     private func read<T: Decodable>(_ type: T.Type, _ name: String) throws -> T {
-        let reply = try XCTUnwrap(vector(name)["reply"] as? [String: Any])
+        let reply = try XCTUnwrap(Self.vector(name)["reply"] as? [String: Any])
         return try JSONDecoder().decode(Envelope<T>.self, from: JSONSerialization.data(withJSONObject: XCTUnwrap(reply["body"]))).data
     }
 }

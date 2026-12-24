@@ -1,5 +1,6 @@
 """Her window gets the size of the phone and always its old one back. A real KOVAN, real windows, a real keeper."""
 
+import fcntl
 import json
 import os
 import signal
@@ -49,6 +50,19 @@ class Fits(test_terminal.Live):
         while time.monotonic() < end and self.notes.exists() and list(self.notes.iterdir()):
             time.sleep(0.03)
         return [p.name for p in self.notes.iterdir()] if self.notes.exists() else []
+
+    def kept(self):
+        """Until the keeper is at work: it is a program of its own, and on a busy computer it comes later than its window."""
+        end = time.monotonic() + 30
+        while time.monotonic() < end:
+            for note in self.notes.iterdir():
+                with open(note) as file:
+                    try:
+                        fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        return
+            time.sleep(0.03)
+        self.fail("no keeper holds the note")
 
     def agent(self, name="work"):
         return self.pane(name, f"printf READY; {PROGRAM}", 118, 32)
@@ -322,7 +336,7 @@ class Fits(test_terminal.Live):
     def test_a_start_does_not_disturb_a_keeper_at_work(self):
         line = self.ready(*self.agent())
         self.fit(line)
-        time.sleep(0.4)
+        self.kept()
         fit.put_back(self.phones)
         self.assertEqual((self.size()[0], len(self.left(0))), ("54x30", 1))
 

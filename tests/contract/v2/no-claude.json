@@ -1,0 +1,10 @@
+{
+ "reply": {
+  "body": {
+   "error": "no_claude",
+   "version": 2
+  },
+  "status": 409
+ },
+ "when": "agents/new, tasks: the host has found no Claude Code on its PATH. Nothing was started and nothing was kept"
+}

@@ -1,0 +1,24 @@
+{
+ "about": "What the QR code of the other computer would have shown. The phone makes a new key and pairs with it by itself, by POST /v2/pair there.",
+ "reply": {
+  "body": {
+   "introduced": {
+    "code": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "fingerprint": "abababababababababababababababababababababababababababababababab",
+    "host": "100.64.0.9",
+    "name": "studio-mac",
+    "port": 8765
+   },
+   "version": 2
+  },
+  "status": 200
+ },
+ "request": {
+  "body": {
+   "id": "6D708192-A3B4-4C5D-8E9F-0A1B2C3D4E5F",
+   "name": "studio"
+  },
+  "method": "POST",
+  "path": "/v2/machines/introduce"
+ }
+}

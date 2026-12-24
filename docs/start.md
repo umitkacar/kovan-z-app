@@ -5,7 +5,7 @@
 About ten minutes, once. After that, opening the app is enough.
 
 **You need**
-- a Mac or a Linux computer with KOVAN and an agent running in it: [from zero, line by line](https://github.com/umitkacar/kovan-z/blob/main/docs/from-zero.md);
+- a Mac or a Linux computer with KOVAN and Claude Code, or another agent running in KOVAN: [from zero, line by line](https://github.com/umitkacar/kovan-z/blob/main/docs/from-zero.md);
 - Python 3.11 or later on that computer (on a Mac: `brew install python`);
 - an iPhone with iOS 17 or later. The app is not in the App Store yet: [put it on your phone](develop.md#put-the-app-on-a-phone) from a Mac with Xcode;
 - both on the same Wi-Fi, or both on [Tailscale](https://tailscale.com). Tailscale also works away from home.
@@ -50,18 +50,19 @@ chmod +x ~/.local/bin/kovan-app
 ## 2. Start it
 
 ```sh
-kovan-app serve -L kovan
+kovan-app serve -L kovan              # with Tailscale
+kovan-app serve -L kovan --host lan   # without it: at home only
 ```
 
-It says `kovan not found`? The KOVAN installer leaves your PATH alone. Tell your shell once where it put `kovan`, then open a new window: `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc`. Or name the program: `kovan-app serve -L kovan --kovan ~/.local/bin/kovan` (the installer printed the path at its end).
+It says `kovan not found`? The KOVAN installer leaves your PATH alone. Tell your shell once where it put `kovan`, then open a new window: `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc` (on Ubuntu `~/.bashrc`). Or name the program: `kovan-app serve -L kovan --kovan ~/.local/bin/kovan` (the installer printed the path at its end).
 
-Leave this window open. On a Mac, `caffeinate -is` in front keeps the computer awake: `caffeinate -is kovan-app serve -L kovan`.
+Leave this window open. On a Mac, `caffeinate -is` in front keeps the computer awake: `caffeinate -is kovan-app serve -L kovan`. On an Ubuntu desktop switch Automatic Suspend off under Settings, Power. A computer that sleeps cannot answer the phone.
 
-No Tailscale? Then at home only: `kovan-app serve -L kovan --host lan`.
+On Ubuntu with its firewall switched on, the phone finds nothing until you let it in: [one line](troubleshooting.md#on-the-computer).
 
 ## 3. Show the code
 
-In a second window:
+In a second window, and make it large: the code needs 61 columns and 35 rows, more than a new window has.
 
 ```sh
 kovan-app pair
@@ -72,6 +73,12 @@ kovan-app pair
 Open Hive-Z on the iPhone, tap **Scan pairing code**, and allow the camera and the local network. Both screens show the same six digits. The computer asks whether this phone may read and type: answer `y`.
 
 **That is all.** Your agents appear as bees. While the app is open, the queen calls when one of them needs you. Tap a bee to look into her terminal.
+
+**More than one computer?** Pair each of them the same way, up to eight. One is open at a time: tap its name above the hive to change. What you write goes only to the computer whose name stands there. The first can also [bring the phone to the others](#a-second-computer-without-a-code).
+
+## After a restart of the computer
+
+Open a terminal and type the line of step 2. Paired phones stay paired. The hive is empty then: start the first agent from the phone, or type `kovan start` at the computer. An agent that ran before goes on with `claude --resume`.
 
 ## Allow and Deny on the phone
 
@@ -85,11 +92,35 @@ This prints a few lines and changes nothing. Put them into `~/.claude/settings.j
 
 Without this setting you answer in the terminal, also from the phone.
 
+## Speak a message
+
+In the talk, tap the microphone beside the field and speak. The words come into the field while you speak; tap again to end, read them, and send them yourself. The phone understands them on its own, in the language of the app. It needs dictation switched on for that language: Settings of the phone, General, Keyboard. [What becomes of your voice](privacy.md)
+
+## Pick a command from the list
+
+In the talk, tap `/` beside the field, or type it. You see the commands that this agent knows: yours, those of the project and those of plugins. A tap puts one into the field, and you send it yourself. A command of a project came with the project, and some let the agent do things without asking you: read what it is before you send it.
+
+A command that was written a moment ago can be unknown to the agent for some seconds. Claude Code's own commands, such as `/compact`, are not in the list; type them as ever.
+
 ## Send a photo or a file
 
 In the talk with an agent, tap the paper clip beside the field, choose up to four photos, PDFs or text files, and write one sentence to go with them. The phone takes the place, the time and the camera out of a photo; a PDF goes as it is.
 
+A new task can take files along in the same way.
+
 The agent reads what you send. Send only files whose origin you know: a PDF, and even a picture that somebody sent you, can hold written orders for the agent. [What stays on your computer](privacy.md)
+
+## Get a file from your agent
+
+An agent can put a PDF, a picture or a text file into its talk on your phone. Teach it once: run `kovan-app give --print claude` on the computer and add the lines that it prints to `~/.claude/CLAUDE.md`. A new session of Claude Code knows it then.
+
+After that, ask in the talk: "Make a PDF of it and give it to me on the phone." The file comes as a card. A tap loads and shows it, and you choose whether to save or share it. The computer keeps its copy for seven days at most. [What stays where](privacy.md)
+
+## See what has changed
+
+On the page of an agent, open the menu at the top and tap **Changes in this folder**. You see which files differ from the last commit in Git, and a tap shows the lines of one. You only read here: nothing is staged, taken back or committed from the phone.
+
+Three things to know. Git knows what has changed and not who did it, so not every change must be from this agent. What the agent has committed already is not in the list. And files that often hold a secret, such as `.env`, are named without their lines: look at them at the computer. This works for Claude Code in a folder that is kept with Git.
 
 ## At home and outside
 
@@ -101,6 +132,52 @@ kovan-app serve -L kovan --host lan --host 100.64.0.10
 
 You need no SSH, and there is no server of ours in between. The connection is encrypted from the phone to your computer on both ways. Tailscale helps the two find each other; when no direct way exists, its servers pass on data that they cannot read.
 
+## A second computer without a code
+
+The computer that your phone is paired with can bring the phone to another one of yours. You need not go there to scan a code.
+
+Three things have to be there first:
+- `kovan-app serve` runs on both computers, and the phone can reach both: in the same Wi-Fi, or over Tailscale.
+- The first computer enters the second one by SSH without a password, with the account that runs `kovan-app` there. Try it on the first: `ssh -o BatchMode=yes studio true` must end without a word. In place of `studio` stands your own name from `~/.ssh/config`, or `you@192.168.0.20`.
+- A file on the first computer names the second one. Have you made one for `kovan machines` already? Then use that. If not:
+
+```sh
+mkdir -p ~/.config/kovan-app
+cat >> ~/.config/kovan-app/machines.toml <<'END'
+
+[[machine]]
+name = "studio"
+ssh = "studio"
+input = true
+END
+chmod 600 ~/.config/kovan-app/machines.toml
+```
+
+`name` is what the phone shows, `ssh` is what you type behind `ssh`. `input = true` says that you want to type there. Without it a computer is only there to be watched, and the phone is not offered it.
+
+For one more computer change both names and run these lines again: it is added below, and what stands there stays. A name may stand there only once.
+
+Now start the server of the first computer with this file. Add what you use in step 2, such as `--host lan`:
+
+```sh
+kovan-app serve -L kovan --machines ~/.config/kovan-app/machines.toml
+```
+
+**On the phone** tap the name above the hive. Under "Known to" and the name of the first computer stands the other one. Tap it, then **Add studio**, and show your face or type the passcode of the phone. Nobody has to answer `y` at the second computer.
+
+**What you trust:** the phone takes the second computer for yours because the first one says so. If you are not sure of the first, scan the code at the second one instead.
+
+**Take it back**, on the second computer:
+
+```sh
+kovan-app devices                       # each phone, with its ID and who has brought it
+kovan-app revoke DEVICE_ID              # this one is out at once
+kovan-app revoke --introduced-by NAME   # or all that this computer has brought
+kovan-app introductions off             # and nobody brings one any more
+```
+
+A phone that you take off the first computer stays on the second until you take it off there too; `revoke` on the first tells you where. And `introductions off` is no wall: whoever can enter that computer by SSH can switch it on again.
+
 ## Take it off again
 
 1. On the phone: Settings, **Unpair this phone**.
@@ -110,4 +187,4 @@ You need no SSH, and there is no server of ours in between. The connection is en
 
 Something else happened? [Troubleshooting](troubleshooting.md) has the answer for each message.
 
-Later: [keep the server running](run-on-mac.md) · [how pairing protects you](pairing.md) · [privacy](privacy.md)
+Later: keep the server running [on a Mac](run-on-mac.md) or [on Linux](run-on-linux.md) · [how pairing protects you](pairing.md) · [privacy](privacy.md)

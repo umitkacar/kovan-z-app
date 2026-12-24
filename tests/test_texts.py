@@ -37,7 +37,7 @@ NOT_A_TEXT = {
 }
 
 # Small words in the code that no person reads: names of pictures, tags and states as KOVAN sends them.
-IDENTIFIERS = {"blocked", "cell", "checkmark", "clock", "dance", "doc", "en", "end", "exclamationmark", "eye", "faceid",
+IDENTIFIERS = {"blocked", "cell", "checkmark", "clock", "dance", "desktopcomputer", "doc", "en", "end", "exclamationmark", "eye", "faceid",
                "hexagon", "hive", "house", "idle", "keyboard", "kovan", "late", "list", "lproj", "magnifyingglass", "minus", "mov", "pane",
                "paperclip", "photo", "qrcode", "queen", "return", "running", "terminal", "touchid", "tr", "xmark"}
 
@@ -200,6 +200,18 @@ class Texts(unittest.TestCase):
                 turkish = [u["value"] for u in values(entry, "tr")]
                 self.assertFalse([t for t in english if "Kovan-Z" in t] + [t for t in turkish if "Hive-Z" in t], key)
                 self.assertEqual("Hive-Z" in " ".join(english), "Kovan-Z" in " ".join(turkish), key)
+
+    def test_the_extension_of_the_alerts_speaks_turkish_too(self):
+        """It is a program of its own with words of its own, and it is told nothing by the app."""
+        ios = APP.parent
+        words = json.loads((ios / "KovanAlertWords" / "Localizable.xcstrings").read_text())["strings"]
+        said = {t for p in (ios / "KovanAlert").glob("*.swift") for t in re.findall(r'String\(localized: "([^"]+)"', p.read_text())}
+        self.assertEqual({re.sub(r"\\\([^)]*\)", "%lld", text) for text in said}, set(words), "only numbers stand inside a sentence here")
+        for key, one in words.items():
+            self.assertTrue(one["localizations"]["tr"]["stringUnit"]["value"], key)
+            # Written out, or the package has a Turkish folder alone, and iOS may take that for everybody.
+            self.assertEqual(one["localizations"]["en"]["stringUnit"]["value"], key)
+        self.assertRegex((ios / "project.yml").read_text(), r"KovanAlertWords/Localizable\.xcstrings, buildPhase: resources")
 
 
 if __name__ == "__main__":

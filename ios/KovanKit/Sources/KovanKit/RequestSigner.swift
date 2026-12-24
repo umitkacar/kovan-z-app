@@ -73,8 +73,5 @@ public struct RequestSigner: Sendable {
 
     static let bodyHeader = "Kovan-Body"
 
-    static func base64url(_ data: Data) -> String {
-        data.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
-    }
+    static func base64url(_ data: Data) -> String { Base64URL.written(data) }
 }

@@ -37,8 +37,7 @@ final class ClientTests: XCTestCase {
     }
 
     override func tearDown() {
-        server?.terminate()
-        server?.waitUntilExit()
+        server?.end()
     }
 
     func run(_ tool: String, _ args: [String]) throws {

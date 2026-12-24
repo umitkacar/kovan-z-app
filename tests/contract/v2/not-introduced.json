@@ -1,0 +1,18 @@
+{
+ "about": "why says what the person can do about it.",
+ "reply": {
+  "body": {
+   "error": "not_introduced",
+   "version": 2,
+   "why": "no_way"
+  },
+  "status": 409
+ },
+ "why": [
+  "no_name",
+  "no_way",
+  "no_host",
+  "off",
+  "itself"
+ ]
+}

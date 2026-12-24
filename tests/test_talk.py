@@ -256,7 +256,7 @@ class Talk(unittest.TestCase):
         self.r.says("c")
         want = json.loads((V2 / "talk.json").read_text())["reply"]["body"]["data"]
         p = self.page()
-        self.assertEqual(set(p), set(want) - {"question"}, "the host adds the question")
+        self.assertEqual(set(p), set(want) - {"question", "given"}, "the host adds the question and the files")
         for mine, theirs in zip(p["items"], want["items"], strict=True):
             self.assertEqual(set(mine), set(theirs) - {"said"})
         self.assertEqual(set(p["items"][1]["work"]), set(want["items"][1]["work"]))

@@ -66,6 +66,33 @@ final class AnsweringTests: XCTestCase {
         XCTAssertEqual(asked.map(\.n), [1])
     }
 
+    /// A computer of before calls a tap that came too late "another question". The same one stands there still.
+    func testTheSameQuestionThatStandsThereCanBeAnswered() async {
+        for word in [AnswerResult.questionChanged, .late] {
+            let computer = Computer([word, .sent]), answering = answering(), before = watch.now
+            watch.pass(1)
+            await answering.answer(1, to: "a", from: computer)
+            XCTAssertEqual(answering.phase, .failed(word))
+            answering.show(question("a"), of: her, asked: before)
+            XCTAssertEqual(answering.phase, .failed(word), "that reading was under way before the word came")
+            watch.pass(2)
+            answering.show(question("a"), of: her, isCertain: false, asked: watch.now)
+            XCTAssertEqual(answering.phase, .failed(word), "nobody knows what stands there now")
+            answering.show(question("a"), of: her, asked: watch.now)
+            XCTAssertEqual(answering.phase, .failed(.late))
+            XCTAssertTrue(answering.isFree)
+            watch.pass(Answering.settling)
+            await answering.answer(1, to: "a", from: computer)
+            XCTAssertEqual(answering.phase, .sent(1))
+            watch.pass(2)
+            answering.show(question("a"), of: her, asked: watch.now)
+            XCTAssertEqual(answering.phase, .sent(1), "her screen may lag behind her answer, and a second yes is never offered")
+        }
+        let doubt = Computer([.noAnswer, .late, .late]), answering = answering()
+        await answering.answer(1, to: "a", from: doubt)
+        XCTAssertEqual(answering.phase, .unsure, "it is said about the second try, and the first may have been given")
+    }
+
     func testAThumbOnItsWayDoesNotMeetTheNextQuestion() async {
         let computer = Computer([.sent]), answering = answering()
         answering.show(question("b"), of: her)

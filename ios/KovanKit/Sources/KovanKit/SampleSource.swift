@@ -9,6 +9,7 @@ public actor SampleSource: AgentSource {
 
     /// The screens say "Sample" while this one runs: every reply in it is prepared.
     public nonisolated let isSample = true
+    public nonisolated let computer = "sample"
     /// Apart from the real talks, and new for each visit: a note of an earlier one would name a message that nobody here knows.
     public nonisolated let memory = TalkMemory(folder: FileManager.default.temporaryDirectory.appending(path: "sample-talk-\(UUID().uuidString)", directoryHint: .isDirectory))
 
@@ -26,13 +27,19 @@ public actor SampleSource: AgentSource {
 
     private let script: SampleScript
     private let language: SampleScript.Language
-    private let agents: [SampleScript.Agent]
+    private var agents: [SampleScript.Agent]
+    /// Those the visitor has ended. Their places stay empty, so that nobody else gets their names.
+    private var gone: Set<String> = []
+    private var begun: [UUID: String] = [:]
+    static let most = 8
     private let start: Date
     private let now: @Sendable () -> Date
     private var visits: [String: Visit] = [:]
     /// Of all agents: what became of a message does not change when its agent is gone.
     private var results: [UUID: SayResult] = [:]
     private var answered: Set<UUID> = []
+    /// Files that the visitor has taken out of a talk.
+    private var takenOut: Set<String> = []
 
     /// `extras`: also the ended agent, the one without a talk and the cut text, for tests and pictures.
     public init(_ script: SampleScript, language: SampleScript.Language, extras: Bool = false,
@@ -48,7 +55,7 @@ public actor SampleSource: AgentSource {
 
     public func read() async throws -> AgentReading {
         let moment = now()
-        let panes = agents.enumerated().map { index, agent in pane(agent, "%\(index + 1)", at: moment) }
+        let panes = agents.enumerated().filter { !gone.contains($1.name) }.map { index, agent in pane(agent, "%\(index + 1)", at: moment) }
         return AgentReading(sessions: [SessionGroup(session: script.computer[language], panes: panes)],
                             inbox: try inbox(panes, at: moment))
     }
@@ -58,7 +65,8 @@ public actor SampleSource: AgentSource {
         let items = items(of: agent, at: now()), doing = doing(of: agent, at: now())
         let source = "sample.\(agent.name)"
         func page(_ items: ArraySlice<TalkItem>, cursor: String? = nil) -> TalkPage {
-            TalkPage(source: source, cursor: items.last?.id ?? cursor ?? "", items: Array(items), more: false, doing: doing)
+            TalkPage(source: source, cursor: items.last?.id ?? cursor ?? "", items: Array(items), more: false, doing: doing,
+                     given: gifts(of: agent).map(\.file))
         }
         switch part {
         case .latest: return page(items[...])
@@ -88,6 +96,24 @@ public actor SampleSource: AgentSource {
         return result
     }
 
+    /// What she has given, named as a computer names it: the same at every reading.
+    private func gifts(of agent: SampleScript.Agent) -> [(file: GivenFile, data: Data)] {
+        agent.gives.enumerated().map { index, gift in
+            let data = Data(gift.text[language].utf8), id = String(Fingerprint.sha256Hex(Data("\(agent.name).\(index)".utf8)).prefix(32))
+            return (GivenFile(id: id, name: gift.name[language], kind: .text, size: data.count, sha256: Fingerprint.sha256Hex(data),
+                              at: start - TimeInterval(gift.agoS)), data)
+        }.filter { !takenOut.contains($0.file.id) }
+    }
+
+    public func given(_ file: GivenFile) async -> GivenResult {
+        agents.flatMap { gifts(of: $0) }.first { $0.file.id == file.id }.map { .here($0.data) } ?? .gone
+    }
+
+    public func forgetGiven(_ id: String) async -> Bool {
+        takenOut.insert(id)
+        return true
+    }
+
     public func answer(_ n: Int, to hash: String, of id: AgentID, id message: UUID) async -> AnswerResult {
         if answered.contains(message) { return .sent }
         guard let agent = agent(id) else { return .agentEnded }
@@ -104,6 +130,66 @@ public actor SampleSource: AgentSource {
         visits[agent.name, default: Visit()].stopped.insert(turn)
         return .stopped
     }
+
+    public func projects() async throws -> [Project] {
+        script.projects.map { folder in
+            Project(id: folder.name, name: folder.name, place: folder.place, agents: begun.values.count { $0.hasPrefix(folder.name) }, last: nil, asks: folder.asks)
+        }
+    }
+
+    /// Who has finished or asked, from the talks of the script and of this visit. As with a real computer, only Claude Code tells it.
+    public func happened(after cursor: String?) async throws -> HappenedReading {
+        let moment = now(), session = script.computer[language]
+        let rows = agents.enumerated().compactMap { index, agent -> Happened.Row? in
+            guard agent.program == "Claude Code", !gone.contains(agent.name), let last = items(of: agent, at: moment).last?.at else { return nil }
+            let state = state(of: agent, at: moment).state
+            guard state == .done || state == .blocked else { return nil }
+            return Happened.Row(name: agent.name, session: session, pane: "%\(index + 1)", agent: AgentID(pin: Self.pin(agent), process: Self.process),
+                                finished: state == .done ? 1 : 0, asked: state == .blocked ? 1 : 0,
+                                lastFinished: state == .done ? last : nil, lastAsked: state == .blocked ? last : nil)
+        }
+        return HappenedReading(happened: Happened(rows: rows.sorted { ($0.latest ?? start) > ($1.latest ?? start) }, cursor: "sample", since: moment - 86_400), at: moment)
+    }
+
+    public func begin(in project: String, id: UUID) async -> BeginResult {
+        func named(_ name: String) -> BeginResult { .began(.init(name: name, pin: "sample.\(name)", process: Self.process)) }
+        if let known = begun[id] { return gone.contains(known) ? .began(nil) : named(known) }
+        guard script.projects.contains(where: { $0.name == project }) else { return .noProject }
+        guard begun.values.count(where: { !gone.contains($0) }) < Self.most else { return .tooMany }
+        var agent = script.newcomer
+        let same = begun.values.count { $0 == project || $0.hasPrefix(project + "-") }
+        agent.name = same == 0 ? project : "\(project)-\(same + 1)"
+        agents.append(agent)
+        begun[id] = agent.name
+        return named(agent.name)
+    }
+
+    public func close(_ id: AgentID, seen: String, id message: UUID) async -> CloseResult {
+        guard let agent = agent(id) else { return .ended }
+        guard Self.closes(agent) else { return .notPossible }
+        guard word(of: agent, at: now()) == seen else { return .movedOn }
+        if visits[agent.name]?.composer.isEmpty == false { return .draft }
+        gone.insert(agent.name)
+        return .closed
+    }
+
+    private func word(of agent: SampleScript.Agent, at moment: Date) -> String {
+        "\(state(of: agent, at: moment).state.rawValue).\(lastTurn(of: agent))"
+    }
+
+    public func changes(of id: AgentID) async throws -> Changes {
+        guard let agent = agent(id) else { throw ChangesError.gone }
+        guard let prepared = script.changes[agent.name] else { throw ChangesError.noRepository }
+        return prepared.list
+    }
+
+    public func change(_ file: ChangedFile.ID, of id: AgentID) async throws -> Change {
+        guard let agent = agent(id) else { throw ChangesError.gone }
+        guard let change = script.changes[agent.name]?.files.first(where: { $0.file.id == file }) else { throw ChangesError.noChange }
+        return change
+    }
+
+    private static func closes(_ agent: SampleScript.Agent) -> Bool { agent.program == "Claude Code" && agent.refusal == nil }
 
     /// Answers the question with this hash. False when it is not the one that stands there now.
     @discardableResult
@@ -124,7 +210,7 @@ public actor SampleSource: AgentSource {
 
     private func agent(_ id: AgentID) -> SampleScript.Agent? {
         guard id.process == Self.process else { return nil }
-        return agents.first { Self.pin($0) == id.pin }
+        return agents.first { Self.pin($0) == id.pin && !gone.contains($0.name) }
     }
 
     private static func pin(_ agent: SampleScript.Agent) -> String { "sample.\(agent.name)" }
@@ -195,7 +281,7 @@ public actor SampleSource: AgentSource {
         return Pane(id: id, name: agent.name, window: agent.name, agent: program, state: state,
                     attention: state == .blocked, task: task,
                     reach: AgentReach(agent: AgentID(pin: Self.pin(agent), process: Self.process), talk: agent.hasTalk,
-                                      question: question(of: agent, at: moment), turn: turn(of: agent, at: moment)))
+                                      question: question(of: agent, at: moment), turn: turn(of: agent, at: moment), moment: word(of: agent, at: moment), closes: Self.closes(agent), folder: script.projects.first { agent.name.hasPrefix($0.name) }?.place))
     }
 
     private func items(of agent: SampleScript.Agent, at moment: Date) -> [TalkItem] {

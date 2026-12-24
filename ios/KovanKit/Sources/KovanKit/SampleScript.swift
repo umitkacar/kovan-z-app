@@ -102,12 +102,28 @@ public struct SampleScript: Decodable, Sendable {
         public let bar: [Stretch]
     }
 
+    /// A folder in which a visitor can start an agent.
+    public struct Folder: Decodable, Equatable, Sendable {
+        public let name: String, place: String
+        public let asks: Bool?
+        private enum CodingKeys: String, CodingKey { case name, place = "where", asks }
+    }
+
+    /// A text file that she gave before the visitor came.
+    public struct Gift: Decodable, Equatable, Sendable {
+        public let agoS: Int
+        public let name: Text
+        public let text: Text
+        private enum CodingKeys: String, CodingKey { case agoS = "ago_s", name, text }
+    }
+
     public struct Agent: Decodable, Equatable, Sendable {
-        public let name: String
+        public internal(set) var name: String
         public let program: String
         public let state: PaneState
         public let task: Text
         public let talk: [Line]
+        public let gives: [Gift]
         public let question: Question?
         /// She works, and this is how it ends while the visitor looks. Without it a message would wait for ever.
         public let finishes: Outcome?
@@ -120,7 +136,7 @@ public struct SampleScript: Decodable, Sendable {
         public let recap: Recap
         let terminal: [Beat]
         private enum CodingKeys: String, CodingKey {
-            case name, program, state, task, talk, question, finishes, reply, recap, terminal, refusal = "sends", hasTalk = "talk_available"
+            case name, program, state, task, talk, gives, question, finishes, reply, recap, terminal, refusal = "sends", hasTalk = "talk_available"
         }
         public init(from decoder: Decoder) throws {
             let row = try decoder.container(keyedBy: CodingKeys.self)
@@ -129,6 +145,7 @@ public struct SampleScript: Decodable, Sendable {
             state = try row.decode(PaneState.self, forKey: .state)
             task = try row.decode(Text.self, forKey: .task)
             talk = try row.decode([Line].self, forKey: .talk)
+            gives = try row.decodeIfPresent([Gift].self, forKey: .gives) ?? []
             question = try row.decodeIfPresent(Question.self, forKey: .question)
             finishes = try row.decodeIfPresent(Outcome.self, forKey: .finishes)
             reply = try row.decodeIfPresent(Text.self, forKey: .reply)
@@ -180,10 +197,16 @@ public struct SampleScript: Decodable, Sendable {
     public let agents: [Agent]
     /// An ended agent, one without a talk and a cut text: for tests and pictures, never in the visitor's hive.
     public let extras: [Agent]
+    public let projects: [Folder]
+    /// Whoever a visitor starts. She gets the name of her folder.
+    let newcomer: Agent
+    /// By agent. The list is made of the files themselves.
+    let changes: [String: Prepared]
+    struct Prepared: Decodable, Sendable { let list: Changes, files: [Change] }
     let spinText: Text
     let countText: Text
     private enum CodingKeys: String, CodingKey {
-        case version, computer, session, agents, extras, spinText = "spin_text", countText = "count_text"
+        case version, computer, session, agents, extras, projects, newcomer, changes, spinText = "spin_text", countText = "count_text"
     }
 
     /// The script that ships with the app.

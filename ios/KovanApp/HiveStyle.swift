@@ -17,6 +17,8 @@ extension Theme {
         })
         #endif
     }()
+    /// Under white words, in both looks: 8:1.
+    static let dangerFill = roseLight
     private static let roseLight = Color(red: 0.612, green: 0.122, blue: 0.290)
     private static let roseDark = Color(red: 0.957, green: 0.561, blue: 0.694)
 
@@ -58,7 +60,7 @@ extension View {
 
     /// The hive's ground behind a list or a form. Rows take `waxRows()`.
     func hiveGround() -> some View {
-        scrollContentBackground(.hidden).background(Theme.background.ignoresSafeArea())
+        readable().scrollContentBackground(.hidden).background(Theme.background.ignoresSafeArea())
     }
 
     func waxRows() -> some View {

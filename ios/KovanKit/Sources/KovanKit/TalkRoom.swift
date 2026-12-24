@@ -50,6 +50,12 @@ public final class TalkRoom: ObservableObject {
     @Published public private(set) var items: [TalkItem] = []
     /// What she is doing now, from the last reading of the end of the talk.
     @Published public private(set) var doing: TalkWork?
+    /// The files that she has given here, as the computer has them now.
+    @Published public private(set) var given: [GivenFile] = []
+    /// Taken out by the person. A reading that left before that still names them.
+    private var takenOut: Set<String> = []
+    /// Everything in the order in which it happened.
+    public var entries: [TalkEntry] { TalkEntry.order(items, given, more: more) }
 
     /// What to show as going on now. Nil when nothing goes on, and also when it is not certain: an old reading, a
     /// question, an end. Then a moving line would be a lie.
@@ -71,26 +77,14 @@ public final class TalkRoom: ObservableObject {
     @Published public private(set) var gate = Gate.readOnly(.unknown)
     @Published public private(set) var outgoing: TalkMemory.Outgoing?
     @Published public private(set) var fate: Fate?
-    /// A photo or a file that goes with my next words. It leaves the phone when it is chosen; the words go when all are there.
-    public struct Attachment: Identifiable, Equatable, Sendable {
-        public enum State: Equatable, Sendable { case going, there, failed(PutResult) }
-        public let id: UUID
-        public let name: String
-        public let kind: FileKind
-        public fileprivate(set) var state: State
-
-        public init(id: UUID, name: String, kind: FileKind, state: State) {
-            (self.id, self.name, self.kind, self.state) = (id, Display.seen(name), kind, state)
-        }
-    }
-    @Published public private(set) var files: [Attachment] = []
+    /// Photos and files that go with my next words.
+    public typealias Attachment = FileBasket.Attachment
+    private let basket: FileBasket
+    private var link: AnyCancellable?
+    public var files: [Attachment] { basket.files }
     /// Nil: this computer takes none, or it has not said yet.
-    @Published public private(set) var limits: FileLimits?
-    /// The bytes of those that are not there yet.
-    private var bytes: [UUID: Data] = [:]
+    public var limits: FileLimits? { basket.limits }
     private var knowsLimits = false
-    /// One file after the other: the computer takes one at a time from a phone, and calls the next one busy.
-    private var carrying = false
 
     @Published public var draft = "" { didSet { if draft != oldValue { unsaved = true } } }
     /// The last look could not save the draft: the text on the screen is the only copy.
@@ -116,7 +110,13 @@ public final class TalkRoom: ObservableObject {
         self.agent = agent
         self.source = source
         self.memory = memory
+        basket = FileBasket(source)
         key = agent.pin + "\n" + (agent.process ?? "")
+        link = basket.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
+        basket.changed = { [weak self] in
+            self?.unsaved = true
+            self?.save()
+        }
         remember()
     }
 
@@ -164,6 +164,7 @@ public final class TalkRoom: ObservableObject {
         let known = Set(items.map(\.id))
         items = page.items.filter { !known.contains($0.id) } + items
         more = page.more && !page.items.isEmpty
+        show(page.given)
     }
 
     private func read() async {
@@ -217,9 +218,23 @@ public final class TalkRoom: ObservableObject {
     private func settle(_ page: TalkPage) {
         cursor = page.cursor
         if doing != page.doing { doing = page.doing }
+        show(page.given)
         readAt = .now
         if phase != .ready { phase = .ready }
         if let outgoing, items.contains(where: { $0.said == outgoing.id }) { finish() }
+    }
+
+    private func show(_ files: [GivenFile]?) {
+        let now = (files ?? []).filter { !takenOut.contains($0.id) }
+        if given != now { given = now }
+    }
+
+    /// Takes her file out of the talk, on the computer too. False: the computer did not do it, and the file stays.
+    public func takeOut(_ file: GivenFile) async -> Bool {
+        guard await source.forgetGiven(file.id) else { return false }
+        takenOut.insert(file.id)
+        show(given)
+        return true
     }
 
     /// The person has this item on the screen.
@@ -235,82 +250,29 @@ public final class TalkRoom: ObservableObject {
     private func askForLimits() async {
         guard !knowsLimits, gate == .open, case .ready = phase else { return }
         // An older computer has said no, and is not asked at every look. A broken line has said nothing.
-        do { (limits, knowsLimits) = (try await source.fileLimits(), true) } catch {}
+        do { (basket.limits, knowsLimits) = (try await source.fileLimits(), true) } catch {}
     }
 
     /// How many more go with the next words.
     public var placesLeft: Int { gate == .open && outgoing == nil ? max(0, (limits?.withWords ?? 0) - files.count) : 0 }
 
-    /// A photo is drawn anew first, any other file goes as it is.
     public func attach(_ data: Data, name: String, isPhoto: Bool) async {
-        guard placesLeft > 0, let limits else { return }
-        let id = UUID()
-        let (ready, kind) = await Task.detached(priority: .userInitiated) { FileForm.ready(data, isPhoto: isPhoto) }.value ?? (Data(), .other)
-        guard placesLeft > 0 else { return }
-        var one = Attachment(id: id, name: name, kind: kind, state: .going)
-        // Looked at here: the computer would only cut the line in the middle of a file that is too large.
-        if let largest = limits.largest(kind) { if ready.count > largest { one.state = .failed(.tooLong) } } else { one.state = .failed(.wrongKind) }
-        files.append(one)
-        guard one.state == .going else { return }
-        bytes[id] = ready
-        await carry(id)
+        await basket.attach(data, name: name, isPhoto: isPhoto) { placesLeft }
     }
-
-    /// Once more, after a line that broke.
-    public func retry(_ id: UUID) async {
-        guard let place = files.firstIndex(where: { $0.id == id }), case .failed = files[place].state, bytes[id] != nil else { return }
-        files[place].state = .going
-        await carry(id)
-    }
-    public func canRetry(_ id: UUID) -> Bool { bytes[id] != nil }
-
-    private func carry(_ id: UUID) async {
-        while carrying { try? await Task.sleep(for: .milliseconds(20)) }
-        guard let name = files.first(where: { $0.id == id })?.name else { return } // taken away before it left
-        carrying = true
-        defer { carrying = false }
-        var result = PutResult.noAnswer
-        for attempt in 1...4 {
-            guard let data = bytes[id] else { break } // taken away meanwhile; it may have arrived all the same
-            result = await source.put(data, name: name, id: id)
-            guard result == .noAnswer || result == .busy, attempt < 4 else { break }
-            try? await Task.sleep(for: .milliseconds(700 * attempt))
-        }
-        guard let place = files.firstIndex(where: { $0.id == id }) else {
-            await source.forgetFile(id) // the person changed their mind while it was on its way
-            return
-        }
-        if case .there = result {
-            files[place].state = .there
-            bytes[id] = nil
-            unsaved = true
-            save()
-        } else {
-            files[place].state = .failed(result)
-            if !result.mayPassLater { bytes[id] = nil }
-        }
-    }
-
-    public func detach(_ id: UUID) async {
-        guard let place = files.firstIndex(where: { $0.id == id }) else { return }
-        let was = files.remove(at: place)
-        bytes[id] = nil
-        unsaved = true
-        save()
-        if was.state == .there { await source.forgetFile(id) }
-    }
+    public func retry(_ id: UUID) async { await basket.retry(id) }
+    public func canRetry(_ id: UUID) -> Bool { basket.canRetry(id) }
+    public func detach(_ id: UUID) async { await basket.detach(id) }
 
     // MARK: writing
 
     public var canSend: Bool {
-        gate == .open && remembered && outgoing == nil && files.allSatisfy { $0.state == .there } && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        gate == .open && remembered && outgoing == nil && basket.isWhole && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// Takes the draft as my message. It leaves with this call, or waits until she is ready.
     public func send() async {
         guard canSend else { return }
-        outgoing = .init(text: draft.trimmingCharacters(in: .whitespacesAndNewlines), files: files.map { SentFile(id: $0.id, name: $0.name, kind: $0.kind) })
-        files = []
+        outgoing = .init(text: draft.trimmingCharacters(in: .whitespacesAndNewlines), files: basket.take())
         fate = .waiting(working ? .working : .unknown)
         draft = ""
         retries = 0
@@ -336,13 +298,9 @@ public final class TalkRoom: ObservableObject {
         guard canTakeBack, let outgoing else { return }
         draft = draft.isEmpty ? outgoing.text : outgoing.text + "\n" + draft
         // Of a message whose files are gone only the words come back.
-        if fate != .failed(.noFile) { bring(outgoing.files) }
+        if fate != .failed(.noFile) { basket.bring(outgoing.files ?? []) }
         finish()
         save()
-    }
-
-    private func bring(_ back: [SentFile]?) {
-        files = (back ?? []).map { .init(id: $0.id, name: $0.name, kind: $0.kind, state: .there) } + files
     }
 
     private func deliver() async {
@@ -418,7 +376,7 @@ public final class TalkRoom: ObservableObject {
         lastRead = note.lastRead
         let written = draft // before the phone was unlocked
         draft = [note.draft, written].filter { !$0.isEmpty }.joined(separator: "\n")
-        bring(note.files)
+        basket.bring(note.files ?? [])
         guard outgoing == nil, let old = note.outgoing else { return }
         if old.tried {
             // It may have arrived. Sending it now, much later, would surprise everybody: the person decides.
@@ -427,7 +385,7 @@ public final class TalkRoom: ObservableObject {
         } else {
             // It never left. A message of yesterday does not go by itself today.
             draft = draft.isEmpty ? old.text : old.text + "\n" + draft
-            bring(old.files)
+            basket.bring(old.files ?? [])
             unsaved = true
         }
     }
@@ -439,8 +397,7 @@ public final class TalkRoom: ObservableObject {
         if !remembered { remember() }
         guard remembered else { return }
         let kept = fate == .sent ? nil : outgoing
-        let there = files.filter { $0.state == .there }.map { SentFile(id: $0.id, name: $0.name, kind: $0.kind) }
-        let done = memory.save(.init(source: record, lastRead: lastRead, draft: draft, outgoing: kept, files: there), for: key)
+        let done = memory.save(.init(source: record, lastRead: lastRead, draft: draft, outgoing: kept, files: basket.arrived), for: key)
         unsaved = !done
         if notSaved == done { notSaved = !done }
     }

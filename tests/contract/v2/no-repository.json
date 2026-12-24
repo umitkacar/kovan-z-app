@@ -1,0 +1,10 @@
+{
+ "reply": {
+  "body": {
+   "error": "no_repository",
+   "version": 2
+  },
+  "status": 409
+ },
+ "when": "There is no git repository there that this computer reads: none, one of another user, or the owner's whole home."
+}

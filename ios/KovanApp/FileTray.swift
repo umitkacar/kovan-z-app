@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 /// What goes along with my next words, above the field: each file by its name, and whether the computer has it.
 struct FileTray: View {
-    let files: [TalkRoom.Attachment]
+    let files: [FileBasket.Attachment]
     let limits: FileLimits?
     let canRetry: (UUID) -> Bool
     let retry: (UUID) -> Void
@@ -50,12 +50,18 @@ struct FileTray: View {
         .buttonStyle(.plain)
     }
 
-    private func failed(_ file: TalkRoom.Attachment) -> Bool { if case .failed = file.state { return true } else { return false } }
+    private func failed(_ file: FileBasket.Attachment) -> Bool {
+        switch file.state {
+        case .failed, .lost: return true
+        case .going, .there: return false
+        }
+    }
 
-    private func words(_ file: TalkRoom.Attachment) -> String {
+    private func words(_ file: FileBasket.Attachment) -> String {
         switch file.state {
         case .going: return String(localized: "On its way to the computer", comment: "A file is being sent")
         case .there: return String(localized: "On the computer", comment: "The file has arrived")
+        case .lost: return String(localized: "Remove it and add it again.")
         case .failed(.tooLong):
             guard let most = limits?.largest(file.kind) else { return String(localized: "This file is too large.") }
             return String(localized: "This file is too large. At most \(Int64(most).formatted(.byteCount(style: .file).locale(AppLanguage.now.locale))) can be sent.")
@@ -67,6 +73,20 @@ struct FileTray: View {
         case .failed(.hasPlace): return String(localized: "The photo still held its place, so it was not sent.")
         case .failed(.notAllowed): return String(localized: "The computer did not take it.")
         }
+    }
+}
+
+/// The two kinds of things that can go along, behind one button.
+struct AddFile<Look: View>: View {
+    let photos: () -> Void
+    let documents: () -> Void
+    @ViewBuilder let look: Look
+
+    var body: some View {
+        Menu {
+            Button(action: photos) { Label("Photos", systemImage: "photo.on.rectangle") }
+            Button(action: documents) { Label("PDF or text", systemImage: "doc") }
+        } label: { look }
     }
 }
 
@@ -87,9 +107,11 @@ struct FileSign: View {
 struct SentFiles: View {
     struct One { let name: String, kind: FileKind }
     let files: [One]
+    /// At the right under my words; at the left in a card.
+    var isMine = true
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 4) {
+        VStack(alignment: isMine ? .trailing : .leading, spacing: 4) {
             ForEach(Array(files.enumerated()), id: \.offset) { _, file in
                 HStack(spacing: 6) {
                     FileSign(kind: file.kind)
@@ -101,8 +123,8 @@ struct SentFiles: View {
                 .accessibilityElement(children: .combine)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .trailing)
-        .padding(.leading, 56)
+        .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
+        .padding(.leading, isMine ? 56 : 0)
     }
 }
 

@@ -33,7 +33,8 @@ struct TasksView: View {
                 }
             }
         }
-        .sheet(isPresented: $isWriting) { NewTaskView(room: room) }
+        // Told here and not by the sheet itself: the system's page for photos covers the sheet for a while, and that is no leaving.
+        .sheet(isPresented: $isWriting, onDismiss: { Task { await room.leave() } }) { NewTaskView(room: room) }
         .alert("Not now", isPresented: .init(get: { trouble != nil }, set: { if !$0 { trouble = nil } }), presenting: trouble) { _ in
             Button("OK") {}
         } message: { Text(verbatim: Self.sentence($0)) }
@@ -64,7 +65,7 @@ struct TasksView: View {
                     NavigationLink { TaskPage(id: task.id, room: room) } label: { TaskRow(task: task, project: room.project(of: task)?.name) }
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             if model.pairing?.canType == true, task.canBeDropped || task.canBeForgotten {
-                                Button(role: .destructive) { Task { trouble = await room.remove(task) } } label: { TaskWords.removal(task) }
+                                Button(role: .destructive) { Task { trouble = await room.remove(task) } } label: { TaskWords.removal(task) }.tint(Theme.danger)
                             }
                         }
                         .disabled(room.leaving.contains(task.id))
@@ -91,7 +92,7 @@ struct TasksView: View {
 }
 
 /// A sentence with a face, where a list would be empty.
-private struct Said: View {
+struct Said: View {
     let title: Text, text: Text
     let character: BeeCharacter
 
@@ -147,6 +148,7 @@ enum TaskWords {
         case .late: String(localized: "It waited for a day, so nobody began it. Give it anew if you still want it.")
         case .uncertain: String(localized: "Nobody knows whether she got it. Look at the computer before you give it anew.")
         case .refused: String(localized: "The computer did not allow it any more when its turn came.")
+        case .noFile: String(localized: "A file of this task is not on the computer any more. Give the task anew.")
         case .other: String(localized: "Look at the computer: this phone does not know the reason.")
         case nil: nil
         }
@@ -167,6 +169,9 @@ enum TaskWords {
 struct TaskRow: View {
     let task: HiveTask
     let project: String?
+    @Environment(\.dynamicTypeSize) private var textSize
+    /// Two lines of the largest letters hold three words, and many tasks begin with the same three.
+    private var most: Int { textSize.isAccessibilitySize ? 6 : 2 }
 
     var body: some View {
         let look = TaskWords.look(task.state)
@@ -174,12 +179,12 @@ struct TaskRow: View {
             CellBee(look: look, kind: TaskWords.bee(task))
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: task.text)
-                    .font(.system(.body, design: .rounded).weight(.semibold)).foregroundStyle(Theme.textPrimary).lineLimit(2)
+                    .font(.system(.body, design: .rounded).weight(.semibold)).foregroundStyle(Theme.textPrimary).lineLimit(most)
                 // The head of the group says the state already. Only the one that nobody knows stands among the finished ones.
                 Text(verbatim: ([task.state == .unknown ? TaskWords.state(task) : nil, task.agent?.name, project].compactMap { $0 } + [TaskWords.since(task)])
-                    .joined(separator: " · ")).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                    .joined(separator: " · ")).foregroundStyle(Theme.textSecondary).lineLimit(textSize.isAccessibilitySize ? 3 : 1)
                 if let more = task.result ?? TaskWords.reason(task), !more.isEmpty {
-                    Text(verbatim: more).foregroundStyle(Theme.textSecondary).lineLimit(2)
+                    Text(verbatim: more).foregroundStyle(Theme.textSecondary).lineLimit(most)
                 }
             }
             .font(.subheadline)
@@ -206,12 +211,7 @@ struct TaskPage: View {
     /// Her pane, while the same program still runs in it.
     private var target: HiveTarget? {
         guard let agent = task?.agent, agent.process != nil else { return nil }
-        for group in model.sessions {
-            if let pane = group.panes.first(where: { $0.reach?.agent == agent.id }) {
-                return HiveTarget(session: group.session, pane: pane.id, title: clean(group.paneLabels[pane.id] ?? pane.name))
-            }
-        }
-        return nil
+        return model.target(of: agent.id)
     }
 
     var body: some View {
@@ -229,7 +229,7 @@ struct TaskPage: View {
                     }
                     .accessibilityElement(children: .combine)
                     if let reason = TaskWords.reason(task) { Text(verbatim: reason).font(.subheadline).foregroundStyle(Theme.textSecondary) }
-                    card(Text("The task"), task.text)
+                    card(Text("The task"), task.text, task.files)
                     if let result = task.result, !result.isEmpty {
                         card(Text("Her answer"), result)
                         if task.isResultCut { Text("Only the beginning. The whole answer is in her talk.").font(.caption).foregroundStyle(Theme.textSecondary) }
@@ -257,6 +257,7 @@ struct TaskPage: View {
             Button("Delete", role: .destructive) { if let task { remove(task) } }
             Button("Cancel", role: .cancel) {}
         } message: { Text("Its text and her answer go from the list on the computer. Her work stays.") }
+        .whenLeft { asks = false }
         .alert("Not now", isPresented: .init(get: { trouble != nil }, set: { if !$0 { trouble = nil } }), presenting: trouble) { _ in
             Button("OK") {}
         } message: { Text(verbatim: TasksView.sentence($0)) }
@@ -269,10 +270,11 @@ struct TaskPage: View {
         }
     }
 
-    private func card(_ head: Text, _ text: String) -> some View {
+    private func card(_ head: Text, _ text: String, _ files: [TalkItem.File] = []) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             head.font(.caption.weight(.semibold)).foregroundStyle(Theme.textSecondary)
             Text(verbatim: text).font(.body).foregroundStyle(Theme.textPrimary).textSelection(.enabled)
+            if !files.isEmpty { SentFiles(files: files.map { .init(name: $0.name, kind: $0.kind) }, isMine: false) }
         }
         .waxCard()
     }
@@ -281,10 +283,18 @@ struct TaskPage: View {
 /// One sentence, one project. Who does it, the computer decides.
 struct NewTaskView: View {
     @ObservedObject var room: TaskRoom
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("tasks.project") private var last = ""
+    @AppStorage private var last: String
     @State private var text = ""
     @FocusState private var isWriting: Bool
+    @State private var choosesPhotos = false
+    @State private var choosesFiles = false
+
+    init(room: TaskRoom) {
+        self.room = room
+        _last = AppStorage(wrappedValue: "", Computers.Folder.tasks.key(room.computer))
+    }
 
     var body: some View {
         NavigationStack {
@@ -293,58 +303,67 @@ struct NewTaskView: View {
                     TextField("What shall be done?", text: $text, axis: .vertical)
                         .lineLimit(3...10)
                         .focused($isWriting)
+                        .accessibilityLabel(Text("What shall be done?"))
+                    if !room.files.isEmpty {
+                        FileTray(files: room.files, limits: room.limits, canRetry: room.canRetry, retry: { id in Task { await room.retry(id) } },
+                                 remove: { id in Task { await room.detach(id) } })
+                            .padding(.bottom, 8)
+                            .listRowInsets(EdgeInsets())
+                            .disabled(room.giving == .sending)
+                    }
+                    if room.placesLeft > 0 {
+                        AddFile(photos: { choosesPhotos = true }, documents: { choosesFiles = true }) {
+                            Label("Add a photo or a file", systemImage: "paperclip")
+                                .foregroundStyle(Theme.color(.honey))
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                    }
                 }
                 .waxRows()
                 Section {
                     ForEach(room.projects) { one in
-                        Button { room.choose(one.id) } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(verbatim: one.name).font(.system(.body, design: .rounded).weight(.semibold)).foregroundStyle(Theme.textPrimary)
-                                    Text(verbatim: one.place).font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(1).truncationMode(.middle)
-                                }
-                                Spacer()
-                                if one.asks == false { Image(systemName: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.warning).accessibilityHidden(true) }
-                                if one.id == room.target?.id { Image(systemName: "checkmark").foregroundStyle(Theme.color(.honey)).fontWeight(.bold) }
-                            }
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(one.id == room.target?.id ? .isSelected : [])
+                        ProjectRow(project: one, isChosen: one.id == room.target?.id) { room.choose(one.id) }
                     }
                 } header: { Text("Project") } footer: {
                     Text("A Claude Code of its own does it there. The sessions that you opened yourself are left alone.")
                 }
                 .waxRows()
+                if textSize.isAccessibilitySize { Section { foot.listRowInsets(EdgeInsets()).listRowBackground(Color.clear) } }
             }
             .hiveGround()
             .navigationTitle("New task")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
-            .safeAreaInset(edge: .bottom) {
-                VStack(spacing: 8) {
-                    // Beside the button, so that it is read before the task goes.
-                    if let project = room.target, project.asks != true {
-                        Label { project.asks == false ? Text("In this project agents work without asking you first.") : Text("The computer cannot tell whether agents ask you first in this project.") } icon: { Image(systemName: "exclamationmark.triangle") }
-                            .font(.subheadline).foregroundStyle(Theme.warning).frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    if let sentence { Text(verbatim: sentence).font(.subheadline).foregroundStyle(Theme.danger).multilineTextAlignment(.center) }
-                    Button { give() } label: {
-                        if room.giving == .sending { ProgressView() } else if room.giving == .unsure { Text("Send again") } else { Text("Give the task") }
-                    }
-                    .buttonStyle(HoneyButtonStyle())
-                    .disabled(room.target == nil || !TaskRoom.canGive(text) || room.giving == .sending)
-                }
-                .padding(16)
-                .background(Theme.background)
-            }
+            .safeAreaInset(edge: .bottom) { if !textSize.isAccessibilitySize { foot } }
             .onChange(of: text) { room.forgetRefusal() }
             .onAppear {
                 room.begin(with: last)
                 isWriting = true
             }
-            .interactiveDismissDisabled(room.giving == .sending || !text.isEmpty)
+            .task { await room.askForFiles() }
+            .modifier(FilePicking(photos: $choosesPhotos, documents: $choosesFiles, places: room.placesLeft) { data, name, isPhoto in
+                await room.attach(data, name: name, isPhoto: isPhoto)
+            })
+            .interactiveDismissDisabled(room.giving == .sending || !text.isEmpty || !room.files.isEmpty)
         }
+    }
+
+    /// With the largest letters it is the last thing of the list, else it would be a lid over it.
+    private var foot: some View {
+        VStack(spacing: 8) {
+            // Beside the button, so that it is read before the task goes.
+            ComputerLine()
+            if let project = room.target { ProjectWarning(project: project) }
+            if let sentence { Text(verbatim: sentence).font(.subheadline).foregroundStyle(Theme.danger).multilineTextAlignment(.center) }
+            Button { give() } label: {
+                if room.giving == .sending { ProgressView() } else if room.giving == .unsure { Text("Send again") } else { Text("Give the task") }
+            }
+            .buttonStyle(HoneyButtonStyle())
+            .disabled(room.target == nil || !room.canGive(text))
+        }
+        .padding(16)
+        .background(Theme.background)
     }
 
     private func give() {
@@ -358,6 +377,8 @@ struct NewTaskView: View {
         case .ready, .sending: nil
         case .unsure: String(localized: "The computer did not answer. Sending again is safe: it is one task only.")
         case .failed(.noProject): String(localized: "This folder is not there any more.")
+        case .failed(.noFile): String(localized: "Nothing was started. A file is not on the computer any more.")
+        case .failed(.noClaude): String(localized: "Claude Code was not found on the computer, so no agent was started. Install it there, or start kovan-app from a terminal that knows it.")
         case .failed(.badText): String(localized: "The computer cannot take this text.")
         case .failed(.tooMany): String(localized: "Too many tasks are open. Take some back, or wait until some are finished.")
         case .failed(.clock): String(localized: "The clocks of the phone and the computer are too far apart.")

@@ -87,4 +87,45 @@ final class OldLinesTests: XCTestCase {
         print("SEARCH in \(old.lines.count) lines: \(took)")
         XCTAssertLessThan(took, .milliseconds(500))
     }
+
+    /// A computer with the pages of a talk, written down before. The last one comes again for ever.
+    private actor Record: AgentSource {
+        var pages: [TalkPage]
+        private(set) var asked: [String] = []
+        init(_ pages: [TalkPage]) { self.pages = pages }
+        func read() async throws -> AgentReading { AgentReading(sessions: [], inbox: nil) }
+        func say(_ text: String, to agent: AgentID, id: UUID) async -> SayResult { .noAnswer }
+        func terminal(of agent: AgentID, size: TerminalSize, asShell: Bool) async throws -> any TerminalLink { throw TalkError.noTalk }
+        func talk(with agent: AgentID, _ part: TalkPart) async throws -> TalkPage {
+            guard case .older(let before) = part else { throw TalkError.noTalk }
+            asked.append(before)
+            return pages.count > 1 ? pages.removeFirst() : pages[0]
+        }
+    }
+    private func page(_ ids: ClosedRange<Int>, more: Bool, source: String = "a") -> TalkPage {
+        TalkPage(source: source, cursor: "", items: ids.map { TalkItem(id: "\($0)", at: .init(timeIntervalSince1970: Double($0)), who: .me, body: .text("\($0)", cut: false)) }, more: more)
+    }
+
+    func testAPageThatComesAgainIsTheEndOfTheSearch() async throws {
+        let her = AgentID(pin: "1", process: "2"), latest = page(7...9, more: true)
+        func read(_ pages: [TalkPage], most: Int = 100) async throws -> (ids: [Int], more: Bool, asked: [String]) {
+            let record = Record(pages), all = try await record.everything(before: latest, with: her, most: most)
+            return (all.items.compactMap { Int($0.id) }, all.more, await record.asked)
+        }
+        var all = try await read([page(4...6, more: true), page(1...3, more: false)])
+        XCTAssertEqual(all.ids, Array(1...9))
+        XCTAssertEqual(all.asked, ["7", "4"])
+        XCTAssertFalse(all.more)
+        all = try await read([page(4...6, more: true)])
+        XCTAssertEqual(all.ids, Array(4...9), "the same page for ever")
+        XCTAssertEqual(all.asked, ["7", "4"])
+        XCTAssertTrue(all.more, "nobody says that this was all")
+        all = try await read([page(5...8, more: false)])
+        XCTAssertEqual(all.ids, Array(5...9), "what stands there already does not come twice")
+        all = try await read([page(4...6, more: true, source: "b")])
+        XCTAssertEqual(all.ids, [7, 8, 9], "another record is another talk")
+        all = try await read([page(4...6, more: true), page(1...3, more: true)], most: 6)
+        XCTAssertEqual(all.ids, Array(4...9))
+        XCTAssertTrue(all.more)
+    }
 }

@@ -5,6 +5,7 @@ import SwiftUI
 ///
 /// A person allows only what can be read here: a command is never cut and never scrolls out to the side.
 struct QuestionCard: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     /// Who asks, where the place does not say it already.
     var name: String?
     /// How many others wait too.
@@ -29,7 +30,11 @@ struct QuestionCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             head
-            if let command = question.command, !command.isEmpty { CommandText(text: TalkText.clean(command)) }
+            if let command = question.command, !command.isEmpty {
+                CommandText(text: TalkText.clean(command), marked: question.lookAlikes.known.map(\.written))
+            }
+            // Named where the command stands, before her own words and before the buttons.
+            if !question.lookAlikes.isEmpty { LookAlikeNotes(look: question.lookAlikes).foregroundStyle(Theme.warning) }
             // Hers, and she can write it over any command: under what will run, and smaller.
             if let detail = question.detail, !detail.isEmpty {
                 Text("In her words: \(TalkText.clean(detail))").font(.footnote).foregroundStyle(Theme.textSecondary)
@@ -74,6 +79,7 @@ struct QuestionCard: View {
             }
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(Theme.color(.coral))
+            if name != nil { ComputerLine() } // on her page it stands above already
             Text(verbatim: Words.question(TalkText.clean(question.title)))
                 .font(.system(.title3, design: .rounded).weight(.semibold))
                 .foregroundStyle(Theme.textPrimary)
@@ -92,7 +98,7 @@ struct QuestionCard: View {
         case .sent(let n): word(done(n), symbol: "checkmark.circle.fill", color: Theme.color(.leaf))
         case .failed(let why):
             word(sentence(why), symbol: "arrow.uturn.backward.circle")
-            if why == .clock { choices } else { terminal(why == .notPossible) }
+            if answering.isFree { choices } else { terminal(why == .notPossible) }
         case .unsure:
             word(Text("It is not certain that your answer arrived. Look at the terminal."), symbol: "questionmark.circle", color: Theme.warning)
             terminal(false)
@@ -102,9 +108,12 @@ struct QuestionCard: View {
     @ViewBuilder private var choices: some View {
         Group {
             if isPermission, let allow, let deny {
-                HStack(spacing: 10) {
+                // Beside each other the words of the largest letters would stand one letter to a line.
+                (textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))) {
+                    // One below the other, the lower one can lie under the edge of the glass: whoever sees one button sees the harmless one.
+                    if textSize.isAccessibilitySize { no(deny) }
                     if isReadable { Button { answer(allow) } label: { Text("Allow") }.buttonStyle(HoneyButtonStyle()) }
-                    Button { answer(deny) } label: { Text("Deny") }.buttonStyle(WaxButtonStyle())
+                    if !textSize.isAccessibilitySize { no(deny) }
                     Button(action: openTerminal) { Image(systemName: "terminal") }
                         .buttonStyle(WaxButtonStyle(isNarrow: true))
                         .accessibilityLabel(Text("Answer in the terminal"))
@@ -138,6 +147,7 @@ struct QuestionCard: View {
         } message: { _ in
             Text("She will not ask you again for this.")
         }
+        .whenLeft { asksForGood = nil }
         if !isReadable {
             Label { question.isCut ? Text("This command is longer than what came here. It can be allowed only at the computer.")
                         : Text("This question has hidden characters. It can be allowed only at the computer.") } icon: { Image(systemName: "eye.slash") }
@@ -148,6 +158,8 @@ struct QuestionCard: View {
             .font(.footnote)
             .foregroundStyle(Theme.textSecondary)
     }
+
+    private func no(_ deny: Question.Choice) -> some View { Button { answer(deny) } label: { Text("Deny") }.buttonStyle(WaxButtonStyle()) }
 
     /// To answer there, or only to look when nothing waits for an answer any more.
     private func terminal(_ toAnswer: Bool) -> some View {
@@ -179,6 +191,7 @@ struct QuestionCard: View {
         switch why {
         case .answeredThere: return Text("Already answered on the computer.")
         case .questionChanged, .changed: return Text("The question has changed. Nothing was sent.")
+        case .late: return Text("Too late to be sure, so nothing was sent. Try again.")
         case .agentEnded: return Text("She has ended. Nothing was sent.")
         case .clock: return Text("The clocks of the phone and the computer are too far apart. Nothing was sent.")
         default: return Text("This question can only be answered in the terminal.")
@@ -189,11 +202,21 @@ struct QuestionCard: View {
 /// A command as it will run: every sign of it, broken into lines instead of leading out of sight.
 private struct CommandText: View {
     let text: String
+    /// Words that are not what they seem: they stand out in the command itself.
+    let marked: [String]
+
+    private static let ink = Color(red: 0.055, green: 0.043, blue: 0.027), honey = Color(red: 1, green: 0.76, blue: 0.28)
+
+    private var words: AttributedString {
+        var words = AttributedString(text)
+        words.mark(marked, ground: Self.honey, letters: Self.ink)
+        return words
+    }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(verbatim: "$").foregroundStyle(Color(red: 1, green: 0.76, blue: 0.28)).accessibilityHidden(true)
-            Text(verbatim: text)
+            Text(verbatim: "$").foregroundStyle(Self.honey).accessibilityHidden(true)
+            Text(words)
                 .foregroundStyle(Color(red: 0.96, green: 0.92, blue: 0.84))
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -201,7 +224,7 @@ private struct CommandText: View {
         .font(.system(.footnote, design: .monospaced))
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .background(Color(red: 0.055, green: 0.043, blue: 0.027), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Self.ink, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.cellStroke.opacity(0.5)))
     }
 }

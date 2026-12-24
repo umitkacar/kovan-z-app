@@ -9,6 +9,8 @@ struct TalkScreen: View {
     let pane: Pane?
     /// Nil: she is gone. The talk can still be read, nothing can be sent.
     let reach: AgentReach?
+    /// When the reading behind `reach` left the phone.
+    let left: Date
     let source: any AgentSource
     /// False while her terminal covers the talk: a waiting message still goes, but nothing counts as read.
     var front = true
@@ -17,16 +19,23 @@ struct TalkScreen: View {
 
     @StateObject private var room: TalkRoom
     @StateObject private var voice = TalkVoice()
+    @StateObject private var ear = TalkEar()
     /// Her question, answered here. The one of the hive follows the queen, who may bring another agent.
     @StateObject private var answering = Answering()
     @StateObject private var stopping = Stopping()
+    @StateObject private var shelf = GivenShelf()
     @Environment(\.scenePhase) private var scene
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var writing: Bool
     @State private var choosesPhotos = false
     @State private var choosesFiles = false
+    @State private var commands: [HerCommand] = []
+    @State private var showsCommands = false
     /// The person reads the end. New words then come into view by themselves; else a button leads there.
     @State private var following = true
+    /// A talk opens with one page and is drawn whole. Only reading on backwards changes that; a row that comes by itself never does:
+    /// another kind of list is another view, and whoever had scrolled up would stand at the end.
+    @State private var isLazy = false
     @State private var placed = false
     @State private var sight = Sight()
 
@@ -40,19 +49,22 @@ struct TalkScreen: View {
         let state: PaneState?
     }
 
+    private struct Seen: Equatable { let turn: String?, asked: Date }
     private struct Asked: Equatable {
         let question: Question?
         let isCertain: Bool
+        let left: Date
     }
 
     static let pause: Duration = .seconds(2)
 
-    init(agent: AgentID, name: String, pane: Pane?, reach: AgentReach?, source: any AgentSource, front: Bool = true,
+    init(agent: AgentID, name: String, pane: Pane?, reach: AgentReach?, left: Date, source: any AgentSource, front: Bool = true,
          openTerminal: @escaping () -> Void) {
         self.agent = agent
         self.name = name
         self.pane = pane
         self.reach = reach
+        self.left = left
         self.source = source
         self.front = front
         self.openTerminal = openTerminal
@@ -62,7 +74,7 @@ struct TalkScreen: View {
     var body: some View {
         ScrollViewReader { proxy in
             Group {
-                if room.items.isEmpty { empty } else { talk(proxy) }
+                if room.entries.isEmpty { empty } else { talk(proxy) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -70,13 +82,18 @@ struct TalkScreen: View {
                     if case .broken = room.phase, let time = room.readAt { StaleNote(time: time) }
                     if room.notSaved { NotSavedNote() }
                     if voice.reading != nil { ReadingNote(stop: voice.stop) }
+                    if ear.phase == .listening { ListeningNote() }
                     if room.gate == .open, !room.files.isEmpty {
                         FileTray(files: room.files, limits: room.limits, canRetry: room.canRetry, retry: { id in Task { await room.retry(id) } },
                                  remove: { id in Task { await room.detach(id) } })
                     }
+                    let hints = room.gate == .open ? HerCommands.beginning(with: room.draft, in: commands) : []
+                    if !hints.isEmpty { CommandHints(commands: hints, choose: write) }
                     TalkField(draft: $room.draft, gate: room.gate, ready: room.canSend, focus: $writing, takesFiles: room.limits != nil,
                               places: room.placesLeft, hasFiles: !room.files.isEmpty, choosePhotos: { choosesPhotos = true },
-                              chooseFiles: { choosesFiles = true }) {
+                              chooseFiles: { choosesFiles = true }, ear: ear.phase, speak: speak,
+                              openCommands: commands.isEmpty ? nil : openCommands) {
+                        ear.stop()
                         following = true
                         Task { await room.send() }
                     }
@@ -84,6 +101,7 @@ struct TalkScreen: View {
             }
         }
         .background(Theme.background.ignoresSafeArea())
+        .navigationDestination(item: .init(get: { shelf.shown }, set: { if $0 == nil { shelf.close() } })) { GivenPage(shown: $0) }
         .modifier(FilePicking(photos: $choosesPhotos, documents: $choosesFiles, places: room.placesLeft) { data, name, isPhoto in
             await room.attach(data, name: name, isPhoto: isPhoto)
         })
@@ -91,26 +109,43 @@ struct TalkScreen: View {
         .sensoryFeedback(.error, trigger: room.fate) { _, now in if case .failed = now { return true } else { return false } }
         .sounds(room.fate)
         .sounds(stopping.phase)
-        .onChange(of: reach?.turn, initial: true) { _, turn in stopping.show(turn) }
+        .onChange(of: Seen(turn: reach?.turn, asked: left), initial: true) { _, now in stopping.show(now.turn, asked: now.asked) }
         .onChange(of: Her(reach: reach, state: pane?.state), initial: true) { _, her in room.update(reach: her.reach, state: her.state) }
-        .onChange(of: Asked(question: asked, isCertain: room.phase == .ready), initial: true) { _, now in
-            answering.show(now.question, of: agent, isCertain: now.isCertain)
+        .onChange(of: Asked(question: asked, isCertain: room.phase == .ready, left: left), initial: true) { _, now in
+            answering.show(now.question, of: agent, isCertain: now.isCertain, asked: now.left)
         }
         .onChange(of: front) { _, now in
             markSeen()
-            if !now { voice.stop() }
+            if !now {
+                voice.stop()
+                ear.stop()
+                shelf.leave()
+            }
+        }
+        .onChange(of: room.draft) { _, now in
+            if now != ear.draft { ear.stop() } // the person writes: their hand comes first
+        }
+        .onChange(of: room.gate) { _, now in
+            if now != .open { ear.stop() }
         }
         .onChange(of: scene) { _, now in
             guard now != .active else { return }
             room.save()
             voice.stop() // nobody hears her words behind the closed door of the app
+            // The question of the phone, whether the app may listen, takes the front for a moment too.
+            if now == .background || ear.phase != .asking { ear.stop() }
         }
         .alert("This phone has no voice of its own for this language.", isPresented: $voice.hasNoVoice) {
             Button("OK") {}
         } message: { Text("You can add one in the settings of the phone.") }
+        .modifier(EarTrouble(trouble: $ear.trouble))
+        .sheet(isPresented: $showsCommands) { CommandsPage(commands: commands, choose: write) }
+        .task(id: room.gate == .open) { if room.gate == .open, commands.isEmpty { await readCommands() } }
         .onDisappear {
             room.save()
             voice.stop()
+            ear.stop()
+            if shelf.shown == nil { shelf.leave() } // else it is her file that has come over the talk
         }
         .task(id: scene == .active) {
             guard scene == .active else { return }
@@ -121,46 +156,44 @@ struct TalkScreen: View {
         }
     }
 
+    /// What is known stands there at once, and what somebody has written meanwhile comes to it.
+    private func openCommands() {
+        showsCommands = true
+        Task { await readCommands() }
+    }
+
+    private func readCommands() async {
+        if let all = try? await source.commands(of: agent), all != commands { commands = all }
+    }
+
+    /// Into the field, and never further.
+    private func write(_ command: HerCommand) {
+        room.draft = command.draft
+        writing = true
+    }
+
+    private func speak() {
+        guard ear.phase == .off else { return ear.finish() }
+        voice.stop()
+        ear.start(after: room.draft) { room.draft = $0 }
+    }
+
     // MARK: the talk
+
+    /// Measured with answers of 24 points each, a release build in a window of a Mac: 30 rows stand there after 1.1 s, 60 after 2.2 s
+    /// and 120 after 4.5 s. A first page has 30.
+    private static let drawnWhole = 60
 
     private func talk(_ proxy: ScrollViewProxy) -> some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 18) {
-                if room.more { older(proxy) }
-                ForEach(rows) { row in
-                    if let time = row.time { TimeMark(date: time) }
-                    if row.isFirstUnread { UnreadMark().id(Place.unread) }
-                    TalkRow(item: row.item)
-                        .id(row.id)
-                        .onAppear { sight.ids.insert(row.id); markSeen() }
-                        .onDisappear { sight.ids.remove(row.id); markSeen() }
-                    if row.id == newest, case .text(let text, _) = row.item.body {
-                        AnswerButtons(text: text, isReading: voice.reading == row.id) {
-                            if voice.reading == row.id { voice.stop() } else { voice.read(text, of: row.id) }
-                        }
-                        .padding(.top, -14)
-                    }
+            Group {
+                // A lazy list only guesses how high the rows are that it has not drawn. Where they were higher, the way to the end
+                // led beyond it, and a talk with a question stood empty. So it is lazy only where drawing all would be slow.
+                if !isLazy {
+                    VStack(alignment: .leading, spacing: 18) { lines(proxy) }
+                } else {
+                    LazyVStack(alignment: .leading, spacing: 18) { lines(proxy) }
                 }
-                if let activity = room.activity {
-                    NowLine(activity: activity, stopping: stopping, stop: { Task { await stopping.stop(agent, from: source) } }, openTerminal: openTerminal)
-                        .transition(.opacity)
-                }
-                if let message = room.outgoing, let fate = room.fate {
-                    OutgoingWords(text: message.text, files: message.files ?? [], fate: fate, takeBack: room.takeBack, openTerminal: openTerminal)
-                }
-                if room.gate == .question {
-                    if let question = onCard {
-                        QuestionCard(question: question, answering: answering, answer: { choice in
-                            Task { await answering.answer(choice.n, to: question.hash, from: source) }
-                        }, openTerminal: openTerminal)
-                    } else {
-                        WaitingCard(question: reach?.question, screen: reach?.screen ?? [], openTerminal: openTerminal)
-                    }
-                }
-                Color.clear.frame(height: 1).id(Place.end)
-                    .onAppear { following = true }
-                    .onDisappear { following = false }
-                    .accessibilityHidden(true)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -175,6 +208,7 @@ struct TalkScreen: View {
             markSeen()
         }
         .onChange(of: room.items.last?.id) { _, _ in follow(proxy) }
+        .onChange(of: room.given.last?.id) { _, _ in follow(proxy) }
         .onChange(of: room.outgoing?.id) { _, now in if now != nil { move(proxy) } }
         .onChange(of: room.gate) { _, _ in follow(proxy) }
         .onChange(of: room.activity == nil) { _, _ in follow(proxy) }
@@ -204,11 +238,59 @@ struct TalkScreen: View {
         .animation(reduceMotion ? nil : Theme.arrive, value: following)
     }
 
+    @ViewBuilder private func lines(_ proxy: ScrollViewProxy) -> some View {
+        if room.more { older(proxy) }
+        ForEach(rows) { row in
+            if let time = row.time { TimeMark(date: time) }
+            if row.isFirstUnread { UnreadMark().id(Place.unread) }
+            switch row.entry {
+            case .item(let item):
+                TalkRow(item: item)
+                    .id(row.id)
+                    .inSight { isSeen in
+                        if isSeen { sight.ids.insert(row.id) } else { sight.ids.remove(row.id) }
+                        markSeen()
+                    }
+                if row.id == newest, case .text(let text, _) = item.body {
+                    AnswerButtons(text: text, isReading: voice.reading == row.id) {
+                        if voice.reading == row.id { voice.stop() } else { voice.read(text, of: row.id) }
+                    }
+                    .padding(.top, -14)
+                }
+            case .file(let file):
+                GivenCard(file: file, isLoading: shelf.loading == file.id, trouble: shelf.trouble[file.id],
+                          open: { Sounds.shared.touch(); shelf.tap(file, from: source) },
+                          takeOut: { Task { if !(await room.takeOut(file)) { shelf.missed(file) } } })
+                    .id(row.id)
+            }
+        }
+        if let activity = room.activity {
+            NowLine(activity: activity, stopping: stopping, stop: { Task { await stopping.stop(agent, from: source) } }, openTerminal: openTerminal)
+                .transition(.opacity)
+        }
+        if let message = room.outgoing, let fate = room.fate {
+            OutgoingWords(text: message.text, files: message.files ?? [], fate: fate, takeBack: room.takeBack, openTerminal: openTerminal)
+        }
+        if room.gate == .question {
+            if let question = onCard {
+                QuestionCard(question: question, answering: answering, answer: { choice in
+                    Task { await answering.answer(choice.n, to: question.hash, from: source) }
+                }, openTerminal: openTerminal)
+            } else {
+                WaitingCard(question: reach?.question, screen: reach?.screen ?? [], openTerminal: openTerminal)
+            }
+        }
+        Color.clear.frame(height: 1).id(Place.end)
+            .inSight { following = $0 }
+            .accessibilityHidden(true)
+    }
+
     private func older(_ proxy: ScrollViewProxy) -> some View {
         Button {
             let first = room.items.first?.id
             Task {
                 await room.readOlder()
+                if room.items.count > Self.drawnWhole { isLazy = true }
                 proxy.scrollTo(first, anchor: .top)
             }
         } label: {
@@ -235,10 +317,10 @@ struct TalkScreen: View {
     }
 
     private struct Row: Identifiable {
-        let item: TalkItem
+        let entry: TalkEntry
         let time: Date?
         let isFirstUnread: Bool
-        var id: String { item.id }
+        var id: String { entry.id }
     }
 
     /// Her question while it is certain that it stands there now. An old one may be read, and not answered.
@@ -255,10 +337,10 @@ struct TalkScreen: View {
     /// A time stands where the talk begins and after a quarter of an hour of silence.
     private var rows: [Row] {
         var before: Date?
-        return room.items.map { item in
-            defer { before = item.at }
-            let quiet = before.map { item.at.timeIntervalSince($0) > 900 } ?? true
-            return Row(item: item, time: quiet ? item.at : nil, isFirstUnread: item.id == room.firstUnread)
+        return room.entries.map { entry in
+            defer { before = entry.at }
+            let quiet = before.map { entry.at.timeIntervalSince($0) > 900 } ?? true
+            return Row(entry: entry, time: quiet ? entry.at : nil, isFirstUnread: entry.id == room.firstUnread)
         }
     }
 
@@ -339,5 +421,16 @@ private struct SmallNote: ViewModifier {
             .padding(.vertical, 9)
             .background(Theme.accent.opacity(0.18))
             .background(Theme.background)
+    }
+}
+
+private extension View {
+    /// Tells whether any part of it stands on the glass now. That it is drawn says nothing: all rows of a short talk are.
+    func inSight(_ tell: @escaping (Bool) -> Void) -> some View {
+        onGeometryChange(for: Bool.self) { place in
+            guard let glass = place.bounds(of: .scrollView(axis: .vertical)) else { return false }
+            return glass.intersects(CGRect(origin: .zero, size: place.size))
+        } action: { tell($0) }
+        .onDisappear { tell(false) }
     }
 }

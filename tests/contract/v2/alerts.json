@@ -1,0 +1,53 @@
+{
+ "about": "The phone switches its alerts on. address is what iOS gave the app, app its bundle id, key 32 random bytes and key_id 16, both made by the phone. A phone sends it again whenever the app starts.",
+ "reply": {
+  "body": {
+   "alerts": {
+    "state": "on",
+    "why": null
+   },
+   "version": 2
+  },
+  "status": 200
+ },
+ "request": {
+  "body": {
+   "address": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+   "app": "io.github.example.kovan",
+   "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+   "key_id": "AAECAwQFBgcICQoLDA0ODw"
+  },
+  "method": "POST",
+  "path": "/v2/alerts"
+ },
+ "states": [
+  {
+   "state": "on",
+   "why": null
+  },
+  {
+   "state": "off",
+   "why": null
+  },
+  {
+   "state": "unavailable",
+   "why": "no_key"
+  },
+  {
+   "state": "unavailable",
+   "why": "other_app"
+  },
+  {
+   "state": "unavailable",
+   "why": "refused"
+  },
+  {
+   "state": "unavailable",
+   "why": "address"
+  },
+  {
+   "state": "unavailable",
+   "why": "no_way"
+  }
+ ]
+}

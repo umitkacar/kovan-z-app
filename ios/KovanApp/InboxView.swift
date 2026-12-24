@@ -18,6 +18,15 @@ struct InboxView: View {
                     if !calls.isEmpty {
                         Section { rows(calls) } header: { head(Text("Waiting for you"), .coral) }
                     }
+                    // Below whoever waits, and above the rest: the first question of somebody who was away.
+                    if model.canBegin, let source = model.source {
+                        Section {
+                            NavigationLink { HappenedView(source: source).heardOpening() } label: {
+                                Label("What happened", systemImage: "clock.arrow.circlepath")
+                                    .font(.system(.body, design: .rounded).weight(.semibold)).foregroundStyle(Theme.textPrimary).frame(minHeight: 44)
+                            }
+                        }
+                    }
                     if !news.isEmpty {
                         Section { rows(news) } header: { head(Text("News", comment: "Head over the agents that are done, have ended or hold a draft: good to know, and nobody waits"), .leaf) }
                     }
@@ -71,7 +80,7 @@ struct InboxView: View {
         ForEach(items) { item in
             if item.kind == "pane" {
                 NavigationLink {
-                    AgentPage(target: HiveTarget(session: item.session, pane: item.id, title: paneName(item)))
+                    AgentPage(target: HiveTarget(computer: model.computer, session: item.session, pane: item.id, title: paneName(item)))
                 } label: { row(item) }
             } else {
                 row(item)

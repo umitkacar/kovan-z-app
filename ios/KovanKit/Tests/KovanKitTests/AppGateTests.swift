@@ -2,6 +2,17 @@
 import XCTest
 
 final class AppGateTests: XCTestCase {
+    /// The app was started on a locked phone: it does not know yet that it may type, so it must not look like a phone without a door.
+    func testWhatIsNotReadYetIsClosed() {
+        XCTAssertTrue(AppGate.isClosed(nil, isRead: false, isNeeded: false))
+        XCTAssertTrue(AppGate.isClosed(nil, isRead: true, isNeeded: true), "read now, and the door does not hang yet")
+        XCTAssertFalse(AppGate.isClosed(nil, isRead: true, isNeeded: false))
+        var gate = AppGate(isNeeded: true)
+        XCTAssertTrue(AppGate.isClosed(gate, isRead: true, isNeeded: true))
+        gate.answer(gate.ask(byItself: true)!, isOwner: true)
+        XCTAssertFalse(AppGate.isClosed(gate, isRead: true, isNeeded: true))
+    }
+
     func testAPhoneThatOnlyWatchesHasNoDoor() {
         var gate = AppGate(isNeeded: false)
         XCTAssertTrue(gate.isOpen)
@@ -57,5 +68,12 @@ final class AppGateTests: XCTestCase {
         XCTAssertTrue(gate.isOpen)
         XCTAssertFalse(gate.answer(id, isOwner: false))
         XCTAssertTrue(gate.isOpen, "an answer to the old question closes nothing")
+    }
+
+    func testWhatStandsOverTheApp() {
+        func now(closed: Bool = false, front: Bool = true, film: Bool = false) -> AppCover { .now(isClosed: closed, isFront: front, isFilm: film) }
+        XCTAssertEqual([now(), now(front: false)], [.none, .cover], "nobody reads the app in the app switcher, with a door or without one")
+        XCTAssertEqual([now(closed: true), now(closed: true, front: false)], [.door, .door], "the question for the owner takes the front for a moment")
+        XCTAssertEqual([now(closed: true, film: true), now(front: false, film: true)], [.none, .none], "the film shows nothing of anybody")
     }
 }

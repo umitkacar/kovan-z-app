@@ -122,6 +122,26 @@ def turn(process: str, home: Path | None = None) -> str | None:
         raise NoTalk from None
 
 
+def failed(path: Path) -> tuple[str, int] | None:
+    """The name and the time of the error in which her last turn ended, when nothing has come behind it. Claude Code marks such a word itself, for a
+    line that broke as for a sign-in that is over. Her note says `idle` then, as after a good turn."""
+    with open(path, "rb") as file:
+        size = file.seek(0, os.SEEK_END)
+        file.seek(max(0, size - TAIL_MAX))
+        end = file.read(TAIL_MAX)
+    for line in reversed(end.split(b"\n")):
+        if b'"user"' not in line and b'"assistant"' not in line:
+            continue
+        try:
+            row = json.loads(line)
+        except ValueError:   # cut at the front
+            return None
+        if isinstance(row, dict) and row.get("type") in ("user", "assistant") and not row.get("isSidechain") and not row.get("isMeta"):
+            return (str(row.get("uuid")), when(row)) if row["type"] == "assistant" and row.get("isApiErrorMessage") is True else None
+    return None
+
+
+TAIL_MAX = 262_144   # of a record, for the last word in it
 HEAD_MAX = 65_536   # of the first line, when it is longer
 
 

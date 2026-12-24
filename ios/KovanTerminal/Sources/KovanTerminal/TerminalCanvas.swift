@@ -12,6 +12,8 @@ public struct TerminalCanvas: UIViewRepresentable {
     @Binding private var letters: Double
     private let showsAllColumns: Bool
     private let copyTitle: String
+    private let name: String
+    private let openAddress: ((WebAddress) -> Void)?
 
     /// Below eleven points nobody reads a terminal at arm's length.
     public static let sizes = 11.0...22.0
@@ -20,10 +22,13 @@ public struct TerminalCanvas: UIViewRepresentable {
     /// And a narrow pane is not blown up beyond this.
     static let largestWhole = 15.0
 
-    public init(_ terminal: LiveTerminal, letters: Binding<Double>, showsAllColumns: Bool = false, copyTitle: String, ink: Color, paper: Color, cursor: Color) {
+    public init(_ terminal: LiveTerminal, letters: Binding<Double>, showsAllColumns: Bool = false, name: String, copyTitle: String, openAddress: ((WebAddress) -> Void)? = nil,
+                ink: Color, paper: Color, cursor: Color) {
         self.terminal = terminal
         self.showsAllColumns = showsAllColumns
         self.copyTitle = copyTitle
+        self.name = name
+        self.openAddress = openAddress
         _letters = letters
         self.ink = ink
         self.paper = paper
@@ -42,6 +47,8 @@ public struct TerminalCanvas: UIViewRepresentable {
         let letters = $letters
         view.lettersChanged = { letters.wrappedValue = $0 }
         view.marker?.copyTitle = copyTitle
+        view.name = name
+        view.marker?.openAddress = openAddress
         if view.showsAllColumns != showsAllColumns {
             view.showsAllColumns = showsAllColumns
             if !showsAllColumns { view.letters = letters.wrappedValue }
@@ -64,6 +71,8 @@ public final class TerminalScroller: UIScrollView, UIScrollViewDelegate, UIGestu
     /// What the two views were told last: their first line, and how many lines there were above the pane.
     private var shown = (0, 0), shownOlder = (0, -1)
     var lettersChanged: ((Double) -> Void)?
+    /// As a voice calls the picture.
+    var name: String? { didSet { engine?.name = name } }
 
     var pane: TerminalSize? { didSet { if pane != oldValue { fitted = nil; setNeedsLayout() } } }
 

@@ -1,0 +1,45 @@
+{
+ "about": "Up to four files with one task, by the ids that the phone gave them. files stands in the task only when it has some, here and in the list. no-file.json when one is not there.",
+ "reply": {
+  "body": {
+   "task": {
+    "agent": null,
+    "files": [
+     {
+      "kind": "jpeg",
+      "name": "page.jpg"
+     },
+     {
+      "kind": "text",
+      "name": "notes.txt"
+     }
+    ],
+    "id": "9B8C7D6E-5F40-4132-8A9B-0C1D2E3F4051",
+    "made_ms": 1797801049282,
+    "project": "3f2a9c1e5b7d4860",
+    "result": null,
+    "result_cut": false,
+    "since_ms": 1797801049282,
+    "state": "waiting",
+    "text": "Build the page as in the photo.",
+    "why": "starting"
+   },
+   "version": 2
+  },
+  "status": 200
+ },
+ "request": {
+  "body": {
+   "agent": null,
+   "files": [
+    "0B2E9C54-6D1A-4F0E-9A57-3C1D2E4F5A6B",
+    "7D2E4A10-93BC-4F58-B1C6-5E0F9A8B7C6D"
+   ],
+   "id": "9B8C7D6E-5F40-4132-8A9B-0C1D2E3F4051",
+   "project": "3f2a9c1e5b7d4860",
+   "text": "Build the page as in the photo."
+  },
+  "method": "POST",
+  "path": "/v2/tasks"
+ }
+}

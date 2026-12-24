@@ -1,0 +1,63 @@
+{
+ "about": "One file of the list by its id. mark is a blank for a line that both have, + for one that is new and - for one that is gone. from_old and from_new are the numbers of the first line on each side.",
+ "reply": {
+  "body": {
+   "captured_ms": 1797801050282,
+   "data": {
+    "altered": false,
+    "crlf": true,
+    "cut": false,
+    "file": {
+     "added": 2,
+     "binary": false,
+     "id": "5b1c0a9d3e7f24685b1c0a9d3e7f2468",
+     "name": "src/bee.py",
+     "removed": 1,
+     "secret": false,
+     "stamp": "a1b2c3d4e5f60718",
+     "state": "changed",
+     "was": null
+    },
+    "look_alikes": [
+     {
+      "letters": "ра",
+      "reads": "paypal",
+      "script": "Cyrillic",
+      "word": "раypal"
+     }
+    ],
+    "pieces": [
+     {
+      "from_new": 10,
+      "from_old": 10,
+      "lines": [
+       {
+        "mark": " ",
+        "text": "def fly(bee):"
+       },
+       {
+        "mark": "-",
+        "text": "    return bee"
+       },
+       {
+        "mark": "+",
+        "text": "    ask(\"раypal.com\")"
+       },
+       {
+        "mark": "+",
+        "text": "    return bee.up()"
+       }
+      ]
+     }
+    ]
+   },
+   "version": 2
+  },
+  "status": 200
+ },
+ "request": {
+  "method": "GET",
+  "path": "/v2/change",
+  "query": "pin=4242.1797800000.0.0.0.4250&process=4260.1797800100000000&id=5b1c0a9d3e7f24685b1c0a9d3e7f2468"
+ }
+}

@@ -1,0 +1,10 @@
+{
+ "reply": {
+  "body": {
+   "error": "too_slow",
+   "version": 2
+  },
+  "status": 409
+ },
+ "when": "git did not come to an end: not in time, or not at all. Asked again at once it will be the same."
+}

@@ -1,0 +1,24 @@
+{
+ "about": "moment is what the person saw in reach. unknown: she was asked to end and still runs.",
+ "reply": {
+  "body": {
+   "result": "closed",
+   "version": 2
+  },
+  "status": 200
+ },
+ "request": {
+  "body": {
+   "id": "3C1D2E4F-5A6B-4C7D-8E9F-0123456789AB",
+   "moment": "9f86d081884c7d65",
+   "pin": "4242.1797800000.7.7.9.4301",
+   "process": "4301.1797801050000000"
+  },
+  "method": "POST",
+  "path": "/v2/agents/close"
+ },
+ "result": [
+  "closed",
+  "unknown"
+ ]
+}

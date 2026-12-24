@@ -3,7 +3,8 @@
 #   KOVAN_IOS_TEAM=<Apple team ID> scripts/archive-ios.sh VERSION BUILD [OUTPUT_FOLDER]
 # VERSION is what a person sees (0.4.0), BUILD a whole number that grows with every upload.
 # The store knows the app as io.github.umitkacar.kovanz. That can never be changed after the first upload.
-# Only from a clean checkout of what is on origin/main, so that an archive can always be read again.
+# Only from a clean checkout of what origin/main holds, so that an archive can always be read again. It need not be its end: a
+# repair of what people have is cut from the main that they have, and brought to the present one first.
 # Exit codes: 0 archived and checked; 2 usage; 3 not a clean main; 4 archive failed; 5 a check failed.
 set -euo pipefail
 
@@ -21,7 +22,8 @@ team=${KOVAN_IOS_TEAM:-}
 head=$(git -C "$root" rev-parse HEAD)
 [ -z "$(git -C "$root" status --porcelain --untracked-files=all)" ] || fail 3 "the checkout is not clean"
 main=$(git -C "$root" ls-remote --exit-code origin refs/heads/main | cut -f1) || fail 3 "cannot read origin/main"
-[ "$main" = "$head" ] || fail 3 "this is ${head:0:12}, and origin/main is ${main:0:12}"
+[ "$main" = "$head" ] || git -C "$root" merge-base --is-ancestor "$head" "$main" 2>/dev/null ||
+    fail 3 "this is ${head:0:12}, and origin/main is ${main:0:12}: it does not hold it, or it has to be fetched first"
 
 out=${3:-$HOME/Library/Application Support/kovan-app/archives}/$version-$build-${head:0:12}
 [ ! -e "$out" ] || fail 3 "$out exists already; take the next BUILD"
@@ -31,7 +33,7 @@ echo "archive-ios: $store_id $version ($build) from ${head:0:12}, log $out/archi
 xcodebuild archive -project "$root/ios/KovanApp.xcodeproj" -scheme KovanApp -configuration Release \
     -destination 'generic/platform=iOS' -archivePath "$archive" -derivedDataPath "$out/derived" \
     -skipPackagePluginValidation -allowProvisioningUpdates DEVELOPMENT_TEAM="$team" CODE_SIGN_STYLE=Automatic \
-    KOVAN_APP_ID="$store_id" MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build" >"$out/archive.log" 2>&1 ||
+    KOVAN_APP_ID="$store_id" KOVAN_ENTITLEMENTS=KovanApp-Store.entitlements MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build" >"$out/archive.log" 2>&1 ||
     { grep -E 'error:' "$out/archive.log" | sort -u | head -10 >&2 || true; fail 4 "the archive failed; see $out/archive.log"; }
 
 # Signed here exactly as an upload signs it, and written to a file instead.
@@ -57,6 +59,12 @@ wants() { [ "$2" = "$3" ] || fail 5 "$1 is \"$2\" and should be \"$3\""; echo "a
 codesign --verify --deep --strict "$app" || fail 5 "the signature is not valid"
 wants "identity" "$(says CFBundleIdentifier Info.plist)" "$store_id"
 wants "signed identity" "$(codesign -d --entitlements - --xml "$app" 2>/dev/null | plutil -extract application-identifier raw -o - -)" "$team.$store_id"
+signed() { codesign -d --entitlements - --xml "$1" 2>/dev/null | plutil -extract "$2" raw -o - -; }
+wants "alerts" "$(signed "$app" aps-environment)" "production"
+alert="$app/PlugIns/KovanAlert.appex"
+codesign --verify --strict "$alert" || fail 5 "the signature of the alert's extension is not valid"
+wants "signed identity of the extension" "$(signed "$alert" application-identifier)" "$team.$store_id.alert"
+wants "what the extension can read" "$(signed "$alert" keychain-access-groups.0)$(signed "$alert" keychain-access-groups.1 || true)" "$team.$store_id.alerts"
 wants "version" "$(says CFBundleShortVersionString Info.plist)" "$version"
 wants "build" "$(says CFBundleVersion Info.plist)" "$build"
 wants "name in English" "$(says CFBundleDisplayName en.lproj/InfoPlist.strings)" "Hive-Z"

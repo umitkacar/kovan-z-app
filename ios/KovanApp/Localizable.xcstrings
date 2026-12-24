@@ -39,23 +39,6 @@
         }
       }
     },
-    "%@ · certificate %@…" : {
-      "comment" : "The address of the Mac and the start of its certificate's fingerprint",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ · certificate %2$@…"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ · sertifika %2$@…"
-          }
-        }
-      }
-    },
     "%@, not seen yet" : {
       "comment" : "VoiceOver. The argument is a state, for example done",
       "localizations" : {
@@ -419,6 +402,16 @@
         }
       }
     },
+    "A file of this task is not on the computer any more. Give the task anew." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu işin dosyası artık bilgisayarda yok. İşi yeniden verin."
+          }
+        }
+      }
+    },
     "A new agent is starting." : {
       "localizations" : {
         "tr" : {
@@ -446,6 +439,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gezinti"
+          }
+        }
+      }
+    },
+    "A tap puts it into the field. You send it yourself." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dokununca yazı alanına gelir. Siz gönderirsiniz."
           }
         }
       }
@@ -481,6 +484,43 @@
         }
       }
     },
+    "alert.needs_you" : {
+      "comment" : "An alert whose words are hidden or cannot be opened. The computer names this key.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An agent needs you"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir ajan sizi bekliyor"
+          }
+        }
+      }
+    },
+    "Alerts" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildirimler"
+          }
+        }
+      }
+    },
+    "Alerts are not allowed for this app. You can allow them in the settings of the phone." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu uygulamanın bildirimlerine izin verilmedi. Telefonun ayarlarından izin verebilirsiniz."
+          }
+        }
+      }
+    },
     "All places" : {
       "comment" : "Button: back from one place in the text to all that were found",
       "localizations" : {
@@ -498,6 +538,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "İzin ver"
+          }
+        }
+      }
+    },
+    "Allow and Deny come to the phone. Sessions that began before the setting do not use it." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İzin ver ve Reddet telefona geliyor. Ayardan önce başlayan oturumlar bunu kullanmaz."
+          }
+        }
+      }
+    },
+    "Allow and Deny do not come to the phone. Type on the computer: `kovan-app hook --print claude`" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İzin ver ve Reddet telefona gelmiyor. Bilgisayarda şunu yazın: `kovan-app hook --print claude`"
           }
         }
       }
@@ -624,6 +684,36 @@
         }
       }
     },
+    "Apple does not let the computer send alerts any more. They have to be set up there again." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple, bilgisayarın bildirim göndermesine artık izin vermiyor. Orada yeniden hazırlanması gerekiyor."
+          }
+        }
+      }
+    },
+    "Apple gave this phone no address for alerts. Try again when it is online." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple bu telefona bildirim adresi vermedi. İnternete bağlıyken yeniden deneyin."
+          }
+        }
+      }
+    },
+    "Apple has a new address for this phone. Close the app and open it again." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu telefonun Apple'daki adresi değişmiş. Uygulamayı kapatıp yeniden açın."
+          }
+        }
+      }
+    },
     "Are both on the same network? Away from home, Tailscale must be on, here and on the computer." : {
       "localizations" : {
         "tr" : {
@@ -685,6 +775,16 @@
         }
       }
     },
+    "At home the Wi-Fi answers, outside only Tailscale." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Evde Wi-Fi yanıt verir, dışarıda yalnızca Tailscale."
+          }
+        }
+      }
+    },
     "At home the phone talks to your computer directly, over your Wi-Fi." : {
       "localizations" : {
         "tr" : {
@@ -717,6 +817,16 @@
         }
       }
     },
+    "Away from home: Tailscale is off, on the phone or on the computer." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Evden uzaktaysanız: Tailscale telefonda ya da bilgisayarda kapalı."
+          }
+        }
+      }
+    },
     "Back" : {
       "comment" : "Button, read aloud",
       "localizations" : {
@@ -735,6 +845,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Metin alanına geri al"
+          }
+        }
+      }
+    },
+    "Began: %@" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Başladı: %@"
           }
         }
       }
@@ -769,6 +889,16 @@
         }
       }
     },
+    "Check again" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yeniden kontrol et"
+          }
+        }
+      }
+    },
     "Check that both screens show the same number." : {
       "localizations" : {
         "tr" : {
@@ -785,6 +915,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Claude Code, bilgisayarda bu klasöre güvenip güvenemeyeceğini soruyor."
+          }
+        }
+      }
+    },
+    "Claude Code is found. Whether it is signed in, the computer cannot tell." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code bulundu. Oturum açılmış mı, bilgisayar bilemez."
+          }
+        }
+      }
+    },
+    "Claude Code is not found, so nothing can be started from here." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code bulunamadı; bu yüzden buradan ajan başlatılamaz."
           }
         }
       }
@@ -817,6 +967,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Klavyeyi kapat"
+          }
+        }
+      }
+    },
+    "Closed: %@" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kapandı: %@"
           }
         }
       }
@@ -881,6 +1041,16 @@
         }
       }
     },
+    "Connection check" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bağlantı kontrolü"
+          }
+        }
+      }
+    },
     "Connection details" : {
       "localizations" : {
         "tr" : {
@@ -919,6 +1089,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kopyala"
+          }
+        }
+      }
+    },
+    "Copy the address" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adresi kopyala"
           }
         }
       }
@@ -1150,6 +1330,16 @@
         }
       }
     },
+    "Everything that the phone needs is there." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefonun ihtiyaç duyduğu her şey hazır."
+          }
+        }
+      }
+    },
     "Face ID or the passcode of this phone. So a phone that somebody else picks up writes nothing on your computer." : {
       "localizations" : {
         "tr" : {
@@ -1188,6 +1378,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dosya"
+          }
+        }
+      }
+    },
+    "Find a command" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Komut ara"
           }
         }
       }
@@ -1239,6 +1439,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bu telefondaki eşleştirme silinsin mi?"
+          }
+        }
+      }
+    },
+    "From: %@" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Başlangıç: %@"
+          }
+        }
+      }
+    },
+    "From plugins" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eklentilerden"
+          }
+        }
+      }
+    },
+    "From this project" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu projeden"
           }
         }
       }
@@ -1344,6 +1574,16 @@
         }
       }
     },
+    "Her commands" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Komutları"
+          }
+        }
+      }
+    },
     "Her program has ended: the wings run down." : {
       "localizations" : {
         "tr" : {
@@ -1370,6 +1610,32 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Terminalinde her şey görünür."
+          }
+        }
+      }
+    },
+    "Her turn ended %lld times. Last: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Her turn ended %1$lld times. Last: %2$@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Çalışması %1$lld kez sona erdi. Sonuncusu: %2$@"
+          }
+        }
+      }
+    },
+    "Her turn ended once: %@" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Çalışması bir kez sona erdi: %@"
           }
         }
       }
@@ -1499,6 +1765,26 @@
         }
       }
     },
+    "How KOVAN is, the computer cannot tell." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar, KOVAN'ın durumunu bilemiyor."
+          }
+        }
+      }
+    },
+    "How its ways are, the computer cannot tell." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar, yollarının durumunu bilemiyor."
+          }
+        }
+      }
+    },
     "I cannot type" : {
       "localizations" : {
         "tr" : {
@@ -1546,6 +1832,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kendi sözleriyle: %@"
+          }
+        }
+      }
+    },
+    "In order" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yolunda"
           }
         }
       }
@@ -1650,6 +1946,16 @@
         }
       }
     },
+    "It sleeps or is switched off." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uyuyor ya da kapalı."
+          }
+        }
+      }
+    },
     "It waited for a day, so nobody began it. Give it anew if you still want it." : {
       "localizations" : {
         "tr" : {
@@ -1666,6 +1972,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Metni ve yanıtı bilgisayardaki listeden silinir. Yaptığı iş kalır."
+          }
+        }
+      }
+    },
+    "KOVAN answers." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KOVAN yanıt veriyor."
+          }
+        }
+      }
+    },
+    "KOVAN does not answer. Type on the computer: `kovan doctor`" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KOVAN yanıt vermiyor. Bilgisayarda şunu yazın: `kovan doctor`"
+          }
+        }
+      }
+    },
+    "KOVAN is too old for a terminal on the phone. Install the new one." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KOVAN, telefonda terminal için çok eski. Yenisini kurun."
           }
         }
       }
@@ -1752,6 +2088,16 @@
         }
       }
     },
+    "Listening…" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dinliyor…"
+          }
+        }
+      }
+    },
     "Live" : {
       "comment" : "The connection to the Mac works now",
       "localizations" : {
@@ -1780,6 +2126,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bilgisayara bakın: bu telefon nedenini bilmiyor."
+          }
+        }
+      }
+    },
+    "Look at this" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buna bakın"
           }
         }
       }
@@ -2002,12 +2358,32 @@
         }
       }
     },
+    "Nobody knows whether it was sent." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gönderilip gönderilmediği belli değil."
+          }
+        }
+      }
+    },
     "Nobody knows whether she got it. Look at the computer before you give it anew." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ona ulaşıp ulaşmadığı bilinmiyor. Yeniden vermeden önce bilgisayara bakın."
+          }
+        }
+      }
+    },
+    "Nobody knows whether your answer arrived. Look into the app." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yanıtınızın ulaşıp ulaşmadığı belli değil. Uygulamaya bakın."
           }
         }
       }
@@ -2064,6 +2440,26 @@
         }
       }
     },
+    "Nothing has happened since then." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O zamandan beri bir şey olmadı."
+          }
+        }
+      }
+    },
+    "Nothing found" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bulunamadı"
+          }
+        }
+      }
+    },
     "Nothing needs you." : {
       "localizations" : {
         "tr" : {
@@ -2090,6 +2486,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Yapılacak iş yok"
+          }
+        }
+      }
+    },
+    "Nothing was sent. Open the app to answer." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiçbir şey gönderilmedi. Yanıtlamak için uygulamayı açın."
           }
         }
       }
@@ -2154,12 +2560,62 @@
         }
       }
     },
+    "Nothing was sent: the computer cannot be reached." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiçbir şey gönderilmedi: bilgisayara ulaşılamıyor."
+          }
+        }
+      }
+    },
+    "Nothing was started. A file is not on the computer any more." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiçbir şey başlatılmadı. Bir dosya artık bilgisayarda değil."
+          }
+        }
+      }
+    },
+    "Off" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kapalı"
+          }
+        }
+      }
+    },
     "OK" : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tamam"
+          }
+        }
+      }
+    },
+    "Older ones are left out." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daha eskileri gösterilmiyor."
+          }
+        }
+      }
+    },
+    "On" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Açık"
           }
         }
       }
@@ -2228,6 +2684,26 @@
         }
       }
     },
+    "One moment" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir saniye"
+          }
+        }
+      }
+    },
+    "Only Claude Code tells this so far." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bunu şimdilik yalnızca Claude Code bildiriyor."
+          }
+        }
+      }
+    },
     "Only the beginning. The whole answer is in her talk." : {
       "localizations" : {
         "tr" : {
@@ -2244,6 +2720,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Yalnızca en yeni bölüm aranıyor. Gerisi bilgisayarda."
+          }
+        }
+      }
+    },
+    "Open %@?" : {
+      "comment" : "The argument is the host of a page, such as example.org",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ açılsın mı?"
           }
         }
       }
@@ -2279,6 +2766,16 @@
         }
       }
     },
+    "Open in the browser" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tarayıcıda aç"
+          }
+        }
+      }
+    },
     "Open the hive" : {
       "localizations" : {
         "tr" : {
@@ -2295,6 +2792,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Klavyeyi aç"
+          }
+        }
+      }
+    },
+    "Open the settings" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ayarları aç"
           }
         }
       }
@@ -2396,16 +2903,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bilgisayarınızla eşleştirin"
-          }
-        }
-      }
-    },
-    "Pairing again replaces the current pairing on this phone." : {
-      "localizations" : {
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Yeniden eşleştirme, bu telefondaki eşleştirmenin yerini alır."
           }
         }
       }
@@ -2623,6 +3120,16 @@
         }
       }
     },
+    "Remove it and add it again." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaldırıp yeniden ekleyin."
+          }
+        }
+      }
+    },
     "Right" : {
       "comment" : "Arrow key, read aloud",
       "localizations" : {
@@ -2706,6 +3213,16 @@
         }
       }
     },
+    "Send a trial" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deneme gönder"
+          }
+        }
+      }
+    },
     "Send again" : {
       "localizations" : {
         "tr" : {
@@ -2736,6 +3253,16 @@
         }
       }
     },
+    "Sent. It comes in a moment." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gönderildi. Birazdan gelir."
+          }
+        }
+      }
+    },
     "Server error %@" : {
       "comment" : "The argument is a number, sometimes with a reason",
       "localizations" : {
@@ -2753,6 +3280,32 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ayarlar"
+          }
+        }
+      }
+    },
+    "She asked %lld times. Last: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "She asked %1$lld times. Last: %2$@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld kez soru sordu. Sonuncusu: %2$@"
+          }
+        }
+      }
+    },
+    "She asked once: %@" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir kez soru sordu: %@"
           }
         }
       }
@@ -2942,6 +3495,16 @@
         }
       }
     },
+    "Since you last looked" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son baktığınızdan beri"
+          }
+        }
+      }
+    },
     "Skips the opening" : {
       "localizations" : {
         "tr" : {
@@ -2959,6 +3522,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Yavaş"
+          }
+        }
+      }
+    },
+    "Small answers come through, large ones do not. Either the computer is very busy, or the network on this way loses them. Wait a moment, then try another network." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kısa yanıtlar geliyor, uzunlar gelmiyor. Ya bilgisayar çok meşgul ya da bu yoldaki ağ onları kaybediyor. Biraz bekleyin, sonra başka bir ağ deneyin."
           }
         }
       }
@@ -2993,6 +3566,16 @@
         }
       }
     },
+    "Something does not work? It looks at each way and at the computer." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir şey çalışmıyor mu? Her yola ve bilgisayara bakar."
+          }
+        }
+      }
+    },
     "Something this app cannot show" : {
       "comment" : "A kind of message from a newer KOVAN",
       "localizations" : {
@@ -3010,6 +3593,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sesler"
+          }
+        }
+      }
+    },
+    "Speak a message" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mesajı söyleyin"
+          }
+        }
+      }
+    },
+    "Speaking is not possible now" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Şu anda sesle yazılamıyor"
           }
         }
       }
@@ -3065,6 +3668,16 @@
         }
       }
     },
+    "Stop listening" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dinlemeyi bitir"
+          }
+        }
+      }
+    },
     "Stop reading" : {
       "localizations" : {
         "tr" : {
@@ -3103,6 +3716,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tab tuşu"
+          }
+        }
+      }
+    },
+    "Tailscale is off at the computer. Outside, the phone does not find it then." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tailscale bilgisayarda kapalı. Böyle kalırsa telefon bilgisayarı dışarıdan bulamaz."
+          }
+        }
+      }
+    },
+    "Tailscale is open at the computer but does not answer this phone. Outside you need it: is it on in the phone, with the same account?" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tailscale bilgisayarda açık, ama bu telefona yanıt vermiyor. Dışarıda ona ihtiyacınız olur: telefonda açık mı, aynı hesapla mı?"
           }
         }
       }
@@ -3242,12 +3875,42 @@
         }
       }
     },
+    "The clocks of the phone and the computer are too far apart. Let both set the time by themselves." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefonun ve bilgisayarın saatleri birbirinden çok farklı. İkisinde de saati otomatik ayara alın."
+          }
+        }
+      }
+    },
     "The clocks of the phone and the computer are too far apart. Nothing was sent." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Telefonun ve bilgisayarın saatleri birbirinden çok farklı. Hiçbir şey gönderilmedi."
+          }
+        }
+      }
+    },
+    "The computer answers, but not to this question. Try again in a moment." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar yanıt veriyor, ama bu soruya değil. Biraz sonra yeniden deneyin."
+          }
+        }
+      }
+    },
+    "The computer cannot send alerts now. This phone does not know the reason." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar şu anda bildirim gönderemiyor. Bu telefon nedenini bilmiyor."
           }
         }
       }
@@ -3312,12 +3975,52 @@
         }
       }
     },
+    "The computer did not answer. The app asks it again when you open it." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar yanıt vermedi. Uygulamayı açtığınızda yeniden sorulur."
+          }
+        }
+      }
+    },
     "The computer did not change the size of her window." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bilgisayar, penceresinin boyutunu değiştirmedi."
+          }
+        }
+      }
+    },
+    "The computer did not look the whole time. Something may be missing." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar her an bakamadı. Eksik bir şey olabilir."
+          }
+        }
+      }
+    },
+    "The computer did not reach Apple the last time." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar son denemede Apple'a ulaşamadı."
+          }
+        }
+      }
+    },
+    "The computer did not send it. Switch alerts off and on again." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar göndermedi. Bildirimleri kapatıp yeniden açın."
           }
         }
       }
@@ -3364,6 +4067,16 @@
         }
       }
     },
+    "The computer does not answer. One of these is the reason:" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar yanıt vermiyor. Nedeni bunlardan biri:"
+          }
+        }
+      }
+    },
     "The computer does not know for certain which program runs in this pane." : {
       "localizations" : {
         "tr" : {
@@ -3374,12 +4087,32 @@
         }
       }
     },
+    "The computer does not know this phone at the moment. If it stays so, pair the phone again." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar şu anda bu telefonu tanımıyor. Böyle kalırsa telefonu yeniden eşleştirin."
+          }
+        }
+      }
+    },
     "The computer has closed this terminal." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bilgisayar bu terminali kapattı."
+          }
+        }
+      }
+    },
+    "The computer has lost its address in the Wi-Fi. Is it on the network?" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayarın Wi-Fi'daki adresi şu an yok. Ağa bağlı mı?"
           }
         }
       }
@@ -3414,12 +4147,32 @@
         }
       }
     },
+    "The computer is reached, but its answer does not come through. Switch Tailscale or Wi-Fi off and on, or try again." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayara ulaşılıyor, ama yanıtı gelmiyor. Tailscale'i ya da Wi-Fi'ı kapatıp açın veya yeniden deneyin."
+          }
+        }
+      }
+    },
     "The computer keeps the text of your tasks." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "İşlerinizin metni bilgisayarınızda durur."
+          }
+        }
+      }
+    },
+    "The computer needs a newer kovan-app for alerts." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildirimler için bilgisayarda daha yeni bir kovan-app gerekir."
           }
         }
       }
@@ -3440,6 +4193,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bilgisayardaki sunucu bunu sunmuyor."
+          }
+        }
+      }
+    },
+    "The end of a turn does not say that the work is good or complete." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Çalışmanın sona ermesi, işin iyi ya da tam olduğu anlamına gelmez."
           }
         }
       }
@@ -3525,6 +4288,46 @@
         }
       }
     },
+    "The kovan-app on the computer is older than this page. Update it there." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayardaki kovan-app bu sayfadan eski. Orada güncelleyin."
+          }
+        }
+      }
+    },
+    "The last 24 hours" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son 24 saat"
+          }
+        }
+      }
+    },
+    "The computer is set up for alerts of another version of the app." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar, uygulamanın başka bir sürümünün bildirimleri için hazırlanmış."
+          }
+        }
+      }
+    },
+    "The last one is only a moment old. Wait ten seconds." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son denemenin üzerinden çok az zaman geçti. On saniye bekleyin."
+          }
+        }
+      }
+    },
     "The letters are too small or cut off" : {
       "localizations" : {
         "tr" : {
@@ -3565,6 +4368,26 @@
         }
       }
     },
+    "The microphone could not be opened. Another app may be using it." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mikrofon açılamadı. Başka bir uygulama kullanıyor olabilir."
+          }
+        }
+      }
+    },
+    "The microphone is not allowed. You can allow it in the settings of the phone." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mikrofona izin verilmedi. Telefonun ayarlarından izin verebilirsiniz."
+          }
+        }
+      }
+    },
     "The opened link is not a pairing code of your computer." : {
       "localizations" : {
         "tr" : {
@@ -3581,6 +4404,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eşleştirme bu telefonun Anahtar Zinciri'nden silinemedi; yeniden başlatınca geri gelebilir. Eşleştirmeyi kaldırmayı yeniden deneyin."
+          }
+        }
+      }
+    },
+    "The phone does not give out its pairing yet. Hive-Z asks again each second." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefon eşleme bilgisini henüz vermiyor. Kovan-Z her saniye yeniden soruyor."
+          }
+        }
+      }
+    },
+    "The phone is on another network." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefon başka bir ağda."
           }
         }
       }
@@ -3656,6 +4499,26 @@
         }
       }
     },
+    "The way to this page is not encrypted." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu sayfaya giden yol şifreli değil."
+          }
+        }
+      }
+    },
+    "The window with `kovan-app serve` is closed." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "`kovan-app serve` penceresi kapalı."
+          }
+        }
+      }
+    },
     "Then pull the hive down. The app also tries again by itself every few seconds." : {
       "localizations" : {
         "tr" : {
@@ -3672,6 +4535,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bu sohbetin kaydı yok."
+          }
+        }
+      }
+    },
+    "These come with the project. Some let her do things without asking." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bunlar projeyle birlikte gelir. Bazıları, size sormadan işlem yapmasına izin verir."
           }
         }
       }
@@ -3702,6 +4575,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bu komutun tamamı telefona gelmedi. İzin yalnız bilgisayarda verilebilir."
+          }
+        }
+      }
+    },
+    "This computer is not set up for alerts yet, so it cannot send any." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu bilgisayar bildirim göndermek için henüz hazırlanmamış."
           }
         }
       }
@@ -3756,6 +4639,16 @@
         }
       }
     },
+    "This page is on the computer, not on the phone." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu sayfa bilgisayarda, telefonda değil."
+          }
+        }
+      }
+    },
     "This pane is gone." : {
       "localizations" : {
         "tr" : {
@@ -3776,22 +4669,22 @@
         }
       }
     },
+    "This phone cannot turn this language into text by itself, so it does not listen." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu telefon bu dili kendi başına yazıya çeviremiyor; bu yüzden dinlemiyor."
+          }
+        }
+      }
+    },
     "This phone has no voice of its own for this language." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bu telefonda bu dil için telefonun kendi sesi yok."
-          }
-        }
-      }
-    },
-    "This phone is no longer paired with the computer. Scan a new code." : {
-      "localizations" : {
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bu telefonun bilgisayarla eşleştirmesi kalktı. Yeni bir kod okutun."
           }
         }
       }
@@ -3929,6 +4822,16 @@
         }
       }
     },
+    "Turn on dictation for this language in the keyboard settings of the phone, then try again." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefonun klavye ayarlarında bu dil için dikteyi açın, sonra yeniden deneyin."
+          }
+        }
+      }
+    },
     "Turn the phone on its side: a wide window then fits." : {
       "localizations" : {
         "tr" : {
@@ -3997,6 +4900,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ kullanılsın mı?"
+          }
+        }
+      }
+    },
+    "Version" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sürüm"
           }
         }
       }
@@ -4106,12 +5019,32 @@
         }
       }
     },
+    "Ways to the computer" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayara giden yollar"
+          }
+        }
+      }
+    },
     "What can I do?" : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ne yapabilirim?"
+          }
+        }
+      }
+    },
+    "What happened" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neler oldu"
           }
         }
       }
@@ -4152,6 +5085,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bir ajan işini bitirince arılar havai fişekler altında dans eder. Hareketi Azalt açıkken ve Düşük Güç Modu'nda etmezler."
+          }
+        }
+      }
+    },
+    "Whether Allow and Deny come to the phone, the computer cannot tell. It could not read all settings of Claude Code." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İzin ver ve Reddet telefona geliyor mu, bilgisayar bilemiyor. Claude Code'un ayarlarının hepsini okuyamadı."
+          }
+        }
+      }
+    },
+    "Whether Claude Code is there, the computer cannot tell." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar, Claude Code'un kurulu olup olmadığını bilemiyor."
+          }
+        }
+      }
+    },
+    "When the app is closed and an agent waits, this phone tells you." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uygulama kapalıyken bir ajan sizi beklerse telefon haber verir."
           }
         }
       }
@@ -4351,6 +5314,16 @@
         }
       }
     },
+    "Your own computer sends them through Apple. Apple sees that an agent waits, not what it asks." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildirimleri kendi bilgisayarınız Apple üzerinden gönderir. Apple bir ajanın beklediğini görür, ne sorduğunu göremez."
+          }
+        }
+      }
+    },
     "Your text could not be saved. It is only on this screen." : {
       "localizations" : {
         "tr" : {
@@ -4378,6 +5351,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "kabul edildi"
+          }
+        }
+      }
+    },
+    "answers" : {
+      "comment" : "Beside a way to the computer: it answers",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "yanıt veriyor"
           }
         }
       }
@@ -4506,6 +5490,17 @@
         }
       }
     },
+    "in use" : {
+      "comment" : "Beside the way to the computer that the app uses",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "kullanılıyor"
+          }
+        }
+      }
+    },
     "locked" : {
       "comment" : "The control key stays down",
       "localizations" : {
@@ -4555,6 +5550,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "sizi bekliyor"
+          }
+        }
+      }
+    },
+    "no answer from here" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "buradan yanıt yok"
           }
         }
       }
@@ -4836,6 +5841,16 @@
         }
       }
     },
+    "Yours" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sizin"
+          }
+        }
+      }
+    },
     "⇧tab" : {
       "comment" : "A key of the terminal's key bar, as on a keyboard",
       "localizations" : {
@@ -4843,6 +5858,1564 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "⇧tab"
+          }
+        }
+      }
+    },
+    "New agent" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yeni ajan"
+          }
+        }
+      }
+    },
+    "In which project?" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hangi projede?"
+          }
+        }
+      }
+    },
+    "Start" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Başlat"
+          }
+        }
+      }
+    },
+    "Start all the same" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yine de başlat"
+          }
+        }
+      }
+    },
+    "Claude Code starts there, with your own settings." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code orada, sizin ayarlarınızla başlar."
+          }
+        }
+      }
+    },
+    "Too many agents that were started from here are running. Close one first." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buradan başlatılan çok fazla ajan çalışıyor. Önce birini kapatın."
+          }
+        }
+      }
+    },
+    "It is not certain that she started. Look at the hive before you try again." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Başladığı kesin değil. Yeniden denemeden önce kovana bakın."
+          }
+        }
+      }
+    },
+    "Close this agent" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu ajanı kapat"
+          }
+        }
+      }
+    },
+    "Close %@?" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ kapatılsın mı?"
+          }
+        }
+      }
+    },
+    "Keep her" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Açık kalsın"
+          }
+        }
+      }
+    },
+    "Closing…" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kapatılıyor…"
+          }
+        }
+      }
+    },
+    "She rests now." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Şu anda dinleniyor."
+          }
+        }
+      }
+    },
+    "She is at work. It ends in the middle." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Şu anda çalışıyor. İşi yarıda kalır."
+          }
+        }
+      }
+    },
+    "She waits for your answer. Her question goes with her." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yanıtınızı bekliyor. Sorusu da onunla birlikte kapanır."
+          }
+        }
+      }
+    },
+    "A program that she runs in the background ends with her." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arka planda çalıştırdığı program da onunla birlikte kapanır."
+          }
+        }
+      }
+    },
+    "Her talk stays. At the computer, claude --resume takes it up again." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sohbeti silinmez. Bilgisayarda claude --resume ile sürdürülebilir."
+          }
+        }
+      }
+    },
+    "Closed. Her talk is still at the computer." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kapatıldı. Sohbeti bilgisayarda duruyor."
+          }
+        }
+      }
+    },
+    "She has begun something else. Look once more." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu arada başka bir işe başladı. Bir kez daha bakın."
+          }
+        }
+      }
+    },
+    "Somebody has begun to write to her at the computer. Nothing was closed." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayarda biri ona yazmaya başlamış. Hiçbir şey kapatılmadı."
+          }
+        }
+      }
+    },
+    "She does not stand there any more. Nothing was closed." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artık orada değil. Hiçbir şey kapatılmadı."
+          }
+        }
+      }
+    },
+    "Nothing was closed. The computer does not allow it here." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hiçbir şey kapatılmadı. Bilgisayar buna burada izin vermiyor."
+          }
+        }
+      }
+    },
+    "She was asked to end and still runs. Look at her terminal." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kapanması istendi ama hâlâ çalışıyor. Terminaline bakın."
+          }
+        }
+      }
+    },
+    "It is not certain that she was closed. Look at the hive." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kapatıldığı kesin değil. Kovana bakın."
+          }
+        }
+      }
+    },
+    "Not yet" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Henüz değil"
+          }
+        }
+      }
+    },
+    "The computer needs a newer kovan-app for this." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bunun için bilgisayarda daha yeni bir kovan-app gerekir."
+          }
+        }
+      }
+    },
+    "Her page opens when she is there." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hazır olunca sayfası açılır."
+          }
+        }
+      }
+    },
+    "No agent has worked in a folder here yet. Start the first one at the computer." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Burada henüz hiçbir klasörde ajan çalışmadı. İlkini bilgisayarda başlatın."
+          }
+        }
+      }
+    },
+    "Look again" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yeniden bak"
+          }
+        }
+      }
+    },
+    "More" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daha fazla"
+          }
+        }
+      }
+    },
+    "Somebody is looking back in her terminal at the computer. Nothing was closed." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayarda biri terminalinde geriye bakıyor. Hiçbir şey kapatılmadı."
+          }
+        }
+      }
+    },
+    "The computer cannot read her at the moment. Nothing was closed. Try again soon." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar onu şu an okuyamıyor. Hiçbir şey kapatılmadı. Biraz sonra yeniden deneyin."
+          }
+        }
+      }
+    },
+    "Choose an agent" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir ajan seçin"
+          }
+        }
+      }
+    },
+    "Her terminal and your talk with her open here." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminali ve onunla sohbetiniz burada açılır."
+          }
+        }
+      }
+    },
+    "Too late to be sure, so nothing was pressed. Try again." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dokunuşunuz geç ulaştı; hiçbir tuşa basılmadı. Yeniden deneyin."
+          }
+        }
+      }
+    },
+    "She works on, so nothing was stopped. Try again." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Çalışmaya devam ediyor, yani durmadı. Yeniden deneyin."
+          }
+        }
+      }
+    },
+    "Too late to be sure, so nothing was sent. Try again." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yanıtınız geç ulaştı; hiçbir şey gönderilmedi. Yeniden deneyin."
+          }
+        }
+      }
+    },
+    "Too late to be sure, so nobody was started. Try again." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İsteğiniz geç ulaştı; ajan başlatılmadı. Yeniden deneyin."
+          }
+        }
+      }
+    },
+    "Too late to be sure, so nothing was closed. Look once more." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İsteğiniz geç ulaştı; hiçbir şey kapatılmadı. Bir kez daha bakın."
+          }
+        }
+      }
+    },
+    "Tap to open" : {
+      "comment" : "Under the name of a file that the agent has given",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Açmak için dokunun"
+          }
+        }
+      }
+    },
+    "Loading…" : {
+      "comment" : "A file of the agent is on its way to the phone",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yükleniyor…"
+          }
+        }
+      }
+    },
+    "This file is not on the computer any more." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu dosya artık bilgisayarda değil."
+          }
+        }
+      }
+    },
+    "This file could not be opened." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu dosya açılamadı."
+          }
+        }
+      }
+    },
+    "Take it out of the talk" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sohbetten kaldır"
+          }
+        }
+      }
+    },
+    "Take this file out of the talk?" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu dosya sohbetten kaldırılsın mı?"
+          }
+        }
+      }
+    },
+    "The copy on the computer goes. Her own file stays." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayardaki kopyası silinir. Ajanın kendi dosyası kalır."
+          }
+        }
+      }
+    },
+    "Share" : {
+      "comment" : "Opens the phone's own page to keep or pass on a file",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paylaş"
+          }
+        }
+      }
+    },
+    "this phone knows %lld computers already; unpair one of them first" : {
+      "comment" : "Follows: Pairing failed:",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bu telefon zaten %lld bilgisayarla eşleştirilmiş; önce birinin eşleştirmesini kaldırın"
+          }
+        }
+      }
+    },
+    "The computer does not know this phone at the moment. It is asked again." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar şu anda bu telefonu tanımıyor. Yeniden soruluyor."
+          }
+        }
+      }
+    },
+    "What you have written here is kept. Scan a new code with the camera of this phone, or unpair it." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Burada yazdıklarınız duruyor. Telefonun kamerasıyla yeni bir kod okutun ya da eşleştirmeyi kaldırın."
+          }
+        }
+      }
+    },
+    "Your unsent messages to its agents go with it." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajanlarına göndermediğiniz mesajlar da silinir."
+          }
+        }
+      }
+    },
+    "off its list" : {
+      "comment" : "State of the connection: the computer has taken this phone off its list",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "listeden çıkarıldı"
+          }
+        }
+      }
+    },
+    "Computers" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayarlar"
+          }
+        }
+      }
+    },
+    "Pair another computer" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Başka bir bilgisayar eşleştir"
+          }
+        }
+      }
+    },
+    "Computer: %@" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar: %@"
+          }
+        }
+      }
+    },
+    "This is a new computer. The others stay paired." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu yeni bir bilgisayar. Ötekilerin eşleştirmesi kalır."
+          }
+        }
+      }
+    },
+    "This computer is paired already. Its pairing is made anew, and what you have not sent stays." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu bilgisayar zaten eşleştirilmiş. Eşleştirmesi yenilenir; göndermedikleriniz kalır."
+          }
+        }
+      }
+    },
+    "Name on this phone" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu telefondaki adı"
+          }
+        }
+      }
+    },
+    "Unpair from %@?" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ile eşleştirme kaldırılsın mı?"
+          }
+        }
+      }
+    },
+    "Your unsent messages for it go as well. The others stay paired." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ona göndermediğiniz mesajlar da silinir. Ötekilerin eşleştirmesi kalır."
+          }
+        }
+      }
+    },
+    "Eight computers are the most. Take one off first." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En çok sekiz bilgisayar eşleştirilebilir. Önce birini kaldırın."
+          }
+        }
+      }
+    },
+    "A computer of this name shows another certificate. If you have set it up again, pair it anew; the old entry stays until you take it off." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu adı taşıyan bir bilgisayar başka bir sertifika gösteriyor. Onu yeniden kurduysanız yeniden eşleştirin; eski kayıt siz kaldırana kadar durur."
+          }
+        }
+      }
+    },
+    "Shows your computers" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayarlarınızı gösterir"
+          }
+        }
+      }
+    },
+    "It answers" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yanıt veriyor"
+          }
+        }
+      }
+    },
+    "It does not answer" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yanıt vermiyor"
+          }
+        }
+      }
+    },
+    "nobody waits" : {
+      "comment" : "Behind: It answers",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bekleyen yok"
+          }
+        }
+      }
+    },
+    "An agent waits on another computer." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Başka bir bilgisayarda bir ajan bekliyor."
+          }
+        }
+      }
+    },
+    "%lld agents wait" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld agent waits"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld agents wait"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ajan bekliyor"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ajan bekliyor"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Changes in this folder" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu klasördeki değişiklikler"
+          }
+        }
+      }
+    },
+    "not committed yet" : {
+      "comment" : "Behind the number of files",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "henüz commit edilmemiş"
+          }
+        }
+      }
+    },
+    "Nothing is changed in this folder." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu klasörde değişiklik yok."
+          }
+        }
+      }
+    },
+    "This folder is not kept with Git, so there is nothing to compare with." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu klasör Git ile tutulmuyor; karşılaştırılacak bir şey yok."
+          }
+        }
+      }
+    },
+    "Only the first %lld files are shown." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yalnızca ilk %lld dosya gösteriliyor."
+          }
+        }
+      }
+    },
+    "Only the beginning is shown. Read the rest on the computer." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yalnızca başı gösteriliyor. Devamını bilgisayarda okuyun."
+          }
+        }
+      }
+    },
+    "The computer took too long to compare. Try again." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Karşılaştırma çok uzun sürdü. Yeniden deneyin."
+          }
+        }
+      }
+    },
+    "Compared with the last commit. Not every change must be from this agent. You only read here; nothing is changed on the computer." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son commit ile karşılaştırılır. Değişikliklerin hepsi bu ajandan olmayabilir. Burada yalnızca okursunuz; bilgisayarda hiçbir şey değişmez."
+          }
+        }
+      }
+    },
+    "Changed" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Değişti"
+          }
+        }
+      },
+      "comment" : "A file that is not as it was at the last commit"
+    },
+    "Deleted" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Silindi"
+          }
+        }
+      },
+      "comment" : "A file that is gone since the last commit"
+    },
+    "Renamed" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adı değişti"
+          }
+        }
+      },
+      "comment" : "A file that has another name since the last commit"
+    },
+    "Not text" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metin değil"
+          }
+        }
+      }
+    },
+    "added" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "eklendi"
+          }
+        }
+      }
+    },
+    "taken away" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "çıkarıldı"
+          }
+        }
+      }
+    },
+    "This kind of file often holds a secret. Look at it at the computer." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu tür dosyalar çoğu zaman gizli bilgi taşır. Bilgisayarda bakın."
+          }
+        }
+      }
+    },
+    "There is no commit yet, so every file is new. You only read here; nothing is changed on the computer." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Henüz commit yok; bu yüzden her dosya yeni. Burada yalnızca okursunuz; bilgisayarda hiçbir şey değişmez."
+          }
+        }
+      }
+    },
+    "Nothing to read" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Okunacak bir şey yok"
+          }
+        }
+      }
+    },
+    "All is committed" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Her şey commit edilmiş"
+          }
+        }
+      }
+    },
+    "This file is not changed any more. It was committed, or it is as it was." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu dosyada artık değişiklik yok. Commit edilmiş ya da eski hâline dönmüş."
+          }
+        }
+      }
+    },
+    "The computer is reading something else for this phone. Look again in a moment." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar şu anda bu telefon için başka bir şey okuyor. Birazdan yeniden bakın."
+          }
+        }
+      }
+    },
+    "before: %@" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "önceki adı: %@"
+          }
+        }
+      },
+      "comment" : "The name of a renamed file before"
+    },
+    "The file has changed since the list was read. This is how it is now." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liste okunduktan sonra dosya değişti. Şu anki hâlini görüyorsunuz."
+          }
+        }
+      }
+    },
+    "The computer has written out signs that cannot be seen." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar, görünmeyen işaretleri yazıyla gösterdi."
+          }
+        }
+      }
+    },
+    "%lld files" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld file"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld files"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld dosya"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld dosya"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld lines added" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld line added"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld lines added"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld satır eklendi"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld satır eklendi"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld lines taken away" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld line taken away"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld lines taken away"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld satır çıkarıldı"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld satır çıkarıldı"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Each line of this file ends as on Windows." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu dosyanın satırları Windows'taki gibi bitiyor."
+          }
+        }
+      }
+    },
+    "A word here reads as something else than it is. Look at it at the computer." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buradaki bir sözcük göründüğünden farklı. Ona bilgisayarda bakın."
+          }
+        }
+      }
+    },
+    "“%@” is not what it seems. These letters come from another alphabet: %@" : {
+      "comment" : "What a person reads, and the letters in it that are others",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” göründüğü gibi değil. Şu harfler başka bir alfabeden: %2$@"
+          }
+        }
+      }
+    },
+    "“%@” is not what it seems. These signs only look alike: %@" : {
+      "comment" : "What a person reads, and the signs in it that are others",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” göründüğü gibi değil. Şu işaretler yalnızca benziyor: %2$@"
+          }
+        }
+      }
+    },
+    "The hive is quiet" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kovan sessiz"
+          }
+        }
+      }
+    },
+    "%lld agents whose state is not known" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld agent whose state is not known"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld agents whose state is not known"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Durumu bilinmeyen %lld ajan"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Durumu bilinmeyen %lld ajan"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld down" : {
+      "comment" : "How many agents are not running",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld kapalı"
+          }
+        }
+      }
+    },
+    "%lld sessions that could not be read" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld session that could not be read"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld sessions that could not be read"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Okunamayan %lld oturum"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Okunamayan %lld oturum"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "KOVAN on the computer did not say whether she started. The connection check shows what is missing there." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayardaki KOVAN, ajanın başlayıp başlamadığını söylemedi. Orada neyin eksik olduğunu Bağlantı kontrolü gösterir."
+          }
+        }
+      }
+    },
+    "Claude Code was not found on the computer, so no agent was started. Install it there, or start kovan-app from a terminal that knows it." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayarda Claude Code bulunamadı, bu yüzden ajan başlatılmadı. Orada kurun ya da kovan-app'i onu tanıyan bir terminalden başlatın."
+          }
+        }
+      }
+    },
+    "To add another computer to this phone." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu telefona bir bilgisayar daha eklemek için."
+          }
+        }
+      }
+    },
+    "Known to %@" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ bunları tanıyor"
+          }
+        }
+      }
+    },
+    "It can bring this phone there without a code to scan." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kod okutmadan bu telefonu onlarla da eşleştirebilir."
+          }
+        }
+      }
+    },
+    "Add a computer" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar ekle"
+          }
+        }
+      }
+    },
+    "Add %@" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ekle: %@"
+          }
+        }
+      }
+    },
+    "You trust %@ because %@ says that it is %@. If you are not sure of %@, scan the code at %@ instead." : {
+      "comment" : "Three names of computers: the new one, the open one",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ adlı bilgisayara, %2$@ onun %3$@ olduğunu söylediği için güveniyorsunuz. %4$@ konusunda emin değilseniz bunun yerine %5$@ ekranındaki kodu okutun."
+          }
+        }
+      }
+    },
+    "Waiting for you…" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sizi bekliyor…"
+          }
+        }
+      }
+    },
+    "%@ calls %@…" : {
+      "comment" : "One computer calls another one",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$@ ile konuşuyor…"
+          }
+        }
+      }
+    },
+    "From %@ to %@" : {
+      "comment" : "Two computers",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ üzerinden %2$@"
+          }
+        }
+      }
+    },
+    "%@ is on this phone." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ artık bu telefonda."
+          }
+        }
+      }
+    },
+    "On that computer, kovan-app devices shows the same signs. That is a help and no proof." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O bilgisayarda kovan-app devices aynı işaretleri gösterir. Bu bir yardımdır, kanıt değildir."
+          }
+        }
+      }
+    },
+    "Open its hive" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kovanını aç"
+          }
+        }
+      }
+    },
+    "The phone did not recognise you. Nothing was asked." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefon sizi tanımadı. Hiçbir şey sorulmadı."
+          }
+        }
+      }
+    },
+    "%@ does not know %@ any more." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ artık %2$@ adını tanımıyor."
+          }
+        }
+      }
+    },
+    "%@ could not reach %@ without a question. Look whether SSH works between them without a password." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$@ bilgisayarına soru sorulmadan ulaşamadı. Aralarında SSH'nin parolasız çalışıp çalışmadığına bakın."
+          }
+        }
+      }
+    },
+    "No KOVAN app server answers on %@, or it is an older one. Start it there, then try again." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ üzerinde KOVAN uygulama sunucusu yanıt vermiyor ya da eski bir sürüm. Orada başlatın, sonra yeniden deneyin."
+          }
+        }
+      }
+    },
+    "Introductions are switched off on %@. Scan its code instead." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ üzerinde bu yol kapatılmış. Bunun yerine kodunu okutun."
+          }
+        }
+      }
+    },
+    "That is the same computer." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu aynı bilgisayar."
+          }
+        }
+      }
+    },
+    "%@ is bringing somebody else at the moment. Try again shortly." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ şu anda başka bir telefonla ilgileniyor. Birazdan yeniden deneyin."
+          }
+        }
+      }
+    },
+    "%@ does not allow this phone to do that." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ bu telefona bunun için izin vermiyor."
+          }
+        }
+      }
+    },
+    "%@ did not answer." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ yanıt vermedi."
+          }
+        }
+      }
+    },
+    "This computer is paired already. Nothing was changed." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu bilgisayar zaten eşleştirilmiş. Hiçbir şey değişmedi."
+          }
+        }
+      }
+    },
+    "%@ is ready, but this phone cannot reach it from here. It may stand in another network." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hazır, ama bu telefon buradan ona ulaşamıyor. Başka bir ağda olabilir."
+          }
+        }
+      }
+    },
+    "%@ did not take the phone: the time was over. Try again." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ telefonu kabul etmedi: süre dolmuştu. Yeniden deneyin."
+          }
+        }
+      }
+    },
+    "This phone could not keep the pairing. On %@, take the phone off again: kovan-app revoke" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu telefon eşleştirmeyi saklayamadı. %@ üzerinde telefonu listeden çıkarın: kovan-app revoke"
+          }
+        }
+      }
+    },
+    "Set a passcode for this phone first. Without one it cannot tell that it is you. The code at %@ can be scanned all the same." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Önce bu telefona bir parola koyun. Parola olmadan sizi tanıyamaz. %@ ekranındaki kod yine de okutulabilir."
+          }
+        }
+      }
+    },
+    "%@ is ready, but this phone cannot reach it from here. It may stand in another network. If kovan-app devices names this phone there, take it off." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hazır, ama bu telefon buradan ona ulaşamıyor. Başka bir ağda olabilir. Orada kovan-app devices bu telefonu gösteriyorsa listeden çıkarın."
+          }
+        }
+      }
+    },
+    "%@ is not there any more" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ artık orada değil"
+          }
+        }
+      }
+    },
+    "The alert is older than what the computer shows now." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildirim, bilgisayarın şimdi gösterdiğinden eski."
+          }
+        }
+      }
+    },
+    "Your message to her" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ona mesajınız"
+          }
+        }
+      }
+    },
+    "The code text" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kod metni"
+          }
+        }
+      }
+    },
+    "The picture of the terminal" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminalin görüntüsü"
+          }
+        }
+      }
+    },
+    "certificate %@ …" : {
+      "comment" : "The start of the fingerprint of the computer's certificate",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sertifika %@ …"
           }
         }
       }

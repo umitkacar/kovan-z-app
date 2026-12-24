@@ -63,6 +63,7 @@ struct HiveHero: View {
         case .calling: return String(localized: "\(tally.waiting) agents need you")
         case .calm:
             if tally == HiveStory.Tally() { return String(localized: "The hive is empty") }
+            if tally.working + tally.resting + tally.done == 0 { return String(localized: "The hive is quiet") }
             return tally.working > 0 ? String(localized: "The hive is busy") : String(localized: "The hive is resting")
         }
     }
@@ -77,6 +78,11 @@ struct HiveHero: View {
             // While the Mac does not answer these are old numbers, and the line says so.
             return mood == .asleep ? String(localized: "Last reading: \(counts)", comment: "The argument is a list like 3 working · 1 standby") : counts
         }
+        let others = [(tally.unclear, String(localized: "\(tally.unclear) agents whose state is not known")),
+                      (tally.down, String(localized: "\(tally.down) down", comment: "How many agents are not running")),
+                      (tally.unread, String(localized: "\(tally.unread) sessions that could not be read"))]
+            .filter { $0.0 > 0 }.map(\.1)
+        if !others.isEmpty { return others.joined(separator: " · ") }
         if mood == .asleep { return String(localized: "No reading yet") }
         return mood == .calling ? String(localized: "Nobody else is at work") : String(localized: "No agents to show")
     }

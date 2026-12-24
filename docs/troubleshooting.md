@@ -20,6 +20,12 @@
 | `Watching only. Her window on the computer has more than one pane.` | In a split window a key could reach the wrong agent. | Give the agent a window of her own, or look and write at the computer. |
 | `She waits for your answer.` and no Allow or Deny | Claude Code does not hand its questions over yet, or this session is older than the setting. | [Add the setting](start.md#allow-and-deny-on-the-phone) and start a new session. Until then answer in the terminal. Other agents have no such buttons yet. |
 | `This question can only be answered in the terminal.` | It is not a yes or no: she shows a plan, or asks you to choose. | Tap to open the terminal and answer there. |
+| `Turn on dictation for this language in the keyboard settings of the phone, then try again.` | The phone turns speech into text by itself, and has to have the language for it. | Settings of the phone, General, Keyboard: switch dictation on and choose the language. Wait a moment on Wi-Fi, then try again. |
+| `This phone cannot turn this language into text by itself, so it does not listen.` | Your phone or its iOS has no such language of its own. The app does not send your voice anywhere else. | Write, or use the microphone key of the keyboard, under Apple's own rules. |
+| `Look whether SSH works between them without a password.` | The first computer did not get into the second one, or SSH wanted to ask something. | On the first computer, type `ssh -o BatchMode=yes studio true` with the name from your file. It must end without a word. Enter it once by hand if it does not know the other one yet. A key with a passphrase needs an SSH agent that the server knows, too. |
+| `or it is an older one. Start it there, then try again.` | On the second computer no `kovan-app serve` runs with this account, or its version cannot do this yet. | Start it there. For a newer version: `git -C ~/kovan-app pull` there, then start it again. |
+| `Introductions are switched off on` and a name | Somebody has typed `kovan-app introductions off` there. | Scan its code, or type `kovan-app introductions on` there. |
+| The first computer "does not know" the other one "any more" | Its name has gone out of the file, or `input = true` is missing. | Look into the file that stands behind `--machines`, then pull the hive down. |
 | Letters too small, or lines cut off | The window on the computer is wider than the phone. | Spread two fingers, drag, or turn the phone on its side. |
 
 ## On the computer
@@ -27,12 +33,16 @@
 | You see | What it means | What to do |
 |---|---|---|
 | `command not found: kovan-app` | This window does not know the short name yet. | Open a new terminal window, or do [step 1](start.md#1-get-the-small-server) again. |
-| `kovan not found: pass --kovan /absolute/path/to/kovan` | The KOVAN installer leaves your PATH alone, so the server does not find it. | `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc`, then a new window. Or add `--kovan` with the path the installer printed. |
+| `kovan not found: pass --kovan /absolute/path/to/kovan` | The KOVAN installer leaves your PATH alone, so the server does not find it. | `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc` (on Ubuntu `~/.bashrc`), then a new window. Or add `--kovan` with the path the installer printed. |
+| The phone says `Computer unreachable`, the server runs, and `sudo ufw status` on Ubuntu says `active` | The firewall of Ubuntu lets no phone in. `curl` on the computer itself works all the same. | `sudo ufw allow from 192.168.0.0/24 to any port 8765 proto tcp`, with your own network in place of `192.168.0.0/24` (what stands behind `inet` in `ip -4 addr`, but not the line with `127.0.0.1`). To take it back: `sudo ufw delete` and the rest of the same line. |
 | `needs Python 3.11+ built with OpenSSL` | This is the old Python that comes with macOS. | `brew install python`, then a new terminal window. |
-| `no Tailscale address found` | Tailscale is off. | Start Tailscale, or add `--host` with the computer's own address. |
+| `no Tailscale address found` | Tailscale is off. | Start Tailscale, or add `--host lan` for your own network. |
+| `this window is too small for the code` | A new terminal window is often lower than the code, and a camera reads nothing of a half. | Make the window larger: the code appears by itself. Or `kovan-app pair --png code.png`, and open the picture. |
+| `no server is running` | `kovan-app serve` has ended. | Start `kovan-app serve` in another window, leave it open, and run `kovan-app pair` again. |
 | `only a private IPv4 address` | `--host` names an address that the whole internet could reach. | Use the address in your own network, such as `192.168.0.20`. |
 | `is no address of this computer for the moment` | The computer has left that network, or Tailscale is off. | Nothing. The address opens again by itself when it is back. Phones that are paired stay paired. If the computer has a new address for good and there is no Tailscale, pair once more. |
 | `runs already with this state folder` | `serve` runs in another window. | Use that one, or stop it there with Ctrl-C. |
+| `names no computer that can be introduced` | The file behind `--machines` has no computer with both `ssh` and `input = true`. | [Look at the smallest file that works](start.md#a-second-computer-without-a-code), then start the server again. |
 | ``start `kovan-app serve` first`` | `pair` needs the server. | Start `kovan-app serve -L kovan` in another window. |
 | `the pairing code expired` | More than 5 minutes have passed. | Run `kovan-app pair` again. |
 | The QR code does not fit | The window is too small: it needs about 61 columns and 32 rows. | Enlarge the window, or run `kovan-app pair --png code.png` and open the picture. Delete it afterwards. |

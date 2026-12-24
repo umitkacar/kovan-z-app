@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-/// Keeps the one pairing in the Keychain: this device only, never synced, readable only while unlocked
+/// Keeps one pairing in the Keychain: this device only, never synced, readable only while unlocked
 /// (the app polls only in the foreground).
 public struct PairingKeychain: Sendable {
     let service: String
@@ -60,11 +60,25 @@ public struct PairingKeychain: Sendable {
         let status = SecItemDelete(q as CFDictionary)
         return status == errSecSuccess || status == errSecItemNotFound
     }
-}
 
-/// The app's pairing store (the standard Keychain item).
-public enum PairingStore {
-    public static func load() -> Pairing? { PairingKeychain.standard.load() }
-    @discardableResult public static func save(_ pairing: Pairing) -> Bool { PairingKeychain.standard.save(pairing) }
-    @discardableResult public static func clear() -> Bool { PairingKeychain.standard.clear() }
+    /// Whether the Keychain has something and keeps it back now. "Nothing found" has an own code, and an item that cannot be decoded
+    /// is no locked one: else a single damaged entry would close the app for good.
+    static func keepsBack(_ service: String) -> Bool {
+        let some: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
+        func isRefused(_ more: [String: Any]) -> Bool {
+            var item: CFTypeRef?
+            return SecItemCopyMatching(some.merging(more) { $1 } as CFDictionary, &item) == errSecInteractionNotAllowed
+        }
+        return isRefused([kSecReturnAttributes as String: true, kSecMatchLimit as String: kSecMatchLimitAll])
+            || accounts(of: service).contains { isRefused([kSecAttrAccount as String: $0, kSecReturnData as String: true]) }
+    }
+
+    /// The names of all items of this service. Their data is read one by one: macOS refuses to hand over all at once.
+    static func accounts(of service: String) -> [String] {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                    kSecReturnAttributes as String: true, kSecMatchLimit as String: kSecMatchLimitAll]
+        var items: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &items) == errSecSuccess, let rows = items as? [[String: Any]] else { return [] }
+        return rows.compactMap { $0[kSecAttrAccount as String] as? String }
+    }
 }

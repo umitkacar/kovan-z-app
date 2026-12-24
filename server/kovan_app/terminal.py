@@ -54,6 +54,7 @@ PASTE_START, PASTE_END = b"\x1b[200~", b"\x1b[201~"
 ANSWERS = re.compile(rb"(?:\x1b\[\??[0-9;]*(?:n|R|\$y))+")
 GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 BINARY, TEXT, CLOSE, PING, PONG = 2, 1, 8, 9, 10
+AGAIN = 1001            # the number of a close without an `end`
 
 # KOVAN's last sentence, and what it means for the phone: once the terminal was open, and before.
 REASONS = (
@@ -65,7 +66,13 @@ REASONS = (
     ("monitor only", "refused:managed", "managed"),
     ("foreground identity unavailable", "agent_ended", "no_process"),
     ("changed its paste mode", "mode", "mode"),
-    ("tmux", "refused:old_core", "old_core"),
+    # What an old core makes is written out. Any other sentence about tmux, a new one of a later KOVAN too, says that KOVAN could
+    # not look: the computer is busy, or tmux stood still. Nothing has ended.
+    ("missing KOVAN tmux core", "refused:old_core", "old_core"),
+    ("this tmux is ", "refused:old_core", "old_core"),
+    ("tmux", "moment", "moment"),
+    ("unexpected answer", "moment", "moment"),
+    ("timed out", "moment", "moment"),
 )
 REFUSALS = {"split", "managed", "no_process", "old_core", "too_many"}
 
@@ -224,6 +231,8 @@ class Typed:
 class View:
     """KOVAN's own view of one agent, in a pseudo terminal."""
 
+    over = False   # a write has said that it ended
+
     def __init__(self, command: list[str], columns: int, rows: int):
         self.master, slave = pty.openpty()
         try:
@@ -257,6 +266,19 @@ class View:
                 return None
             raise
 
+    def write(self, data: bytes) -> int:
+        """How much it took. Nothing from a view that is full or that has just ended: a Mac says EIO for the second, which would
+        else look like a phone that is gone. That it has ended is what the next read says."""
+        try:
+            return os.write(self.master, data)
+        except BlockingIOError:
+            return 0
+        except OSError as error:
+            if error.errno == errno.EIO:
+                self.over = True
+                return 0
+            raise
+
     def last_words(self) -> str:
         with contextlib.suppress(subprocess.TimeoutExpired):
             self.child.wait(2)
@@ -271,8 +293,7 @@ class View:
             # KOVAN throws away what it reads together with this byte, so the byte waits until all before it was read.
             if rest and not self.unread():
                 time.sleep(0.05)
-                with contextlib.suppress(BlockingIOError):
-                    rest = rest[os.write(self.master, rest):]
+                rest = rest[self.write(rest):]
             if select.select([self.master], [], [], 0.05)[0] and self.read() is None:
                 return
 
@@ -366,9 +387,15 @@ class Terminal:
                     # Whatever KOVAN says of its last look: when the program is gone, that is the reason.
                     if self.sent > 0 and why not in ("agent_ended", "changed") and self.has_ended():
                         why, refusal = "agent_ended", None
-                    if why == "other":   # KOVAN's own words can name paths: they stay on this computer's terminal
-                        print(f"kovan-app: /v2/terminal: {words[-300:]}", file=sys.stderr, flush=True)
-                    self.say_end(why, refusal)
+                    if why in ("other", "moment"):   # KOVAN's own words can name paths: they stay on this computer's terminal
+                        print(f"kovan-app: {time.strftime('%H:%M:%S')} /v2/terminal: {words[-300:]}", file=sys.stderr, flush=True)
+                    if why == "moment":
+                        # Without an `end` this is a broken line for every phone. It comes again by itself, after 1, 2 and 4
+                        # seconds, with all the checks and the present picture.
+                        self.finish(frame(CLOSE, struct.pack("!H", AGAIN)))
+                        self.listen()
+                    else:
+                        self.say_end(why, refusal)
                 else:
                     self.say_end(why)
                     if why == "late":
@@ -490,7 +517,8 @@ class Terminal:
             elif now - self.waits > PRESENT_S:
                 print("kovan-app: /v2/terminal: the view does not say when it shows the present", file=sys.stderr, flush=True)
                 return "other"
-            readers = ([view.master] if hungry else []) + ([self.sock] if listens else [])
+            # A view that is over is read to its end at once: it holds little, and a key that waits for it would turn this loop for nothing.
+            readers = ([view.master] if hungry or view.over else []) + ([self.sock] if listens else [])
             writers = ([self.sock] if self.to_phone else []) + ([view.master] if keys and self.bound else [])
             readable, writable, _ = select.select(readers, writers, [], 0.002 if self.apart and self.typed.waiting else max(0.01, look - now))
             if self.sock in writable:
@@ -504,8 +532,7 @@ class Terminal:
             if view.master in writable:
                 if not self.holds():
                     return "agent_ended"
-                with contextlib.suppress(BlockingIOError):
-                    written = os.write(view.master, keys[:1024])
+                if written := view.write(keys[:1024]):
                     self.piece += written
                     line = b"\r" in keys[:written] or b"\n" in keys[:written]
                     del keys[:written]
@@ -618,8 +645,7 @@ class Terminal:
             if readable and not self.keep(view):
                 return
             if writable:
-                with contextlib.suppress(BlockingIOError):
-                    del self.typed.now[:os.write(view.master, self.typed.now[:1024])]
+                del self.typed.now[:view.write(self.typed.now[:1024])]
 
 
 def fits(columns: object, rows: object) -> bool:

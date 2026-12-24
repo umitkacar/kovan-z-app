@@ -19,6 +19,12 @@ final class EngineTests: XCTestCase {
 
     private func feed(_ text: String) { engine.feed(Data(text.utf8)) }
 
+    func testAVoiceSaysTheLastLinesThatHoldAWord() {
+        let rows = ["old"] + (1...7).map { "line \($0)" } + ["────────", "  │ Run it? │ ", "", "❯ 1. Yes"]
+        XCTAssertEqual(SwiftTermEngine.lastWords(of: rows), "line 2\nline 3\nline 4\nline 5\nline 6\nline 7\n│ Run it? │\n❯ 1. Yes")
+        XCTAssertEqual(SwiftTermEngine.lastWords(of: ["", "───"]), "")
+    }
+
     func testTheFirstQuestionsOfTheViewAreAnsweredInOrder() {
         // What KOVAN writes before its first picture: make paste marks, do you make them, leave them, and the question.
         feed("\u{1B}[?2004h\u{1B}[?2004$p\u{1B}[?2004l\u{1B}[5n")

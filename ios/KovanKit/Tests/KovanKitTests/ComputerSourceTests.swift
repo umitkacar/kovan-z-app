@@ -9,8 +9,7 @@ final class ComputerSourceTests: XCTestCase {
 
     override func tearDown() {
         for server in servers {
-            server.terminate()
-            server.waitUntilExit()
+            server.end()
         }
     }
 
@@ -52,11 +51,41 @@ final class ComputerSourceTests: XCTestCase {
         return Computer(port: try XCTUnwrap(port, "the server did not start"), fp: fp)
     }
 
-    private func source(_ computer: Computer, key: P256.Signing.PrivateKey? = nil) throws -> ComputerSource {
+    private func source(_ computer: Computer, key: P256.Signing.PrivateKey? = nil, patience: TimeInterval = 10) throws -> ComputerSource {
         ComputerSource(first: Address(host: "127.0.0.1", port: computer.port), fingerprint: computer.fp, device: "phone-1",
-                       key: PhoneKey(key ?? self.key))
+                       key: PhoneKey(key ?? self.key), patience: patience)
     }
     private func agent(_ pin: String = "a+b/1") -> AgentID { AgentID(pin: pin, process: "7.1") }
+
+    func testTheConnectionIsLookedAtFromBothEnds() async throws {
+        let first = try await source(try computer("trouble")).checkConnection(), good = try XCTUnwrap(first)
+        XCTAssertEqual(good.ways.map(\.answers), [true])
+        XCTAssertEqual(good.ways.map(\.isUsed), [true])
+        XCTAssertEqual(good.state(of: .kovan), .old)
+        let old = try await source(try computer("old")).checkConnection()
+        XCTAssertEqual(old?.word, .oldHost, "an older computer answers, and says that it does not know the call")
+        let gone = try computer(), silent = try source(gone)
+        servers.last?.end()
+        let nobody = await silent.checkConnection()
+        XCTAssertEqual(nobody?.word, .silent)
+        XCTAssertEqual(nobody?.ways.map(\.answers), [false])
+        XCTAssertEqual(nobody?.ways.map(\.isUsed), [false])
+    }
+
+    /// The computer is there, and yet nothing comes, or only what is small. Neither is a computer that sleeps.
+    func testAnAnswerThatDoesNotComeThroughHasItsOwnWord() async throws {
+        let mute = try await source(try computer("mute"), patience: 1).checkConnection()
+        XCTAssertEqual(mute?.word, .stuck)
+        XCTAssertEqual(mute?.troubles, [.stuck])
+        XCTAssertEqual(mute?.ways.map(\.answers), [true])
+        let narrow = try await source(try computer("narrow"), patience: 1).checkConnection()
+        XCTAssertEqual(narrow?.large, false)
+        XCTAssertEqual(narrow?.troubles.first, .cut)
+        XCTAssertEqual(narrow?.state(of: .kovan), .ok, "the small answer arrived")
+        let whole = try await source(try computer()).checkConnection()
+        XCTAssertEqual(whole?.large, true)
+        XCTAssertEqual(whole?.troubles.contains(.cut), false)
+    }
 
     func testTheAgentsAndHowTheyAreReached() async throws {
         let computer = try computer(), source = try source(computer)
@@ -93,6 +122,41 @@ final class ComputerSourceTests: XCTestCase {
         }
     }
 
+    func testAFileOfHersIsLoadedWholeOrNotAtAll() async throws {
+        let source = try source(computer())
+        let page = try await source.talk(with: agent(), .latest)
+        XCTAssertEqual(page.given?.map(\.name), ["Ders 2.pdf"])
+        func file(_ sign: String, _ sha: String? = nil) -> (GivenFile, Data) {
+            let id = String(repeating: sign, count: 32)
+            var bytes = Data("%PDF-1.7 \(id)".utf8)
+            for _ in 0..<9000 { bytes.append(contentsOf: UInt8.min...UInt8.max) }
+            return (GivenFile(id: id, name: "a.pdf", kind: .pdf, size: bytes.count, sha256: sha ?? Fingerprint.sha256Hex(bytes), at: .now), bytes)
+        }
+        let (good, bytes) = file("a")
+        let here = await source.given(good), other = await source.given(file("a", String(repeating: "0", count: 64)).0)
+        XCTAssertEqual(here, .here(bytes))
+        XCTAssertEqual(other, .broken, "other bytes than the computer has named are nobody's file")
+        let gone = await source.given(file("4").0), busy = await source.given(file("5").0)
+        XCTAssertEqual([gone, busy], [.gone, .busy])
+        let stranger = await (try self.source(computer(), key: P256.Signing.PrivateKey())).given(good)
+        XCTAssertEqual(stranger, .noAnswer)
+        let isForgotten = await source.forgetGiven(good.id), isRefused = await source.forgetGiven(file("4").0.id)
+        XCTAssertEqual([isForgotten, isRefused], [true, false])
+    }
+
+    func testHerCommandsAreReadAndAnOlderComputerHasNone() async throws {
+        let source = try source(computer())
+        let all = try await source.commands(of: AgentID(pin: "1", process: "2")), older = try await source.commands(of: AgentID(pin: "older", process: "2"))
+        XCTAssertEqual(all?.map(\.name), ["release", "review", "docs:look-up"])
+        XCTAssertNil(older)
+        let nobody = try await source.commands(of: AgentID(pin: "1", process: nil))
+        XCTAssertNil(nobody)
+        do {
+            _ = try await source.commands(of: AgentID(pin: "agent-ended", process: "2"))
+            XCTFail("she has ended")
+        } catch {}
+    }
+
     func testTasksAreGivenTakenBackAndRead() async throws {
         let source = try source(computer())
         let projects = try await source.projects(), tasks = try await source.tasks()
@@ -101,11 +165,98 @@ final class ComputerSourceTests: XCTestCase {
         let id = UUID()
         guard case .given(let task) = await source.give("Günaydın, a/b", in: "p1", id: id) else { return XCTFail("not given") }
         XCTAssertEqual([task.id.uuidString, task.text, task.project], [id.uuidString, "Günaydın, a/b", "p1"])
-        let gone = await source.give("x", in: "gone", id: id)
-        XCTAssertEqual(gone, .noProject)
+        XCTAssertTrue(task.files.isEmpty)
+        guard case .given(let whole) = await source.give("As in the photo", in: "p1", id: id, files: [UUID(), UUID()]) else { return XCTFail("not given") }
+        XCTAssertEqual(whole.files.map(\.name), ["page.jpg", "notes.txt"])
+        XCTAssertEqual(whole.files.map(\.kind), [.jpeg, .text])
+        let gone = await source.give("x", in: "gone", id: id), without = await source.give("x", in: "no-file", id: id, files: [UUID()])
+        XCTAssertEqual([gone, without], [.noProject, .noFile])
         let (free, begun) = (UUID(uuidString: "9B8C7D6E-5F40-4132-8A9B-0C1D2E3F4051")!, UUID(uuidString: "9B8C7D6E-5F40-4132-8A9B-0C1D2E3F4050")!)
         let answers = await [source.drop(free), source.drop(begun), source.forget(free)]
         XCTAssertEqual(answers, [.removed, .underway, .removed])
+    }
+
+    func testWhatHappenedIsAskedFromThePlaceOfThisPhone() async throws {
+        let source = try source(computer())
+        let first = try await source.happened(after: nil)
+        XCTAssertEqual(first.happened.rows.count, 2)
+        XCTAssertEqual(first.at, Date(timeIntervalSince1970: 1_797_801_049.282), "the computer's own clock")
+        let next = try await source.happened(after: "5b0c9e2f7a1d4c38-1c2"), nothing = try await source.happened(after: "later")
+        XCTAssertEqual([next.happened.rows.count, nothing.happened.rows.count], [2, 0])
+        do { _ = try await source.happened(after: "x"); XCTFail("taken") } catch { XCTAssertEqual(error as? KovanError, .server(400, "bad_request")) }
+        let old = try self.source(computer("old"))
+        do { _ = try await old.happened(after: nil); XCTFail("told") } catch { XCTAssertEqual(error as? TasksError, .oldHost) }
+    }
+
+    func testAnAgentIsStartedAndClosed() async throws {
+        let source = try source(computer())
+        let began = await source.begin(in: "3f2a9c1e5b7d4860", id: UUID())
+        XCTAssertEqual(began, .began(.init(name: "kovan-garden", pin: "4242.1797800000.7.7.9.4301", process: "4301.1797801050000000")))
+        let nowhere = await source.begin(in: "gone", id: UUID())
+        XCTAssertEqual(nowhere, .noProject)
+        let closed = await source.close(agent(), seen: "1797801012345", id: UUID())
+        XCTAssertEqual(closed, .closed)
+        let other = await source.close(agent(), seen: "another", id: UUID())
+        XCTAssertEqual(other, .movedOn, "what the person saw goes along")
+        let nobody = await source.close(AgentID(pin: "a", process: nil), seen: "x", id: UUID())
+        XCTAssertEqual(nobody, .notPossible)
+    }
+
+    func testTheChangesOfHerFolderAreRead() async throws {
+        let source = try source(computer()), list = try await source.changes(of: agent())
+        XCTAssertEqual(list.files.count, 6)
+        let change = try await source.change(list.files[0].id, of: agent())
+        XCTAssertEqual([change.file.id, change.file.stamp], [list.files[0].id, list.files[0].stamp])
+        do { _ = try await source.change(list.files[1].id, of: agent()); XCTFail("it is not there") } catch { XCTAssertEqual(error as? ChangesError, .noChange) }
+        do { _ = try await source.changes(of: AgentID(pin: "a", process: nil)); XCTFail("nobody is there") } catch { XCTAssertEqual(error as? ChangesError, .gone) }
+    }
+
+    func testAComputerBringsThePhoneToAnother() async throws {
+        let source = try source(computer()), names = try await source.machines()
+        XCTAssertEqual(names, ["studio", "garden-pc"])
+        guard case .introduced(let offer) = await source.introduce(names[0], id: UUID()) else { return XCTFail("no offer") }
+        XCTAssertEqual([offer.host, offer.name], ["100.64.0.9", "studio-mac"])
+        let other = await source.introduce(names[1], id: UUID())
+        XCTAssertEqual(other, .not(.noWay))
+        let none = try await self.source(try computer("old")).machines()
+        XCTAssertEqual(none, [], "an older computer brings nobody")
+    }
+
+    func testEachWordAboutAStartAndAnEndKeepsItsMeaning() {
+        func answer(_ status: Int, _ body: String) -> ComputerSource.Answer { .init(status: status, body: Data(body.utf8)) }
+        func no(_ status: Int, _ error: String, _ why: String? = nil) -> ComputerSource.Answer {
+            answer(status, #"{"version": 2, "error": "\#(error)"\#(why.map { #", "why": "\#($0)""# } ?? "")}"#)
+        }
+        XCTAssertEqual(ComputerSource.began(answer(200, #"{"version": 2, "agent": null}"#)), .began(nil))
+        XCTAssertEqual(ComputerSource.began(answer(200, #"{"version": 1, "agent": null}"#)), .noAnswer)
+        XCTAssertEqual(ComputerSource.began(no(409, "too_many")), .tooMany)
+        XCTAssertEqual(ComputerSource.began(no(409, "no_claude")), .noClaude)
+        XCTAssertEqual(ComputerSource.given(no(409, "no_claude")), .noClaude)
+        XCTAssertEqual(ComputerSource.began(no(502, "kovan_failed")), .kovanFailed)
+        XCTAssertEqual(ComputerSource.began(no(409, "refused")), .notAllowed)
+        XCTAssertEqual(ComputerSource.began(no(404, "not_found")), .oldHost)
+        XCTAssertEqual(ComputerSource.began(no(401, "clock")), .clock)
+        XCTAssertEqual(ComputerSource.began(no(503, "busy")), .noAnswer, "it may be starting at this moment")
+        XCTAssertEqual(ComputerSource.closed(answer(200, #"{"version": 2, "result": "unknown"}"#)), .uncertain)
+        XCTAssertEqual(ComputerSource.closed(answer(200, #"{"version": 1, "result": "closed"}"#)), .noAnswer)
+        XCTAssertEqual(ComputerSource.closed(no(409, "agent_ended")), .ended)
+        XCTAssertEqual(ComputerSource.closed(no(409, "changed")), .changed)
+        XCTAssertEqual(ComputerSource.closed(no(409, "not_ready", "over")), .movedOn)
+        XCTAssertEqual(ComputerSource.closed(no(409, "not_ready", "draft")), .draft)
+        XCTAssertEqual(ComputerSource.closed(no(409, "not_ready", "scrolled")), .scrolled)
+        XCTAssertEqual(ComputerSource.closed(no(409, "not_ready", "late")), .late)
+        XCTAssertEqual(ComputerSource.stopped(no(409, "not_ready", "late")), .late)
+        XCTAssertEqual(ComputerSource.stopped(no(409, "not_ready", "over")), .over)
+        XCTAssertEqual(ComputerSource.stopped(no(409, "not_ready", "tomorrow")), .notPossible)
+        XCTAssertEqual(ComputerSource.answered(no(409, "not_ready", "late")), .late)
+        XCTAssertEqual(ComputerSource.answered(no(409, "not_ready", "tomorrow")), .notPossible, "nothing was sent")
+        XCTAssertEqual([ComputerSource.began(no(409, "not_ready", "late")), ComputerSource.began(no(409, "not_ready", "over"))], [.late, .late], "the word of today and of the computers before")
+        XCTAssertEqual(ComputerSource.began(no(409, "not_ready", "tomorrow")), .notAllowed)
+        XCTAssertEqual(ComputerSource.closed(no(409, "not_ready", "unknown")), .unclear)
+        XCTAssertEqual(ComputerSource.closed(no(409, "not_ready", "tomorrow")), .notPossible)
+        XCTAssertEqual(ComputerSource.closed(no(409, "refused")), .notPossible)
+        XCTAssertEqual(ComputerSource.closed(no(401, "clock")), .clock)
+        XCTAssertEqual(ComputerSource.closed(no(500, "kovan_failed")), .noAnswer)
     }
 
     func testAComputerWithoutTasksSaysSo() async throws {
@@ -161,8 +312,7 @@ final class ComputerSourceTests: XCTestCase {
 
     func testABrokenLineIsNoAnswer() async throws {
         let computer = try computer(), source = try source(computer)
-        servers[0].terminate()
-        servers[0].waitUntilExit()
+        servers[0].end()
         let result = await source.say("x", to: agent(), id: UUID())
         XCTAssertEqual(result, .noAnswer)
     }

@@ -140,7 +140,53 @@ final class StoppingTests: XCTestCase {
     func testSheWasDoneBefore() async {
         let computer = Computer([.over]), stopping = stopping()
         await stopping.stop(her, from: computer)
+        XCTAssertEqual(stopping.phase, .failed(.over), "no button and no sign of success: this tap has stopped nobody")
+        stopping.show(nil, asked: watch.now + 1)
+        XCTAssertFalse(stopping.isPossible)
+    }
+
+    /// Found in an evening of use: a tap that came too late was answered "over", the page said "stopped", and she worked on.
+    func testNoWordCountsMoreThanWhatSheDoes() async {
+        for (word, said) in [(StopResult.over, Stopping.Phase.failed(.over)), (.stopped, .stopped)] {
+            let computer = Computer([word, .stopped]), stopping = stopping()
+            let before = watch.now
+            watch.pass(1)
+            await stopping.stop(her, from: computer)
+            XCTAssertEqual(stopping.phase, said)
+            XCTAssertFalse(stopping.isPossible)
+            stopping.show("t1", asked: before)
+            stopping.show("t1", asked: watch.now)
+            XCTAssertEqual(stopping.phase, said, "that reading was under way before the word came")
+            watch.pass(2)
+            stopping.show("t1", asked: watch.now)
+            XCTAssertEqual(stopping.phase, .goesOn)
+            XCTAssertTrue(stopping.isPossible, "the button is back")
+            let early = await stopping.stop(her, from: computer)
+            XCTAssertFalse(early, "it came under a finger")
+            let count = await computer.asked.count
+            XCTAssertEqual(count, 1, "and nobody tries again by themselves")
+            watch.pass(Stopping.settling)
+            await stopping.stop(her, from: computer)
+            stopping.show(nil, asked: watch.now + 1)
+            XCTAssertEqual(stopping.phase, .stopped, "now it is true")
+            stopping.show(nil, asked: watch.now + 3)
+            XCTAssertEqual(stopping.phase, .stopped)
+            let ids = await Set(computer.asked.map(\.id))
+            XCTAssertEqual(ids.count, 2, "another wish has another id")
+        }
+    }
+
+    func testTooLateMeansThatNothingWasPressed() async {
+        let computer = Computer([.late, .stopped]), stopping = stopping()
+        await stopping.stop(her, from: computer)
+        XCTAssertEqual(stopping.phase, .failed(.late))
+        XCTAssertTrue(stopping.isPossible)
+        await stopping.stop(her, from: computer)
         XCTAssertEqual(stopping.phase, .stopped)
+        let doubt = Computer([.noAnswer, .late, .late]), other = self.stopping()
+        await other.stop(her, from: doubt)
+        XCTAssertEqual(other.phase, .unsure, "it is said about the second try, and the first may have been pressed")
+        XCTAssertFalse(other.isPossible)
     }
 
     // MARK: the shared examples

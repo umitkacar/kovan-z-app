@@ -15,6 +15,7 @@ from . import tls
 PURPOSE = "kovan-app-v2"
 WINDOW_MS = 30_000
 NONCES_MAX = 20_000   # for one phone inside the window; more is no person
+PATIENCE_S = 5        # for openssl; then the phone hears "busy" and asks once more
 # Of P-256 (FIPS 186): the prime and b. The curve is y² = x³ - 3x + b.
 P = 0xFFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF
 B = 0x5AC635D8AA3A93E7B3EBBD55769886BC651D06B0CC53B0F63BCE3C3E27D2604B
@@ -67,7 +68,28 @@ def signed_text(fingerprint: str, method: str, path: str, query: str, at: str, n
     return "\n".join([PURPOSE, fingerprint, method, path, query, at, nonce, digest]).encode()
 
 
+# A signature that is good, for certain: whoever says no to this one can say nothing about another. Its key was thrown away.
+KNOWN = (base64.b64decode("BLqtcz6rEVU+8+Xu15jLVo+i6AUE2sVsb1TtDspIEBqCV7DVMpFVR9T06Gy0gw7+ySeCSK4zvFS6RxCLBpLoxrc="),
+         b"kovan-app: can this openssl say yes?",
+         base64.b64decode("MEUCIGwbgMs+4jntSAejMOt/Ya6KS7ByPn0Fq2tVCOb5uyw5AiEAioiU0ooSbpz/p3RamRPyYu9So9CkKb5Fa5Zpe6o/zfI="))
+
+
+class Unsure(Exception):
+    """This computer could not check a signature: too much runs on it, or its openssl is broken. That is no word about the phone.
+    One that hears "unauthorized" takes itself for removed and throws its key away."""
+
+
 def verify(key: bytes, text: bytes, signature: bytes) -> bool:
+    """A no is said only by an openssl that has just said yes to a good signature, and says no again. Its words do not tell a
+    wrong signature from a fault of its own (measured with LibreSSL 3.3.6 and OpenSSL 4.1.1), and its exit code is 1 for both."""
+    if asked(key, text, signature) == 0:
+        return True
+    if asked(*KNOWN) != 0 or (again := asked(key, text, signature)) not in (0, 1):
+        raise Unsure
+    return again == 0
+
+
+def asked(key: bytes, text: bytes, signature: bytes) -> int:
     """The system's openssl decides. Key and signature go through pipes, so nothing is written to a disk."""
     pem = b"-----BEGIN PUBLIC KEY-----\n" + base64.encodebytes(SPKI + key) + b"-----END PUBLIC KEY-----\n"
     ends = []
@@ -78,10 +100,10 @@ def verify(key: bytes, text: bytes, signature: bytes) -> bool:
             with os.fdopen(write, "wb") as pipe:
                 pipe.write(data)
         done = subprocess.run([tls.openssl(), "dgst", "-sha256", "-verify", f"/dev/fd/{ends[0]}", "-signature",
-                               f"/dev/fd/{ends[1]}"], input=text, capture_output=True, pass_fds=ends, timeout=10)
-        return done.returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        return False
+                               f"/dev/fd/{ends[1]}"], input=text, capture_output=True, pass_fds=ends, timeout=PATIENCE_S)
+        return done.returncode
+    except (OSError, RuntimeError, subprocess.SubprocessError):
+        raise Unsure from None
     finally:
         for end in ends:
             os.close(end)

@@ -80,7 +80,7 @@ Errors are `{"version": 1, "error": "<code>"}`, plus `"detail": "<short reason>"
 | `/v1/health` | `kovan --version` | `{"server_name", "kovan_version", "api": 1}` |
 | `/v1/sessions` | `kovan [-L/-S] inbox --all --json` for the session names, then `kovan [-L/-S] -t NAME list` per session | array of `{session, id, panes: [Pane], unavailable}`; `error` (string) when `unavailable` is true: always `KOVAN could not list this session`; KOVAN's own message is printed on the computer only. Pane = KOVAN's `list` object (docs/json-api.md, `list`). |
 | `/v1/inbox` | `kovan [-L/-S] inbox --all --json` | Report `{captured_ms, items, complete, working, idle, unknown, errors, ...}`. A partial report (`complete: false`) is still `200`. |
-| `/v1/preview?session=S&pane=%25N&lines=40` | `kovan [-L/-S] -t S preview %N --json --lines 40` | `{version, pane, lines, truncated}`. `session` follows KOVAN's name rule, `pane` is `%` + digits (URL-encode `%` as `%25`), `lines` 1-500 (default 40). |
+| `/v1/preview?session=S&pane=%25N&lines=40` | `kovan [-L/-S] -t S preview %N --json --lines 40` | `{version, pane, lines, truncated}`. `session` is a name as `/v1/sessions` gives it, URL-encoded, `pane` is `%` + digits (URL-encode `%` as `%25`), `lines` 1-500 (default 40). |
 | `/v1/projects` | none: KOVAN has no verb that lists Flow projects, so the server reads KOVAN's Flow ledger (`$XDG_STATE_HOME/kovan/flow-v1.json` or `~/.local/state/kovan/flow-v1.json`) read only, without a lock (KOVAN replaces it atomically) | sorted array of project names (strings) from the ledger's workers and jobs; `[]` when there is no ledger yet |
 | `/v1/flow?project=P` | `kovan [-L/-S] flow P status` | Flow Report `{project, workers, jobs}` |
 

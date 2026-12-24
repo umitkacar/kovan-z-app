@@ -40,9 +40,27 @@ public struct AppGate: Equatable, Sendable {
 
     public var isAsking: Bool { asking != nil }
 
+    /// Closed as long as nobody knows whether this phone may type; then as the door says, and where none hangs yet, when one is needed.
+    public static func isClosed(_ gate: AppGate?, isRead: Bool, isNeeded: Bool) -> Bool { !isRead || !(gate?.isOpen ?? !isNeeded) }
+
     /// Switched off in Settings, or unpaired: nothing is left to guard.
     public mutating func remove() {
         isOpen = true
         asking = nil
+    }
+}
+
+/// What stands over the whole app, whatever a page has opened over itself.
+public enum AppCover: Equatable, Sendable {
+    case none
+    /// The app is not in front, so nobody reads it in the app switcher.
+    case cover
+    /// Only its owner comes in.
+    case door
+
+    /// `isFilm`: the opening film. It shows nothing of anybody, and the question for the owner lies over it for a moment.
+    public static func now(isClosed: Bool, isFront: Bool, isFilm: Bool) -> AppCover {
+        if isFilm { return .none }
+        return isClosed ? .door : isFront ? .none : .cover
     }
 }

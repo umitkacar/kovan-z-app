@@ -1,0 +1,22 @@
+{
+ "about": "She runs. agent is null while the computer cannot name her yet. The same id again gives the same agent.",
+ "reply": {
+  "body": {
+   "agent": {
+    "name": "kovan-garden",
+    "pin": "4242.1797800000.7.7.9.4301",
+    "process": "4301.1797801050000000"
+   },
+   "version": 2
+  },
+  "status": 200
+ },
+ "request": {
+  "body": {
+   "id": "3C1D2E4F-5A6B-4C7D-8E9F-0123456789AB",
+   "project": "3f2a9c1e5b7d4860"
+  },
+  "method": "POST",
+  "path": "/v2/agents/new"
+ }
+}

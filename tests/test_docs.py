@@ -74,6 +74,11 @@ class Docs(unittest.TestCase):
                 with self.subTest(page=name, message=message):
                     self.assertTrue(message in NOT_OURS or message in everything)
 
+    def test_an_example_is_no_address_of_a_real_home(self):
+        """192.168.0.x stands for a home here. The gate before a publication stops at the range that routers really give."""
+        found = subprocess.run(["git", "grep", "--untracked", "-nIE", r"192\.168\.1\.[0-9]|10\.10\.10\.[0-9]"], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual((found.returncode, found.stdout), (1, ""))
+
     def test_both_languages_have_the_same_parts(self):
         def shape(page: Path) -> tuple:
             text = page.read_text(encoding="utf-8")

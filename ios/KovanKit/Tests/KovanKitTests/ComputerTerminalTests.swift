@@ -33,8 +33,7 @@ final class ComputerTerminalTests: XCTestCase {
     }
 
     override func tearDown() {
-        server?.terminate()
-        server?.waitUntilExit()
+        server?.end()
     }
 
     private func run(_ tool: String, _ arguments: [String]) throws {

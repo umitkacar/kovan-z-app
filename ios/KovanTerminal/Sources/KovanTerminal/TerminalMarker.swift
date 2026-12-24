@@ -1,9 +1,10 @@
 #if canImport(UIKit)
+import KovanKit
 import UIKit
 
 /// Marking and copying: a long press marks the word, two handles move the ends, "Copy" stands above it.
 @MainActor
-final class TerminalMarker: NSObject, @preconcurrency UIEditMenuInteractionDelegate {
+final class TerminalMarker: NSObject, @preconcurrency UIEditMenuInteractionDelegate, UIGestureRecognizerDelegate {
     private unowned let scroller: TerminalScroller
     private let engine: SwiftTermEngine
     private let first = Handle(.first), last = Handle(.last)
@@ -12,6 +13,10 @@ final class TerminalMarker: NSObject, @preconcurrency UIEditMenuInteractionDeleg
     var copyTitle = "Copy"
     /// For the tests: they do not touch what a person has copied on this machine.
     var copy: (String) -> Void = { UIPasteboard.general.string = $0 }
+
+    /// The person has tapped an address. Without a taker an address is text like any other.
+    var openAddress: ((WebAddress) -> Void)?
+    private let addressTap = UITapGestureRecognizer()
 
     private(set) var marked: Marked? {
         didSet {
@@ -30,6 +35,11 @@ final class TerminalMarker: NSObject, @preconcurrency UIEditMenuInteractionDeleg
         engine.leaveSelectingToTheCanvas()
         scroller.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(press)))
         scroller.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tap)))
+        addressTap.addTarget(self, action: #selector(tapAddress))
+        addressTap.delegate = self
+        scroller.addGestureRecognizer(addressTap)
+        // On an address a tap asks for the page, and does not open the keyboard. Elsewhere this one gives up at once.
+        engine.letTapsWait(for: addressTap)
         menu = UIEditMenuInteraction(delegate: self)
         scroller.addInteraction(menu)
         for handle in [first, last] {
@@ -62,6 +72,20 @@ final class TerminalMarker: NSObject, @preconcurrency UIEditMenuInteractionDeleg
     }
 
     @objc private func tap() { clear() }
+
+    func gestureRecognizerShouldBegin(_ finger: UIGestureRecognizer) -> Bool {
+        finger !== addressTap || address(at: finger.location(in: scroller)) != nil
+    }
+
+    @objc private func tapAddress() {
+        if let address = address(at: addressTap.location(in: scroller)) { openAddress?(address) }
+    }
+
+    func address(at point: CGPoint) -> WebAddress? {
+        guard openAddress != nil, marked == nil, let place = scroller.place(at: point) else { return nil }
+        let last = scroller.lastTop
+        return KovanTerminal.address(at: place) { [engine] in engine.cells(of: $0, last: last) }
+    }
 
     @objc private func drag(_ finger: UIPanGestureRecognizer) {
         guard let handle = finger.view as? Handle else { return }

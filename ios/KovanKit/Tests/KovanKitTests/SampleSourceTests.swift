@@ -28,7 +28,7 @@ final class SampleSourceTests: XCTestCase {
         let first = try source(), second = try source()
         defer { [first, second].forEach { _ = $0.memory.clear() } }
         XCTAssertTrue(first.isSample)
-        XCTAssertNotEqual(first.memory.folder, TalkMemory.standard().folder)
+        XCTAssertNotEqual(first.memory.folder, TalkMemory.standard(of: "").folder)
         XCTAssertNotEqual(first.memory.folder, second.memory.folder)
         XCTAssertTrue(first.memory.save(.init(draft: "a try"), for: "sample.x"))
         XCTAssertEqual(try first.memory.load("sample.x").draft, "a try")
@@ -45,7 +45,7 @@ final class SampleSourceTests: XCTestCase {
             func terminal(of agent: AgentID, size: TerminalSize, asShell: Bool) async throws -> any TerminalLink { throw KovanError.notFound }
         }
         XCTAssertFalse(Real().isSample)
-        XCTAssertEqual(Real().memory.folder, TalkMemory.standard().folder)
+        XCTAssertEqual(Real().memory.folder, TalkMemory.standard(of: Real().computer).folder)
     }
 
     func testTheHiveShowsSevenAgentsThatCanBeReached() async throws {
@@ -58,6 +58,40 @@ final class SampleSourceTests: XCTestCase {
         XCTAssertEqual(reading.inbox?.items.compactMap(\.name), ["release-notes", "test-runner", "docs-writer"])
         XCTAssertEqual(reading.inbox?.working, 3)
         XCTAssertEqual(reading.inbox?.complete, true)
+    }
+
+    func testAVisitorStartsAnAgentAndClosesHer() async throws {
+        let source = try source()
+        let folders = try await source.projects()
+        XCTAssertEqual(folders.map(\.asks), [true, false], "one of each, so that a visitor sees the warning")
+        let id = UUID(), folder = folders[0].id
+        guard case .began(let first?) = await source.begin(in: folder, id: id) else { return XCTFail("she starts") }
+        let again = await source.begin(in: folder, id: id)
+        XCTAssertEqual(again, .began(first), "the same start is one agent")
+        func panes() async throws -> [Pane] { try await source.read().sessions[0].panes }
+        var there = try await panes()
+        XCTAssertEqual(there.count, 8)
+        XCTAssertEqual(there.last?.reach?.agent, first.id)
+        XCTAssertEqual(there.last?.reach?.closes, true)
+        let atFirst = try XCTUnwrap(there.last?.reach?.moment)
+        let sent = await source.say("hello", to: first.id, id: UUID())
+        XCTAssertEqual(sent, .sent)
+        let atWork = await source.close(first.id, seen: atFirst, id: UUID())
+        XCTAssertEqual(atWork, .movedOn, "the visitor saw her at rest, and she works")
+        watch.pass(SampleSource.thinking + 1)
+        let hasWorked = await source.close(first.id, seen: atFirst, id: UUID())
+        XCTAssertEqual(hasWorked, .movedOn, "she rests again, with words that nobody has read")
+        let rests = try await panes()
+        let moment = try XCTUnwrap(rests.last?.reach?.moment)
+        let closed = await source.close(first.id, seen: moment, id: UUID())
+        XCTAssertEqual(closed, .closed)
+        there = try await panes()
+        XCTAssertEqual(there.count, 7)
+        XCTAssertFalse(there.contains { $0.reach?.agent == first.id })
+        guard case .began(let second?) = await source.begin(in: folder, id: UUID()) else { return XCTFail("the next one starts") }
+        XCTAssertNotEqual(second.id, first.id, "nobody gets the place of one who is gone")
+        let nowhere = await source.begin(in: "nowhere", id: UUID())
+        XCTAssertEqual(nowhere, .noProject)
     }
 
     func testAMessageIsAnsweredAndNeverTakenTwice() async throws {
@@ -254,5 +288,44 @@ final class SampleSourceTests: XCTestCase {
         var last: TerminalEvent?
         for await event in link.events { last = event }
         XCTAssertEqual(last, .ended(.agentEnded))
+    }
+
+    /// Whoever has no computer here sees that an agent can give a file, in both languages.
+    func testAnAgentHasGivenAFile() async throws {
+        for language in SampleScript.Language.allCases {
+            let source = try source(language)
+            defer { _ = source.memory.clear() }
+            let page = try await source.talk(with: id("docs-writer"), .latest), again = try await source.talk(with: id("docs-writer"), .latest)
+            XCTAssertEqual(page.given, again.given, "the same at every reading")
+            let file = try XCTUnwrap(page.given?.first)
+            XCTAssertEqual([page.given?.count, 1], [1, 1])
+            XCTAssertEqual([file.kind.rawValue, (file.nameOnDisk as NSString).pathExtension], ["text", "md"])
+            let order = TalkEntry.order(page.items, page.given ?? [], more: page.more).map(\.id)
+            XCTAssertEqual(order.dropLast().last, "given." + file.id, "it stands above the words that tell of it")
+            guard case .here(let data) = await source.given(file) else { return XCTFail("not there") }
+            XCTAssertEqual([data.count.description, Fingerprint.sha256Hex(data)], [file.size.description, file.sha256])
+            XCTAssertTrue(String(decoding: data, as: UTF8.self).contains(language == .tr ? "KOVAN'ı başlatın" : "Start KOVAN"))
+            let isOut = await source.forgetGiven(file.id), left = try await source.talk(with: id("docs-writer"), .latest).given, gone = await source.given(file)
+            XCTAssertEqual([isOut, left == [], gone == .gone], [true, true, true])
+            let others = try await source.talk(with: id("help-desk"), .latest).given
+            XCTAssertEqual(others, [])
+        }
+    }
+
+    func testWhatHappenedInTheSampleFollowsItsAgents() async throws {
+        let source = try source()
+        func told() async throws -> [String: Happened.Row] {
+            Dictionary(try await source.happened(after: nil).happened.rows.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+        }
+        let panes = try await source.read().sessions.flatMap(\.panes).filter { $0.agent == "claude" }, rows = try await told()
+        XCTAssertFalse(rows.isEmpty)
+        for pane in panes {
+            XCTAssertEqual(rows[pane.name]?.finished == 1, pane.state == .done, pane.name)
+            XCTAssertEqual(rows[pane.name]?.asked == 1, pane.state == .blocked, pane.name)
+            if let row = rows[pane.name] { XCTAssertEqual([row.pane, row.agent.pin], [pane.id, pane.reach?.agent.pin]) }
+        }
+        let all = try await source.happened(after: nil), latest = all.happened.rows.compactMap(\.latest)
+        XCTAssertEqual(latest, latest.sorted(by: >))
+        XCTAssertTrue(latest.allSatisfy { $0 >= all.happened.since && $0 <= all.at })
     }
 }

@@ -39,7 +39,7 @@ actor Ways {
     private(set) var current: Address
     private let first: Address
     /// Whether the paired computer, known by its certificate, is there. The second value: how long to wait for it.
-    private let answers: @Sendable (Address, Duration) async -> Bool
+    let answers: @Sendable (Address, Duration) async -> Bool
     private let grace: Duration
     private let accepts: @Sendable (Address) -> Bool
     private var search: Task<Address?, Never>?

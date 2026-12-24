@@ -31,6 +31,7 @@ targets:
     dependencies:
       - package: KovanKit
       - package: KovanTerminal
+      - target: KovanAlert
     settings:
       base:
         PRODUCT_NAME: KOVAN
@@ -42,16 +43,52 @@ targets:
         CURRENT_PROJECT_VERSION: "2"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: KovanApp-Info.plist
+        KOVAN_ENTITLEMENTS: KovanApp.entitlements
+        CODE_SIGN_ENTITLEMENTS: $(KOVAN_ENTITLEMENTS)
         INFOPLIST_KEY_CFBundleDisplayName: Hive-Z
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_NSCameraUsageDescription: "Hive-Z scans the pairing QR code shown on your computer."
         INFOPLIST_KEY_NSFaceIDUsageDescription: "Hive-Z opens only for you, because this phone may type on your computer."
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Hive-Z connects to your own computer over your local network."
-        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Hive-Z listens only while you speak a message."
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "This phone turns your words into text by itself. Hive-Z sends nothing of it to Apple."
+        TARGETED_DEVICE_FAMILY: "1,2"
         ENABLE_PREVIEWS: YES
         SWIFT_EMIT_LOC_STRINGS: YES
+  # Opens the alerts that the computer has sealed. It takes the few files it needs and not the whole kit: with the kit its bundle
+  # would stand twice in the app, and an extension has little memory.
+  KovanAlert:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: KovanAlert
+        type: syncedFolder
+      # Named here and not laid into the folder, for the same reason as the app's Assets.xcassets: without a Resources phase the
+      # words are left out, and every alert is in English.
+      - { path: KovanAlertWords/Localizable.xcstrings, buildPhase: resources }
+      - { path: KovanKit/Sources/KovanKit/HiveAlert.swift, group: Shared }
+      - { path: KovanKit/Sources/KovanKit/AlertKeys.swift, group: Shared }
+      - { path: KovanKit/Sources/KovanKit/Base64URL.swift, group: Shared }
+      - { path: KovanKit/Sources/KovanKit/AgentReach.swift, group: Shared }
+      - { path: KovanKit/Sources/KovanKit/LookAlike.swift, group: Shared }
+      - { path: KovanKit/Sources/KovanKit/TalkText.swift, group: Shared }
+      - { path: KovanKit/Sources/KovanKit/Display.swift, group: Shared }
+    settings:
+      base:
+        KOVAN_APP_ID: dev.kovan.app
+        PRODUCT_BUNDLE_IDENTIFIER: $(KOVAN_APP_ID).alert
+        MARKETING_VERSION: "0.2.0"
+        CURRENT_PROJECT_VERSION: "2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: KovanAlert-Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Hive-Z
+        CODE_SIGN_ENTITLEMENTS: KovanAlert.entitlements
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_EMIT_LOC_STRINGS: YES
+        SKIP_INSTALL: YES
 schemes:
   KovanApp:
     build:

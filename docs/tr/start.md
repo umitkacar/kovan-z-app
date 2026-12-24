@@ -5,7 +5,7 @@
 Bir kez, yaklaşık on dakika sürer. Sonrasında uygulamayı açmanız yeterli.
 
 **Gerekenler**
-- KOVAN kurulu bir Mac ya da Linux bilgisayar ve içinde çalışan bir ajan: [sıfırdan, satır satır](https://github.com/umitkacar/kovan-z/blob/main/docs/tr/from-zero.md);
+- KOVAN ve Claude Code kurulu bir Mac ya da Linux bilgisayar, ya da KOVAN içinde çalışan başka bir ajan: [sıfırdan, satır satır](https://github.com/umitkacar/kovan-z/blob/main/docs/tr/from-zero.md);
 - o bilgisayarda Python 3.11 ya da sonrası (Mac'te: `brew install python`);
 - iOS 17 ya da sonrasını kullanan bir iPhone. Uygulama henüz App Store'da değil: Xcode kurulu bir Mac ile [telefonunuza yükleyin](../develop.md#put-the-app-on-a-phone);
 - ikisi aynı Wi-Fi ağında ya da ikisinde de [Tailscale](https://tailscale.com) açık. Tailscale evden uzakta da çalışır.
@@ -51,18 +51,19 @@ chmod +x ~/.local/bin/kovan-app
 ## 2. Başlatın
 
 ```sh
-kovan-app serve -L kovan
+kovan-app serve -L kovan              # Tailscale ile
+kovan-app serve -L kovan --host lan   # Tailscale yoksa: yalnızca evde
 ```
 
-`kovan not found` mı yazıyor? KOVAN'ın kurulumu PATH'inize dokunmaz. `kovan`'ın yerini kabuğunuza bir kez söyleyin, sonra yeni bir pencere açın: `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc`. Ya da programı adıyla verin: `kovan-app serve -L kovan --kovan ~/.local/bin/kovan` (kurulum, yolu en sonda yazdı).
+`kovan not found` mı yazıyor? KOVAN'ın kurulumu PATH'inize dokunmaz. `kovan`'ın yerini kabuğunuza bir kez söyleyin, sonra yeni bir pencere açın: `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc` (Ubuntu'da `~/.bashrc`). Ya da programı adıyla verin: `kovan-app serve -L kovan --kovan ~/.local/bin/kovan` (kurulum, yolu en sonda yazdı).
 
-Bu pencere açık kalsın. Mac'te başa `caffeinate -is` eklerseniz bilgisayar uyumaz: `caffeinate -is kovan-app serve -L kovan`.
+Bu pencere açık kalsın. Mac'te başa `caffeinate -is` eklerseniz bilgisayar uyumaz: `caffeinate -is kovan-app serve -L kovan`. Ubuntu masaüstünde Ayarlar, Güç bölümünden otomatik askıya almayı kapatın. Uyuyan bilgisayar telefona yanıt veremez.
 
-Tailscale yoksa yalnızca evde kullanabilirsiniz: `kovan-app serve -L kovan --host lan`.
+Ubuntu'nun güvenlik duvarını açtıysanız, izin vermeden telefon bilgisayarı bulamaz: [tek satır](troubleshooting.md#bilgisayarda).
 
 ## 3. Kodu gösterin
 
-İkinci bir pencerede:
+İkinci bir pencerede; pencereyi büyütün: kod 61 sütun ve 35 satır ister, yeni açılan pencere daha küçüktür.
 
 ```sh
 kovan-app pair
@@ -73,6 +74,12 @@ kovan-app pair
 iPhone'da Kovan-Z'yi açın, **Eşleştirme kodunu okut** düğmesine dokunun, kamera ve yerel ağ iznini verin. İki ekranda aynı altı rakam görünür. Bilgisayar, bu telefonun okuyup yazmasına izin verip vermediğinizi sorar: `y` ile yanıtlayın.
 
 **Hepsi bu.** Ajanlarınız arı olarak görünür. Uygulama açıkken, biri sizi beklediğinde kraliçe çağırır. Bir arıya dokunun, terminaline bakın.
+
+**Birden çok bilgisayarınız mı var?** Her birini aynı yolla eşleştirin; en çok sekiz olur. Aynı anda biri açıktır: değiştirmek için kovanın üstündeki adına dokunun. Yazdıklarınız yalnızca adı orada duran bilgisayara gider. Birincisi [telefonu ötekilere de götürebilir](start.md#i̇kinci-bilgisayar-kod-okutmadan).
+
+## Bilgisayar yeniden başlayınca
+
+Bir terminal açıp 2. adımdaki satırı çalıştırın. Eşleşmiş telefonlar eşleşmiş kalır. Kovan o sırada boştur: ilk ajanı telefondan başlatın ya da bilgisayarda `kovan start` yazın. Önceden çalışan bir ajan `claude --resume` ile kaldığı yerden sürer.
 
 ## Telefonda İzin ver ve Reddet
 
@@ -86,11 +93,35 @@ Bu komut birkaç satır yazar, hiçbir şeyi değiştirmez. Satırları bilgisay
 
 Bu ayar olmadan, telefondan da terminalde yanıtlarsınız.
 
+## Mesajı sesle yazma
+
+Sohbette yazı alanının yanındaki mikrofona dokunun ve konuşun. Sözler siz konuşurken yazı alanına gelir; bitirmek için yeniden dokunun, okuyun ve kendiniz gönderin. Telefon onları uygulamanın dilinde, kendi başına yazıya çevirir. Bunun için o dilde dikte açık olmalıdır: telefonun Ayarlar'ı, Genel, Klavye. [Sesinize ne olur](../privacy.md#gizlilik)
+
+## Listeden komut seçme
+
+Sohbette yazı alanının yanındaki `/` düğmesine dokunun ya da `/` yazın. Bu ajanın bildiği komutları görürsünüz: sizinkiler, projeninkiler ve eklentilerinkiler. Dokunduğunuz komut yazı alanına gelir; kendiniz gönderirsiniz. Projenin komutları projeyle birlikte gelir ve bazıları ajanın size sormadan işlem yapmasına izin verir: göndermeden önce ne olduğunu okuyun.
+
+Az önce yazılmış bir komutu ajan birkaç saniye tanımayabilir. Claude Code'un `/compact` gibi kendi komutları listede yoktur; onları her zamanki gibi yazabilirsiniz.
+
 ## Fotoğraf ya da dosya gönderme
 
 Ajanla sohbette yazı alanının yanındaki ataşa dokunun, en çok dört fotoğraf, PDF ya da metin dosyası seçin ve yanına bir cümle yazın. Telefon, fotoğraftan çekildiği yeri, zamanı ve kamera bilgisini çıkarır; PDF olduğu gibi gider.
 
+Yeni bir işe de aynı yolla dosya ekleyebilirsiniz.
+
 Gönderdiğinizi ajan okur. Yalnızca nereden geldiğini bildiğiniz dosyaları gönderin: bir PDF'de, hatta size gönderilmiş bir resimde bile ajana yazılmış talimatlar bulunabilir. [Bilgisayarınızda neler kalır](../privacy.md#gizlilik)
+
+## Ajanınızdan dosya alma
+
+Ajan, telefonunuzdaki sohbete bir PDF, resim ya da metin dosyası koyabilir. Bunu bir kez öğretmeniz yeter: bilgisayarda `kovan-app give --print claude` komutunu çalıştırın ve yazdığı satırları `~/.claude/CLAUDE.md` dosyasına ekleyin. Claude Code'un yeni açılan oturumları bunu bilir.
+
+Sonra sohbette isteyin: "Bunu PDF yap ve telefonuma ver." Dosya bir kart olarak gelir. Dokununca yüklenir ve açılır; kaydetmek ya da paylaşmak size kalır. Bilgisayar kendi kopyasını en çok yedi gün tutar. [Neyin nerede kaldığı](../privacy.md#gizlilik)
+
+## Neyin değiştiğini görme
+
+Ajanın sayfasında üstteki menüyü açıp **Bu klasördeki değişiklikler**'e dokunun. Git'teki son commit'ten bu yana hangi dosyaların değiştiğini görürsünüz; birine dokununca satırları açılır. Burada yalnızca okursunuz: telefondan hiçbir şey geri alınmaz, commit edilmez.
+
+Bilmeniz gereken üç şey var. Git neyin değiştiğini bilir, kimin değiştirdiğini bilmez; değişikliklerin hepsi bu ajandan olmayabilir. Ajanın commit ettikleri listede görünmez. `.env` gibi çoğu zaman gizli bilgi taşıyan dosyaların yalnızca adı görünür, satırları görünmez; onlara bilgisayarda bakın. Bu sayfa, Git ile tutulan bir klasörde çalışan Claude Code içindir.
 
 ## Evde ve dışarıda
 
@@ -102,6 +133,52 @@ kovan-app serve -L kovan --host lan --host 100.64.0.10
 
 SSH gerekmez, arada bize ait bir sunucu da yoktur. Bağlantı iki yolda da telefondan bilgisayarınıza kadar şifrelidir. Tailscale ikisinin birbirini bulmasına yardım eder; doğrudan yol yoksa sunucuları, okuyamadığı şifreli veriyi iletir.
 
+## İkinci bilgisayar, kod okutmadan
+
+Telefonunuzun eşleştiği bilgisayar, telefonu başka bir bilgisayarınıza götürebilir. Kod okutmak için oraya gitmeniz gerekmez.
+
+Önce üç şey hazır olmalı:
+- `kovan-app serve` iki bilgisayarda da çalışıyor ve telefon ikisine de ulaşabiliyor: aynı Wi-Fi'da ya da Tailscale üzerinden.
+- Birinci bilgisayar ikincisine SSH ile, parola sorulmadan ve orada `kovan-app` çalıştıran hesapla giriyor. Birincide deneyin: `ssh -o BatchMode=yes studio true` hiçbir şey yazmadan bitmeli. `studio` yerine `~/.ssh/config` dosyanızdaki ad ya da `siz@192.168.0.20` gelir.
+- Birinci bilgisayardaki bir dosyada ikincisinin adı yazıyor. `kovan machines` için böyle bir dosyanız zaten var mı? Onu kullanın. Yoksa:
+
+```sh
+mkdir -p ~/.config/kovan-app
+cat >> ~/.config/kovan-app/machines.toml <<'END'
+
+[[machine]]
+name = "studio"
+ssh = "studio"
+input = true
+END
+chmod 600 ~/.config/kovan-app/machines.toml
+```
+
+`name` telefonda görünen addır, `ssh` ise `ssh` komutunun ardına yazdığınızdır. `input = true`, orada yazmak istediğinizi söyler. Bu satır yoksa bilgisayar yalnız izlenir ve telefona önerilmez.
+
+Bir bilgisayar daha eklemek için iki adı da değiştirip bu satırları yeniden çalıştırın: Yenisi alta eklenir, yazılı olanlar kalır. Bir ad yalnız bir kez geçebilir.
+
+Şimdi birinci bilgisayarın sunucusunu bu dosyayla başlatın. 2. adımda kullandığınız `--host lan` gibi ekleri yine yazın:
+
+```sh
+kovan-app serve -L kovan --machines ~/.config/kovan-app/machines.toml
+```
+
+**Telefonda** kovanın üstündeki ada dokunun. Birinci bilgisayarın adını taşıyan "bunları tanıyor" başlığının altında öteki durur. Ona, sonra **Ekle: studio** düğmesine dokunun; yüzünüzü gösterin ya da telefonun parolasını girin. İkinci bilgisayarda kimsenin `y` yanıtı vermesi gerekmez.
+
+**Neye güveniyorsunuz:** Telefon, ikinci bilgisayarın sizin olduğuna birincisi öyle söylediği için inanır. Birincisinden emin değilseniz bunun yerine ikincisinin ekranındaki kodu okutun.
+
+**Geri almak için**, ikinci bilgisayarda:
+
+```sh
+kovan-app devices                       # her telefon, kimliği ve onu kimin getirdiği
+kovan-app revoke DEVICE_ID              # bu telefonun erişimi hemen kesilir
+kovan-app revoke --introduced-by NAME   # ya da bu bilgisayarın getirdiklerinin hepsi
+kovan-app introductions off             # artık kimse telefon getiremez
+```
+
+Birinci bilgisayardan çıkardığınız telefon, siz onu orada da çıkarana kadar ikincisinde kalır; birincideki `revoke` nerede kaldığını söyler. `introductions off` bir duvar değildir: o bilgisayara SSH ile girebilen biri onu yeniden açabilir.
+
 ## Kaldırmak isterseniz
 
 1. Telefonda: Ayarlar, **Bu telefonun eşleştirmesini kaldır**.
@@ -111,4 +188,4 @@ SSH gerekmez, arada bize ait bir sunucu da yoktur. Bağlantı iki yolda da telef
 
 Başka bir şey mi oldu? Her iletinin yanıtı [Sorun giderme](troubleshooting.md) sayfasında.
 
-Sonrası: [sunucuyu açık tutmak](../run-on-mac.md) · [eşleştirme sizi nasıl korur](../pairing.md) (İngilizce) · [gizlilik](../privacy.md#gizlilik)
+Sonrası: sunucuyu açık tutmak, [Mac'te](../run-on-mac.md) ya da [Linux'ta](../run-on-linux.md) · [eşleştirme sizi nasıl korur](../pairing.md) (İngilizce) · [gizlilik](../privacy.md#gizlilik)

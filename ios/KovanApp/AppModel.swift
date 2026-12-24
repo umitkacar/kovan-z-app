@@ -12,10 +12,25 @@ final class AppModel: ObservableObject {
         case unreachable(String)
         /// The Mac answered with an error that is not about the network.
         case failing(String)
+        /// The computer has taken this phone off its list. Nothing of its hive is shown any more, and nothing is thrown away.
+        case off
     }
 
+    /// The computer that is open.
     @Published private(set) var pairing: Pairing?
+    /// All that this phone is paired with, the open one among them.
+    @Published private(set) var paired: [Pairing] = [] { didSet { names = computers.names(of: paired) } }
+    /// What each of them is called here. Never two the same.
+    @Published private(set) var names: [String: String] = [:]
+    /// The person wants to pair one more: the page of the pairing stands over the hive.
+    @Published var pairsAnother = false
+    let computers = Computers()
+    /// The ones that are not open: whether they answer, and how many wait there.
+    let others = OtherComputers { AppModel.source(of: $0) }
+    private var othersLoop: Task<Void, Never>?
     @Published private(set) var sessions: [SessionGroup] = []
+    /// When the reading behind `sessions` left the phone. Only one that was asked for after a word can contradict it.
+    @Published private(set) var readingAsked = Date.distantPast
     @Published private(set) var inbox: InboxReport?
     @Published private(set) var link: Link = .starting {
         didSet { if case .unreachable = link { story.lostTheMac() } }
@@ -36,14 +51,23 @@ final class AppModel: ObservableObject {
     @Published private(set) var waitingForNetwork = false
 
     static let interval: Duration = .seconds(3)
+    /// Off its list the phone asks seldom; when the person comes back to the app, at once.
+    static let intervalWhenOff: Duration = .seconds(30)
     /// Only for a phone paired by version 1: its last lines and its Flow.
     private(set) var client: KovanClient?
     /// Where the agents, their talks and their terminals come from.
     private(set) var source: (any AgentSource)?
+    /// The switch of the alerts of the open computer. Nil for a phone that only watches, and in the sample hive.
+    @Published private(set) var alerts: AlertSwitch?
+    /// Of each computer that has sent this phone alerts, the open one among them.
+    private var switches: [String: AlertSwitch] = [:]
+    /// Taken off just now, and being told so: no strangers yet.
+    private var leaving: Set<String> = []
     /// A person without a computer looks at the sample hive. A pairing ends it.
     @Published private(set) var isSample = false
-    /// Counts the connections. A reading of an earlier one is never shown: another pairing can have the same address.
-    private var connection = 0
+    /// A reading of an earlier connection is never shown: another computer can have the same address, sessions and panes.
+    private var opened = OpenComputer()
+    private var acquaintance = Acquaintance()
     private var loop: Task<Void, Never>?
     /// One pairing attempt at a time; Cancel or a newer link makes older attempts powerless (I1).
     private let attempts = PairingAttempts()
@@ -53,25 +77,95 @@ final class AppModel: ObservableObject {
     private let sessionsOrder = ReadOrder()
     private let inboxOrder = ReadOrder()
 
-    init() {
-        pairing = PairingStore.load()
-        TalkMemory.standard().prune()
+    /// False while the pairings could not be read yet: iOS can start the app on a locked phone, for a tap on an alert or ahead of
+    /// time. Until then nobody knows whether there is a hive and a door, so nothing is shown and nothing is offered.
+    @Published private(set) var isRead = false
+    /// The phone has kept them back for some seconds, with the app in front of the person.
+    @Published private(set) var isLate = false
+    private var firstReading: Task<Void, Never>?
+
+    init() { readPairings() }
+
+    private func readPairings() {
+        guard !isRead, computers.read(isUnlocked: UIApplication.shared.isProtectedDataAvailable) != nil else { return }
+        computers.moveOld()
+        computers.prune()
+        (pairing, paired) = (computers.open, computers.all)
+        names = computers.names(of: paired) // a value that is set in init is not observed yet
         connect()
+        isRead = true
     }
 
     /// The phone with a key speaks contract 2 and may type; the one with a token watches as before.
     private func connect() {
-        connection += 1
+        opened.change()
+        acquaintance.heard()
         way = nil
         if source?.isSample == true { source?.memory.clear() }
         isSample = false
         answering.show(nil, of: nil)
         client = pairing.flatMap { $0.canType ? nil : KovanClient(pairing: $0) }
-        source = client.map(ReadOnlySource.init) ?? pairing.flatMap(ComputerSource.init)
+        source = pairing.flatMap(Self.source(of:))
+        alerts = pairing.flatMap { pairing in source.flatMap { alertSwitch(of: pairing, by: $0) } }
+        if let pairing { switches[pairing.computer] = alerts }
         if pairing != nil, source == nil {
             link = .failing(String(localized: "The key of this phone cannot be used. Pair it once more."))
         }
     }
+
+    private static func source(of pairing: Pairing) -> (any AgentSource)? {
+        pairing.canType ? ComputerSource(pairing: pairing) : KovanClient(pairing: pairing).map { ReadOnlySource(client: $0, computer: pairing.computer) }
+    }
+
+    private func alertSwitch(of pairing: Pairing, by source: any AgentSource) -> AlertSwitch? {
+        guard pairing.canType else { return nil }
+        let its = AlertSwitch(source, phone: AlertPost.shared, keys: AlertPost.keys, computer: pairing.computer, app: Bundle.main.bundleIdentifier ?? "")
+        its.gaveBack = { [weak self] in self?.renewAlerts() }
+        return its
+    }
+
+    private func alertSwitch(of one: Pairing) -> AlertSwitch? {
+        if switches[one.computer] == nil { switches[one.computer] = Self.source(of: one).flatMap { alertSwitch(of: one, by: $0) } }
+        return switches[one.computer]
+    }
+
+    /// The computer is told while the phone still has its key; when it cannot be told, the phone gives its address back. Also for one
+    /// that is not open.
+    private func endAlerts(of computer: String) {
+        guard AlertPost.keys.key(of: computer) != nil, let its = paired.first(where: { $0.computer == computer }).flatMap(alertSwitch(of:)) else { return }
+        switches[computer] = nil
+        leaving.insert(computer)
+        Task {
+            await its.turnOff()
+            leaving.remove(computer)
+        }
+    }
+
+    /// Every computer that is to send alerts hears of a new address, not the open one alone: it would send to nobody.
+    private func renewAlerts() {
+        for one in paired where AlertPost.keys.key(of: one.computer) != nil {
+            if let its = alertSwitch(of: one) { Task { await its.start() } }
+        }
+    }
+
+    /// Her page, while this very program is in the last reading.
+    func target(of agent: AgentID) -> HiveTarget? {
+        for group in sessions {
+            if let pane = group.panes.first(where: { $0.reach?.agent == agent }) {
+                return HiveTarget(computer: computer, session: group.session, pane: pane.id, title: clean(group.paneLabels[pane.id] ?? pane.name))
+            }
+        }
+        return nil
+    }
+
+    /// Whose hive this is. Every page names it, so that none of one computer is filled by another.
+    var computer: String { source?.computer ?? "" }
+
+    /// This phone may type to a computer, to the open one or to another: then the app has a door.
+    var mayType: Bool { paired.contains(where: \.canType) }
+
+    /// This phone may start an agent: it was paired to do more than look, or it is the sample.
+    var canBegin: Bool { isSample || pairing?.canType == true }
 
     // MARK: the sample hive
 
@@ -101,6 +195,51 @@ final class AppModel: ObservableObject {
         lastGood = nil
         link = .starting
         notice = nil
+    }
+
+    // MARK: several computers
+
+    /// Its name, where the person has to know whose agent this is: with two computers or more. Nil with one.
+    var nameBesideOthers: String? { paired.count > 1 ? pairing.flatMap { names[$0.computer] } : nil }
+
+    /// Another computer is another hive. All that was open belongs to the one before and goes first.
+    func open(_ computer: String) {
+        guard computer != pairing?.computer, let next = paired.first(where: { $0.computer == computer }) else { return }
+        leaveReadings()
+        computers.choose(computer)
+        pairing = next
+        connect()
+        start()
+    }
+
+    /// The page that an alert has led to. The hive takes it and forgets it here.
+    @Published var arrival: HiveTarget?
+
+    /// To the computer that has sealed the alert, and there to her. True: she is not there any more. A pairing that runs, or a
+    /// computer that this phone has taken off, leaves everything as it is.
+    func follow(_ visit: AlertVisit) async -> Bool {
+        guard !pairingInProgress, paired.contains(where: { $0.computer == visit.computer }) else { return false }
+        (pendingLink, pairsAnother) = (nil, false)
+        leaveSample()
+        open(visit.computer)
+        let since = Date(), end = ContinuousClock.now + .seconds(12)
+        while !Task.isCancelled, ContinuousClock.now < end, computer == visit.computer {
+            await refresh()
+            switch visit.place(in: sessions, of: computer, asked: readingAsked, since: since) {
+            case .hers(let agent):
+                arrival = target(of: agent)
+                return false
+            case .hive: return false
+            case .gone: return true
+            case .unknown: try? await Task.sleep(for: .milliseconds(500))
+            }
+        }
+        return false // the hive says by itself that the computer does not answer
+    }
+
+    func rename(_ computer: String, to name: String) {
+        computers.rename(computer, to: name)
+        names = computers.names(of: paired)
     }
 
     // MARK: pairing
@@ -154,6 +293,9 @@ final class AppModel: ObservableObject {
     private func pair(with text: String, attempt: UUID) async throws {
         let offer = try PairingOffer.parse(text)
         let name = UIDevice.current.name
+        guard computers.hasRoom(for: offer.fp) else {
+            throw KovanError.badReply(String(localized: "this phone knows \(Computers.most) computers already; unpair one of them first", comment: "Follows: Pairing failed:"))
+        }
         defer {
             attempts.clearShown(for: attempt)
             mirrorShown()
@@ -178,72 +320,134 @@ final class AppModel: ObservableObject {
             }
         )
         var saved = false
-        let current = attempts.commit(attempt) { saved = PairingStore.save(pairing) }
+        let current = attempts.commit(attempt) { saved = computers.save(pairing) }
         guard current else { throw CancellationError() }
         guard saved else {
             throw KovanError.badReply(String(localized: "could not save the pairing in the Keychain; the previous pairing is kept", comment: "Follows: Pairing failed:"))
         }
         pendingLink = nil
+        pairsAnother = false
         leaveReadings()
-        self.pairing = pairing
+        computers.choose(pairing.computer)
+        (self.pairing, paired) = (pairing, computers.all)
         connect()
         start()
     }
 
-    /// Forget the pairing on this phone. Revoking the token on the Mac is `kovan-app revoke`.
-    func unpair(reason: String? = nil) {
-        stop()
-        let removed = PairingStore.clear()
-        let forgotten = TalkMemory.standard().clear()
-        pairing = nil
-        connect()
-        sessions = []
-        story = HiveStory()
-        call = nil
-        inbox = nil
-        lastGood = nil
-        link = .starting
-        notice = removed ? reason : [reason, String(localized: "The pairing could not be removed from this phone's Keychain; it may come back after a restart. Try Unpair again.")].compactMap { $0 }.joined(separator: " ")
+    /// The open computer brings this phone to another one. The other one comes beside the rest, and the open hive stays open.
+    func introduction() -> IntroductionRoom? {
+        guard let source, !isSample else { return nil }
+        let name = UIDevice.current.name
+        return IntroductionRoom(source, hands: .init(
+            owner: { Owner.hasPasscode ? await Owner.isThere(for: String(localized: "To add another computer to this phone.")) ? .isThere : .isNot : .hasNoPasscode },
+            arrival: { [computers] in computers.arrival(of: $0) },
+            pair: { offer in
+                // Never by the old way: a code that is confirmed from the start counts only for a phone with a key.
+                let key = try PhoneKey.inSecureEnclave()
+                return try await KovanClient.pair(offer: offer, deviceName: name, key: key, limit: .seconds(30), networkWait: .seconds(12), goesBack: false)
+            },
+            save: { [weak self] pairing in
+                guard let self, self.computers.save(pairing) else { return false }
+                self.paired = self.computers.all
+                Task { await self.lookAtOthers() }
+                return true
+            }))
+    }
+
+    /// Forgets the computer that is open, and no other; the next one opens. Revoking the phone there is `kovan-app revoke`.
+    func unpair() { if let pairing { unpair(pairing.computer) } }
+
+    /// Forgets one computer. The open one stays open, unless it is that one.
+    func unpair(_ computer: String) {
+        let isOpen = computer == pairing?.computer
+        if isOpen { leaveReadings() }
+        endAlerts(of: computer)
+        let (removed, forgotten) = computers.remove(computer)
+        // What could not be removed is not opened again: the person has just said no to it.
+        paired = computers.all.filter { $0.computer != computer }
+        if isOpen {
+            pairing = paired.first
+            connect()
+        }
+        notice = removed ? nil : String(localized: "The pairing could not be removed from this phone's Keychain; it may come back after a restart. Try Unpair again.")
         if !forgotten {
             notice = [notice, String(localized: "Your unsent messages could not be removed from this phone. Delete the app to remove them.")].compactMap { $0 }.joined(separator: " ")
         }
+        // One that was not open is forgotten at once, and its dot with it.
+        if isOpen { start() } else { Task { await lookAtOthers() } }
     }
 
     // MARK: polling
 
+    /// Now and not at the next half minute: the person has opened the list.
+    func lookAtOthers() async { await others.look(at: paired.filter { $0.computer != pairing?.computer }) }
+
     func start() {
+        readPairings()
+        guard isRead else {
+            guard firstReading == nil else { return }
+            firstReading = Task { [weak self] in
+                await FirstReading.wait(read: { self?.readPairings(); return self?.isRead ?? true }, isLate: { self?.isLate = true })
+                guard !Task.isCancelled else { return }
+                self?.firstReading = nil
+                self?.start()
+            }
+            return
+        }
+        // Not at the birth of the app: iOS can start it while the phone is locked. Then no pairing can be read, and every key of an
+        // alert would look like that of a stranger.
+        if UIApplication.shared.isProtectedDataAvailable {
+            let gaveBack = AlertSwitch.forgetStrangers(AlertPost.keys, known: Set(paired.map(\.computer)).union(leaving), phone: AlertPost.shared)
+            if gaveBack { renewAlerts() }
+        }
         guard loop == nil, source != nil else { return }
+        renewAlerts()
+        let open = computer, alerts = alerts
+        Task { await AlertPost.shared.seen(open) }
+        Task { await alerts?.look() }
+        othersLoop?.cancel()
+        othersLoop = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.lookAtOthers()
+                try? await Task.sleep(for: OtherComputers.interval)
+            }
+        }
         loop = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refresh()
-                try? await Task.sleep(for: AppModel.interval)
+                try? await Task.sleep(for: self?.link == .off ? AppModel.intervalWhenOff : AppModel.interval)
             }
         }
     }
 
     func stop() {
+        firstReading?.cancel()
+        firstReading = nil
         loop?.cancel()
         loop = nil
+        othersLoop?.cancel()
+        othersLoop = nil
     }
 
     /// Sessions and Inbox are published each on its own (I3), in request order (I5), and only for the
     /// pairing that asked (identity).
     func refresh() async {
         guard let source else { return }
-        let asked = connection
+        let asked = opened.pass
         let sTicket = sessionsOrder.ticket()
         let iTicket = inboxOrder.ticket()
+        let left = Date()
         let (s, i) = await source.readParts()
-        guard asked == connection, !Task.isCancelled else { return }
+        guard opened.holds(asked), !Task.isCancelled else { return }
         if let computer = source as? ComputerSource { await keep(the: computer, asked: asked) }
-        guard asked == connection, !Task.isCancelled else { return }
+        guard opened.holds(asked), !Task.isCancelled else { return }
         // Only results that were really applied may change the link and the time of the last reading.
         let applied = [
             sessionsOrder.applied(sTicket, s) {
-                sessions = $0
+                (sessions, readingAsked) = ($0, left)
                 story.read($0, at: Date())
                 call = HiveCall.next(after: call, in: $0)
-                answering.show(call?.question, of: call?.agent)
+                answering.show(call?.question, of: call?.agent, asked: left)
             },
             inboxOrder.applied(iTicket, i) { inbox = $0 },
         ].compactMap { $0 }
@@ -251,26 +455,27 @@ final class AppModel: ObservableObject {
         case .unchanged:
             break
         case .live:
+            acquaintance.heard()
             lastGood = Date()
             link = .live
         case .partial(let failure) where failure != .unauthorized:
             lastGood = Date()
             link = .failing(String(localized: "Part of the data could not be read (\(Self.describe(failure))). The rest is live."))
         case .partial(let failure), .failed(let failure):
-            handle(failure)
+            if failure == .unauthorized { refused(asked: left) } else { handle(failure) }
         }
     }
 
     /// The computer has said where else it can be reached: that goes into the pairing, so the person never pairs again
     /// for another network.
-    private func keep(the computer: ComputerSource, asked: Int) async {
+    private func keep(the computer: ComputerSource, asked: OpenComputer.Pass) async {
         let (now, all) = (await computer.address, await computer.addresses)
-        guard asked == connection, let pairing else { return }
+        guard opened.holds(asked), let pairing else { return }
         if way != now { way = now }
         let knowing = pairing.knowing(all)
         // The first reading of a pairing before addresses were learned names none: then nothing is written.
-        guard knowing != pairing, knowing.learned?.isEmpty == false || pairing.learned != nil, PairingStore.save(knowing) else { return }
-        self.pairing = knowing
+        guard knowing != pairing, knowing.learned?.isEmpty == false || pairing.learned != nil, computers.save(knowing) else { return }
+        (self.pairing, paired) = (knowing, computers.all)
     }
 
     private static func reason(_ code: Int, _ text: String) -> String { text.isEmpty ? "\(code)" : "\(code): \(text)" }
@@ -286,10 +491,21 @@ final class AppModel: ObservableObject {
         }
     }
 
+    private func refused(asked: Date) {
+        acquaintance.refused(asked: asked)
+        guard acquaintance.state == .off else {
+            link = .failing(String(localized: "The computer does not know this phone at the moment. It is asked again."))
+            return
+        }
+        // Whoever is off the list sees nothing more. The phone goes on asking: the list may have been wrong.
+        (sessions, story, call, inbox) = ([], HiveStory(), nil, nil)
+        answering.show(nil, of: nil)
+        link = .off
+    }
+
     func handle(_ error: KovanError) {
         switch error {
-        case .unauthorized:
-            unpair(reason: String(localized: "This phone is no longer paired with the computer. Scan a new code."))
+        case .unauthorized: break // the next reading of the hive says so, and it knows when it left the phone
         case .unreachable(let why), .networkRefused(let why):
             link = .unreachable(why)
         case .notFound:

@@ -1,0 +1,69 @@
+{
+ "about": "What the agents did since the phone looked last, one row for each, the latest first. No word of a talk, a question or a task, no title and no path is in it.",
+ "gap": {
+  "about": "The host did not look for a while, or the book was begun anew: what is told is true, and something may be missing.",
+  "data": {
+   "agents": [],
+   "complete": false,
+   "cursor": "c41e07d2b6f98a55-0",
+   "more": false,
+   "since_ms": 1797801000000
+  }
+ },
+ "nothing": {
+  "about": "Nobody did anything: the same place comes back.",
+  "data": {
+   "agents": [],
+   "complete": true,
+   "cursor": "5b0c9e2f7a1d4c38-1f4",
+   "more": false,
+   "since_ms": 1797800931004
+  }
+ },
+ "reply": {
+  "body": {
+   "captured_ms": 1797801049282,
+   "data": {
+    "agents": [
+     {
+      "asked": 1,
+      "asked_ms": 1797800749282,
+      "began_ms": null,
+      "ended_ms": null,
+      "finished": 3,
+      "finished_ms": 1797800929282,
+      "name": "claude %0",
+      "pane": "%0",
+      "pin": "4242.1797800000.0.0.0.4250",
+      "process": "4260.1797800100000000",
+      "session": "garden"
+     },
+     {
+      "asked": 0,
+      "asked_ms": null,
+      "began_ms": 1797790000000,
+      "ended_ms": 1797797200000,
+      "finished": 1,
+      "finished_ms": 1797793600000,
+      "name": "claude %2",
+      "pane": "%2",
+      "pin": "4242.1797800000.0.0.2.4350",
+      "process": "4360.1797800100000000",
+      "session": "garden"
+     }
+    ],
+    "complete": true,
+    "cursor": "5b0c9e2f7a1d4c38-1f4",
+    "more": false,
+    "since_ms": 1797772200000
+   },
+   "version": 2
+  },
+  "status": 200
+ },
+ "request": {
+  "method": "GET",
+  "path": "/v2/happened",
+  "query": "after=5b0c9e2f7a1d4c38-1c2"
+ }
+}

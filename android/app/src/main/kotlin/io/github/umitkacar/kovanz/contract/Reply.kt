@@ -18,7 +18,7 @@ data class Refusal(val kind: Kind, val why: Why? = null, val by: By? = null, val
      * Why she takes no message, why nobody can type to her from here, or ([OVER]) that the turn to stop has ended by itself.
      * For a file: none of the kinds that a computer takes, a photo that says its [PLACE], or not the bytes that were signed.
      */
-    enum class Why { QUESTION, WORKING, DRAFT, SCROLLED, SPLIT, MANAGED, NO_PROCESS, OLD_CORE, TOO_MANY, OVER, KIND, PLACE, BROKEN, UNKNOWN }
+    enum class Why { QUESTION, WORKING, DRAFT, SCROLLED, SPLIT, MANAGED, NO_PROCESS, OLD_CORE, TOO_MANY, OVER, LATE, KIND, PLACE, BROKEN, UNKNOWN }
 
     /** Who was faster with an answer. */
     enum class By { DESK, PHONE }

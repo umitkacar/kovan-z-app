@@ -111,6 +111,7 @@ struct NowLine: View {
     @ObservedObject var stopping: Stopping
     let stop: () -> Void
     let openTerminal: () -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -118,11 +119,13 @@ struct NowLine: View {
             switch stopping.phase {
             case .unsure: word(Text("It is not certain that she stopped. Look at the terminal."))
             case .failed(.clock): word(Text("The clocks of the phone and the computer are too far apart. Nothing was sent."), toTerminal: false)
+            case .failed(.late): word(Text("Too late to be sure, so nothing was pressed. Try again."), toTerminal: false)
+            case .goesOn: word(Text("She works on, so nothing was stopped. Try again."))
             case .failed(.notPossible): word(Text("She can only be stopped in the terminal now."))
             default: EmptyView() // over, or a question: the talk itself shows it
             }
         }
-        .sensoryFeedback(trigger: stopping.phase) { _, now in now == .stopped ? .success : now == .unsure ? .warning : nil }
+        .sensoryFeedback(trigger: stopping.phase) { _, now in now == .stopped ? .success : [.unsure, .goesOn, .failed(.late)].contains(now) ? .warning : nil }
     }
 
     private func word(_ text: Text, toTerminal: Bool = true) -> some View {
@@ -156,7 +159,7 @@ struct NowLine: View {
         }
     }
 
-    private var now: some View {
+    @ViewBuilder private var now: some View {
         HStack(alignment: .center, spacing: 12) {
             Pulse()
             VStack(alignment: .leading, spacing: 2) {
@@ -179,10 +182,12 @@ struct NowLine: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.updatesFrequently)
             Spacer(minLength: 0)
-            button
+            if !textSize.isAccessibilitySize { button }
         }
         .padding(.horizontal, 4)
         .frame(minHeight: 44)
+        // Beside such letters it would have one of its own to a line.
+        if textSize.isAccessibilitySize { button }
     }
 
     /// Three cells that light up one after the other, twice a second. Still under Reduce Motion and in Low Power Mode.
@@ -348,6 +353,10 @@ struct TalkField: View {
     var hasFiles = false
     var choosePhotos: () -> Void = {}
     var chooseFiles: () -> Void = {}
+    var ear = TalkEar.Phase.off
+    var speak: () -> Void = {}
+    /// Her commands can be listed. Nil: this computer has none to show.
+    var openCommands: (() -> Void)?
     let send: () -> Void
 
     var body: some View {
@@ -355,10 +364,7 @@ struct TalkField: View {
             if gate == .open {
                 HStack(alignment: .bottom, spacing: takesFiles ? 0 : 8) {
                     if takesFiles {
-                        Menu {
-                            Button(action: choosePhotos) { Label("Photos", systemImage: "photo.on.rectangle") }
-                            Button(action: chooseFiles) { Label("PDF or text", systemImage: "doc") }
-                        } label: {
+                        AddFile(photos: choosePhotos, documents: chooseFiles) {
                             Image(systemName: "paperclip")
                                 .font(.headline)
                                 .foregroundStyle(Theme.textSecondary)
@@ -368,6 +374,7 @@ struct TalkField: View {
                         .disabled(places == 0)
                         .opacity(places == 0 ? 0.4 : 1)
                         .accessibilityLabel("Add a photo or a file")
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     }
                     TextField(hasFiles ? String(localized: "Write one sentence to go with it") : String(localized: "Write to her"), text: $draft, axis: .vertical)
                         .lineLimit(1...6)
@@ -375,24 +382,42 @@ struct TalkField: View {
                         .foregroundStyle(Theme.textPrimary)
                         .textFieldStyle(.plain)
                         .focused(focus)
+                        // What stands in the empty field is gone with the first letter, and it is no name for whoever does not see it.
+                        .accessibilityLabel(Text("Your message to her"))
                         .padding(.leading, takesFiles ? 0 : 18)
                         .padding(.vertical, 13)
-                    Button(action: send) {
-                        Image(systemName: "arrow.up")
-                            .font(.headline.weight(.bold))
-                            .foregroundStyle(Color(red: 0.16, green: 0.10, blue: 0.03))
-                            .frame(width: 38, height: 38)
-                            .background(Theme.accent.gradient, in: Circle())
-                            .frame(width: 48, height: 48)
-                            .contentShape(Rectangle())
+                    EarButton(phase: ear, tap: speak).dynamicTypeSize(...DynamicTypeSize.xxxLarge) // the places of these pictures do not grow
+                    // Nothing can be sent yet, so its place is free.
+                    if let openCommands, draft.isEmpty, !hasFiles {
+                        Button(action: openCommands) {
+                            Text(verbatim: "/")
+                                .font(.system(.title3, design: .monospaced).weight(.bold))
+                                .foregroundStyle(Theme.textSecondary)
+                                .frame(width: 48, height: 48)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Her commands")
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    } else {
+                        Button(action: send) {
+                            Image(systemName: "arrow.up")
+                                .font(.headline.weight(.bold))
+                                .foregroundStyle(Color(red: 0.16, green: 0.10, blue: 0.03))
+                                .frame(width: 38, height: 38)
+                                .background(Theme.accent.gradient, in: Circle())
+                                .frame(width: 48, height: 48)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!ready)
+                        .opacity(ready ? 1 : 0.4)
+                        .accessibilityLabel("Send")
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(!ready)
-                    .opacity(ready ? 1 : 0.4)
-                    .accessibilityLabel("Send")
                 }
             } else {
-                Label { Text(verbatim: words).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: symbol) }
+                Label { Text(verbatim: words).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: symbol).accessibilityHidden(true) }
                     .font(.subheadline)
                     .foregroundStyle(Theme.textSecondary)
                     .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)

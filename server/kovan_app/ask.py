@@ -26,6 +26,8 @@ import uuid
 from collections import OrderedDict
 from pathlib import Path
 
+from .alike import alikes
+
 SOCKET = "ask.sock"
 EVENT_MAX = 4 << 20
 COMMAND_MAX = 8_192
@@ -82,7 +84,7 @@ def described(event: dict) -> dict:
     allow = [{"n": 1, "label": "Yes", "role": "allow"}] if not cut and not altered else []
     return {"kind": kind, "tool": written_out(tool)[:120], "title": written_out(title)[:200],
             "detail": written_out(detail)[:500] if detail else None, "command": shown[:COMMAND_MAX], "command_cut": cut,
-            "command_altered": altered, "answerable": answerable, "source": "hook",
+            "command_altered": altered, "look_alikes": alikes(f"{shown[:COMMAND_MAX]}\n{tool}", tool == "Bash"), "answerable": answerable, "source": "hook",
             "choices": [*allow, {"n": 2, "label": "No", "role": "deny"}] if answerable else []}
 
 
@@ -108,6 +110,7 @@ class Desk:
         self.waiting: OrderedDict[str, Question] = OrderedDict()
         self.past: OrderedDict[str, str | None] = OrderedDict()
         self.door: socket.socket | None = None
+        self.give = None   # what `kovan-app give` brings goes there: (family, paths) -> an answer. It never waits here.
 
     def open(self) -> None:
         with contextlib.suppress(FileNotFoundError):
@@ -153,7 +156,11 @@ class Desk:
                 line.settimeout(None)
                 if pid is None or not isinstance(event, dict):
                     return
-                question = Question(line, family(pid), event, self.clock())
+                if event.get("kovan_app") == "give":
+                    if self.give:
+                        line.sendall(json.dumps(self.give(family(pid), event.get("paths"))).encode() + b"\n")
+                    return
+                question = Question(line, family(pid), event, asked_ms(pid, self.clock()))
                 with self.guard:
                     self.waiting[question.hash] = question
                 while word := reader.readline(64).strip():
@@ -244,6 +251,20 @@ def family(pid: int) -> list[tuple[int, int]]:
         found.append((pid, start))
         pid = parent
     return found
+
+
+def asked_ms(pid: int, now_ms: int) -> int:
+    """When she asked: her hook began then. It finds a host that starts anew again, and the question is as old as before."""
+    begun = next((start for its, start in family(pid) if its == pid), None)
+    if begun is None:
+        return now_ms
+    if sys.platform == "linux":   # clock ticks since the start of the computer
+        try:
+            up = float(Path("/proc/uptime").read_text().split()[0])
+        except (OSError, ValueError):
+            return now_ms
+        return min(now_ms, now_ms - round((up - begun / os.sysconf("SC_CLK_TCK")) * 1000))
+    return min(now_ms, begun // 1000)
 
 
 @functools.cache

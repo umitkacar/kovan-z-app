@@ -8,6 +8,17 @@
 		<!-- Local network and tailnet addresses only; no arbitrary loads. The server certificate is pinned. -->
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
+		<!-- For iOS the addresses of Tailscale are not local: without this it ends the connection after our pin has said yes
+		     (NSURLErrorDomain -1200, stream -9802), since no authority has signed the certificate. The key is named after
+		     plain HTTP, but the app speaks HTTPS with the pin and nothing else. -->
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>100.64.0.0/10</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
+		</dict>
 	</dict>
 	<key>CFBundleURLTypes</key>
 	<array>
@@ -20,6 +31,8 @@
 			</array>
 		</dict>
 	</array>
+	<key>KovanAlertGroup</key>
+	<string>$(AppIdentifierPrefix)$(KOVAN_APP_ID).alerts</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 </dict>

@@ -24,6 +24,7 @@ ECDSA with SHA-256, the signature in DER, base64url without `=`. Headers: `Kovan
 | `401 unauthorized` | no signature, a wrong one, or a phone that is not on the list |
 | `401 clock` with `now_ms` | the time is more than 30 seconds away from the computer's, to either side |
 | `401 repeated` | the same random word again, or a time before the start of the host |
+| `503 busy` | the computer could not check the signature now, since too much runs on it or its openssl is broken. **That is no word about the phone:** it keeps its key and asks again |
 
 The computer checks the phone, then the signature, then the time, then the random word. Only a good signature is told `clock` or `repeated`, and only then the word is kept.
 
@@ -34,6 +35,24 @@ The computer checks the phone, then the signature, then the time, then the rando
 - `202` with `waiting`: nobody has answered yet, ask again every second.
 - `200` with `device_id`: the phone is on the list (`pair-paired.json`). This is said once.
 - `403 pairing_refused`: this pairing is over (`pair-refused.json`). The person said no, or the code is wrong, too old, used or taken by another phone; the computer does not say which. The phone forgets the key that it made for it and goes back to the code. When only the `200` was lost on its way, the same question gets this `403` too: the computer then has a phone on its list that nobody uses, and `kovan-app revoke` takes it off.
+
+## A second computer, introduced by the first
+
+A computer that a phone is paired with can enter another one by SSH. Then it can bring the phone what the QR code of that one would have shown, and nothing else. The pairing itself is done between the phone and the second computer, as always.
+
+| Call | Answer |
+| --- | --- |
+| `GET /v2/machines` | the names of the computers that this one can introduce (`machines.json`), an empty list without any |
+| `POST /v2/machines/introduce` with `id`, `name` | `introduced` with `host`, `port`, `fingerprint`, `code` and `name` (`introduce.json`); `409 not_introduced` with `why` (`not-introduced.json`); `400 bad_request`; `503 busy` while another one is under way |
+
+- **Named by the owner.** `kovan-app serve --machines FILE`: the file of `kovan machines`, the owner's alone. Without it nobody is introduced. A phone that comes in can type there and sees every session, so only a computer with `input = true` and without `operator = true` is offered; every other row is there to be watched. Only names go to the phone, no address and no user, and only a name from the file can come back.
+- **One fixed command.** The first computer runs `ssh` as its owner would, with the owner's own keys, but without a question or a new host key, and without lending its agent, a port or a screen; there the one program that the running `kovan-app` of the second has put into its own folder. Nothing of the phone stands in the command. A random word goes along. The answer is the one line that begins with the SHA-256 of `kovan-app-introduce-1`, a line end and that word; whatever else a shell prints is passed over, and its fields are read as strictly as a phone reads a QR code. So a computer that allows only another command introduces nobody, also when that command gives back what it hears. The answer has 12 seconds and 16 KB. What ssh itself says goes to no phone and into no log.
+- **The code** is confirmed from the start, so it counts once, for 90 seconds, and only for a phone that brings a key; a QR code that stands open there at the same time is another one. It stands in no file of the first computer and in no list of processes. The same `id` of the same phone gives the same answer for a minute, and never a second code; with another name it is `400`. A phone that is taken off the list meanwhile gets no answer.
+- **On the phone**, before the call: both names, "You trust B because A says that it is B", Face ID, one computer at a time. Then a new key, the certificate pinned, `POST /v2/pair`. The phone shows the first 16 signs of the fingerprint in groups of four; `kovan-app devices` on the second computer shows the same. That is a help and no proof.
+- **Nobody presses "y" at the second computer.** What takes its place is that the first one can run any command there already. `kovan-app devices` says who has introduced a phone; the name is the first computer's own word. `kovan-app revoke --introduced-by NAME` takes those off together, `--introduced` all that no person has confirmed there, whoever brought them, and `kovan-app introductions off` ends it there. That switch is no wall against the first computer, which could turn it on again.
+- **Taking back.** `kovan-app revoke` on the first computer names the computers to which it has introduced that phone, with the line for each: the phone may stand there until it is taken off there as well. The first computer never learns whether it has used the code.
+- **What nothing stops:** a first computer in wrong hands can name a computer of its own as the second. Whoever cannot be sure of the first uses the QR code.
+- `why`: `no_name` it is not in the file (any more); `no_way` SSH did not come through without a question, or not in time; `no_host` no `kovan-app` runs there, or one that cannot do this; `off` introductions are switched off there; `itself` it is the same computer.
 
 ## Who is meant
 
@@ -47,11 +66,17 @@ The computer checks the phone, then the signature, then the time, then the rando
 | `GET /v2/terminal?pin&process` | a WebSocket, see below |
 | `GET /v2/lines?pin&process` | what stood in her terminal, oldest line first (`lines.json`); `409` as for `refused.json`; `503 busy` while the same phone still reads. An older host says `404` |
 | `GET /v2/talk?pin&process`, with `after` a cursor or `before` an item | a page of the talk, oldest first (`talk.json`); `409 changed` when it is another talk now, `409 no_talk` when none is hers for certain |
+| `GET /v2/happened`, with `after` a cursor | what the agents did since then, one row for each (`happened.json`); `400 bad_request` for a cursor that is none. An older host says `404` |
 | `POST /v2/say` | `sent`, or `unknown` when the computer stopped between the id and the key (`say.json`). `409 not_ready` with `why`; `400 bad_text`. The same id never types twice |
 | `POST /v2/stop` | `stopped`, or `unknown` (`stop.json`). `409 not_ready` with `why`; `400 bad_request`; `503 busy` |
-| `POST /v2/answer` | `sent`, or `unknown` (`answer.json`). `409 question_changed` with `by`; `400 bad_request`; `503 busy` |
+| `POST /v2/answer` | `sent`, or `unknown` (`answer.json`). `409 question_changed` with `by`; `409 not_ready`, `late`; `400 bad_request`; `503 busy` |
+| `GET /v2/check` | what this computer can say about itself (`check.json`), also when KOVAN does not answer. An older host says `404` |
 
 `reach.refusal` says why nobody can type: `split`, `managed`, `no_process`, `old_core`. `columns` and `rows` are the size of the pane. A pane without `reach` has just come or gone. A server whose owner allows nobody to type says `managed` only when a terminal is opened. `screen` has the last lines of an agent that waits for an answer, until the question itself comes as `question`. `talk` says whether the host can give one.
+
+**A KOVAN without any session is no failure.** After each start of the computer it is so: `sessions` is empty then, and `502 kovan_failed` is not said. A person can start the first agent from the phone.
+
+**Too late** is a stop, a closing, a new agent or an answer that was more than 2 seconds on its way: `409 not_ready`, `late`. The seconds count from the signature of each try and not from the tap. A phone that got no answer asks again with the same id, signed anew, for up to half a minute, and shows that it still tries. That can hit nothing else: the wish is bound to the turn, the moment or the question that the person saw, and its id counts once.
 
 `502 kovan_failed` means that KOVAN does not answer on the computer, `404 not_found` a call that this host does not know.
 
@@ -69,17 +94,31 @@ It comes from the record that Claude Code writes itself, and only when that reco
 `POST /v2/say` types one message and Enter, as a person at the computer would, or it types nothing.
 
 - **When.** Only while the agent waits for a word, no question stands there, nobody scrolls in her pane, and the field in which a person writes is empty. Else `409 not_ready`. A message never answers a question.
-- **How.** The text is pasted, the computer reads the screen, and only when exactly this text stands in the field comes Enter. If somebody at the computer typed in between, or the field did not become empty, the answer is `unknown`: the person looks at the terminal.
+- **How.** The text is pasted, the computer reads the screen, and only when exactly this text stands in the field comes Enter. She has taken it when the field is empty again, when it stands in her own record, or, for a text that begins with `/`, when it has opened its menu or ended her. If somebody at the computer typed in between, or none of that shows within 3 seconds, the answer is `unknown`: the person looks at the terminal.
 - **Once.** The id is on the disk before the first key. The same id again gives the stored answer; the same id with another text is `400 bad_request`. `503 busy` means that this very message is still being typed: ask again with the same id. The computer keeps the last 500 ids of each phone, with a fingerprint of the text and not the text.
 - **Text.** At most 16,384 bytes, line ends and tabs, no other control signs. A `!` at the beginning gets a blank before it, because it would make a command for the shell of the text. A `/` stays what it is for the agent.
 - In the talk the message comes back with its id as `said`.
+
+## Her commands
+
+`GET /v2/commands?pin&process` lists what a person can write to this agent with a `/` in front (`commands.json`), so that nobody has to know it by heart. An older host says `404`, and then the phone shows no list.
+
+- **A tap writes, it does not send.** The name and a blank go into the phone's field, and the person sends it as any message, by `/v2/say`.
+- **Where they come from.** The files of the owner (`~/.claude`) and of the folder in which she works, `commands/NAME.md` (in a folder of its own it is `FOLDER:NAME`) and `skills/NAME/SKILL.md`, and what Claude Code has written into her own record as her list, for those of a plugin. `of` says which, and the list has that order: `project`, `owner`, `other`.
+- **A command can do more than a sentence.** Its author can let her use some tools without a question while it runs, and lines of a shell in it run as soon as it is called. So a command of a project, which came with the project, is set apart from the owner's own on the phone.
+- **The same name twice** is once in the list, as the one that Claude Code calls: a skill before a command, and the owner's before that of the project.
+- **Only what a person can use.** A command whose file says that Claude alone may call it is left out. One that only a person may call is in it, though she herself does not know it.
+- **Only name, sentence and hint** go to the phone, never the text of a command. The sentence is that of its author, out of the head of the file and cut at 200 letters, or empty when the head has none: it says what the author claims and not what the command does.
+- A command that was written while she runs may be unknown to her for some seconds. Written once more, she takes it.
+- Commands that Claude Code has built in (`/model`, `/compact`) are not listed; they can be written as ever. At most 300. An agent that is not Claude Code has an empty list.
 
 ## Stop
 
 `POST /v2/stop` presses Esc once for an agent that works, as a person at the computer would.
 
-- **`turn`** in `reach` names the turn in which she works now, and is null while she does not. `stop` sends it back: a turn that is over meanwhile is `409 not_ready`, `over`, and the next one goes on. So is a tap that is older than 2 seconds.
+- **`turn`** in `reach` names the turn in which she works now, and is null while she does not. `stop` sends it back: a turn that is over meanwhile is `409 not_ready`, `over`, and the next one goes on.
 - While a question stands there, Esc would say No to it: `409 not_ready`, `question`. The person answers the question instead.
+- **A tap that comes too late** presses nothing: `409 not_ready`, `late`. The turn may well go on, so a phone never takes it for stopped.
 - `stopped` means that this turn is over. `unknown` means that the key went out and nobody saw the end within 4 seconds. The same id presses nothing a second time.
 - When she had not begun to answer yet, Claude Code puts the message back into the field at the computer. The next `say` is then `draft` until somebody empties it.
 
@@ -104,6 +143,24 @@ A photo or a file from the phone, for the agent who hears the next words.
 - **Words are needed.** A file alone is `400 bad_text`.
 - **How long.** Seven days after the last use. All together have 200 MB, then the oldest go, and what is just being typed stays. When a phone is taken off the list, its files go too.
 
+## A file from her
+
+An agent gives the person a file, on purpose, with a command at the computer: `kovan-app give FILE`. Nothing is guessed from her words, no phone names a path, and no path leaves the computer.
+
+| Call | Answer |
+| --- | --- |
+| `GET /v2/talk` | has `given` beside `items`: the files of this talk, the oldest first, at most 20 (`talk.json`). An older host leaves it out |
+| `GET /v2/given?id` | the file itself (`given.json`); `404 no_file` when it is gone; `503 busy` while two are loaded; `400 bad_request` |
+| `POST /v2/given/forget` with `id` | `forgotten`, also when it is gone already |
+
+- **Who gives** is looked up and not said: the command belongs to an agent in a pane of this KOVAN, as a question does. The file comes into her talk of that moment. Nobody else can give one.
+- **What is taken:** PDF, PNG and JPEG up to 20,000,000 bytes, UTF-8 text up to 1,000,000, known by what is in them. No page of the web, no SVG, no archive, no program. A plain file of the owner, below the home or in a folder for temporary files, with no part of its way hidden, and not in the Library. The computer asks the open file where it stands, so a link leads nowhere else. Else she reads why not, and nothing comes to the phone.
+- **It is a copy of that moment.** What she does to the file later changes nothing. `sha256` is that of the copy: the phone checks what it has loaded.
+- **Not in her record:** a given file has no place among the `items`. The phone sets it in by `at_ms`.
+- **On the phone** it is loaded by a tap and never by itself, and shown by its `kind`, never by the ending of its `name`. It is kept nowhere unless the person saves it.
+- **What is kept:** the copies for seven days, the last 20 of a talk and 200 MB in all, in the state folder of `kovan-app` for its owner only (0600). They go earlier when the person says so, and when the last phone is taken off the list.
+- **How she learns it:** `kovan-app give --print claude` prints a sentence for the owner's `CLAUDE.md`. Nothing is written there from here.
+
 ## Projects and tasks
 
 A project is a folder on the computer, a task is one text for an agent, and nobody keeps a board by hand: each state is read from what the agent really does. Only Claude Code has tasks yet.
@@ -112,17 +169,65 @@ A project is a folder on the computer, a task is one text for an agent, and nobo
 | --- | --- |
 | `GET /v2/projects` | the folders in which Claude Code works or has worked (`projects.json`) |
 | `GET /v2/tasks`, with `project` | the tasks, newest first (`tasks.json`) |
-| `POST /v2/tasks` | the new task (`task-new.json`); `409 no_project`, `409 agent_ended`, `409 too_many` (50 are open); `400 bad_text` |
+| `POST /v2/tasks` | the new task (`task-new.json`); `409 no_project`, `409 no_claude` (only for a task that names nobody), `409 agent_ended`, `409 too_many` (50 are open); `400 bad_text` |
 | `POST /v2/tasks/drop` | `dropped`, while nobody has begun it, else `409 begun` (`task-drop.json`) |
 | `POST /v2/tasks/forget` | `forgotten`: a finished task goes, with its text and its result; `409 open` while it is not finished |
 
 - **Projects come from the computer.** The phone sends an `id` from the list and never a path. A folder that is gone, a link in its place, one of another user and one among temporary files are not on it. `asks` is about a new agent there: true only when nothing in the owner's settings speaks against it, false when a mode, a rule for a whole tool or the sandbox takes the question away, null when nobody can tell. The phone says so before the task is given.
 - **Who gets a task.** `agent` names one, and then only this very process: when she has ended, nobody else gets it. With null the computer takes only an agent that tasks have started in this project, who rests and in whose talk nobody else has said anything, else it starts a new Claude Code in the folder, in a session `kovan-` and the name of the folder, where a person finds her at the computer. She has her owner's settings; no call sets or loosens a permission. It never goes into a talk of the person: an agent who rests may have asked something in plain words, and the text would be her answer. At most three of these agents have work at the same time, and at most eight run.
+- **Files with a task.** `files` names one to four, as with a message (`task-files.json`), and `409 no_file` comes when one of them is not there. The same id with other files is `400 bad_request`. A computer that takes them says `with_tasks: true` in `GET /v2/file`; an older one would start the task without them and not say so, therefore a phone asks first and else offers no file here. While the task waits its files stay: seven days do not take them, nor does a new file that needs the room (that one gets `507 no_room`), and `/v2/file/forget` says `503 busy`. When one is gone all the same, because somebody took it out of the folder, nothing is typed: `unknown` with `no_file`. Once the text is typed, or the task dropped, they are files like any other. A phone that is taken off the list takes its waiting tasks and all its files along.
 - **`waiting`** means that the text is still at the computer. It is typed as `/v2/say` types, so never into a question or a draft, as soon as she is free; the phone may sleep meanwhile. `why` is `busy`, `draft`, `starting`, `trust` (Claude Code asks something at her start, most often whether the folder can be trusted: a person answers that in her terminal, and `agent` names her already) or `full` (three have work, or eight run).
-- **`working`** is the turn that began with this text, **`needs_you`** a question in it, **`done`** its end. `result` is the last thing that she said in it, at most 2,000 letters (`result_cut`).
+- **`working`** is the turn that began with this text, **`needs_you`** a question in it, **`done`** its end. `result` is the last thing that she said in it, at most 2,000 letters (`result_cut`); `null` for a turn that ended without a word.
 - **`unknown`**: a person looks, and nothing is typed a second time. `ended`: she was gone before anybody saw the end. `late`: it waited for 24 hours. `uncertain`: nobody knows whether the text was typed. `refused`: nobody can type there.
 - **A phone that is taken off the list** gives no orders any more: what it has given and nobody has begun is dropped, right before the typing at the latest. What is finished stays, it belongs to the computer.
 - **What is kept:** the texts and results of the last 200 tasks, on the computer alone, for its owner only (0600), in the state folder of `kovan-app`. So they are in the backups of the computer as well.
+
+## A new agent, and the end of one
+
+| Call | Answer |
+| --- | --- |
+| `POST /v2/agents/new` with `id`, `project` | the new agent (`agent-new.json`); `409 no_project`, `409 no_claude`, `409 too_many` (eight run that a phone or a task has started); `400 bad_request` |
+| `POST /v2/agents/close` with `id`, `pin`, `process`, `moment` | `closed`, or `unknown` (`agent-close.json`); `409 agent_ended`, `409 changed`, `409 not_ready` with `why`, `409 refused` |
+
+- **New.** Claude Code starts in a folder of `/v2/projects`, in a session `kovan-` and the name of the folder, with her owner's settings; no call sets or loosens a permission, and `asks` of the project says before whether she will ask. She is an agent of the person: no task ever goes to her by itself. `agent` names her as soon as she runs, within 3 seconds, else it is null and `/v2/agents` has her a moment later. The same id never starts a second one, also not after a host that fell while it started her: then `agent` is null. A question at her start, such as whether the folder can be trusted, is answered by a person in her terminal.
+- **No Claude Code there.** `409 no_claude`: `kovan-app` looked for `claude` on its own `PATH` when it began and found none. Nothing was started and nothing was kept. A program that begins with the computer has a shorter `PATH` than a terminal, so this can be so although `claude` works at the desk; after the path is put right `kovan-app` has to be started anew. `502 kovan_failed` is something else: there the host cannot say what is wrong with KOVAN.
+- **Nobody there yet.** When KOVAN has no session at all, the host begins it before the first agent, as `kovan start --detach` at the desk does: its server, and the session `main` with the owner's own shell. It does so only when a person asks for a new agent or has given a task for which one has to be started, also when that task has waited over a new start of the computer; never for a reading or a look of its own, and never where somebody else leads the server. Both go on when `kovan-app` ends.
+- **Close.** The computer asks that very process to end (SIGTERM), by its number and its start, when it stands in front in that pane. No key is typed, so nothing can reach what stands behind her. A window of her own goes with her; in a shell the shell stays, and its terminal too.
+- **What is lost and what is not** (measured with Claude Code 2.1.356): her talk is whole in her own record, and `claude --resume` at the computer takes it up again. What she was about to do does not happen. A program that she runs in the background ends with her, and a line that somebody has half written at the computer would be gone. `background: true` in `reach` says that such a program runs, also while she rests: the phone names it before it asks.
+- **What the person saw counts.** `moment` is the one of `reach`: a word for what she does and since when, which a phone gives back and does not read. When she has begun something else meanwhile, asks something, has said words that nobody has read, or a program of hers runs now, it is `409 not_ready` with `over`: the phone shows what she does now and asks again. A wish that comes too late is `late`. All of it is looked at once more right before the signal.
+- **Nobody loses what is being written.** When something stands in her field that nobody has sent, it is `409 not_ready` with `draft`; `scrolled` and `unknown` as for a message. A question on the screen is no hindrance, and is not answered.
+- **Only where `reach` says `closes: true`.** That is Claude Code, where the phone may type and `moment` is known; `folder` is where she works; of other agents nobody has measured how they end, and a plain shell is no agent.
+- **Once.** The same id again gives the stored answer. `unknown`: she was asked and still runs after 5 seconds. She is never ended by force.
+- An open task of hers becomes `unknown`, `ended`.
+
+## The connection check
+
+For a person who asks why something does not work. Each check has an `id` and a `state`. It reads alone: it starts, repairs and changes nothing. No path, no address, no user and no words of a settings file are in it. The phone asks when the person opens the page or presses "again", not by itself. A word that the phone does not know is shown as not known, never as good.
+
+| `id` | `ok` | else |
+| --- | --- | --- |
+| `kovan` | it answers and can do what a phone needs, also when it has no session yet | `off`: no answer. `old`: it cannot give a terminal to a phone (`old_core`) |
+| `claude` | the program is found, so a task can start an agent. Nobody asks whether she is signed in | `off` |
+| `questions` | the owner's settings call the hook of this very `kovan-app` for every question, and it listens | `off`: nobody added it, nobody listens, or hooks do not run here (`disableAllHooks`, or a company allows only its own). `unknown`: some settings cannot be read, or the hook is called for some questions only |
+| `wifi`, `tailscale` | this address is open for phones now | `off`: it was named at the start and is not open now. `unused`: the owner does not serve it |
+
+- `questions` is about a new session of Claude Code. One that began before the hook was added does not use it, and a project can have settings of its own; the computer does not say either.
+- `kovan_version` is KOVAN's own word, cleaned and cut, for a person who asks for help; null when it says none. The phone decides nothing from it.
+- A computer that sleeps, is off or is on another network cannot answer at all. What that means, the phone says by itself.
+
+## What happened
+
+For a phone that has not looked for a while. Every five seconds the host looks at the notes that Claude Code writes about herself, and keeps what has changed in a short book of its own. Only Claude Code tells it yet; another agent has no row, and neither has one that runs outside this KOVAN.
+
+- **One row for an agent, not one for each event**, the latest first: how often a turn of hers was over (`finished`) and when last, how often she asked (`asked`) and when last, when she began and when she ended, if that was since then. At most 100 rows; `more` says that older ones were left out.
+- **The mark is the phone's.** It keeps the `cursor`, sends it as `after`, and moves it when the person has seen the page. A cursor is a place in the book and not a time: a clock that is set back neither hides a row nor brings an old one again, and no reading moves the mark of another phone.
+- **Without `after`** it is the last 24 hours. `since_ms` says from when on the answer tells.
+- **`complete: false`** means that something may be missing, and the page says so: `kovan-app` did not look for half a minute or longer, the book was begun anew, or it does not keep any more all that followed the mark. What is told is true all the same. A computer that sleeps leaves no gap, since its agents sleep with it. A cursor of an older book is no refusal: it gets the last 24 hours.
+- **`finished` is the end of a turn, however it came**, also when a person stopped her. It does not say that the work is good or done. A program that she has started may go on behind her; when it ends, that is no second end. What happens twice between two looks counts once.
+- **`ended_ms`** is when the computer saw that she was gone: up to five seconds late, or its first look after a gap.
+- `session`, `pane` and `name` are those of `GET /v2/agents`, as they were then. `pin` and `process` open her page while she is there.
+- **Never in it:** a word of a talk, a question, a command, a task, a title, a path.
+- **What is kept:** names, states and times, for seven days and at most 5,000 changes, on the computer alone, for its owner only (0600), in the state folder of `kovan-app`.
 
 ## A question
 
@@ -131,12 +236,54 @@ Claude Code asks before she does something that needs a permission. She tells it
 - **Only the hook makes a question.** Nothing on the screen can look like one. The hook belongs to the very process in the pane, else there is no question.
 - **`hash` names this one question**, not its words: the same command asked again has another hash.
 - **`command` is all of it:** what would run, or the file with the change. It is text for a person: line ends stay, a control sign or a mark that turns the direction of writing is written out as `\u202e`, and then `command_altered` is true. Longer than 8,192 letters it is cut, and `command_cut` is true. In both cases no choice allows, so the computer refuses it as well.
+- **`look_alikes`** names up to five words of the command that read as something else: letters of another alphabet which look like Latin ones, as "раypal.com" with a Cyrillic "ра", and signs that only look like one of a command, as the "∕" in "github.com∕evil.example", which leads to another computer. Each has the `word`, those `letters`, the `script` (`Cyrillic`, `Greek`, `Armenian`, `Cherokee`, or `other` for signs like a full-width "ｃ"), and how it `reads`. The phone marks such a word and says it in words. It forbids nothing, since nobody can say from here what was meant; only from the lock screen such a question cannot be allowed. A word written in another alphabet as a whole is not named, but where the name of a program stands. An empty list does not say that a command is harmless. Each session has the same for its name.
 - **`choices`** are for this one time. An answer for ever, which the computer may offer, is never among them. `answerable: false` means that only the terminal can answer.
 - **What a phone does with the `role`** of a choice, whichever host asks. `allow` and `deny` answer at once, `always` (an answer for ever) is asked once more wherever it stands, and a role that the phone does not know is `other`. The two words "Allow" and "Deny" alone may stand only for one yes and one no, with at most one `always` and nothing else beside them. Else every choice has its own words. `questions` in `agents.json` has an example of each, with `plain` and with the `n` in `asks_once_more`; this host itself asks only the first one.
 - `source` is `hook`. A question that was only read from a screen would say `screen`, and `answerable` false: its hash would name words.
 - `tool` is her name for what she wants to use, `title` is a text of the computer, `since_ms` is when she asked. **`detail` is what she says herself** about her command. She can say "Run the tests" over any command, so it is never the head of a card.
-- **An answer** older than 2 seconds when it arrives is not given: `409 question_changed`. So is one for a question that somebody answered, that she took back, or that ran out of time. `by` says `desk` or `phone` when that is known.
+- **An answer that comes too late** is not given: `409 not_ready`, `late`. The question may stand there as it did. An answer is `409 question_changed` for a question that somebody answered, that she took back, or that ran out of time. `by` says `desk` or `phone` when that is known.
 - **Once.** The id is on the disk before she hears anything. The same id again gives the stored result, with another `n` or `hash` it is `400`, and `503 busy` while it is on its way. When the host stopped in between it is `unknown`, and it is never given again.
+
+## An alert
+
+An agent asks, and nobody is at the computer. The person's own computer tells the phone, and Apple carries it, since nothing else reaches an iPhone that sleeps. No server of ours takes part.
+
+| Call | Answer |
+| --- | --- |
+| `POST /v2/alerts` with `address`, `app`, `key`, `key_id` | `alerts` with `state` and `why` (`alerts.json`). The phone sends it whenever the app starts, since iOS may give another address |
+| `GET /v2/alerts` | the same `alerts`, for the page of settings |
+| `POST /v2/alerts/try` | `sent` when Apple has taken an alert of the kind `hello` for this phone, `unknown` when no answer came. `409 not_ready` with the `why` of the state, or `off`; `503 busy` within ten seconds of the last one |
+| `POST /v2/alerts/off` | `state` is `off`: address and key are gone from the computer. So they are after `kovan-app revoke` |
+
+- **Off until the person switches it on**, on the phone and on the computer. The computer sends only with a key of Apple's push service that its owner names: `kovan-app serve --alerts FILE`. The file is the owner's alone (0600, in a folder 0700, no link) and is one JSON object: `key`, the name of the key's own file beside it (the `.p8` from Apple, 0600 as well), `key_id`, `team` and `app`, the bundle id that the key is for. Both are looked at when the host starts. To end it for good, revoke the key at Apple. The host keeps no copy, and writes neither the key nor its number into a log, an answer or the list of processes.
+- **`why` when the state is `unavailable`:** `no_key` the owner has named none, or the file is not as it has to be; `other_app` the key is for another app than the one that asks, as for a build from Xcode; `refused` Apple does not take the key any more, as after it was revoked: the host then stops sending until it is started anew; `address` Apple does not know the phone's address any more: it is forgotten, and the app sends a new one at its next start; `no_way` the computer has no `curl` with HTTP/2, or did not reach Apple the last time.
+- **When.** An agent has waited for ten seconds, by a question or at something that only the terminal can answer, and nobody has answered. One alert for one question. When it is over, a second one takes its place without a sound. A host that was started anew has forgotten whom it has told: a question that still stands comes once more. At most twenty in an hour for one phone; behind that only the number on the app moves, with the next one. A phone from which no signed call has come for 14 days gets none any more: its address is forgotten (`address`), and the app brings it again at its next start.
+- **Who has stopped.** Her last turn ended in an error (the line broke, a limit is reached, the sign-in is over), Claude Code no longer tries by itself, and nobody has done anything since for ten seconds. There is one alert for all of them together, `stopped`: with `agent`, `pin` and `process` for one, with `count` alone for two or more. It makes a sound once; when another one stops or one goes on, it is replaced without a sound. When none is left `over` takes its place, with the name of one who stood still last, and only then a new one can sound again, six times in an hour at most; what comes behind that replaces the last one without a sound. So an agent who is sent into the same error again and again takes no question its place. An error from before the host was started counts in the number on the icon and makes no alert. The place of this alert on the phone stays the same when the host is started anew. The host reads this in her own record; the error, its text and its number are not in the alert.
+- **What Apple can read** (`alert.json`): the phone's address, the app, the team, the number of agents that wait, when, whether it makes a sound, which alert takes the place of which, and the network address of the computer. No name, no folder, no command, also not their length: what is sealed is always filled up to 2,048 bytes. The words in the open say "An agent needs you" and stand in the app.
+- **The seal** is ChaCha20-Poly1305 (RFC 8439) with the key that the phone made, twelve random bytes for each alert, and `kovan-app-alert-1`, a line end and `key_id` as the data that is bound to it. `key` opens alerts and does nothing else: it signs no call. The phone makes another one each time it switches alerts on. Whoever can read the computer's disk can read this key, and there also what the alerts are about.
+- **What is in it:** `kind` (`question`, `waiting`, `stopped`, `over`, `hello`), the agent's name, `pin`, `process` (not in `hello`, nor in `stopped` with a `count`), `at_ms`, and for a question its `hash`, `title`, `command` and `choices` as in `agents.json`. What does not fit is cut, `command_cut` is true, and no choice allows. `detail`, her own words, is not in it. A phone that cannot open it, or finds a kind that it does not know, shows the words in the open and no button.
+- **An answer goes by `/v2/answer`, signed, and by nothing else.** An alert proves nothing and permits nothing: the computer looks at the question again, as always. The key that signs can be read only while the phone is unlocked, so Allow and Deny both ask for Face ID or the code first. Allow stands there only when the whole command can be seen; else the alert opens the app. When the computer is out of reach the alert says that nothing was sent.
+
+## Changes
+
+What is not committed yet in the folder in which an agent works. It is read and never written: nothing is staged, reverted or committed from a phone.
+
+| Call | Answer |
+| --- | --- |
+| `GET /v2/changes?pin&process` | the folder, its branch, what it is compared with, and the files (`changes.json`). No line of any file |
+| `GET /v2/change?pin&process&id` | the lines of one file (`change.json`); `409 no_change` when it is not in the list any more |
+
+Both: `409 no_repository`, `409 too_slow`, `503 busy` while the same phone still reads or two others do, and `409` as for `refused.json`. An older host says `404`.
+
+- **Nobody knows whose changes they are.** git knows what differs from the last commit and not who did it, and what she has committed already is not in it. So no page says "her changes".
+- **Compared with** `base`, the last commit: everything since then, staged or not, and new files as well. `base` is null when there is no commit yet; then every file is new. `branch` is null when none is checked out. An ignored file is never named, and the inside of a submodule is not looked at.
+- **Whose folder:** the one that Claude Code names for herself, and of the repository only what lies below it. An agent of another kind, a folder without git, a repository of another user and the owner's whole home are `no_repository`. So is a folder whose `.git` names a repository somewhere else, unless that one says itself that the folder is its place, as a linked tree and a submodule do; one made with `--separate-git-dir` does not say so.
+- **No path comes from a phone.** `id` is made by the host. For a file the host makes its list anew and looks the id up in it. `stamp` is in both answers: another one means that the file has changed in between, and the numbers of its lines with it.
+- **Nothing of the project runs.** A repository can bring programs that git starts even when it is only asked what has changed: a watcher, filters, its own way to compare. The host lets git work with settings of its own in an empty folder, so that those of the project and of the owner do not count, and gives it a copy of the index. Only the owner's own list of files to ignore is taken over, as a text. So nothing is locked or written in the project, and the agent's own git beside it does not notice.
+- **To know:** a file that a filter turns into another form (Git LFS, `autocrlf`) can stand in the list though its author would call it unchanged.
+- **A kind of file that often holds a secret** is named, with `secret` true and without a line: `.env`, `.env.*`, `.netrc`, `.npmrc`, `.pypirc`, `.pgpass`, `.htpasswd`, `.git-credentials`, `*.pem`, `*.key`, `*.p8`, `*.p12`, `*.ppk`, `*.jks`, `*.keystore`, `*.kdbx`, `id_*` and `credentials*`, in any folder and in small or capital letters. It is no lock, since the terminal shows such a file; it keeps a secret off the glass when somebody only scrolls.
+- **Lines** are data and stand there as in a question: a control sign or a mark that turns the writing is written out, and then `altered` is true; `look_alikes` names words of the new lines that read as something else. `crlf` says once that every line shown ends as on Windows; when only some do, the sign stands behind those. A link shows where it leads and is not followed. A `binary` file has no lines.
+- **Limits:** 300 files, and `more` is true when there are others; of one file 2,000 lines, 2,000 letters of each and 256 KB in all, and `cut` is true. All of git's work has 10 seconds. `too_slow` is also the word when there is a repository and git cannot come to an end with it, as in a clone that has only a part.
 
 ## The terminal
 
@@ -153,7 +300,7 @@ An upgrade to WebSocket, signed like any call with an empty body (`terminal.json
 - **Fit to the phone.** The one thing that changes something on the computer without a key, and only on demand. `open` says `fits: true` when the host can do it here. `fit` with `columns` and `rows` (40 to 300, 10 to 200) gives her window this size, `fit` alone gives the old one back. The answer is `fitted` with `on`; `pane` with the true size comes before it: a terminal program on the computer that holds the window allows no more rows than its own. `on: false` with `why` means that the phone did not ask for it or cannot have it: `changed` (somebody at the computer gave another size, and that one counts), `split` (more panes in the window), `unseen`, `refused` (another phone has it; the same phone ends its own older terminal with it, another window would change, or the limits).
 - **The old size comes back** at the end of the terminal, 20 seconds after `seen: false`, and also when the host is killed. The window's own option for its size is then as it was. A program that draws on the ordinary screen writes its last lines again at each change of the width, so some lines stand twice in her history on the computer.
 - **Flow.** The computer stops reading at 262,144 bytes that the phone has not drawn.
-- **Life.** The phone sends a ping every 5 seconds. After 15 seconds without a sign the computer ends the terminal. A phone taken off the list loses it within 2 seconds. A close without `end` means that the line broke: a new terminal begins with the present picture.
+- **Life.** The phone sends a ping every 5 seconds. After 15 seconds without a sign the computer ends the terminal. A phone taken off the list loses it within 2 seconds. A close without `end` means that the line broke: a new terminal begins with the present picture. The computer closes so by itself, with 1001, when it could not look at the pane for a moment, because it is busy or tmux stands still: nobody has ended, and a phone comes again.
 - A phone has at most four terminals: then `refused`, `too_many`.
 
 ### What the bytes are

@@ -35,20 +35,29 @@ struct PairView: View {
                     if !busy {
                         if model.pendingLink != nil { opened } else { invite }
                     }
+                    if textSize.isAccessibilitySize, !busy, model.pendingLink == nil { scan.padding(.horizontal, -20) }
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 32)
+                .readableColumn()
                 .animation(reduceMotion ? nil : Theme.arrive, value: busy)
                 .animation(reduceMotion ? nil : Theme.arrive, value: model.confirmCode)
             }
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom) {
                 // The main action is always in reach; it steps aside for the keyboard.
-                if !busy, model.pendingLink == nil, !typing { scan }
+                // Such letters make it a lid over two thirds of the page: there it comes last on the page itself.
+                if !busy, model.pendingLink == nil, !typing, !textSize.isAccessibilitySize { scan }
             }
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Pair with your computer")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                // Whoever came here for one more computer has a hive to go back to.
+                if model.pairsAnother, model.pendingLink == nil, !busy {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { model.pairsAnother = false } }
+                }
+            }
             .sensoryFeedback(.impact, trigger: model.confirmCode) { _, code in code != nil }
             .onChange(of: model.pendingLink) { _, link in
                 // An older failure says nothing about a newly opened link.
@@ -88,6 +97,7 @@ struct PairView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .focused($typing)
+                    .accessibilityLabel(Text("The code text"))
                     .padding(12)
                     .background(Theme.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 Button("Pair") { ask(pasted) }
@@ -122,6 +132,7 @@ struct PairView: View {
             }
         }
         .padding(.horizontal, 20)
+        .readableColumn()
         .padding(.top, 10)
         .padding(.bottom, model.pairing == nil ? 0 : 10)
         .background(Theme.background.opacity(0.94).ignoresSafeArea())
@@ -133,28 +144,41 @@ struct PairView: View {
         VStack(alignment: .leading, spacing: 12) {
             if usedUp {
                 Text("The phone stays paired with the computer from before.").fixedSize(horizontal: false, vertical: true)
-                Button("Dismiss") { (model.pendingLink, usedUp) = (nil, false) }.frame(minHeight: 44)
+                Button { (model.pendingLink, usedUp) = (nil, false) } label: { Text("Dismiss").fingertip() }
             } else if let link = model.pendingLink, let offer = try? PairingOffer.parse(link) {
                 Text("Pair with \(clean(offer.name ?? offer.host))?").font(.title3.bold())
-                Text("\(offer.address) · certificate \(String(offer.fp.prefix(12)))…", comment: "The address of the Mac and the start of its certificate's fingerprint")
-                    .font(.footnote.monospaced()).foregroundStyle(Theme.textSecondary)
-                if model.pairing != nil {
-                    Text("Pairing again replaces the current pairing on this phone.")
-                        .font(.footnote).foregroundStyle(Theme.textSecondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: offer.address)
+                    // Sixteen signs in fours: they are held against the window of the computer, and break only between the fours.
+                    Text("certificate \(Fingerprint.beginning(offer.fp)) …", comment: "The start of the fingerprint of the computer's certificate")
                 }
-                Button("Pair") { start(link) }.buttonStyle(HoneyButtonStyle())
-                Button("Cancel", role: .cancel) {
+                .font(.footnote.monospaced()).foregroundStyle(Theme.textSecondary)
+                let arrival = model.computers.arrival(of: offer)
+                arrivalText(arrival)?.font(.footnote).foregroundStyle(arrival == .new || arrival == .known ? Theme.textSecondary : Theme.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+                if arrival != .noRoom { Button("Pair") { start(link) }.buttonStyle(HoneyButtonStyle()) }
+                Button(role: .cancel) {
                     model.cancelPairing()
                     model.pendingLink = nil
-                }
-                .frame(maxWidth: .infinity, minHeight: 44)
+                } label: { Text("Cancel").frame(maxWidth: .infinity).fingertip() }
             } else {
                 Text("The opened link is not a pairing code of your computer.").foregroundStyle(Theme.danger)
-                Button("Dismiss") { model.pendingLink = nil }.frame(minHeight: 44)
+                Button { model.pendingLink = nil } label: { Text("Dismiss").fingertip() }
             }
         }
         .foregroundStyle(Theme.textPrimary)
         .waxCard()
+    }
+
+    /// What this code would do to the computers that are here already.
+    private func arrivalText(_ arrival: Computers.Arrival) -> Text? {
+        switch arrival {
+        case .first: nil
+        case .new: Text("This is a new computer. The others stay paired.")
+        case .known: Text("This computer is paired already. Its pairing is made anew, and what you have not sent stays.")
+        case .newOfKnownName: Text("A computer of this name shows another certificate. If you have set it up again, pair it anew; the old entry stays until you take it off.")
+        case .noRoom: Text("Eight computers are the most. Take one off first.")
+        }
     }
 
     private var progress: some View {
@@ -169,7 +193,7 @@ struct PairView: View {
             } else {
                 ProgressView("Pairing…")
             }
-            Button("Cancel", role: .cancel) { model.cancelPairing() }.frame(minHeight: 44)
+            Button(role: .cancel) { model.cancelPairing() } label: { Text("Cancel").fingertip() }
         }
         .frame(maxWidth: .infinity)
         .multilineTextAlignment(.center)

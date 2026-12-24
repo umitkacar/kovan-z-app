@@ -5,6 +5,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import secrets
 import shutil
 import sys
@@ -19,7 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / "server"))
 sys.path.insert(0, str(Path(__file__).parent))
 import test_terminal  # noqa: E402
-from kovan_app import ask, cli, say  # noqa: E402
+from kovan_app import ask, cli, say, talk  # noqa: E402
 from kovan_app.store import Store  # noqa: E402
 
 RULE = "\x1b[38;5;244m" + "─" * 40
@@ -120,9 +121,10 @@ class Remembered(unittest.TestCase):
 
 
 STAND_IN = r'''
-import json, os, sys, time, tty
+import json, os, signal, sys, time, tty
 kind, note = sys.argv[1], "%s/%d.json" % (sys.argv[2], os.getpid())
 tty.setraw(0)
+if kind == "stubborn": signal.signal(signal.SIGTERM, signal.SIG_IGN)
 text, log = {"home": "a draft", "blanks": "   "}.get(kind, ""), open("log", "ab", 0)
 def status(word):
     d = json.load(open(note)); d["status"] = word; d["statusUpdatedAt"] = d.get("statusUpdatedAt", 0) + 1; open(note + "x", "w").write(json.dumps(d)); os.rename(note + "x", note)
@@ -146,6 +148,18 @@ while True:
         if kind in ("works", "again"): status("idle")
         if kind == "again": status("busy")
         if kind == "breaks": open(note, "w").write("no json")
+    elif data == b"\r" and kind == "leaves": sys.exit()
+    elif data == b"\r" and kind in ("menu", "asks", "hides"):
+        # Her field is gone: a menu, her own question, or something that nobody understands.
+        d = json.load(open(note))
+        if kind == "asks":
+            os.makedirs(sys.argv[2] + "/../projects/talk", exist_ok=True)
+            row = {"type": "user", "origin": {"kind": "human"}, "message": {"content": text}, "cwd": "/",
+                   "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()) + ".%03dZ" % (time.time() * 1000 % 1000)}
+            open(sys.argv[2] + "/../projects/talk/" + d["sessionId"] + ".jsonl", "w").write(json.dumps(row) + "\n")
+        d.update(status="idle" if kind == "hides" else "waiting", statusUpdatedAt=int(time.time() * 1000))
+        open(note, "w").write(json.dumps(d))
+        os.write(1, b"\x1b[H\x1b[2J 1. Yes  2. No"); time.sleep(60)
     elif data == b"\r" and kind != "keeps":
         text = ""
         status("busy")
@@ -236,6 +250,30 @@ class Disturbed(test_terminal.Live):
                 self.assertEqual(self.log(), b"\x1b[200~hello\x1b[201~" + typed)
                 self.tmux("kill-session", "-t", "work")
                 (self.tmp / "log").unlink()
+
+    def test_what_her_empty_field_does_not_show(self):
+        """She asks at once, a command opens its menu, or it ends her. Without a sign of her own it stays unknown."""
+        for kind, text, result in (("asks", "please ring", "sent"), ("menu", "/model", "sent"), ("leaves", "/exit", "sent"),
+                                   ("menu", "hello", "unknown"), ("leaves", "hello", "unknown"), ("hides", "/model", "unknown"), ("hides", "hello", "unknown")):
+            with self.subTest(kind=kind, text=text):
+                who = self.agent(kind)
+                with contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(self.say(who, text), (200, {"version": 2, "result": result}))
+                self.assertEqual(self.log(), f"\x1b[200~{text}\x1b[201~\r".encode())
+                self.tmux("kill-session", "-t", "work")
+                (self.tmp / "log").unlink()
+
+    def test_the_same_word_a_moment_ago_is_not_this_one(self):
+        """"Go on", and "Go on" again: the first one stands in her record, the second one still in her field."""
+        who = self.agent("keeps")
+        place = self.tmp / ".claude" / "projects" / "x"
+        place.mkdir(parents=True)
+        at = time.time() - 0.5
+        (place / f"{json.loads(self.note.read_text())['sessionId']}.jsonl").write_text(json.dumps(
+            {"type": "user", "origin": {"kind": "human"}, "message": {"content": "go on"}, "cwd": "/",
+             "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(at)) + f".{int(at * 1000) % 1000:03}Z"}) + "\n")
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(self.say(who, "go on")[1]["result"], "unknown")
 
     def test_who_is_not_ready_gets_nothing(self):
         who = self.agent(status="busy")
@@ -345,7 +383,9 @@ class Stopped(Disturbed):
         body = {"id": str(uuid.uuid4()), "pin": who[0], "process": who[1], "turn": "1000"}
         headers = self.phone.headers("POST", "/v2/stop", json.dumps(body).encode())
         time.sleep(2.4)
-        self.refused(self.phone.ask("POST", "/v2/stop", body, headers=headers), "over")
+        self.refused(self.phone.ask("POST", "/v2/stop", body, headers=headers), "late")
+        # Nothing was pressed, and she works on in the same turn: "over" would be a lie. The next tap reaches her.
+        self.assertEqual(self.phone.ask("GET", "/v2/agents")[1]["data"]["sessions"][0]["panes"][0]["reach"]["turn"], "1000")
         for turn in (None, 1000, "", "x", "1" * 21, "1000 "):
             self.assertEqual(self.stop(who, turn), (400, {"version": 2, "error": "bad_request"}), turn)
         self.assertEqual(self.stop(who, headers={})[0], 401)
@@ -366,13 +406,19 @@ class Api(BaseHTTPRequestHandler):
 
     def do_POST(self):   # noqa: N802
         said = json.loads(self.rfile.read(int(self.headers["Content-Length"])) or b"{}")
+        last = said["messages"][-1]["content"] if "messages" in said else ""
+        text = last if isinstance(last, str) else " ".join(b.get("text", "") for b in last if b["type"] == "text")
+        # What nobody has answered comes again before the next words: only the last of them count.
+        if no := re.search(r"please fail with (4[0-9]{2})(?!.*hello)", text, re.S):
+            self.send_response(int(no[1]))
+            self.end_headers()
+            self.wfile.write(b'{"type":"error","error":{"type":"api_error","message":"on purpose"}}')
+            return
         self.send_response(200)
         self.end_headers()
         if "messages" not in said or "count_tokens" in self.path:
             self.wfile.write(b'{"input_tokens":1}')
             return
-        last = said["messages"][-1]["content"]
-        text = last if isinstance(last, str) else " ".join(b.get("text", "") for b in last if b["type"] == "text")
         if "please wait" in text:
             time.sleep(6)
         tool = "please ring" in text and any(t["name"] == "Bash" for t in said.get("tools", []))
@@ -480,6 +526,48 @@ class ClaudeCode(test_terminal.Live):
         self.assertEqual(post("/v2/stop", turn=reach["turn"])[1].get("why"), "over")
         # Nothing was answered yet, so Claude Code puts the message back into her field. That is somebody's text now.
         self.assertEqual(post("/v2/say", text="next")[1].get("why"), "draft")
+
+    def test_a_turn_that_ends_in_an_error(self):
+        """Her note says nothing of it. Her own record does, and no longer once somebody has gone on."""
+        who, _ = self.start()
+        if self.asks_first():
+            self.tmux("send-keys", "-t", "work", "Escape")
+            self.until("idle")
+
+        def failed(text, before=None, right=bool):   # 400: she tries that one no second time by herself
+            """What stands there when it is right; her note can be faster than her record."""
+            told = self.phone.ask("POST", "/v2/say", {"id": str(uuid.uuid4()), "pin": who[0], "process": who[1], "text": text})
+            self.assertEqual(told[0], 200, told)
+            end = time.monotonic() + 15
+            while time.monotonic() < end:
+                self.until("idle")
+                path, _ = talk.record(who[1], self.tmp)
+                its = talk.failed(path) if path else before
+                if its != before and right(its):
+                    break
+            return its
+        self.assertEqual(self.phone.ask("POST", "/v2/say", {"id": str(uuid.uuid4()), "pin": who[0], "process": who[1], "text": "hello"})[0], 200)
+        end = time.monotonic() + 15   # a good turn first, whole in her record
+        while time.monotonic() < end and "Three tests pass." not in "".join(f.read_text() for f in (self.tmp / ".claude" / "projects").glob("*/*.jsonl")):
+            time.sleep(0.1)
+        self.until("idle")
+        self.assertIsNone(talk.failed(talk.record(who[1], self.tmp)[0]))
+        first = failed("please fail with 400")
+        second = failed("please fail with 400 once more", first)
+        self.assertTrue(first and second and first != second, (first, second))
+        self.assertIsNone(failed("hello again", second, lambda its: its is None))
+
+    def test_a_command_that_opens_a_menu_and_the_one_that_ends_her(self):
+        who, _ = self.start()
+        if self.asks_first():
+            self.tmux("send-keys", "-t", "work", "Escape")
+            self.until("idle")
+        for text in ("/model", "/exit"):
+            self.assertEqual(Disturbed.say(self, who, text), (200, {"version": 2, "result": "sent"}), text)
+            if text == "/model":
+                self.assertEqual(Disturbed.say(self, who, "hello")[1]["error"], "not_ready", "her menu gets no message")
+                self.tmux("send-keys", "-t", "work", "Escape")
+                self.until("idle")
 
     def test_no_from_the_phone_and_no_at_the_desk(self):
         """The hook inside Claude Code itself. A yes is for a person: no test may give it to her."""

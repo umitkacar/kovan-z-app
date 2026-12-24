@@ -13,6 +13,7 @@ import re
 import secrets
 import select
 import shutil
+import signal
 import socket
 import ssl
 import struct
@@ -26,10 +27,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "server"))
-from kovan_app import signed, tls  # noqa: E402
+from kovan_app import signed, terminal, tls  # noqa: E402
 from kovan_app.http import make_server, serve_in_thread  # noqa: E402
 from kovan_app.kovan import Kovan  # noqa: E402
-from kovan_app.screen import core_path  # noqa: E402
+from kovan_app.screen import PaneGone, core_path  # noqa: E402
 from kovan_app.store import Store  # noqa: E402
 from kovan_app.terminal import (  # noqa: E402
     BINARY,
@@ -51,6 +52,8 @@ V2 = ROOT / "tests" / "contract" / "v2"
 
 def b64(data):
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+signed.PATIENCE_S = 60   # a real phone asks again when the computer is busy; this one asks once, and many tests run beside it
 
 
 class Phone:
@@ -217,6 +220,19 @@ class WebSocketBytes(unittest.TestCase):
         self.assertEqual(ending("kovan: managed machine is monitor only", True), ("refused", "managed"))
         self.assertEqual(ending("something new", True), ("other", None))
 
+    def test_a_computer_that_is_busy_is_not_an_old_one(self):
+        """The phone leaves the live terminal for good when it hears of an old core. Only two sentences of KOVAN mean one."""
+        for sentence in ("missing KOVAN tmux core; run make core",
+                         "this tmux is 3.4. KOVAN shows what runs there, and opens it only on tmux 3.8 or newer or on its own server: kovan start"):
+            for was_open in (True, False):
+                self.assertEqual(ending(f"kovan: {sentence}", was_open), ("refused", "old_core"), sentence)
+        for sentence in ("tmux client timed out", "tmux did not answer to its end; this computer is very busy", "unexpected answer from tmux",
+                         "unexpected answer about the pane", "connection timed out", "invalid tmux inventory header",
+                         "tmux source-file failed; check session, target and socket (tmux: server exited unexpectedly)",
+                         "a sentence about tmux that nobody has written yet"):
+            for was_open in (True, False):
+                self.assertEqual(ending(f"kovan: {sentence}", was_open), ("moment", None), sentence)
+
 
 class LongPaste(unittest.TestCase):
     def test_signs_of_life_that_wait_outside_are_not_missed(self):
@@ -251,7 +267,7 @@ class LongPaste(unittest.TestCase):
             line.typed.asked, line.sent = 1, undrawn
             line.waits = time.monotonic() - PRESENT_S - 1
             with contextlib.redirect_stderr(io.StringIO()):
-                self.assertEqual(line.carry(type("V", (), {"master": master})(), (80, 24)), want)
+                self.assertEqual(line.carry(type("V", (), {"master": master, "over": False})(), (80, 24)), want)
             here.close(), there.close(), os.close(master), os.close(slave)
 
 
@@ -645,8 +661,9 @@ int main(void) { fputs(" Bash command\\n\\n   swift test\\n   Run the tests\\n\\
         self.assertEqual(ask(*who)[1]["error"], "changed")
 
     def test_no_server_is_said_and_names_nothing(self):
-        with contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(self.phone.ask("GET", "/v2/agents"), (502, {"version": 2, "error": "kovan_failed"}))
+        status, body = self.phone.ask("GET", "/v2/agents")
+        self.assertEqual((status, body["data"]["sessions"]), (200, []), "nobody is there, and that is no failure")
+        self.assertNotIn(str(self.tmp), json.dumps(body))
         self.assertEqual(self.phone.ask("GET", "/v2/nothing"), (404, {"version": 2, "error": "not_found"}))
         self.assertEqual(self.phone.ask("GET", "/v2/agents", headers={})[0], 401)
 
@@ -704,6 +721,23 @@ int main(void) { fputs(" Bash command\\n\\n   swift test\\n   Run the tests\\n\\
         self.assertIn(b"\x1b[?1049h", line.picture)
         self.assertIn(b"\x1b[?25h", line.picture.partition(b"READY")[2], "the rest of its goodbye comes")
         self.assertNotIn(b"\x1b[?1049l", line.picture)
+
+    def test_a_tmux_that_stands_still_ends_nobody(self):
+        """KOVAN cannot look then and leaves. The phone hears of a broken line, which it takes up again by itself, and of no end."""
+        who = self.pane("work", "stty raw -echo; printf READY; exec cat > in")
+        line, server = self.ready(*who), int(self.tmux("display-message", "-p", "#{pid}"))
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said):
+            os.kill(server, signal.SIGSTOP)
+            try:
+                line.read(lambda x: x.end(), 20)
+            finally:
+                os.kill(server, signal.SIGCONT)
+        self.assertEqual((line.end(), line.closed), (None, 1001), said.getvalue())
+        self.assertRegex(said.getvalue(), r"kovan-app: \d\d:\d\d:\d\d /v2/terminal: .*timed out")
+        again = self.ready(*who)
+        again.type(b"still here\r")
+        self.got("in", b"still here\r")
 
     def test_a_late_key_is_not_typed(self):
         who = self.pane("work", "stty raw -echo; printf READY; exec cat > in")
@@ -803,16 +837,39 @@ int main(void) { fputs(" Bash command\\n\\n   swift test\\n   Run the tests\\n\\
 
     def test_a_key_behind_a_long_paste_is_late(self):
         line = self.ready(*self.pane("work", r"stty raw -echo; printf '\033[?2004hREADY'; exec cat > in"))
-        for part in [b"\x1b[200~"] + [b"x" * 60_000] * 4 + [b"\x1b[201~"]:
-            line.type(part)
-        line.type(b"1\r")
-        self.assertEqual(line.read(lambda x: x.end(), 60).end(), {"t": "end", "why": "late"})
+        """The paste has begun in time. How long it takes depends on the computer, so the key's time is short and not the paste long."""
+        line.type(b"\x1b[200~" + b"x" * 1_000)
         end = time.monotonic() + 60
-        while time.monotonic() < end and (self.tmp / "in").stat().st_size < 240_012:
+        while time.monotonic() < end and not (self.tmp / "in").stat().st_size:
+            time.sleep(0.02)
+        self.addCleanup(setattr, terminal, "LATE_MS", terminal.LATE_MS)
+        terminal.LATE_MS = 50
+        for part in (b"x" * 59_000, b"\x1b[201~", b"1\r"):
+            line.type(part)
+        self.assertEqual(line.read(lambda x: x.end(), 60).end(), {"t": "end", "why": "late"})
+        while time.monotonic() < end and (self.tmp / "in").stat().st_size < 60_012:
             time.sleep(0.1)
         time.sleep(0.5)
         got = (self.tmp / "in").read_bytes()
-        self.assertEqual((got[-6:], len(got)), (b"\x1b[201~", 240_012), "the paste is whole and nothing stands behind it")
+        self.assertEqual((got[-6:], len(got)), (b"\x1b[201~", 60_012), "the paste is whole and nothing stands behind it")
+
+    def test_a_session_has_the_name_that_its_owner_gave_it(self):
+        """Nobody is missing in the hive because of a name: not with Turkish letters, a blank, or a sign that means something
+        to a shell or to the terminal core."""
+        names = ["bahçe", "my garden", "$x", "-lead", "=x", "{last}", "a;b", "🐝", "x" * 80]
+        for name in names:
+            self.pane(name, f"printf 'I am {names.index(name)}'; exec cat")
+        sessions = {s["session"]: s for s in self.phone.ask("GET", "/v2/agents")[1]["data"]["sessions"]}
+        self.assertEqual(set(sessions), set(names))
+        for name in names:
+            pane, = sessions[name]["panes"]
+            self.assertEqual((pane["reach"]["pin"], pane["reach"]["process"], pane["reach"]["refusal"]), (*self.who(name), None))
+            want = f"I am {names.index(name)}"
+            self.assertIn(want, self.kovan.preview(name, pane["id"], 5)["lines"][0])
+            self.assertIn(want, json.dumps(self.kovan.screen(name, pane["id"], "", None, 0)))
+        other = sessions["my garden"]["panes"][0]["id"]
+        with self.assertRaises(PaneGone):
+            self.kovan.screen("bahçe", other, "", None, 0)
 
     def test_no_key_reaches_a_program_that_came_between_the_look_and_the_view(self):
         self.pane("work", "/bin/bash --noprofile --norc -i")

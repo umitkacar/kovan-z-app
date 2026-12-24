@@ -45,7 +45,7 @@ The exchange (`POST /v1/pair`, JSON body, at most 4096 bytes):
    - After "N", or when the code expired: `403 {"version":1,"error":"pairing_refused"}`.
 
 Rules the server enforces:
-- A wrong code waits 0.5 s before the `403`, and 5 wrong codes cancel all open codes.
+- A wrong code waits 0.5 s before the `403` and cancels nothing: a code has 256 random bits. 5 wrong claims for a code that is known cancel all open codes.
 - The device name is cut to 64 printable characters before it is stored or shown.
 - The token is 32 random bytes, base64url. The computer stores only its SHA-256 per device, so a copied devices file gives no tokens.
 - Tokens do not expire; they end when revoked.
@@ -86,11 +86,11 @@ Limits:
 | `GET /v1/health` | `kovan --version` | `{"server_name", "kovan_version", "api"}` |
 | `GET /v1/sessions` | `kovan inbox --all --json` for session names, then `kovan -t NAME list` per session | array of `{"session", "id", "panes": [Pane...], "unavailable": bool, "error"?}` |
 | `GET /v1/inbox` | `kovan inbox --all --json` | one KOVAN Report. KOVAN's exit 1 (a partial report) is passed on as data, not as an error. |
-| `GET /v1/preview?session=S&pane=%25N&lines=N` | `kovan -t S preview %N --json --lines N` | KOVAN preview object (`version` 1). `S` follows KOVAN's name rule; `pane` is `%` + 1-9 ASCII digits, sent URL-encoded as `%25N` (a literal `%10` would decode to another byte); `lines` is 1-500, default 40. |
+| `GET /v1/preview?session=S&pane=%25N&lines=N` | `kovan -t S preview %N --json --lines N` | KOVAN preview object (`version` 1). `S` is a session's name as `/v1/sessions` gives it, any letters and blanks, at most 256; `pane` is `%` + 1-9 ASCII digits, sent URL-encoded as `%25N` (a literal `%10` would decode to another byte); `lines` is 1-500, default 40. |
 | `GET /v1/projects` | none: reads KOVAN's Flow ledger (`flow-v1.json`) without writing or locking it | array of project names; empty when there is no ledger. |
 | `GET /v1/flow?project=P` | `kovan flow P status` | KOVAN Flow Report. `P` follows KOVAN's name rule. |
 
-KOVAN's name rule: 1-48 characters of ASCII letters, digits, `_` and `-`, not starting with `-`.
+KOVAN's name rule, for a project: 1-48 characters of ASCII letters, digits, `_` and `-`, not starting with `-`.
 
 ## Errors
 

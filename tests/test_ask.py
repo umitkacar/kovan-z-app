@@ -197,8 +197,11 @@ class Asking(test_terminal.Live):
         path, body = "/v2/answer", {"id": str(uuid.uuid4()), "pin": who[0], "process": who[1], "hash": q["hash"], "n": 1}
         headers = self.phone.headers("POST", path, json.dumps(body).encode())
         time.sleep(2.3)
-        self.assertEqual(self.phone.ask("POST", path, body, headers=headers), self.changed())
+        self.assertEqual(self.phone.ask("POST", path, body, headers=headers), (409, {"version": 2, "error": "not_ready", "why": "late"}))
         self.heard()
+        # The question stands there as it did. The same wish signed anew is on time, and it counts once.
+        self.assertEqual(self.question()["hash"], q["hash"])
+        self.assertEqual([self.phone.ask("POST", path, body) for _ in range(2)], [self.SENT] * 2)
 
     def test_the_desk_and_the_phone_at_the_same_moment(self):
         """Whoever was second begins earlier the next time, so the two stay close together on a busy computer as well."""
@@ -233,6 +236,14 @@ class Asking(test_terminal.Live):
         self.assertEqual(got, [self.SENT] * 3)
         self.heard(("hook", "deny"))
 
+    def test_a_question_is_as_old_as_its_hook(self):
+        begun = time.time() * 1000
+        self.agent(bash("x"))
+        since = self.question()["since_ms"]
+        self.assertTrue(begun - 100 <= since <= time.time() * 1000, (begun, since))
+        self.assertLessEqual(ask.asked_ms(os.getpid(), 5), 5, "never later than now")
+        self.assertEqual(ask.asked_ms(2 ** 30, 7), 7, "one who is gone")
+
     def test_two_phones(self):
         other = self.paired()
         who = self.agent(bash("x"))
@@ -260,6 +271,7 @@ class Asking(test_terminal.Live):
         self.assertEqual(self.answer(who, q["hash"], 1), self.changed())
         desk.open()
         again = self.question(other=q["hash"])
+        self.assertAlmostEqual(again["since_ms"], q["since_ms"], delta=100, msg="it is as old as before")
         self.assertEqual(self.answer(who, again["hash"], 2), self.SENT)
         self.heard(("hook", "deny"))
 
@@ -326,6 +338,13 @@ class Asking(test_terminal.Live):
     def desk(self):
         return self.server.RequestHandlerClass.desk
 
+    def wait_for(self, count, wait=8):
+        """The desk hears of a line in a thread of its own, so its number follows a moment later."""
+        end = time.monotonic() + wait
+        while time.monotonic() < end and len(self.server.desk.waiting) != count:
+            time.sleep(0.02)
+        self.assertEqual(len(self.server.desk.waiting), count)
+
     def test_the_screen_makes_no_question(self):
         self.pane("work", "printf 'Bash command\\n\\n Do you want to proceed?\\n 1. Yes\\n 2. No\\nREADY'; exec cat")
         self.assertIsNone(self.question(wait=0.5))
@@ -337,14 +356,16 @@ class Asking(test_terminal.Live):
         with socket.socket(socket.AF_UNIX) as line:
             line.connect(str(path))
             line.sendall(json.dumps(bash("x")).encode() + b"\n")
-            self.assertIsNone(self.question(wait=0.5))
-            self.assertEqual(len(self.server.desk.waiting), 1, "it is there, and belongs to nobody in a pane")
+            self.wait_for(1)
+            self.assertIsNone(self.question(wait=0.5), "it is there, and belongs to nobody in a pane")
+            self.wait_for(1)
+        self.wait_for(0)
         for rubbish in (b"\n", b"[]\n", b"no json\n", b"5\n"):
             with socket.socket(socket.AF_UNIX) as line:
                 line.connect(str(path))
                 line.sendall(rubbish)
                 self.assertEqual(line.recv(10), b"")
-        self.assertEqual(len(self.server.desk.waiting), 0)
+            self.wait_for(0)
 
     def test_a_hook_that_does_not_confirm(self):
         """Nobody knows whether she took it, and no second answer goes out."""
@@ -371,12 +392,17 @@ class Asking(test_terminal.Live):
 
 class Hook(unittest.TestCase):
     def test_without_a_host_it_says_nothing(self):
-        with tempfile.TemporaryDirectory(dir="/tmp") as folder:
+        with tempfile.TemporaryDirectory(dir="/tmp") as folder, socket.socket(socket.AF_UNIX) as door:
+            door.bind(f"{folder}/{ask.SOCKET}")
+            door.listen()
+            door.settimeout(30)
             program = subprocess.Popen([sys.executable, "-B", str(PROGRAM), "--state-dir", folder, "hook", "claude"],
                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             program.stdin.write(json.dumps({"hook_event_name": "PermissionRequest", **bash("x")}).encode())
             program.stdin.close()
-            time.sleep(1)
+            door.accept()[0].close()   # it is as far as asking, however slow this computer is; and the host is gone again
+            door.close()
+            time.sleep(0.5)
             self.assertIsNone(program.poll(), "it waits for a host")
             program.terminate()
             self.assertEqual((program.wait(3), program.stdout.read(), program.stderr.read()), (0, b"", b""))

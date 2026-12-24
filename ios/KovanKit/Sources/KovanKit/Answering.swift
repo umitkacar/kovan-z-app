@@ -10,6 +10,8 @@ public enum AnswerResult: Equatable, Sendable {
     case answeredThere
     /// Nothing was sent.
     case agentEnded, changed, clock
+    /// Nothing was sent: the tap was more than two seconds old when it arrived.
+    case late
     /// Nothing was sent: this question cannot be answered from here.
     case notPossible
     /// The line broke before the word came. The same id may be asked again: it counts only once.
@@ -40,6 +42,8 @@ public final class Answering: ObservableObject {
     @Published public private(set) var phase = Phase.ready
 
     private var since = Date.distantPast
+    /// When the word of the computer came.
+    private var answered = Date.distantFuture
     private let now: @Sendable () -> Date
     private let pause: Duration
 
@@ -51,7 +55,13 @@ public final class Answering: ObservableObject {
     ///
     /// `isCertain` is false when the line is broken and nobody knows what stands there now. Then an answer that is on
     /// its way keeps its question, or the person would never read that nobody knows whether it arrived.
-    public func show(_ question: Question?, of agent: AgentID?, isCertain: Bool = true) {
+    ///
+    /// `asked`: when this reading left the phone. A computer that says "another question" while the same one stands there in
+    /// a later reading has only taken the tap for too old: the buttons come back.
+    public func show(_ question: Question?, of agent: AgentID?, isCertain: Bool = true, asked: Date = .distantPast) {
+        if isCertain, let question, question.hash == self.question?.hash, agent == self.agent, phase == .failed(.questionChanged), asked > answered {
+            (phase, since) = (.failed(.late), now())
+        }
         guard question != self.question || agent != self.agent else { return }
         if !isCertain, underway != nil { return }
         let isAnother = question?.hash != self.question?.hash || agent != self.agent
@@ -79,11 +89,12 @@ public final class Answering: ObservableObject {
         var result = AnswerResult.noAnswer
         for attempt in 1...Self.tries {
             result = await source.answer(n, to: hash, of: agent, id: id)
-            // Both are said before the computer looks the wish up. About a try whose answer was lost they say nothing.
-            if attempt > 1, result == .clock || result == .notPossible { result = .noAnswer }
+            // These are about this try alone. About a try whose answer was lost they say nothing.
+            if attempt > 1, [.clock, .late, .notPossible].contains(result) { result = .noAnswer }
             guard result == .noAnswer, attempt < Self.tries else { break }
             try? await Task.sleep(for: pause)
         }
+        answered = now()
         // Meanwhile a reading may have brought another question. This word is not about that one.
         guard self.question?.hash == hash, self.agent == agent, phase == .sending(n) else { return true }
         switch result {
@@ -94,9 +105,6 @@ public final class Answering: ObservableObject {
         return true
     }
 
-    /// After a "no" that sent nothing the person may try again.
-    private var isFree: Bool {
-        if case .failed(let why) = phase { return why == .clock }
-        return false
-    }
+    /// After a "no" that sent nothing, to a question that still stands there, the person may try again.
+    public var isFree: Bool { phase == .failed(.clock) || phase == .failed(.late) }
 }

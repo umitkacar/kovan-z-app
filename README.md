@@ -84,7 +84,7 @@ You read the hive in one look, as a bee reads a dance.
 ## Yours alone
 
 - **Nobody in between.** The phone talks to your own computer, over your Wi-Fi or Tailscale. No account, no server of ours, no tracking. [Privacy](docs/privacy.md)
-- **Nobody pairs without you.** A code works once, for five minutes. The computer asks you before a phone may read and type.
+- **Nobody pairs without you.** A code works once, for five minutes. The computer asks you before a phone may read and type. Another computer of yours can [bring a phone there](docs/start.md#a-second-computer-without-a-code) only if you have written its name into a file yourself, and the phone asks for your face or passcode.
 - **Lost your phone?** One command cuts it off.
 
 ## Good to know
@@ -98,7 +98,7 @@ You read the hive in one look, as a bee reads a dance.
 |---|---|
 | [Start](docs/start.md) | [Build and change the app](docs/develop.md) |
 | [Troubleshooting](docs/troubleshooting.md) | [Contract 1](docs/contract.md) and [contract 2](docs/contract-v2.md) between phone and computer |
-| [Keep the server running](docs/run-on-mac.md) | [Server API](docs/server-api.md) |
+| Keep the server running [on a Mac](docs/run-on-mac.md), [on Linux](docs/run-on-linux.md) | [Server API](docs/server-api.md) |
 | [How pairing works](docs/pairing.md) | [What moves from the terminal to the phone](docs/parity.md) |
 
 License: Apache-2.0, like KOVAN.

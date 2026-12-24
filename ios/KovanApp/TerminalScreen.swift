@@ -19,8 +19,10 @@ struct TerminalScreen: View {
 
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.verticalSizeClass) private var height
+    @Environment(\.isBesideTheHive) private var isBesideTheHive
     @AppStorage("terminal.letters") private var letters = 12.0
     @State private var live: LiveTerminal?
+    @State private var address: WebAddress?
     /// The last reading did not have her, and nobody else said that she ended.
     @State private var wasMissing = false
 
@@ -28,7 +30,9 @@ struct TerminalScreen: View {
         VStack(spacing: 0) {
             if let live {
                 TerminalCanvas(live, letters: $letters, showsAllColumns: isOnItsSide,
-                               copyTitle: String(localized: "Copy", comment: "Button over marked text in the terminal"), ink: Ink.text, paper: Ink.paper, cursor: Ink.cursor)
+                               name: String(localized: "The picture of the terminal"),
+                               copyTitle: String(localized: "Copy", comment: "Button over marked text in the terminal"),
+                               openAddress: { address = $0 }, ink: Ink.text, paper: Ink.paper, cursor: Ink.cursor)
                     // The first letter does not touch the edge of the glass.
                     .padding(.horizontal, isOnItsSide ? 0 : 8)
                     .padding(.top, 4)
@@ -44,7 +48,8 @@ struct TerminalScreen: View {
             }
         }
         .background(Ink.paper)
-        .toolbar(.hidden, for: .tabBar)
+        .opens($address)
+        .toolbar(isBesideTheHive ? .automatic : .hidden, for: .tabBar)
         .onChange(of: reach, initial: true) { _, now in take(now) }
         .onChange(of: live?.isShell) { _, now in if now == true { isShell.wrappedValue = true } }
         .onChange(of: live?.phase) { _, phase in if phase == .ended(.refused(.oldCore)) { isTooOld() } }
@@ -122,10 +127,9 @@ private struct TerminalNotice: View {
                 if live.phase == .opening || live.isTryingAgain || live.isWaiting { ProgressView().tint(Ink.cursor) }
                 text.font(.footnote.weight(.semibold))
                 if live.canOpenAgain, !live.isTryingAgain {
-                    Button("Open again", action: again)
+                    Button(action: again) { Text("Open again").fingertip() }
                         .font(.footnote.weight(.bold))
                         .foregroundStyle(Ink.cursor)
-                        .frame(minHeight: 44)
                 }
                 if live.droppedKeys || live.fitRefusal != nil, !live.isWaiting, live.phase == .live {
                     Button("OK") {
@@ -190,6 +194,7 @@ private struct FitButton: View {
         }
         .padding(4)
         .accessibilityLabel(live.isFitted ? Text("Give her window its old size back") : Text("Fit to phone"))
+        .whenLeft { asks = false }
         .confirmationDialog("Fit her window to this phone?", isPresented: $asks, titleVisibility: .visible) {
             Button("Fit to phone") {
                 isExplained = true

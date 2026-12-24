@@ -17,6 +17,7 @@ import stat
 import time
 from pathlib import Path
 
+INTRODUCED_TTL_MS = 90 * 1000   # nobody presses a key for it, so it lives for a moment only
 PAIRING_TTL_MS = 5 * 60 * 1000
 MAX_BAD_CODES = 5
 DEVICE_NAME_MAX = 64
@@ -96,17 +97,19 @@ class Store:
     def make_code() -> str:
         return b64url(secrets.token_bytes(32))
 
-    def new_code(self, code: str | None = None) -> tuple[str, int]:
+    def new_code(self, code: str | None = None, by: dict | None = None) -> tuple[str, int]:
         """Store a one-time pairing code (a new one, or `code` from make_code) and return it with its expiry (epoch
         ms). Expired codes are dropped. `pair` makes the code first, so a Ctrl-C at any later moment knows what to
-        close."""
+        close. `by`: another computer has asked for it, and no person is asked here; one such code lives for each of them."""
         code = code or self.make_code()
         with self._locked():
             data = self._read()
             now = self.clock()
             data["codes"] = [c for c in data["codes"] if c["expires_ms"] > now]
-            expires = now + PAIRING_TTL_MS
-            data["codes"].append({"digest": digest(code), "expires_ms": expires})
+            expires = now + (INTRODUCED_TTL_MS if by else PAIRING_TTL_MS)
+            if by:
+                data["codes"] = [c for c in data["codes"] if c.get("by", {}).get("fingerprint") != by["fingerprint"] or c.get("state") == "used"]
+            data["codes"].append({"digest": digest(code), "expires_ms": expires, **({"by": by} if by else {})})
             data["bad_codes"] = 0
             self._write(data)
         return code, expires
@@ -127,10 +130,15 @@ class Store:
             data = self._read()
             now = self.clock()
             live = [c for c in data["codes"] if c["expires_ms"] > now]
+            fewer = len(live) < len(data["codes"])
             data["codes"] = live
             match = next((c for c in live if hmac.compare_digest(c["digest"], wanted)), None)
-            state = match.get("state", "open") if match else None
-            if match is None or (state == "open") != (claim is None) or (
+            if match is None:   # 256 random bits are not guessed. If this cancelled anything, a stranger could stop every pairing
+                if fewer:       # nor does a stranger make this computer write as often as they like
+                    self._write(data)
+                return None
+            state = match.get("state", "open")
+            if (state == "open") != (claim is None) or (
                     state != "open" and match.get("version", 1) != version) or (
                     state != "open" and not (isinstance(claim, str) and len(claim) <= 128
                                              and hmac.compare_digest(match["claim_digest"], digest(claim)))):
@@ -139,12 +147,14 @@ class Store:
                     data["codes"] = [c for c in data["codes"] if c.get("state") == "used"]
                 self._write(data)
                 return None
+            if state == "open" and match.get("by") and version != 2:
+                return None   # who only watches has no key of its own, and is introduced by nobody
             if state == "open":
                 new_claim = b64url(secrets.token_bytes(32))
                 # Shown on the phone and at the computer: the person checks that the phone in their hand is the
                 # one asking, not another device that saw the same QR.
                 confirm = f"{secrets.randbelow(1_000_000):06d}"
-                match.update(state="claimed", claim_digest=digest(new_claim), device_name=clean_name(device_name),
+                match.update(state="confirmed" if match.get("by") else "claimed", claim_digest=digest(new_claim), device_name=clean_name(device_name),
                              confirm_code=confirm, version=version, key=key)
                 self._write(data)
                 return {"status": "waiting", "claim": new_claim, "confirm_code": confirm}
@@ -158,7 +168,7 @@ class Store:
                 return None
             token = b64url(secrets.token_bytes(32)) if version == 1 else None
             device = {"id": secrets.token_hex(8), "name": match["device_name"], "token_digest": token and digest(token),
-                      "key": match.get("key"), "paired_ms": now, "last_seen_ms": None}
+                      "key": match.get("key"), "paired_ms": now, "last_seen_ms": None, **({"by": match["by"]} if match.get("by") else {})}
             data["devices"].append(device)
             match.update(state="used", device_id=device["id"])
             self._write(data)
@@ -234,7 +244,8 @@ class Store:
                     return
 
     def devices(self) -> list[dict]:
-        return [{k: d[k] for k in ("id", "name", "paired_ms", "last_seen_ms")} for d in self._read()["devices"]]
+        return [{**{k: d[k] for k in ("id", "name", "paired_ms", "last_seen_ms")}, **({"introduced_by": d["by"]} if d.get("by") else {})}
+                for d in self._read()["devices"]]
 
     def revoke(self, device_id: str) -> bool:
         with self._locked():

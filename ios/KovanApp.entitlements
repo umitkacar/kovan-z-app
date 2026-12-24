@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Without alerts: Apple gives that right to paid teams only, and whoever builds this app for their own phone may have none.
+	     The store's package takes KovanApp-Store.entitlements (scripts/archive-ios.sh). -->
+	<key>keychain-access-groups</key>
+	<array>
+		<!-- First the app's own: whatever names no group is written there, as before, and the extension cannot read it. -->
+		<string>$(AppIdentifierPrefix)$(KOVAN_APP_ID)</string>
+		<string>$(AppIdentifierPrefix)$(KOVAN_APP_ID).alerts</string>
+	</array>
+</dict>
+</plist>

@@ -97,7 +97,7 @@ class Doors:
         self.is_here, self.lan, self.network = is_here, lan, network
         self.looks = 0
         self.lock = threading.Lock()
-        handler.addresses = self.addresses
+        handler.addresses, handler.ways = self.addresses, self.ways
 
     def open(self) -> bool:
         """Opens what is here now. False: nothing is. A port that another program holds is an error of its own."""
@@ -109,6 +109,15 @@ class Doors:
     def addresses(self) -> list[dict]:
         """Where a phone finds this computer now. The loopback is for tests and for nobody else."""
         return [{"host": host, "port": self.port} for host in self.hosts() if not host.startswith("127.")]
+
+    def ways(self) -> dict[str, str]:
+        """For the check: `ok` while an address of this kind is open, `off` while the one that was named is not. No word: not served."""
+        found = {}
+        for door in list(self.doors):
+            if not door.host.startswith("127."):
+                way = "wifi" if is_home(door.host) else "tailscale"
+                found[way] = "ok" if door.server or found.get(way) == "ok" else "off"
+        return found
 
     def hosts(self) -> list[str]:
         return [door.host for door in list(self.doors) if door.server]

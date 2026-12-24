@@ -1,0 +1,45 @@
+{
+ "about": "A file that the agent gave: the bytes themselves, of the copy that was made when she gave it. given of the talk names it.",
+ "forget": {
+  "reply": {
+   "body": {
+    "result": "forgotten",
+    "version": 2
+   },
+   "status": 200
+  },
+  "request": {
+   "body": {
+    "id": "9d3c1f0a7b5e4d2c8a6f1e0b3c5d7f92"
+   },
+   "method": "POST",
+   "path": "/v2/given/forget"
+  }
+ },
+ "gone": {
+  "body": {
+   "error": "no_file",
+   "version": 2
+  },
+  "status": 404
+ },
+ "reply": {
+  "headers": {
+   "Cache-Control": "no-store",
+   "Content-Length": "184320",
+   "Content-Type": "application/pdf"
+  },
+  "status": 200
+ },
+ "request": {
+  "method": "GET",
+  "path": "/v2/given",
+  "query": "id=9d3c1f0a7b5e4d2c8a6f1e0b3c5d7f92"
+ },
+ "types": {
+  "jpeg": "image/jpeg",
+  "pdf": "application/pdf",
+  "png": "image/png",
+  "text": "text/plain; charset=utf-8"
+ }
+}

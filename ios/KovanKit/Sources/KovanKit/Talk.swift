@@ -38,6 +38,11 @@ public struct TalkItem: Identifiable, Equatable, Sendable, Decodable {
         init(from decoder: Decoder) throws { file = try? File(from: decoder) }
     }
 
+    /// One entry that this app cannot read hides neither the others nor the words.
+    static func files<Key>(_ c: KeyedDecodingContainer<Key>, _ key: Key) -> [File] {
+        ((try? c.decodeIfPresent([Odd].self, forKey: key)) ?? []).compactMap(\.file)
+    }
+
     public init(id: String, at: Date, who: Who, body: Body, said: UUID? = nil) {
         files = []
         self.id = id
@@ -65,8 +70,7 @@ public struct TalkItem: Identifiable, Equatable, Sendable, Decodable {
             body = .other
         }
         said = (try? c.decodeIfPresent(String.self, forKey: .said)).flatMap { UUID(uuidString: $0) }
-        // One entry that this app cannot read hides neither the others nor the words.
-        files = ((try? c.decodeIfPresent([Odd].self, forKey: .files)) ?? []).compactMap(\.file)
+        files = Self.files(c, .files)
     }
 }
 
@@ -113,16 +117,18 @@ public struct TalkPage: Equatable, Sendable, Decodable {
     public let more: Bool
     /// What she is doing now, new at every reading. It becomes an item when something else follows it.
     public let doing: TalkWork?
+    /// The files that she has given in this talk, all that the computer still has. Nil: it does not know such files.
+    public let given: [GivenFile]?
 
-    public init(source: String, cursor: String, items: [TalkItem], more: Bool, doing: TalkWork? = nil) {
-        self.doing = doing
+    public init(source: String, cursor: String, items: [TalkItem], more: Bool, doing: TalkWork? = nil, given: [GivenFile]? = nil) {
+        (self.doing, self.given) = (doing, given)
         self.source = source
         self.cursor = cursor
         self.items = items
         self.more = more
     }
 
-    enum CodingKeys: String, CodingKey { case source, cursor, items, more, doing }
+    enum CodingKeys: String, CodingKey { case source, cursor, items, more, doing, given }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -131,6 +137,7 @@ public struct TalkPage: Equatable, Sendable, Decodable {
         items = try c.decode([TalkItem].self, forKey: .items)
         more = (try? c.decodeIfPresent(Bool.self, forKey: .more)) == true
         doing = try? c.decodeIfPresent(TalkWork.self, forKey: .doing)
+        given = GivenFile.list(c, .given)
     }
 }
 

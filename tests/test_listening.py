@@ -312,6 +312,28 @@ class Listens(test_ask.Asking):
         self.line.who.look = real
         self.assertEqual(self.ear.hear()[0], 200)
 
+    def test_a_kovan_that_falls_silent_while_a_call_waits(self):
+        """What was known before is not said as if it were heard now. A pause that is shorter ends no call."""
+        def silent():
+            raise KovanError("kovan: tmux client timed out")
+        turn, real = self.ear.hear()[1]["turn"], self.line.who.look
+        self.addCleanup(setattr, listening, "SILENT_S", listening.SILENT_S)
+        listening.HOLD_S, listening.SILENT_S = 3, 1.5
+        with contextlib.redirect_stderr(io.StringIO()):
+            call, got = self.later(turn=turn)
+            time.sleep(0.4)
+            self.line.who.look = silent
+            time.sleep(0.6)
+            self.line.who.look = real
+            call.join(20)
+            self.assertEqual(got[0][:2], (200, {"turn": turn, "waits": 0}))
+            listening.HOLD_S = 8
+            call, got = self.later(turn=turn)
+            time.sleep(0.4)
+            self.line.who.look = silent
+            call.join(20)
+        self.assertEqual(got[0][:2], (503, {"version": 2, "error": "busy", "why": "late"}))
+
     def test_what_the_person_sees_at_the_computer(self):
         self.assertIn(f"kovan-app revoke --listening {self.phone.id}", self.said)
         self.assertIn("My iPhone", self.said)

@@ -23,15 +23,19 @@ import java.util.UUID
  * The keys of this phone, one for each computer it is paired with, in the phone's own key store. The secret half never
  * leaves it, not even into this app. What the app keeps is a name, and without this phone the name opens nothing.
  *
- * No key signs on a locked phone. The key store sees to that, and this app asks the [phone] itself before each signature.
+ * No key that acts signs on a locked phone. The key store sees to that, and this app asks the [phone] itself before each signature.
+ * The keys of [listening] do sign there. They are others, with another beginning of their name, and for them there is no [phone] to ask.
  */
-class PhoneKeys(private val phone: Phone, private val android: Int = Build.VERSION.SDK_INT) : Keys {
+class PhoneKeys private constructor(private val phone: Phone?, private val android: Int, private val purpose: Purpose) : Keys {
+    constructor(phone: Phone, android: Int = Build.VERSION.SDK_INT) : this(phone, android, Purpose.ACTS)
+
+    private val prefix = if (purpose == Purpose.ACTS) PREFIX else LISTENS
     private val store: KeyStore get() = KeyStore.getInstance(STORE).apply { load(null) }
 
     /** Makes a new key and gives its name. */
     override fun make(): String {
-        if (needsScreenLock() && !phone.hasScreenLock) throw NoSignature(NoSignature.Why.NO_SCREEN_LOCK)
-        val name = PREFIX + UUID.randomUUID()
+        if (phone != null && needsScreenLock() && !phone.hasScreenLock) throw NoSignature(NoSignature.Why.NO_SCREEN_LOCK)
+        val name = prefix + UUID.randomUUID()
         try { generate(name) } catch (e: GeneralSecurityException) { throw NoSignature(NoSignature.Why.FAILED, e) }
         catch (e: ProviderException) { throw NoSignature(NoSignature.Why.FAILED, e) }
         return name
@@ -39,7 +43,7 @@ class PhoneKeys(private val phone: Phone, private val android: Int = Build.VERSI
 
     private fun generate(name: String) {
         KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, STORE).run {
-            initialize(spec(name))
+            initialize(spec(name, purpose))
             generateKeyPair()
         }
     }
@@ -57,7 +61,7 @@ class PhoneKeys(private val phone: Phone, private val android: Int = Build.VERSI
         return object : PhoneKey {
             override val publicKey = uncompressed(open.w)
             override fun sign(text: ByteArray): ByteArray {
-                if (phone.isLocked || !phone.isInFront) throw NoSignature(NoSignature.Why.AWAY)
+                if (phone != null && (phone.isLocked || !phone.isInFront)) throw NoSignature(NoSignature.Why.AWAY)
                 return reading(name) {
                     Signature.getInstance("SHA256withECDSA").run {
                         initSign(secret)
@@ -94,25 +98,29 @@ class PhoneKeys(private val phone: Phone, private val android: Int = Build.VERSI
 
     /** Android 12 to 14 lose the key with the screen lock and say "locked" first. No PIN is left to release it. */
     private fun lasting(why: NoSignature.Why) =
-        if (why == NoSignature.Why.NOT_RELEASED && needsScreenLock() && !phone.hasScreenLock) NoSignature.Why.LOST else why
+        if (why == NoSignature.Why.NOT_RELEASED && needsScreenLock() && phone?.hasScreenLock == false) NoSignature.Why.LOST else why
 
     /** For good. A key that is not there is as good as forgotten. */
     override fun forget(name: String) = store.run { if (containsAlias(name)) deleteEntry(name) }
 
     /** Forgets what no pairing names: a pairing that was broken off leaves its key behind. */
-    override fun forgetAllBut(names: Set<String>) = store.aliases().toList().filter { it.startsWith(PREFIX) && it !in names }.forEach(::forget)
+    override fun forgetAllBut(names: Set<String>) = store.aliases().toList().filter { it.startsWith(prefix) && it !in names }.forEach(::forget)
 
     internal companion object {
         private const val STORE = "AndroidKeyStore"
         private const val PREFIX = "computer-"
+        private const val LISTENS = "listens-"
         /** No pairing: it signs nothing, and there is never more than this one. */
         private const val TRIAL = "trial"
 
-        /** It does nothing but sign, and only while the phone is unlocked, on every Android. */
-        fun spec(name: String): KeyGenParameterSpec = KeyGenParameterSpec.Builder(name, KeyProperties.PURPOSE_SIGN)
+        /** The keys that can only listen. They sign on a locked phone; before the first unlocking after a start nobody can read their names. */
+        fun listening(android: Int = Build.VERSION.SDK_INT) = PhoneKeys(null, android, Purpose.LISTENS)
+
+        /** It does nothing but sign. One that acts does it only while the phone is unlocked, on every Android. */
+        fun spec(name: String, purpose: Purpose = Purpose.ACTS): KeyGenParameterSpec = KeyGenParameterSpec.Builder(name, KeyProperties.PURPOSE_SIGN)
             .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
             .setDigests(KeyProperties.DIGEST_SHA256)
-            .setUnlockedDeviceRequired(true)
+            .setUnlockedDeviceRequired(purpose == Purpose.ACTS)
             .build()
 
         /** Android 12 to 14 cannot make such a key on a phone without a screen lock. */

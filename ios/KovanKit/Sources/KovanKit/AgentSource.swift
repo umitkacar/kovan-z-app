@@ -21,6 +21,9 @@ public protocol AgentSource: Sendable {
     func say(_ text: String, to agent: AgentID, id: UUID) async -> SayResult
     /// The same with files that this computer has already.
     func say(_ text: String, to agent: AgentID, id: UUID, files: [UUID]) async -> SayResult
+    /// The same, also in the middle of her work: she stops what she says and reads it, and a command goes on behind her. Only where
+    /// `AgentReach.takesNow` says so.
+    func sayNow(_ text: String, to agent: AgentID, id: UUID, files: [UUID]) async -> SayResult
 
     /// What stood in her terminal. Nil: this computer does not hand it out.
     func oldLines(of agent: AgentID) async throws -> OldLines?
@@ -109,6 +112,7 @@ extension AgentSource {
     public func say(_ text: String, to agent: AgentID, id: UUID, files: [UUID]) async -> SayResult {
         files.isEmpty ? await say(text, to: agent, id: id) : .noFile
     }
+    public func sayNow(_ text: String, to agent: AgentID, id: UUID, files: [UUID]) async -> SayResult { await say(text, to: agent, id: id, files: files) }
     public func commands(of agent: AgentID) async throws -> [HerCommand]? { nil }
     public func oldLines(of agent: AgentID) async throws -> OldLines? { nil }
     public func fileLimits() async throws -> FileLimits? { nil }

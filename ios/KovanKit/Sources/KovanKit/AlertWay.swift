@@ -35,17 +35,29 @@ public struct PassedOn: Equatable, Sendable, Identifiable, Decodable {
     public let id: String
     /// The computer whose alerts they are, and the phone that they wake.
     public let name: String, phone: String
+    /// The fingerprint of that computer. Two may have one name.
+    let computer: String?
     public let isMine: Bool
     public let usedAt: Date?
 
-    enum CodingKeys: String, CodingKey { case id, name, phone, mine, used_ms }
+    enum CodingKeys: String, CodingKey { case id, name, phone, mine, used_ms, computer = "for" }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
         name = Display.seen(try c.decode(String.self, forKey: .name))
         phone = Display.seen(try c.decode(String.self, forKey: .phone))
+        computer = (try? c.decode(String.self, forKey: .computer)).flatMap { Fingerprint.isValid($0) ? $0 : nil }
         isMine = try c.decode(Bool.self, forKey: .mine)
         usedAt = try c.decodeIfPresent(Double.self, forKey: .used_ms).map { Date(timeIntervalSince1970: $0 / 1000) }
     }
+
+    /// The beginning of its fingerprint, when another computer in the list has the same name: else nobody could tell whose alerts end.
+    public func sign(among all: [PassedOn]) -> String? {
+        guard let computer, all.contains(where: { $0.name == name && $0.computer != computer }) else { return nil }
+        return Fingerprint.beginning(computer)
+    }
+
+    /// Its name for a question or a voice, with the sign where it needs one.
+    public func called(among all: [PassedOn]) -> String { sign(among: all).map { "\(name) (\($0))" } ?? name }
 }

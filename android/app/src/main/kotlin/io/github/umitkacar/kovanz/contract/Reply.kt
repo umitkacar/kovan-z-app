@@ -9,8 +9,8 @@ data class Refusal(val kind: Kind, val why: Why? = null, val by: By? = null, val
     enum class Kind(val status: Int) {
         BAD_REQUEST(400), BAD_TEXT(400), BAD_FILE(400), UNAUTHORIZED(401), CLOCK(401), REPEATED(401), PAIRING_REFUSED(403), NOT_FOUND(404),
         AGENT_ENDED(409), CHANGED(409), NO_TALK(409), NOT_READY(409), QUESTION_CHANGED(409), REFUSED(409),
-        NO_PROJECT(409), TOO_MANY(409), BEGUN(409), OPEN(409), NO_FILE(409), NOT_INTRODUCED(409), NO_CLAUDE(409),
-        TOO_LONG(413), NO_ROOM(507),
+        NO_PROJECT(409), NO_REPOSITORY(409), NO_CHANGE(409), TOO_SLOW(409), TOO_MANY(409), BEGUN(409), OPEN(409), NO_FILE(409), NOT_INTRODUCED(409), NO_CLAUDE(409),
+        TOO_LONG(413), TOO_OFTEN(429), NO_ROOM(507),
         KOVAN_FAILED(502), BUSY(503), UNKNOWN(0),
     }
 
@@ -42,6 +42,9 @@ class Reply private constructor(val status: Int, val body: JSONObject, val refus
 
     /** True: she has ended. False: she was asked to end and still runs. */
     val isClosed: Boolean get() = good().needText("result") == "closed"
+
+    /** Whether this phone may listen from now on. */
+    val listens: Boolean get() = good().opt("listens") as? Boolean ?: throw NotTheContract("listens")
 
     /** A task is gone from the computer's list, taken back or deleted; or a file is. */
     val isRemoved: Boolean get() = good().needText("result") in setOf("dropped", "forgotten")

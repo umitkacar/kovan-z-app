@@ -1,5 +1,7 @@
 # Build and change the app
 
+[Türkçe](tr/develop.md)
+
 | Folder | What |
 |---|---|
 | `server/` | `kovan-app serve` and `kovan-app pair`: a small HTTPS server on the computer where KOVAN runs. Python 3.11 or later, no packages to install. It runs KOVAN and its terminal core with fixed arguments and serves the answers to paired phones. |

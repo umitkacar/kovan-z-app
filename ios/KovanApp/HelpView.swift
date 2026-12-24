@@ -31,6 +31,7 @@ struct HelpView: View {
                         if topic == .pairing { LocalNetworkButton() }
                     } label: {
                         Label { title(topic).font(.headline) } icon: { Image(systemName: symbol(topic)).foregroundStyle(Theme.color(.honey)) }
+                            .modifier(RoomForWords())
                             .foregroundStyle(Theme.textPrimary)
                             .padding(.vertical, 6)
                     }

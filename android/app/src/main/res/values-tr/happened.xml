@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The page "What happened", out of the iPhone app's catalog (android/tools/texts.py page HappenedView). -->
+<resources>
+    <string name="what_happened">Neler oldu</string>
+    <string name="the_kovan_app_on_the_computer">Bilgisayardaki kovan-app bu sayfadan eski. Orada güncelleyin.</string>
+    <string name="the_computer_did_not_look_the">Bilgisayar her an bakamadı. Eksik bir şey olabilir.</string>
+    <string name="nothing_has_happened_since_then">O zamandan beri bir şey olmadı.</string>
+    <string name="only_claude_code_tells_this_so">Bunu şimdilik yalnızca Claude Code bildiriyor.</string>
+    <string name="older_ones_are_left_out">Daha eskileri gösterilmiyor.</string>
+    <string name="the_end_of_a_turn_does">Çalışmanın sona ermesi, işin iyi ya da tam olduğu anlamına gelmez.</string>
+    <string name="since_you_last_looked">Son baktığınızdan beri</string>
+    <string name="the_last_24_hours">Son 24 saat</string>
+    <string name="from">Başlangıç: %s</string>
+    <string name="began">Başladı: %s</string>
+    <string name="closed">Kapandı: %s</string>
+    <string name="her_turn_ended_once">Çalışması bir kez sona erdi: %s</string>
+    <string name="her_turn_ended_times_last">Çalışması %1$d kez sona erdi. Sonuncusu: %2$s</string>
+    <string name="she_asked_once">Bir kez soru sordu: %s</string>
+    <string name="she_asked_times_last">%1$d kez soru sordu. Sonuncusu: %2$s</string>
+</resources>

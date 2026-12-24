@@ -121,6 +121,8 @@
         <item quantity="other">%d other steps</item>
     </plurals>
     <string name="steps_failed">%d failed</string>
+    <string name="steps_denied">%d denied, not run</string>
+    <string name="step_denied">Denied, not run</string>
     <string name="at_work">At work</string>
     <string name="she_is_thinking">She is thinking</string>
     <string name="copy">Copy</string>

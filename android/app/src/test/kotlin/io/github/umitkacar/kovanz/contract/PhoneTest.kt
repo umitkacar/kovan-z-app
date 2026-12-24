@@ -41,6 +41,7 @@ class PhoneTest {
 
     @Test fun everyAndroidAsksForAnUnlockedPhone() {
         assertTrue(PhoneKeys.spec("a").isUnlockedDeviceRequired)
+        assertFalse("the one that can only listen", PhoneKeys.spec("a", Purpose.LISTENS).isUnlockedDeviceRequired)
         assertEquals(listOf(31, 32, 33, 34), (29..37).filter { PhoneKeys.needsScreenLock(it) })
     }
 

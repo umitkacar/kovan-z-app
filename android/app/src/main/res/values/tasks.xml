@@ -26,6 +26,7 @@
     <string name="it_waited_for_a_day_so">It waited for a day, so nobody began it. Give it anew if you still want it.</string>
     <string name="nobody_knows_whether_she_got_it">Nobody knows whether she got it. Look at the computer before you give it anew.</string>
     <string name="the_computer_did_not_allow_it">The computer did not allow it any more when its turn came.</string>
+    <string name="a_file_of_this_task_is">A file of this task is not on the computer any more. Give the task anew.</string>
     <string name="look_at_the_computer_this_phone">Look at the computer: this phone does not know the reason.</string>
     <string name="take_it_back">Take it back</string>
     <string name="delete">Delete</string>
@@ -46,6 +47,7 @@
     <string name="give_the_task">Give the task</string>
     <string name="the_computer_did_not_answer_sending">The computer did not answer. Sending again is safe: it is one task only.</string>
     <string name="this_folder_is_not_there_any">This folder is not there any more.</string>
+    <string name="nothing_was_started_a_file_is">Nothing was started. A file is not on the computer any more.</string>
     <string name="the_computer_cannot_take_this_text">The computer cannot take this text.</string>
     <string name="too_many_tasks_are_open_take">Too many tasks are open. Take some back, or wait until some are finished.</string>
 </resources>

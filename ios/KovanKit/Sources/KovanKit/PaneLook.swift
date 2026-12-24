@@ -16,11 +16,12 @@ public struct PaneLook: Equatable, Sendable {
     public let bee: Bee
     public let unseen: Bool
 
-    public init(state: PaneState, attention: Bool) {
+    public init(state: PaneState, attention: Bool, background: Bool = false) {
         switch state {
         case .working: (word, tone, bee) = ("working", .honey, .busy)
         case .blocked: (word, tone, bee) = ("needs you", .coral, .calling)
         case .done: (word, tone, bee) = ("done", .leaf, .landed)
+        case .idle where background: (word, tone, bee) = ("background", .wax, .resting)   // a program that she started runs on
         case .idle: (word, tone, bee) = ("standby", .wax, .resting)
         case .down: (word, tone, bee) = ("down", .dim, .none)
         case .unknown: (word, tone, bee) = ("unknown", .gray, .none)
@@ -33,7 +34,15 @@ public struct PaneLook: Equatable, Sendable {
 }
 
 public extension Pane {
-    var look: PaneLook { PaneLook(state: state, attention: attention) }
+    var look: PaneLook { PaneLook(state: needsPerson ? .blocked : state, attention: attention, background: background) }
+
+    /// Nothing goes on here before the person answers. KOVAN says so when it has read it from her screen (`blocked`). A question that her
+    /// hook has brought stands there all the same: seconds before KOVAN sees it, and also when an agent asks out of a command of hers
+    /// and is at work for KOVAN the whole time. The hive, the queen, the comb and the Inbox ask this one place.
+    var needsPerson: Bool { state == .blocked || reach?.asks == true }
+
+    /// A program that she started runs on, and ends with her. Her own note says it, or KOVAN alone, when it reads it from her screen.
+    var leavesAProgram: Bool { background || reach?.background == true }
 
     /// What this pane is called by itself, whatever the other panes are called.
     ///

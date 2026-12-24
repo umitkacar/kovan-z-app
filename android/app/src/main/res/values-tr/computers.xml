@@ -19,4 +19,8 @@
     <string name="new_computer_beside">Bu yeni bir bilgisayar. Ötekilerin eşleştirmesi kalır.</string>
     <string name="known_computer_anew">Bu bilgisayar zaten eşleştirilmiş. Eşleştirmesi yenilenir; göndermedikleriniz kalır.</string>
     <string name="known_name_new_certificate">Bu adı taşıyan bir bilgisayar başka bir sertifika gösteriyor. Onu yeniden kurduysanız yeniden eşleştirin; eski kayıt siz kaldırana kadar durur.</string>
+    <string name="same_project">Aynı proje %s bilgisayarında da açık.</string>
+    <string name="same_project_on_branch">Aynı proje %1$s bilgisayarında da açık, dal: %2$s.</string>
+    <string name="same_project_same_branch">Aynı proje ve aynı dal %s bilgisayarında da açık.</string>
+    <string name="same_project_both_open">Aynı proje ve aynı dal %s bilgisayarında da açık. İkisinde de commit edilmemiş değişiklik var.</string>
 </resources>

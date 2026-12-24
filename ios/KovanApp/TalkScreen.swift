@@ -262,7 +262,7 @@ struct TalkScreen: View {
                 .transition(.opacity)
         }
         if let message = room.outgoing, let fate = room.fate {
-            OutgoingWords(text: message.text, files: message.files ?? [], fate: fate, takeBack: room.takeBack, openTerminal: openTerminal)
+            OutgoingWords(text: message.text, files: message.files ?? [], fate: fate, sendNow: room.canSendNow ? { Task { await room.sendNow() } } : nil, takeBack: room.takeBack, openTerminal: openTerminal)
         }
         if room.gate == .question {
             if let question = onCard {

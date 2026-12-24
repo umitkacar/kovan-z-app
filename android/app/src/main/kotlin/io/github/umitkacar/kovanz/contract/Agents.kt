@@ -61,6 +61,8 @@ data class Reach(
     val runsBehind: Boolean = false,
     /** Where she works. */
     val folder: String? = null,
+    /** Null: the computer cannot tell, or is an older one. */
+    val project: ProjectWord? = null,
 ) {
     /** Keys can go to her terminal. A message needs more: see [asks]. */
     val canType: Boolean get() = refusal == null && agent != null
@@ -77,7 +79,29 @@ data class Reach(
         reach.text("turn")?.takeIf { it.isNotEmpty() },
         reach.text("pin")?.takeIf { it.isNotEmpty() },
         reach.isTrue("closes"), reach.text("moment")?.takeIf { it.isNotEmpty() }, reach.isTrue("background"), reach.text("folder")?.takeIf { it.isNotEmpty() },
+        (reach.present("project") as? JSONObject)?.let { ProjectWord.of(it) },
     )
+}
+
+/**
+ * In which project an agent works, as the computer says it: a word made out of the address of its remote, which leads nobody back to
+ * the address. Two computers with the same word have the same project.
+ */
+data class ProjectWord(
+    val same: String,
+    /** Null: none is checked out. */
+    val branch: String? = null,
+    /** Something is not committed. Null: the computer cannot tell. */
+    val isOpen: Boolean? = null,
+) {
+    companion object {
+        private val shape = Regex("[A-Za-z0-9_-]{22}")
+
+        /** Null: what stands there is no word of a project. Nothing is said then, and she herself is shown as always. */
+        internal fun of(project: JSONObject): ProjectWord? = project.text("same")?.takeIf(shape::matches)?.let { same ->
+            ProjectWord(same, TalkText.cleanLine(project.text("branch")).takeIf { it.isNotBlank() }, project.opt("open") as? Boolean)
+        }
+    }
 }
 
 /** A question an agent asks. An answer names its [hash], so it can never reach another question. */
@@ -93,6 +117,8 @@ data class Question(
     /** False: only the terminal can answer. */
     val isAnswerable: Boolean,
     val choices: List<Choice>,
+    /** Words of the command that read as something else than they are. They are named and forbid nothing. */
+    val lookAlikes: LookAlikes = LookAlikes.NONE,
 ) {
     data class Choice(val n: Int, val label: String, val role: Role)
 
@@ -106,5 +132,6 @@ data class Question(
         question.present("command") != null && question.opt("command_altered") != false,
         question.isTrue("answerable"),
         question.needList("choices").map { Choice(it.needNumber("n").also { n -> if (n !in 1..99) throw NotTheContract("n") }.toInt(), it.needText("label"), word<Role>(it.needText("role")) ?: Role.OTHER) },
+        LookAlikes.of(question),
     )
 }

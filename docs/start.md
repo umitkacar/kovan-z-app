@@ -103,6 +103,15 @@ This prints a few lines and changes nothing. Put them into `~/.claude/settings.j
 
 Without this setting you answer in the terminal, also from the phone.
 
+## Write to an agent that is working
+
+Write as ever. While she works, your message stands in the talk with **Goes when she is ready**, and it goes by itself when she has finished. It waits on your phone and not on the computer, so keep this talk open until then. If you leave the talk before, nothing is lost: the words lie in the text field when you come back, and you send them again.
+
+- **Take back** puts the words into the text field.
+- **Send now** does not wait. She breaks off her sentence and reads your message; a command that runs goes on in the background. You see this button with Claude Code, when the computer knows its version.
+
+While an agent asks you something, no message goes to her. Answer her first.
+
 ## Speak a message
 
 In the talk, tap the microphone beside the field and speak. The words come into the field while you speak; tap again to end, read them, and send them yourself. The phone understands them on its own, in the language of the app. It needs dictation switched on for that language: Settings of the phone, General, Keyboard. [What becomes of your voice](privacy.md)

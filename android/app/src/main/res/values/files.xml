@@ -3,6 +3,7 @@
     <string name="file_send_again">Send %s again</string>
     <string name="file_remove">Remove %s</string>
     <string name="file_the_agent_reads_it">The agent reads this file. Send only files whose origin you know.</string>
+    <string name="file_the_phone_reads_it">The phone is reading it</string>
     <string name="file_on_its_way">On its way to the computer</string>
     <string name="file_on_the_computer">On the computer</string>
     <string name="file_too_large">This file is too large.</string>
@@ -14,6 +15,7 @@
     <string name="file_not_whole">The file did not arrive whole. Try again.</string>
     <string name="file_has_place">The photo still held its place, so it was not sent.</string>
     <string name="file_not_taken">The computer did not take it.</string>
+    <string name="remove_it_and_add_it_again">Remove it and add it again.</string>
     <string name="file_photo">Photo</string>
     <string name="file_pdf">PDF</string>
     <string name="file_text">Text file</string>
@@ -21,7 +23,26 @@
     <string name="file_cannot_be_read">This file cannot be read</string>
     <string name="file_may_be_too_large">It may be too large, or not on the phone yet.</string>
     <plurals name="files_left_out">
-        <item quantity="one">%1$d file was left out. At most %2$d go with one message.</item>
-        <item quantity="other">%1$d files were left out. At most %2$d go with one message.</item>
+        <item quantity="one">%1$d file was left out. At most %2$d can go at once.</item>
+        <item quantity="other">%1$d files were left out. At most %2$d can go at once.</item>
     </plurals>
+    <plurals name="files_not_taken_yet">
+        <item quantity="one">%d file was left out. This computer takes none here yet.</item>
+        <item quantity="other">%d files were left out. This computer takes none here yet.</item>
+    </plurals>
+    <plurals name="files_not_arrived">
+        <item quantity="one">%d file had not arrived when the app was closed. Add it again.</item>
+        <item quantity="other">%d files had not arrived when the app was closed. Add them again.</item>
+    </plurals>
+    <string name="given_take_out">Take it out of the talk</string>
+    <string name="given_take_out_asks">Take this file out of the talk?</string>
+    <string name="given_copy_goes">The copy on the computer goes. Her own file stays.</string>
+    <string name="given_loading">Loading…</string>
+    <string name="given_tap_to_open">Tap to open</string>
+    <string name="given_gone">This file is not on the computer any more.</string>
+    <string name="given_not_opened">This file could not be opened.</string>
+    <string name="given_not_shared">This file could not be shared.</string>
+    <string name="given_page_of">Page %1$d of %2$d</string>
+    <string name="given_first_pages">The file has %2$d pages. The first %1$d are shown here. Share it to read all of it.</string>
+    <string name="share">Share</string>
 </resources>

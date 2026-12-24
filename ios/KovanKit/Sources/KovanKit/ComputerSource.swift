@@ -115,10 +115,20 @@ public struct ComputerSource: AgentSource {
 
     public func say(_ text: String, to agent: AgentID, id: UUID) async -> SayResult { await say(text, to: agent, id: id, files: []) }
 
-    public func say(_ text: String, to agent: AgentID, id: UUID, files: [UUID]) async -> SayResult {
-        guard let process = agent.process else { return .notReady(.unknown) }
+    public func say(_ text: String, to agent: AgentID, id: UUID, files: [UUID]) async -> SayResult { await say(text, to: agent, id: id, files: files, now: false) }
+
+    public func sayNow(_ text: String, to agent: AgentID, id: UUID, files: [UUID]) async -> SayResult { await say(text, to: agent, id: id, files: files, now: true) }
+
+    static func message(_ text: String, to agent: AgentID, process: String, id: UUID, files: [UUID], now: Bool) -> [String: Any] {
         var message: [String: Any] = ["id": id.uuidString, "pin": agent.pin, "process": process, "text": text]
         if !files.isEmpty { message["files"] = files.map(\.uuidString) }
+        if now { message["now"] = true }
+        return message
+    }
+
+    private func say(_ text: String, to agent: AgentID, id: UUID, files: [UUID], now: Bool) async -> SayResult {
+        guard let process = agent.process else { return .notReady(.unknown) }
+        let message = Self.message(text, to: agent, process: process, id: id, files: files, now: now)
         guard let body = try? JSONSerialization.data(withJSONObject: message, options: [.sortedKeys, .withoutEscapingSlashes]),
               let answer = await told("v2/say", body) else { return .noAnswer }
         return Self.result(answer)

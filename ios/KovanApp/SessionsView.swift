@@ -54,7 +54,7 @@ struct SessionsView: View {
             }
         }
         .sheet(isPresented: $begins, onDismiss: { if let newcomer { (target, self.newcomer) = (newcomer, nil) } }) {
-            if let source = model.source { NewAgentView(source: source) { newcomer = $0 } }
+            if let source = model.source { NewAgentView(source: source, drafts: model.beginnings) { newcomer = $0 } }
         }
         .navigationDestination(item: isBeside ? .constant(nil) : $target) { t in
             // A page belongs to one agent. Another target is another page, never the old terminal under a new name.

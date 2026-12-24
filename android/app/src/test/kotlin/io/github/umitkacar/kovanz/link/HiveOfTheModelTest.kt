@@ -12,12 +12,14 @@ import io.github.umitkacar.kovanz.contract.Pane
 import io.github.umitkacar.kovanz.contract.PhoneKey
 import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.contract.Session
+import io.github.umitkacar.kovanz.happened.HappenedRoom
 import io.github.umitkacar.kovanz.hive.HiveReading
 import io.github.umitkacar.kovanz.joy.Joy
 import io.github.umitkacar.kovanz.joy.OpeningRun
 import io.github.umitkacar.kovanz.settings.Chosen
 import io.github.umitkacar.kovanz.settings.SettingsStore
 import java.io.File
+import java.nio.file.Files
 import java.security.MessageDigest
 import java.security.cert.CertificateFactory
 import java.time.Duration
@@ -30,7 +32,9 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,17 +65,23 @@ class HiveOfTheModelTest {
         while (!isTrue() && System.nanoTime() < end) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)); Thread.sleep(5) }
         assertTrue(isTrue())
     }
+    /** It stands there and cannot be read. Renaming [aside] to [file] brings it back in one step: between two of them a reading would find no pairing at all. */
+    private fun cannotBeRead(file: File, aside: File) {
+        assertTrue(file.renameTo(aside))
+        Files.createSymbolicLink(file.toPath(), app.noBackupFilesDir.toPath())
+    }
+
     /** A phone whose pairing cannot be read yet must not look like one that has none. */
     @Test fun aPairingThatCannotBeReadYetIsWaitedFor() {
         val one = PairedComputer(listOf(Address("127.0.0.1", 1)), "ab".repeat(32), "0123456789abcdef", "home", keys.make())
         Computers(app).write(one)
         val file = File(app.noBackupFilesDir, "computers/${one.id}/computer.json")
         val aside = File(app.noBackupFilesDir, "aside")
-        assertTrue(file.renameTo(aside) && file.mkdir())
+        cannotBeRead(file, aside)
         val model = AppModel(app, keys)
         repeat(400) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)); Thread.sleep(10) }
         assertEquals("nothing is said yet", false to null, model.isKnown to model.computer)
-        assertTrue(file.delete() && aside.renameTo(file))
+        assertTrue(aside.renameTo(file))
         waitsUntil { model.isKnown }
         assertEquals(one.key, model.computer!!.key)
         assertEquals("and its key is there", setOf(one.key), keys.pairs.keys)
@@ -83,14 +93,14 @@ class HiveOfTheModelTest {
         val (first, second) = one(1) to one(2)
         val file = File(app.noBackupFilesDir, "computers/${second.id}/computer.json")
         val aside = File(app.noBackupFilesDir, "aside")
-        assertTrue(file.renameTo(aside) && file.mkdir())
+        cannotBeRead(file, aside)
         val model = AppModel(app, keys)
         waitsUntil { model.isKnown }
         assertEquals(first.id to listOf(first.id), model.computer!!.id to model.paired.map { it.id })
         assertTrue("it stands there still", Computers(app).store(second.id).isThere)
         assertEquals(setOf(first.key, second.key), keys.pairs.keys)
         val line = model.tasks
-        assertTrue(file.delete() && aside.renameTo(file))
+        assertTrue(aside.renameTo(file))
         waitsUntil { model.paired.size == 2 }
         assertEquals("nobody has to pair it anew", listOf(first.id, second.id), model.paired.map { it.id })
         assertEquals("it was open last, but the page does not change under the hand", first.id, model.computer!!.id)
@@ -130,6 +140,27 @@ class HiveOfTheModelTest {
         assertEquals("an old one is shown as old", inbox, model.reading.lost().inbox)
         model.hears(all, 4_000)
         assertNull("one that could not be read is no empty one", model.reading.inbox)
+    }
+
+    /** Her page over it, or a turn of the phone, is the same visit. Behind the closed door it asks nobody. */
+    @Test fun oneVisitLastsUntilThePageIsLeft() {
+        val model = model(hasDoor = true)
+        val visit = model.visit()
+        assertSame(visit, model.visit())
+        val scope = MainScope()
+        var ended = 0
+        scope.launch { visit.refresh(); ended += 1 }
+        waitsUntil { ended == 1 }
+        assertEquals("nothing is read behind the door", HappenedRoom.Phase.STARTING, visit.phase)
+        model.gate.remove()
+        scope.launch { visit.refresh(); ended += 1 }
+        waitsUntil { ended == 2 }
+        assertEquals("the door is open, and nobody answers at this address", HappenedRoom.Phase.OLD, visit.phase)
+        model.looked(visit)
+        assertSame(visit, model.visit())
+        model.leaves(visit)
+        assertNotSame("the next one begins behind it", visit, model.visit())
+        scope.cancel()
     }
 
     @Test fun nobodyDancesBehindTheClosedDoorOrDuringTheOpening() {

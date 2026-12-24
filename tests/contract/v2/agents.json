@@ -316,6 +316,7 @@
          "done_ms": null,
          "folder": "~/work/garden",
          "moment": "9f86d081884c7d65",
+         "now": true,
          "pin": "4242.1797800000.0.0.0.4250",
          "process": "4260.1797800100000000",
          "project": {
@@ -358,6 +359,7 @@
          "done_ms": null,
          "folder": "~/work/garden",
          "moment": "60303ae22b998861",
+         "now": false,
          "pin": "4242.1797800000.0.1.1.4251",
          "process": "4271.1797800200000000",
          "project": null,
@@ -426,6 +428,7 @@
          "done_ms": null,
          "folder": null,
          "moment": null,
+         "now": false,
          "pin": "4242.1797800000.0.2.2.4252",
          "process": null,
          "project": null,

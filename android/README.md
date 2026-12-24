@@ -1,6 +1,6 @@
 # Hive-Z for Android (Kovan-Z in Turkish)
 
-The Android app, in Kotlin and Compose. It is being built, and there is no package of it yet. Without a computer it shows the sample hive. Paired with one, it shows the agents of that computer; the person answers their questions, writes to them, uses their terminals and gives tasks.
+The Android app, in Kotlin and Compose. It is being built, and there is no package of it yet. Without a computer it shows the sample hive. Paired with one, it shows the agents of that computer; the person answers their questions, writes to them, uses their terminals, gives tasks and reads what happened since they looked last.
 
 ## Build and test
 
@@ -41,8 +41,10 @@ Run it with the phone open and with the phone locked by a PIN: some tests need t
 
 ## The work of others
 
-The build writes down every library that goes into the package, with its version and its terms, and the app shows them under Settings. Nobody keeps that list. A new library comes in by itself; when it is under a licence whose text is not in `licences/` yet, the build stops and names both. Put the text there word for word, under the short name of the licence.
+The build writes down every library that goes into the package, with its version and its terms, and the app shows them under Settings. Nobody keeps that list. A new library comes in by itself; when it is under a licence whose text is not in `licences/` yet, the build stops and names both. Put the text there word for word, under the short name of the licence. A licence that names its owner, such as BSD-3-Clause, goes into a folder with the group and the name of its library, and counts for that library alone.
+
+[verification-metadata.xml](gradle/verification-metadata.xml) pins what reads the pairing code, the camera and ZXing, by version and SHA-256. Gradle builds nothing with other bytes. The other libraries are not pinned yet.
 
 ## What it does not do yet
 
-No camera for the QR code: the link is opened or pasted. No alerts, no changes of files, and no speaking.
+No alerts and no changes of files.

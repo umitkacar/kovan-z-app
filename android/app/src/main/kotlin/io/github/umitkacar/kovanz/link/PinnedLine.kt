@@ -1,6 +1,7 @@
 package io.github.umitkacar.kovanz.link
 
 import io.github.umitkacar.kovanz.contract.Call
+import io.github.umitkacar.kovanz.contract.GivenFile
 import io.github.umitkacar.kovanz.contract.Reply
 import java.io.IOException
 import java.net.Proxy
@@ -65,6 +66,9 @@ class PinnedLine(private val address: Address, fingerprint: String, timeoutMs: L
         client.newBuilder().readTimeout(6 * timeoutMs, TimeUnit.MILLISECONDS).writeTimeout(6 * timeoutMs, TimeUnit.MILLISECONDS).callTimeout(12 * timeoutMs, TimeUnit.MILLISECONDS).build()
     }
 
+    /** Longer than the computer lets a call wait for news (contract: 240 seconds). After that the line is dead. */
+    private val waiter by lazy { client.newBuilder().readTimeout(30 * timeoutMs, TimeUnit.MILLISECONDS).callTimeout(33 * timeoutMs, TimeUnit.MILLISECONDS).build() }
+
     /** The same trust, and the same patience until it is open. */
     private val opening by lazy { client.newBuilder().pingInterval(lifeMs, TimeUnit.MILLISECONDS).build() }
 
@@ -87,12 +91,13 @@ class PinnedLine(private val address: Address, fingerprint: String, timeoutMs: L
     suspend fun send(call: Call, headers: Map<String, String> = emptyMap()): Answer = suspendCancellableCoroutine { waiting ->
         ThisVersion.check(call)
         val sent = Sent()
-        val going = (if (call.isLong) carrier else client).newCall(request(call, headers, sent))
+        val largest = if (call.bringsFile) GivenFile.LARGEST else LARGEST
+        val going = (if (call.listens) waiter else if (call.isLong) carrier else client).newCall(request(call, headers, sent))
         waiting.invokeOnCancellation { going.cancel() }
         going.enqueue(object : Callback {
             override fun onFailure(call: okhttp3.Call, e: IOException) = waiting.resumeWith(Result.failure(NoAnswer(why(e, sent), e)))
             override fun onResponse(call: okhttp3.Call, response: Response) = waiting.resumeWith(runCatching {
-                try { response.use { Answer(it.code, all(it)) } } catch (e: IOException) { throw NoAnswer(NoAnswer.Why.LINE, e) }
+                try { response.use { Answer(it.code, all(it, largest)) } } catch (e: IOException) { throw NoAnswer(NoAnswer.Why.LINE, e) }
             })
         })
     }
@@ -115,9 +120,9 @@ class PinnedLine(private val address: Address, fingerprint: String, timeoutMs: L
         else -> NoAnswer.Why.NOT_SENT
     }
 
-    private fun all(response: Response): ByteArray {
+    private fun all(response: Response, largest: Long): ByteArray {
         val source = response.body.source()
-        if (source.request(LARGEST + 1)) throw IOException()
+        if (source.request(largest + 1)) throw IOException()
         return source.readByteArray()
     }
 

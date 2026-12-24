@@ -76,6 +76,7 @@ public struct Computers {
         for kind in Folder.allCases { defaults.removeObject(forKey: kind.key(computer)) }
         defaults.removeObject(forKey: SeenMark.key(computer))
         defaults.removeObject(forKey: SeenEnds.key(computer))
+        defaults.removeObject(forKey: Beginnings.key(computer))
         rename(computer, to: "")
         if defaults.string(forKey: Self.openKey) == computer { defaults.removeObject(forKey: Self.openKey) }
         return (isGone, memory(of: computer).clear())

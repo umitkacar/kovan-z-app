@@ -6,7 +6,6 @@ import io
 import json
 import os
 import shlex
-import shutil
 import socket
 import subprocess
 import sys
@@ -20,7 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / "server"))
 sys.path.insert(0, str(Path(__file__).parent))
 import test_terminal  # noqa: E402
-from kovan_app import ask, signed  # noqa: E402
+from kovan_app import ask, cli, signed  # noqa: E402
 
 V2 = Path(__file__).parent / "contract" / "v2"
 PROGRAM = Path(__file__).parent.parent / "server" / "kovan-app"
@@ -459,19 +458,19 @@ class Hook(unittest.TestCase):
 
     def test_the_settings_name_a_python_that_stays(self):
         """A person writes the line down once. Homebrew's own name of its Python has the version in it, and is gone some updates later."""
-        def named(path):
-            done = subprocess.run([sys.executable, "-B", str(PROGRAM), "--state-dir", state, "hook", "--print", "claude"], capture_output=True, text=True,
-                                  env={**os.environ, "PATH": path}, timeout=10)
-            return shlex.split(json.loads(done.stdout)["hooks"]["PermissionRequest"][0]["hooks"][0]["command"])[0]
         with tempfile.TemporaryDirectory() as folder:
-            state, other = f"{folder}/state", Path(folder) / "python3"
-            other.write_text("#!/bin/sh\n")
-            other.chmod(0o755)
-            self.assertEqual(named(f"{folder}:{os.environ['PATH']}"), sys.executable, "another program of that name is not taken")
-            self.assertEqual(named(folder + "-nothing"), sys.executable)
-            plain = shutil.which("python3")
-            same = plain and sys.prefix == sys.base_prefix and os.path.realpath(plain) == os.path.realpath(sys.executable)
-            self.assertEqual(named(os.environ["PATH"]), plain if same else sys.executable)
+            def named(path):
+                done = subprocess.run([sys.executable, "-B", str(PROGRAM), "--state-dir", f"{folder}/state", "hook", "--print", "claude"],
+                                      capture_output=True, text=True, env={**os.environ, "PATH": path}, timeout=10)
+                return shlex.split(json.loads(done.stdout)["hooks"]["PermissionRequest"][0]["hooks"][0]["command"])[0]
+            its = named(os.environ["PATH"])
+            self.assertEqual(os.path.realpath(its), os.path.realpath(sys.executable), "this very program")
+            places = [f"{place}/python3" for place in cli.PYTHONS if os.path.realpath(f"{place}/python3") == os.path.realpath(sys.executable)]
+            self.assertEqual(its, places[0] if places and sys.prefix == sys.base_prefix else sys.executable)
+            # A project can have a folder on the PATH whose python3 leads to this very program today, and to another one tomorrow. Such a
+            # folder is here the one with the version in its name.
+            self.assertEqual(named(f"{Path(sys.executable).parent}:{os.environ['PATH']}"), its)
+            self.assertEqual(named(folder + "-nothing"), its, "no PATH has a say in it")
 
 
 if __name__ == "__main__":

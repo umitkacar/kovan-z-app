@@ -2,7 +2,11 @@
 
 It is typed only when Claude Code herself says that she waits (`status` beside her session), when KOVAN sees no question, and
 when the field in which a person writes is empty on the screen. Then the text is pasted, the screen is read again, and only
-when exactly this text stands in the field comes Enter. Somebody at the computer who types in between makes the two differ.
+when exactly this text stands in the field is it sent. Somebody at the computer who types in between makes the two differ.
+
+Enter is not the key for that where she knows a better one. A question can open between the last look and the key, and Enter says
+Yes to it. Her own key for "send now" answers no question. It can lay the text aside there, so an empty field does not show that she
+has taken it: her record does. With this key, and with no other, she can be written to in the middle of her work as well (`now`).
 
 The id of a message is on the disk before its first key. The same id again gives what is known and types nothing."""
 
@@ -19,6 +23,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import keys
 from .screen import PaneGone
 from .talk import NoTalk
 from .terminal import View
@@ -29,6 +34,9 @@ SEEN_S, SENT_S = 3.0, 3.0
 STOPPED_S = 4.0
 ENDED_S = 5.0
 TURN_S = 5.0            # the wait for the message before this one
+TAKEN_S = 12.0          # a hook of the owner's can run before the words stand in her record. The phone asks again meanwhile, with the same id
+ENTER, SEND = b"\r", b"\x18\x13"   # ctrl+x ctrl+s
+ASIDE = "draft stashed"   # what her screen says while somebody's draft lies aside. There is room for one
 READY = {"idle", "shell"}   # "shell": she waits, and a program that she started runs on
 NOT_WRITING = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\ud800-\udfff]")
 SGR = re.compile(r"\x1b\[([0-9;:]*)m")
@@ -193,14 +201,18 @@ def stands(text: str, written: str) -> bool:
 class Speaker:
     """Types one message into one agent. `open` gives the command and the size of KOVAN's own view, `same` raises when the
     agent has ended, `state` gives (KOVAN's word for the pane, her own status), `screen` (rows, cursor, whether somebody
-    scrolls there), `turn` the name of the turn in which she works, or None, and `arrived` whether something else than her
-    empty field shows that she took a text."""
+    scrolls there), `turn` the name of the turn in which she works, or None, `arrived` whether something else than her
+    empty field shows that she took a text, `key` by which one it is sent (keys.py) and `learn` is told whether a new one did its work, and
+    `queue` what was written to her and what she has not read yet, or None."""
 
-    def __init__(self, open, same, state, screen, turn=lambda: None, arrived=lambda text, since_ms: False):
+    def __init__(self, open, same, state, screen, turn=lambda: None, arrived=lambda text, since_ms: False, key=lambda: keys.ENTER,
+                 learn=lambda sends: None, queue=lambda: None):
         self.open, self.same, self.state, self.screen, self.turn, self.arrived = open, same, state, screen, turn, arrived
+        self.key, self.learn, self.queue = key, learn, queue
         self.asked = b""
 
-    def ready(self) -> None:
+    def ready(self, now: bool = False) -> None:
+        """`now`: she may be at work, as long as nobody else's words wait there: the key would hurry those too, or take a draft's place."""
         state, status = self.state()
         rows, cursor, scrolled = self.screen()
         found = field(rows)
@@ -208,32 +220,47 @@ class Speaker:
             raise NotReady("question")
         if scrolled:
             raise NotReady("scrolled")
-        if state == "working" or status == "busy":
+        if (state == "working" or status == "busy") and not (now and self.queue() == [] and not self.aside()):
             raise NotReady("working")
-        if status not in READY or found is None:
+        if status not in (READY | {"busy"} if now else READY) or found is None:
             raise NotReady("unknown")
         if found[1] or cursor != (2, found[0]):
             raise NotReady("draft")
 
-    def say(self, text: str, begin) -> bool:
-        """`begin` is called once, right before the first key. True: she took it. False: nobody knows."""
-        self.ready()
+    def say(self, text: str, begin, now: bool = False) -> bool:
+        """`begin` is called once, right before the first key. True: she took it. False: nobody knows. `now`: also in the middle of her
+        work. She breaks off what she says; a command that runs goes on behind her. A command of her own is no word for that: "/clear"
+        would take away what she works at."""
+        key, slash = self.key(), text.startswith("/")
+        now = now and key == keys.TRIED and not slash
+        if key == keys.NEW and slash:   # her record does not say in one place what became of a command: nothing can be learned from it
+            key = keys.ENTER
+        self.ready(now)
         command, columns, rows = self.open()
         view = View(command, columns, rows)
         try:
             self.pump(view, 5, lambda drawn: drawn > 0)
             self.same()
-            self.ready()
+            self.ready(now)
             begin()
             # "!" at the first place would make a command for the shell of it.
-            keys = b"\x1b[200~" + (" " + text if text.startswith("!") else text).encode() + b"\x1b[201~"
-            self.pump(view, 5, keys=keys)
+            whole = b"\x1b[200~" + (" " + text if text.startswith("!") else text).encode() + b"\x1b[201~"
+            self.pump(view, 5, keys=whole)
             if not self.wait(view, SEEN_S, lambda found: found is not None and stands(text, found[1])):
                 return False
             since_ms = int(time.time() * 1000)
-            self.pump(view, 1, keys=b"\r")
+            self.pump(view, 1, keys=ENTER if key == keys.ENTER else SEND)
             try:
-                took = self.wait(view, SENT_S, lambda found: found is not None and not found[1])
+                if key == keys.ENTER or slash:   # what she makes of a "/" stands in no one place: the empty field has to do
+                    took = self.emptied(view)
+                else:
+                    took = self.taken(view, text, since_ms) or self.arrived(text, since_ms)   # a slow moment is no "it does nothing"
+                if key == keys.NEW and not took and self.stays(text):   # it does nothing in this version, and she rests as before the key
+                    self.learn(False)
+                    self.pump(view, 1, keys=ENTER)
+                    took = self.emptied(view)
+                elif key == keys.NEW and (took or not self.asks()):
+                    self.learn(took)
                 view.leave()
             except (Closed, PaneGone):
                 if self.arrived(text, since_ms):
@@ -242,6 +269,35 @@ class Speaker:
             return took or self.arrived(text, since_ms)
         finally:
             view.close()
+
+    def emptied(self, view: View) -> bool:
+        return self.wait(view, SENT_S, lambda found: found is not None and not found[1])
+
+    def asks(self) -> bool:
+        state, status = self.state()
+        return state == "blocked" or status == "waiting"
+
+    def stays(self, text: str) -> bool:
+        state, status = self.state()
+        rows, _, scrolled = self.screen()
+        found = field(rows)
+        return state not in ("blocked", "working") and status in READY and not scrolled and found is not None and stands(text, found[1])
+
+    def aside(self) -> bool:
+        return any(ASIDE in SGR.sub("", row) for row in self.screen()[0])
+
+    def taken(self, view: View, text: str, since_ms: int) -> bool:
+        """Whether her record has the words. It is waited for, but not when they lie aside, or stand in the field as before the key: nothing
+        comes then. A question that has opened meanwhile is no sign for that, and there is no field below it: a hook of the owner's may hold
+        the words back, and they come into her queue behind it."""
+        begin = time.monotonic()
+        while (gone := time.monotonic() - begin) < TAKEN_S:
+            self.pump(view, 0.05, lambda drawn: False)
+            if self.arrived(text, since_ms):
+                return True
+            if gone > SENT_S and (self.aside() or (found := field(self.screen()[0])) and stands(text, found[1])):
+                return False
+        return False
 
     def works(self, turn: str) -> None:
         """Only the turn that the person saw. In a question Esc would say no, and beside a turn it would open a menu."""

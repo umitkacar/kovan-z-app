@@ -167,6 +167,36 @@ class Talk(unittest.TestCase):
         r.me("an older Claude", origin=None, promptSource=None)
         self.assertEqual(self.words(self.page()), ["while she works 0", "from elsewhere\nwhat is this?", "look", "an older Claude"])
 
+    def test_a_text_that_waits_in_her_queue_was_given(self):
+        """The rows are those of Claude Code 2.1.354. A long text stands in its marks there."""
+        since = talk.when({"timestamp": "2026-12-23T08:00:02.000Z"})
+        self.assertFalse(talk.given(None, "hello", since), "nobody has said anything yet")
+        self.r.line(type="queue-operation", operation="enqueue", content="from before")
+        self.r.me('she read a file with "queue-operation" and "enqueue" and "in a file" in it')
+        self.r.line(type="queue-operation", operation="enqueue", content='\n\n<pasted_content id="f1fc">\na long\n  word\n</pasted_content id="f1fc">\n')
+        self.r.line(type="queue-operation", operation="dequeue")
+        self.r.line(type="queue-operation", operation="enqueue", content="<task-notification>\n<summary>Background command 1 completed</summary>\n</task-notification>")
+        for text, there in (("a long word", True), ("from before", False), ("in a file", False), ("another", False), ("a long", False),
+                            ("1", False), ("no", False), ("completed", False)):
+            self.assertEqual(talk.given(self.path, text, since), there, text)
+        with open(self.path, "a") as file:
+            file.write('{"type":"queue-operation","operation":"enqu')   # she is writing it: nobody knows
+        self.assertFalse(talk.given(self.path, "a long word", since))
+        self.assertIsNone(talk.queued(self.path))
+
+    def test_what_she_has_not_read_yet(self):
+        def after(*changes):
+            for what, text in changes:
+                self.r.line(type="queue-operation", operation=what, **({"content": text} if text else {}))
+            return talk.queued(self.path)
+        self.assertEqual(talk.queued(None), [])
+        self.assertEqual(after(), [])
+        self.assertEqual(after(("enqueue", "one"), ("enqueue", "two")), ["one", "two"])
+        self.assertEqual(after(("dequeue", None)), ["two"])
+        self.assertEqual(after(("enqueue", "three"), ("remove", "three")), ["two"])
+        self.assertEqual(after(("popAll", "two")), [])
+        self.assertIsNone(after(("shuffle", "a word of tomorrow")))
+
     def test_what_goes_on_stands_beside_and_is_given_once(self):
         r = self.r
         r.me("go")

@@ -20,6 +20,11 @@ private actor OneAgent: AgentSource {
     private(set) var forgotten: [UUID] = []
     private(set) var went: [[UUID]] = []
     private(set) var askedForLimits = 0
+    private(set) var now: [String] = []
+    func sayNow(_ text: String, to agent: AgentID, id: UUID, files: [UUID]) async -> SayResult {
+        now.append(text)
+        return await say(text, to: agent, id: id, files: files)
+    }
     private var takesFiles = true
     private var puts: [PutResult] = []
 
@@ -122,6 +127,153 @@ final class TalkRoomTests: XCTestCase {
 
     private func reach(refusal: AgentReach.Refusal? = nil, asks: Bool = false) -> AgentReach {
         AgentReach(agent: agent, talk: true, refusal: refusal, asks: asks)
+    }
+
+    private func atWork(_ takesNow: Bool = true, asks: Bool = false) -> AgentReach { AgentReach(agent: agent, talk: true, asks: asks, takesNow: takesNow) }
+
+    func testAMessageGoesInTheMiddleOfHerWorkOnlyWhenThePersonSaysSo() async {
+        let room = room(.working)
+        await room.look()
+        room.draft = "stop at the third"
+        await room.send()
+        XCTAssertEqual(room.fate, .waiting(.working))
+        XCTAssertFalse(room.canSendNow, "this computer does not say that it can")
+        room.update(reach: atWork(), state: .working)
+        XCTAssertTrue(room.canSendNow)
+        await room.look()
+        var typed = await her.typed
+        XCTAssertEqual(typed, [], "by itself it waits as before")
+        await room.sendNow()
+        XCTAssertEqual(room.fate, .sent)
+        XCTAssertFalse(room.canSendNow)
+        await room.sendNow()
+        typed = await her.typed
+        let now = await her.now
+        XCTAssertEqual([typed, now], [["stop at the third"], ["stop at the third"]], "once")
+        await her.add("stop at the third", who: .me, said: room.outgoing?.id)
+        await room.look()
+        room.draft = "and then rest"
+        await room.send()
+        await room.look()
+        XCTAssertEqual(room.fate, .waiting(.working), "the word was for the one message")
+    }
+
+    func testTheTapAndItsOwnTryAtTheSameMomentAreOneMessage() async {
+        let room = room(.working)
+        await room.look()
+        room.draft = "the blue one"
+        await room.send()
+        room.update(reach: atWork(), state: .working)
+        async let own: Void = room.look()
+        async let tap: Void = room.sendNow()
+        async let second: Void = room.sendNow()
+        _ = await (own, tap, second)
+        let asked = await her.asked, typed = await her.typed
+        XCTAssertEqual([asked, typed.count], [1, 1])
+        XCTAssertEqual(room.fate, .sent)
+        XCTAssertFalse(room.canSendNow, "only while it waits")
+    }
+
+    func testACommandIsNoMessageForTheMiddleOfHerWork() async {
+        let room = room(.working)
+        await room.look()
+        room.draft = "/clear"
+        await room.send()
+        room.update(reach: atWork(), state: .working)
+        XCTAssertFalse(room.canSendNow)
+        await room.sendNow()
+        let typed = await her.typed
+        XCTAssertEqual(typed, [])
+        XCTAssertEqual(room.fate, .waiting(.working))
+    }
+
+    func testNowNeverAnswersAQuestion() async {
+        let room = room(.working)
+        await room.look()
+        room.draft = "go on"
+        await room.send()
+        room.update(reach: atWork(asks: true), state: .blocked)
+        XCTAssertFalse(room.canSendNow)
+        await room.sendNow()
+        room.update(reach: atWork(), state: .working)
+        // The question comes up between the glass and the computer: it says no, and the word is used up.
+        await her.refuseNext(.notReady(.question))
+        await room.look()
+        XCTAssertEqual(room.fate, .waiting(.working))
+        await room.sendNow()
+        XCTAssertEqual(room.fate, .waiting(.question))
+        await room.look()
+        let typed = await her.typed
+        XCTAssertEqual(typed, [])
+        XCTAssertEqual(room.fate, .waiting(.working), "she works on, and it waits for a new word")
+        XCTAssertTrue(room.canSendNow)
+    }
+
+    /// Somebody else's words stand in her queue, or the tap came too late: the computer says 'working' to a now as well.
+    func testWorkingIsAnAnswerToNowToo() async {
+        let room = room(.working)
+        await room.look()
+        room.draft = "later, then"
+        await room.send()
+        room.update(reach: atWork(), state: .working)
+        await her.refuseNext(.notReady(.working))
+        await room.sendNow()
+        XCTAssertEqual(room.fate, .waiting(.working))
+        await room.look()
+        var typed = await her.typed
+        XCTAssertEqual(typed, [], "it goes on waiting and does not hurry by itself")
+        XCTAssertTrue(room.canSendNow, "the person may say so once more")
+        room.update(reach: reach(), state: .idle)
+        await room.look()
+        typed = await her.typed
+        let now = await her.now
+        XCTAssertEqual([typed.count, now.count], [1, 1], "at rest it goes as any other")
+    }
+
+    func testALostAnswerToNowIsAskedForWithTheSameId() async {
+        let room = room(.working)
+        await room.look()
+        room.draft = "one more thing"
+        await room.send()
+        room.update(reach: atWork(), state: .working)
+        await her.loseNextAnswers(1)
+        await room.sendNow()
+        XCTAssertEqual(room.fate, .unsure)
+        await room.look()
+        let typed = await her.typed, now = await her.now
+        XCTAssertEqual(typed, ["one more thing"])
+        XCTAssertEqual(now.count, 1, "the second try only asks what became of it")
+        XCTAssertEqual(room.fate, .sent)
+    }
+
+    /// Found by the seats that carry the page over to Android: the call never arrived, and the talk is opened again much later.
+    func testATapIsOneTryAndNotAWishForLater() async {
+        let room = room(.working)
+        await room.look()
+        room.draft = "stop"
+        await room.send()
+        room.update(reach: atWork(), state: .working)
+        await her.refuseNext(.noAnswer)   // it was lost on the way there: nothing was typed
+        await room.sendNow()
+        XCTAssertEqual(room.fate, .unsure)
+        await her.refuseNext(.notReady(.working))
+        await room.look()
+        let now = await her.now, typed = await her.typed
+        XCTAssertEqual([now.count, typed.count], [1, 0], "nobody has tapped for the work of now")
+        XCTAssertEqual(room.fate, .waiting(.working))
+        XCTAssertTrue(room.canSendNow)
+        await room.sendNow()
+        XCTAssertEqual(room.fate, .sent)
+    }
+
+    func testTheCallSaysNowAndNothingElseIsNew() throws {
+        let id = UUID(), plain = ComputerSource.message("a", to: agent, process: "70.99", id: id, files: [], now: false)
+        var now = ComputerSource.message("a", to: agent, process: "70.99", id: id, files: [], now: true)
+        XCTAssertNil(plain["now"], "an older computer hears what it has always heard")
+        XCTAssertEqual(now.removeValue(forKey: "now") as? Bool, true)
+        XCTAssertEqual(now as NSDictionary, plain as NSDictionary)
+        func reach(_ word: String) throws -> AgentReach { try JSONDecoder().decode(AgentReach.self, from: Data(#"{"pin":"1.2.3","process":"70.99","talk":true\#(word)}"#.utf8)) }
+        XCTAssertEqual(try [reach(#","now":true"#), reach(#","now":false"#), reach(#","now":1"#), reach(#","now":null"#), reach("")].map(\.takesNow), [true, false, false, false, false])
     }
 
     func testAFileGoesWithTheWordsAndNeverAlone() async throws {

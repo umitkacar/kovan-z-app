@@ -892,6 +892,17 @@
         }
       }
     },
+    "background" : {
+      "comment" : "State of an agent that waits while a program that she started runs on. KOVAN: BACKGROUND",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "arka planda"
+          }
+        }
+      }
+    },
     "Began: %@" : {
       "localizations" : {
         "tr" : {
@@ -1945,6 +1956,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bilgisayar açık ve uyanık mı, `kovan-app serve` penceresi hâlâ duruyor mu?"
+          }
+        }
+      }
+    },
+    "Keep this talk open until then." : {
+      "comment" : "Under my message that waits until she is ready",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O zamana kadar bu sohbeti açık tutun."
           }
         }
       }
@@ -3338,6 +3360,28 @@
         }
       }
     },
+    "Send now" : {
+      "comment" : "Button under my message that waits until she has finished: she gets it in the middle of her work",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Şimdi gönder"
+          }
+        }
+      }
+    },
+    "She breaks off her sentence and reads your message. A command that runs goes on in the background." : {
+      "comment" : "Under the button Send now",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sözünü yarıda keser ve mesajınızı okur. Çalışan bir komut arka planda sürer."
+          }
+        }
+      }
+    },
     "Sent" : {
       "localizations" : {
         "tr" : {
@@ -4137,6 +4181,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bilgisayar buna bu telefondan izin vermiyor."
+          }
+        }
+      }
+    },
+    "The computer is busy at this moment. The app keeps trying." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar şu anda meşgul. Uygulama denemeyi sürdürüyor."
           }
         }
       }

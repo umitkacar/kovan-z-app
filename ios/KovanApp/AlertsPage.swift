@@ -47,13 +47,14 @@ struct AlertsPage: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(verbatim: one.name).foregroundStyle(Theme.textPrimary)
+                                if let sign = one.sign(among: alerts.passesFor) { Text(verbatim: sign).font(.caption.monospaced()).foregroundStyle(Theme.textSecondary) }
                                 if !one.isMine { Text("For another phone: \(one.phone)").font(.caption).foregroundStyle(Theme.textSecondary) }
                             }
                             Spacer()
                             // Its own colour: the red that iOS gives such a button is pale on wax by day.
                             Button(role: .destructive) { ending = one } label: { Text("End").foregroundStyle(Theme.danger) }
                                 .buttonStyle(.borderless).disabled(alerts.isBusy)
-                                .accessibilityLabel(Text("End the alerts of \(one.name)"))
+                                .accessibilityLabel(Text("End the alerts of \(one.called(among: alerts.passesFor))"))
                         }
                     }
                 } header: {
@@ -77,7 +78,7 @@ struct AlertsPage: View {
         .hiveGround()
         .navigationTitle(String(localized: "Alerts"))
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog(Text("End the alerts of \(ending?.name ?? "")?"), isPresented: .init(get: { ending != nil }, set: { if !$0 { ending = nil } }),
+        .confirmationDialog(Text("End the alerts of \(ending?.called(among: alerts.passesFor) ?? "")?"), isPresented: .init(get: { ending != nil }, set: { if !$0 { ending = nil } }),
                             titleVisibility: .visible, presenting: ending) { one in
             Button("End", role: .destructive) { Task { await alerts.end(one.id) } }
         } message: { one in

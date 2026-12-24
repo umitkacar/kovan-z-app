@@ -11,11 +11,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -54,7 +56,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.umitkacar.kovanz.LocalPalette
+import io.github.umitkacar.kovanz.QuestionText
 import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.contract.ProjectWord
 import io.github.umitkacar.kovanz.contract.TalkText
 import io.github.umitkacar.kovanz.joy.Page
 import io.github.umitkacar.kovanz.joy.Section
@@ -67,6 +71,36 @@ val LocalComputerName = compositionLocalOf<String?> { null }
 internal fun ComputerLine(modifier: Modifier = Modifier) {
     val name = LocalComputerName.current ?: return
     Text(stringResource(R.string.computer_named, name), modifier.testTag("whose"), LocalPalette.current.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+}
+
+/** Where else a project is open, each with the name of that computer. Nowhere with one computer. */
+val LocalSameProject = compositionLocalOf<(ProjectWord?) -> List<Pair<String, SameProject>>> { { emptyList() } }
+
+/**
+ * Another computer has the same project open. A fact and no lock. Nothing here says that nobody else works on it.
+ * [onlyUrgent]: where there is little room, only what a person should act on.
+ */
+@Composable
+internal fun SameProjectLines(project: ProjectWord?, modifier: Modifier = Modifier, onlyUrgent: Boolean = false) {
+    val found = LocalSameProject.current(project).filter { (_, one) -> one.areBothOpen || !onlyUrgent }
+    if (found.isEmpty()) return
+    val colors = LocalPalette.current
+    // Many of them, or large letters, never take the page away.
+    Column(modifier.fillMaxWidth().heightIn(max = 120.dp).verticalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) {
+        for ((name, one) in found) Row(Modifier.testTag("elsewhere").semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            val color = if (one.areBothOpen) colors.honey else colors.textSecondary
+            Icon(painterResource(if (one.areBothOpen) R.drawable.ic_failed else R.drawable.ic_branch), null, Modifier.size(16.dp), color)
+            Text(sentence(one, name), color = color, fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+private fun sentence(one: SameProject, name: String) = when {
+    one.areBothOpen -> stringResource(R.string.same_project_both_open, name)
+    one.isSameBranch -> stringResource(R.string.same_project_same_branch, name)
+    one.branch != null -> stringResource(R.string.same_project_on_branch, name, one.branch)
+    else -> stringResource(R.string.same_project, name)
 }
 
 /** The name over the hive, and the way to another one. [somebodyWaits]: a dot without words; who and what stands only in that hive. */
@@ -181,14 +215,14 @@ private fun Naming(now: String, close: () -> Unit, name: (String) -> Unit) = Col
 
 /** Which one, what goes and what stays. */
 @Composable
-private fun Leaving(name: String, hasOthers: Boolean, close: () -> Unit, unpair: () -> Unit) {
+internal fun Leaving(name: String, hasOthers: Boolean, close: () -> Unit, unpair: () -> Unit) {
     val colors = LocalPalette.current
     AlertDialog(
         onDismissRequest = close, title = { Text(stringResource(R.string.unpair_from, name), fontSize = 20.sp) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            QuestionText {
                 Text(stringResource(if (hasOthers) R.string.others_stay_paired else R.string.unsent_messages_go_too), fontSize = 15.sp)
-                Text(stringResource(R.string.cut_off_there_too), fontSize = 13.sp)
+                Text(withCode(stringResource(R.string.cut_off_there_too)), fontSize = 13.sp)
             }
         },
         confirmButton = { TextButton(unpair) { Text(stringResource(R.string.unpair), color = colors.danger) } }, dismissButton = { TextButton(close) { Text(stringResource(R.string.cancel), color = colors.textSecondary) } },

@@ -57,8 +57,8 @@ internal fun TalkScreen(
     name: String, shown: Pane?, hers: Pane?, room: TalkRoom, answering: Answering, answerWay: AnswerWay,
     /** An answer that did not leave the phone, and why. */ unsigned: (NoSignature) -> Unit,
     /** Her words are read aloud now, or no longer: nothing else is heard meanwhile. */ isReading: (Boolean) -> Unit,
-    /** Null: a talk without files. */ choice: FileChoice? = null, /** Null: a talk without a button to stop her. */ stopping: Stopping? = null, stopWay: StopWay? = null, /** When the reading that shows [hers] was asked for. */ beganMs: Long? = null, /** Says that the computer is silent. See [IfNoTalkSaysIt]. */ silent: (@Composable () -> Unit)? = null, openTerminal: (() -> Unit)? = null, search: (() -> Unit)? = null, /** Her terminal, one tap beside. */ terminal: TerminalSide? = null, mouth: (Context) -> Mouth = ::PhoneMouth,
-    /** For an answer: whoever leaves her page does not break off one that is on its way. */ answers: CoroutineScope = rememberCoroutineScope(), /** What else can be done with her. */ more: (@Composable () -> Unit)? = null, close: () -> Unit,
+    /** Null: a talk without files. */ choice: FileChoice? = null, /** Null: a talk without a button to stop her. */ stopping: Stopping? = null, stopWay: StopWay? = null, /** When the reading that shows [hers] was asked for. */ beganMs: Long? = null, /** Says that the computer is silent. See [IfNoTalkSaysIt]. */ silent: (@Composable () -> Unit)? = null, openTerminal: (() -> Unit)? = null, search: (() -> Unit)? = null, /** Her terminal, one tap beside. */ terminal: TerminalSide? = null, mouth: (Context) -> Mouth = ::PhoneMouth, phoneEar: (Context) -> Ear = ::PhoneEar,
+    /** For an answer: whoever leaves her page does not break off one that is on its way. */ answers: CoroutineScope = rememberCoroutineScope(), /** The files that she gave. Null: a talk without them. */ shelf: GivenShelf? = null, givenWay: GivenWay? = null, /** What else can be done with her. */ more: (@Composable () -> Unit)? = null, close: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -99,19 +99,24 @@ internal fun TalkScreen(
         // Her terminal or the search lies over the talk: what nobody sees is not read into the room.
         val isUnder = LocalIsUnder.current
         LaunchedEffect(isUnder) { if (isUnder) voice.stop() }
+        val speaking = rememberSpeaking(room.gate == Gate.Open && !isUnder, { room.draft }, { room.draft = it }, isReading, begins = voice::stop, phoneEar)
         IfNoTalkSaysIt(room.reading, silent)
         TalkView(
             room.reading, room.activity, Modifier.weight(1f), card,
             mine = if (message == null || fate == null) null else ({ Outgoing(message, fate, room::takeBack, openTerminal) }), mineId = message?.id,
             canWrite = room.gate == Gate.Open, openTerminal = openTerminal, stopping = stopping, stop = stop,
             // While she asks nothing is read, and a button that does nothing is none.
-            readAloud = if (asks) null else ({ item, text -> ReadAloudButton(voice, item, text, asks = false, Modifier.weight(1f, fill = false)) }), seen = room::seen, older = { scope.launch { room.readOlder() } },
+            readAloud = if (asks) null else ({ item, text -> ReadAloudButton(voice, item, text, asks = false, Modifier.weight(1f, fill = false), begins = speaking.ear::stop) }), seen = room::seen, older = { scope.launch { room.readOlder() } },
+            given = if (shelf == null) emptyList() else room.given,
+            // Whoever leaves her page does not break off what the computer was told.
+            givenCard = { file -> if (shelf != null) GivenCard(file, shelf.loading == file.id, shelf.trouble[file.id], { shelf.tap(file) }) { if (givenWay != null) answers.launch { if (!room.takeOut(file, givenWay)) shelf.missed(file) } } },
         )
         // The mark of what I have read is saved too. Without words of mine there is no text to lose.
         if (room.isNotSaved && (room.draft.isNotEmpty() || message != null)) NotSaved()
         ReadingNote(voice)
+        if (speaking.ear.phase == TalkEar.Phase.LISTENING) ListeningNote()
         if (room.gate == Gate.Open) FileTray(room.files, room.limits, { room.canRetry(it.id) }, { scope.launch { room.retry(it.id) } }, { scope.launch { room.detach(it.id) } })
-        TalkField(room.draft, { room.draft = it }, room.gate, room.canSend, room.files.isNotEmpty(), room.placesLeft, choice.takeIf { room.limits != null }) { scope.launch { room.send() } }
+        TalkField(room.draft, { room.draft = it }, room.gate, room.canSend, room.files.isNotEmpty(), room.placesLeft, choice.takeIf { room.limits != null }, speaking) { speaking.ear.stop(); scope.launch { room.send() } }
     }
 }
 

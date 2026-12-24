@@ -76,6 +76,7 @@ public final class OtherComputers: ObservableObject {
 
     static func glance(_ parts: ReadingParts) -> Glance {
         switch (parts.inbox, parts.sessions) {
+        case (.success(let inbox), .success(let sessions)): .answers(waiting: inbox.calling(in: sessions).waiting)
         case (.success(let inbox), _): .answers(waiting: inbox.waiting)
         case (_, .success): .answers(waiting: nil)
         case (.failure(.unreachable), _), (.failure(.networkRefused), _): .silent

@@ -4,16 +4,17 @@ import android.os.SystemClock
 import io.github.umitkacar.kovanz.contract.Call
 import io.github.umitkacar.kovanz.contract.NoSignature
 import io.github.umitkacar.kovanz.contract.PhoneKey
+import io.github.umitkacar.kovanz.contract.Purpose
 import io.github.umitkacar.kovanz.contract.Refusal
 import io.github.umitkacar.kovanz.contract.RequestSigner
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Signs each call. [device] is null only for the claim. When the two clocks differ, the computer's counts. */
-class SignedLine(private val line: PinnedLine, fingerprint: String, device: String?, key: PhoneKey, private val phone: () -> Long = System::currentTimeMillis) {
+/** Signs each call. [device] is null only for the claim. When the two clocks differ, the computer's counts, for this line alone. */
+class SignedLine(private val line: PinnedLine, fingerprint: String, device: String?, key: PhoneKey, private val phone: () -> Long = System::currentTimeMillis, purpose: Purpose = Purpose.ACTS) {
     @Volatile private var ahead = 0L
-    private val signer = RequestSigner(device, fingerprint, key, { phone() + ahead })
+    private val signer = RequestSigner(device, fingerprint, key, { phone() + ahead }, purpose = purpose)
 
     /**
      * A call that the computer refused for its time or its random word did nothing, so it goes out once more, signed anew.

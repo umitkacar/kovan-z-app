@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
+import io.github.umitkacar.kovanz.happened.SeenMark
 import io.github.umitkacar.kovanz.link.Computers.Arrival
 import io.github.umitkacar.kovanz.link.Computers.Folder
 import io.github.umitkacar.kovanz.talk.TalkMemory
@@ -321,6 +322,30 @@ class ComputersTest {
         computers.write(one(1, key = "anew"))
         assertTrue("an older pairing of it is gone already", computers.forget(one(1)) && computers.clear(id(1)))
         assertEquals("and the newer one keeps everything", "anew" to "words 1", computers.all().single().key to draft(computers.memory(id(1))))
+    }
+
+    /** How far the person has seen what happened: one mark for each computer, and none for one that is not there. */
+    @Test fun eachComputerHasItsOwnMark() {
+        fun mark(n: Int) = SeenMark("5b0c9e2f7a1d4c38-$n", 1797801049282L + n)
+        for (n in 1..2) { computers.write(one(n)); assertNull(computers.mark(id(n))); computers.mark(id(n), mark(n)) }
+        assertEquals(listOf(mark(1), mark(2)), (1..2).map { Computers(place.root, kept).mark(id(it)) })
+        assertTrue(computers.forget(one(2)) && computers.clear(id(2)))
+        assertEquals(listOf(mark(1), null), (1..2).map { computers.mark(id(it)) })
+        computers.mark(id(2), mark(2))
+        assertNull("its page closes after it was taken off", computers.mark(id(2)))
+        assertEquals("nothing of it stays", emptyList<String>(), kept.all.keys.filter { id(2) in it })
+    }
+
+    /** The fingerprint of its certificate is what the phone knows a computer by. */
+    @Test fun nothingNamesTheLastOneAfterItWasTakenOff() {
+        for (n in 1..2) computers.write(one(n))
+        computers.last(Folder.TASK, id(2), "folder")
+        assertTrue(computers.forget(one(2)) && computers.clear(id(2)))
+        assertEquals("the other one opens", id(1), computers.open()!!.id)
+        computers.choose(id(1))
+        assertTrue(computers.forget(one(1)) && computers.clear(id(1)))
+        assertEquals(emptyMap<String, Any?>(), kept.all)
+        assertNull(computers.open())
     }
 
     @Test fun whatNobodyIsPairedWithIsSwept() {

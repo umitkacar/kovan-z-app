@@ -1,5 +1,6 @@
 package io.github.umitkacar.kovanz.link
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -75,9 +76,9 @@ internal fun beginning(fingerprint: String) = fingerprint.take(16).chunked(4).jo
 /** What went wrong with the end of a pairing. The help for a new one says nothing about it. */
 private val ofTakingOff = setOf(R.string.could_not_unpair, R.string.unsent_messages_stay)
 
-/** How a phone is paired (PairView.swift of the iPhone app), plain. A number to compare or a link to answer comes before everything else. */
+/** How a phone is paired (PairView.swift of the iPhone app), plain. A number to compare or a link to answer comes before everything else, and before the camera too. */
 @Composable
-fun PairScreen(model: AppModel) {
+internal fun PairScreen(model: AppModel, phoneEye: (Context) -> Eye = ::PhoneEye) = WithScanner(model.pairing == null && model.opened == null, model::read, phoneEye) { scan ->
     val colors = LocalPalette.current
     Box(Modifier.fillMaxSize().background(colors.background), contentAlignment = Alignment.TopCenter) {
         Column(
@@ -92,7 +93,7 @@ fun PairScreen(model: AppModel) {
             when {
                 running != null -> Running(running, model::cancel)
                 link != null -> Opened(link, model::arrival, model::pair, model::dismiss)
-                else -> { Steps(); Paste(model::read); if (model.pairsAnother) PlainButton(stringResource(R.string.cancel), model::dismiss) }
+                else -> { Steps(); scan(); Paste(model::read); if (model.pairsAnother) PlainButton(stringResource(R.string.cancel), model::dismiss) }
             }
         }
     }

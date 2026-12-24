@@ -47,7 +47,10 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.umitkacar.kovanz.BuildConfig
 import io.github.umitkacar.kovanz.LocalPalette
+import io.github.umitkacar.kovanz.QuestionText
 import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.alerts.AlertSwitch
+import io.github.umitkacar.kovanz.alerts.AlertsPage
 import io.github.umitkacar.kovanz.contract.TalkText.cleanLine
 import io.github.umitkacar.kovanz.hive.HiveReading
 import io.github.umitkacar.kovanz.joy.CoverRule
@@ -70,7 +73,7 @@ import io.github.umitkacar.kovanz.timeText
 
 private const val WEB = "https://github.com/umitkacar/kovan-z-app/blob/main/docs/"
 
-private enum class Place { SETTINGS, COMPUTERS, CONNECTION, CHECK, SOUNDS, VOICES, HELP, LICENCES }
+private enum class Place { SETTINGS, COMPUTERS, CONNECTION, CHECK, ALERTS, SOUNDS, VOICES, HELP, LICENCES }
 
 /**
  * Settings and the pages behind it (SettingsView of the iPhone app). [mayType]: this phone may write to the agents, so it can have a
@@ -82,6 +85,7 @@ fun SettingsPages(
     language: AppLanguage, choose: (AppLanguage) -> Unit, unpair: () -> Unit, close: () -> Unit,
     /** The way that is used now (Ways.way). Null: that of the pairing. */ way: Address? = null, /** Null: a page without the check. */ check: ConnectionCheck? = null,
     /** What the open computer is called here. */ name: String? = null, /** How many this phone knows. */ count: Int = 1, /** Their page. */ computers: (@Composable (close: () -> Unit) -> Unit)? = null,
+    /** Null: a page without them. */ alerts: AlertSwitch? = null,
 ) {
     var place by rememberSaveable { mutableStateOf(Place.SETTINGS) }
     fun home() { place = Place.SETTINGS }
@@ -89,18 +93,19 @@ fun SettingsPages(
         place == Place.CONNECTION && computer != null -> ConnectionPage(computer, reading, unpair, ::home, way, if (check == null) null else ({ place = Place.CHECK }))
         place == Place.CHECK && check != null -> CheckPage(check) { place = Place.CONNECTION }
         place == Place.COMPUTERS && computers != null -> computers(::home)
+        place == Place.ALERTS && alerts != null -> AlertsPage(alerts, ::home)
         place == Place.SOUNDS -> SoundPage(choosing, { place = Place.VOICES }, ::home)
         place == Place.VOICES -> VoicesPage(choosing) { place = Place.SOUNDS }
         place == Place.HELP -> HelpPage(mayType, ::home)
         place == Place.LICENCES -> LicencesPage(::home)
-        else -> Home(computer, reading, mayType, settings, owner, choosing, rehearse, language, choose, { place = it }, name, count.takeIf { computers != null }, close)
+        else -> Home(computer, reading, mayType, settings, owner, choosing, rehearse, language, choose, { place = it }, name, count.takeIf { computers != null }, alerts, close)
     }
 }
 
 @Composable
 private fun Home(
     computer: PairedComputer?, reading: HiveReading, mayType: Boolean, settings: Settings, owner: Owner, choosing: SoundChoosing, rehearse: () -> Unit,
-    language: AppLanguage, choose: (AppLanguage) -> Unit, go: (Place) -> Unit, name: String?, count: Int?, close: () -> Unit,
+    language: AppLanguage, choose: (AppLanguage) -> Unit, go: (Place) -> Unit, name: String?, count: Int?, alerts: AlertSwitch?, close: () -> Unit,
 ) = Page(R.string.settings, close) {
     val chosen = settings.chosen
     val web = LocalUriHandler.current
@@ -108,6 +113,10 @@ private fun Home(
         ComputerCard(computer, name, reading, mayType)
         Leads(stringResource(R.string.connection_details)) { go(Place.CONNECTION) }
         if (count != null) Leads(stringResource(R.string.computers), "$count") { go(Place.COMPUTERS) }
+    }
+    if (alerts != null) {
+        LifecycleResumeEffect(alerts) { alerts.look(); onPauseOrDispose {} }
+        Section(null, if (alerts.word == R.string.computer_ended_alerts) R.string.computer_ended_alerts else null) { Leads(stringResource(R.string.alerts), stringResource(if (alerts.isOn) R.string.on else R.string.off)) { go(Place.ALERTS) } }
     }
     val phone = LocalContext.current
     var isLockable by remember { mutableStateOf(true) }
@@ -158,7 +167,7 @@ internal fun DoorOffer(answer: (Boolean) -> Unit) {
         onDismissRequest = {},
         confirmButton = { TextButton({ answer(true) }) { Text(stringResource(R.string.yes_ask_each_time), color = colors.honey) } },
         dismissButton = { TextButton({ answer(false) }) { Text(stringResource(R.string.not_now), color = colors.textSecondary) } },
-        title = { Text(stringResource(R.string.open_only_for_you), fontSize = 20.sp) }, text = { Text(stringResource(R.string.this_phone_can_write_now), fontSize = 15.sp) },
+        title = { Text(stringResource(R.string.open_only_for_you), fontSize = 20.sp) }, text = { QuestionText { Text(stringResource(R.string.this_phone_can_write_now), fontSize = 15.sp) } },
         containerColor = colors.background, titleContentColor = colors.textPrimary, textContentColor = colors.textSecondary,
     )
 }
@@ -236,6 +245,7 @@ internal enum class HelpTopic(@param:StringRes val title: Int, val steps: List<I
     PAIRING(R.string.pairing_does_not_work, listOf(R.string.keep_the_window_open, R.string.each_code_works_once)),
     EMPTY(R.string.i_see_no_agents, listOf(R.string.is_an_agent_running, R.string.start_with_the_name)),
     TYPING(R.string.i_cannot_type, listOf(R.string.paired_with_an_older_version, R.string.only_one_pane, R.string.answer_there_the_field_waits, R.string.one_setting_for_claude)),
+    SPEAKING(R.string.how_do_i_speak, listOf(R.string.tap_the_microphone, R.string.only_the_one_called_on_device, R.string.where_no_microphone_stands)),
     LETTERS(R.string.letters_too_small, listOf(R.string.spread_two_fingers, R.string.turn_the_phone)),
     KEYBOARD(R.string.does_my_keyboard_learn, listOf(R.string.keyboard_is_asked)),
     /** Only where Android has no word for the recent apps alone (CoverRule). */
@@ -253,7 +263,7 @@ internal fun HelpPage(mayType: Boolean, close: () -> Unit, sdk: Int = Build.VERS
     val code = stringResource(R.string.language)
     // Nothing is explained that this phone does not have.
     fun isHere(topic: HelpTopic) = when (topic) {
-        HelpTopic.TYPING, HelpTopic.LETTERS, HelpTopic.KEYBOARD -> mayType
+        HelpTopic.TYPING, HelpTopic.SPEAKING, HelpTopic.LETTERS, HelpTopic.KEYBOARD -> mayType
         HelpTopic.SCREENSHOT -> !CoverRule.hasOwnWord(sdk)
         else -> true
     }

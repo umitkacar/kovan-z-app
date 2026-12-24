@@ -10,6 +10,7 @@ import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import android.view.MotionEvent
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
@@ -46,6 +47,7 @@ import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -243,6 +245,40 @@ class PairScreenTest {
         shown!!.recreate()
         waitsUntil { goesOn(); has(OFF) }
         nothingOfHerIsLeft()
+    }
+
+    /** From the pairing to her page and back: the real computer sees her begin, and the next visit starts behind this one. */
+    @Test fun whatHappenedIsToldByTheRealComputer() {
+        open(link())
+        waitsFor("Pair with test-host?")
+        press("Pair")
+        compare()
+        computer.ask("y")
+        waitsFor("demo")
+        val id = model().computer!!.id
+        // The computer has looked once by now, so she is somebody new.
+        computer.ask("agent")
+        screen.onNodeWithText("Inbox").performClick()
+        press("What happened")
+        fun rows() = screen.onAllNodesWithTag("did").fetchSemanticsNodes()
+        // It looks every five seconds, and once more after fifteen when KOVAN did not find her at first. Her row opens when the hive knows her too.
+        screen.waitUntil(60_000) { goesOn(); screen.waitForIdle(); rows().singleOrNull()?.config?.contains(SemanticsActions.OnClick) == true }
+        assertTrue(screen.onAllNodesWithText("Began: ", substring = true).fetchSemanticsNodes().isNotEmpty())
+        assertTrue("its book begins with this test", screen.onAllNodesWithText("From: ", substring = true).fetchSemanticsNodes().isNotEmpty())
+        assertNull("the page stands there still", Computers(app).mark(id))
+        screen.onNodeWithTag("did").performClick()
+        waitsUntil { goesOn(); screen.onAllNodesWithTag("title").fetchSemanticsNodes().size == 1 && rows().isEmpty() }
+        assertNotNull(Computers(app).mark(id))
+        screen.onNodeWithContentDescription("Back").performClick()
+        repeat(500) { goesOn(); screen.mainClock.advanceTimeByFrame(); Thread.sleep(10) }
+        assertEquals("one visit tells it all the time", 1, rows().size)
+        screen.onNodeWithContentDescription("Back").performClick()
+        press("What happened")
+        waitsUntil { goesOn(); has("Since you last looked") || screen.onAllNodesWithText("Since you last looked", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals("she is no news any more", 0, rows().size)
+        assertTrue(screen.onAllNodesWithText("Nothing has happened since then.", substring = true).fetchSemanticsNodes().isNotEmpty())
+        shown!!.onActivity { model().unpair() }
+        waitsUntil { goesOn(); model().computer == null && Computers(app).mark(id) == null }
     }
 
     /** The person presses Cancel when the new pairing is written down already. The new computer then says nothing of its own. */

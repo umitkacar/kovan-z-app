@@ -19,7 +19,6 @@ import json
 import os
 import re
 import shlex
-import shutil
 import socket
 import ssl
 import sys
@@ -29,7 +28,7 @@ import time
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
-from . import alerts, ask, board, files, given, machines, of_a_session, passing, say, tls
+from . import alerts, ask, board, files, given, keys, machines, of_a_session, passing, say, talk, tls
 from .doors import Doors, OneServer, is_home
 from .http import address_is_here, check_bind_address, lan_address, make_handler, more_files, open_desk, tailnet_address
 from .kovan import Kovan, KovanError
@@ -309,6 +308,26 @@ def confirm_phone(store: Store, code: str, poll_s: float = 0.3) -> int:
         return cancel_pairing(store, code)
 
 
+KEY = {
+    keys.TRIED: "a message goes by her own key for \"send now\", which answers no question. A phone can also write to her while she works.",
+    keys.LEARNED: "a message goes by her own key for \"send now\": this computer has tried it. While she works, it waits.",
+    keys.NEW: "nobody has tried her own key for \"send now\" with this version yet. The next message to one who rests tries it.",
+    keys.ENTER: "a message goes by Enter, and only while she rests. A question that opens in that very moment would take it for a Yes.",
+}
+
+
+def cmd_check(args, state: Path) -> int:
+    """By which key a message goes to each Claude Code that runs here."""
+    versions, its = keys.running(), keys.Keys(state, Store(state).clock)
+    if not versions:
+        print("No Claude Code runs here now.")
+    for version in versions:
+        print(f"Claude Code {version}: {KEY[its.of_version(version)]}")
+    if versions and talk.own_keys():
+        print("You have keys of your own for it, in ~/.claude/keybindings.json.")
+    return 0
+
+
 def cmd_devices(args, state: Path) -> int:
     devices = Store(state).devices()
     rows, ways = {}, {}
@@ -463,13 +482,19 @@ def runtime_problem(version_info=sys.version_info, openssl_version: str = ssl.OP
     return None
 
 
+# Where Homebrew and the system keep the name that stays.
+PYTHONS = ("/opt/homebrew/bin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/bin", "/usr/bin")
+
+
 def lasting_python() -> str:
     """The name of this Python that is still there after an update. Homebrew starts it as .../python@3.14/bin/python3.14, and takes that
     away one day; a setting that a person has written down would then name a program that is gone. `python3` in the same place stays. Only
-    when it is this very program now: another one may be too old, and one of a virtual environment stands for itself."""
-    plain = shutil.which("python3")
-    if plain and os.path.isabs(plain) and sys.prefix == sys.base_prefix and os.path.realpath(plain) == os.path.realpath(sys.executable):
-        return plain
+    when it is this very program now: another one may be too old, and one of a virtual environment stands for itself. PATH is not asked:
+    a project can have a folder of its own on it, and what lies there changes with the next pull."""
+    if sys.prefix == sys.base_prefix:
+        for folder in PYTHONS:
+            if os.path.realpath(f"{folder}/python3") == os.path.realpath(sys.executable):
+                return f"{folder}/python3"
     return sys.executable
 
 
@@ -522,6 +547,7 @@ def main(argv=None) -> int:
     pair.add_argument("--png", metavar="FILE", help="the code as a picture; take it away afterwards")
     devices = sub.add_parser("devices", help="list the paired phones, each with its ID")
     devices.add_argument("--json", action="store_true", help="for a program")
+    sub.add_parser("check", help="by which key a message reaches your agents")
     revoke = sub.add_parser("revoke", help="cut a phone off, at once")
     revoke.add_argument("device_id", nargs="?", metavar="DEVICE_ID", help="as devices shows it")
     revoke.add_argument("--listening", action="store_true", help="the phone stays paired and hears no more, while it is locked, whether somebody waits")
@@ -547,7 +573,7 @@ def main(argv=None) -> int:
         print(f"kovan-app: {error}", file=sys.stderr)
         return 2
     return {"serve": cmd_serve, "pair": cmd_pair, "devices": cmd_devices, "board": cmd_board, "revoke": cmd_revoke, "hook": cmd_hook,
-            "give": cmd_give, "introduce": cmd_introduce, "introductions": cmd_introductions, "passing": cmd_passing}[args.command](
+            "give": cmd_give, "check": cmd_check, "introduce": cmd_introduce, "introductions": cmd_introductions, "passing": cmd_passing}[args.command](
         args, state)
 
 

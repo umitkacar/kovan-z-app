@@ -75,6 +75,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.umitkacar.kovanz.NoForeignWindows
 import io.github.umitkacar.kovanz.OpensAddress
+import io.github.umitkacar.kovanz.QuestionText
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.allowsOnlyInSight
 import io.github.umitkacar.kovanz.contract.Reach
@@ -278,7 +279,7 @@ private fun FitButton(live: OpenTerminal, habits: TerminalHabits, inSight: Modif
     }
     if (asks) AlertDialog(
         onDismissRequest = { asks = false }, containerColor = Ink.bar, titleContentColor = Ink.text, textContentColor = Ink.text,
-        title = { Text(stringResource(R.string.fit_question)) }, text = { NoForeignWindows(); Text(stringResource(R.string.fit_explained)) },
+        title = { Text(stringResource(R.string.fit_question), fontSize = 20.sp) }, text = { NoForeignWindows(); QuestionText { Text(stringResource(R.string.fit_explained)) } },
         confirmButton = { TextButton({ asks = false; habits.knowsTheFit = true; live.fitToPhone(true) }, inSight) { Text(stringResource(R.string.fit_to_phone), color = Ink.cursor) } },
         dismissButton = { TextButton({ asks = false }) { Text(stringResource(R.string.cancel), color = Ink.text) } },
     )

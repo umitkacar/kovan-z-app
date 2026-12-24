@@ -61,7 +61,10 @@ abstract class Licences : DefaultTask() {
     /** "group:name:version", a tab, and the file. */
     @get:Internal abstract val parts: ListProperty<String>
     @get:InputFiles @get:PathSensitive(PathSensitivity.NONE) abstract val files: ConfigurableFileCollection
-    /** A file for every licence, with its short name: what a part says in one word stands there in full. */
+    /**
+     * A file for every licence, with its short name: what a part says in one word stands there in full. A licence that names its owner
+     * lies in a folder "group.name" and is the text of that part alone: no other one is shown under a foreign name.
+     */
     @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val terms: DirectoryProperty
     @get:OutputDirectory abstract val out: DirectoryProperty
 
@@ -109,9 +112,10 @@ abstract class Licences : DefaultTask() {
     }
 
     @TaskAction fun write() {
-        val known = terms.get().asFile.listFiles()!!.filter { it.extension == "txt" }.associate { short(it.nameWithoutExtension) to (it.nameWithoutExtension to it.readText()) }
+        val home = terms.get().asFile
+        val known = home.walkTopDown().filter { it.extension == "txt" }.associate { (it.parentFile.toRelativeString(home) to short(it.nameWithoutExtension)) to (it.nameWithoutExtension to it.readText()) }
         val texts = mutableListOf<String>()
-        fun known(id: String, licence: String) = known[short(licence)] ?: error("$id is under \"$licence\": put its text into android/licences")
+        fun known(id: String, licence: String) = known[id.split(':').take(2).joinToString(".") to short(licence)] ?: known["" to short(licence)] ?: error("$id is under \"$licence\": put its text into android/licences")
         fun number(text: String) = texts.indexOf(text).takeIf { it >= 0 } ?: texts.size.also { texts += text }
         // All that is missing is named at once, and not one part in each build.
         val wrong = mutableListOf<String>()
@@ -163,6 +167,10 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     // The line to the computer. The same code runs on the phone and in the tests, which Android's own does not.
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
+    // The pairing code: the camera, and what reads the code on the phone itself. Neither needs a service of Google's.
+    implementation("androidx.camera:camera-camera2:1.7.0")
+    implementation("androidx.camera:camera-lifecycle:1.7.0")
+    implementation("com.google.zxing:core:3.6.0")
 
     testImplementation(compose)
     testImplementation("junit:junit:4.13.2")

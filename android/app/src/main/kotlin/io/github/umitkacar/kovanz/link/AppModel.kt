@@ -13,6 +13,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.agents.Beginning
+import io.github.umitkacar.kovanz.alerts.AlertSwitch
+import io.github.umitkacar.kovanz.alerts.Listening
+import io.github.umitkacar.kovanz.alerts.Notices
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.Call
 import io.github.umitkacar.kovanz.contract.Inbox
@@ -21,9 +24,11 @@ import io.github.umitkacar.kovanz.contract.NoSignature
 import io.github.umitkacar.kovanz.contract.NotTheContract
 import io.github.umitkacar.kovanz.contract.Phone
 import io.github.umitkacar.kovanz.contract.PhoneKeys
+import io.github.umitkacar.kovanz.contract.ProjectWord
 import io.github.umitkacar.kovanz.contract.Refusal
 import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.contract.Session
+import io.github.umitkacar.kovanz.happened.HappenedRoom
 import io.github.umitkacar.kovanz.hive.HiveCall
 import io.github.umitkacar.kovanz.hive.HiveReading
 import io.github.umitkacar.kovanz.hive.HiveStory
@@ -36,6 +41,7 @@ import io.github.umitkacar.kovanz.settings.AppLanguage
 import io.github.umitkacar.kovanz.settings.LanguageStore
 import io.github.umitkacar.kovanz.settings.Settings as Choices
 import io.github.umitkacar.kovanz.settings.SettingsStore
+import io.github.umitkacar.kovanz.talk.GivenFolder
 import io.github.umitkacar.kovanz.talk.HerRoom
 import io.github.umitkacar.kovanz.talk.PhonePress
 import io.github.umitkacar.kovanz.talk.TalkRoom
@@ -144,6 +150,11 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
     var tasks by mutableStateOf<TaskRoom?>(null); private set
     /** Why something does not work, asked for by the person. */
     var check by mutableStateOf<ConnectionCheck?>(null); private set
+    /** The look at what happened, while its page is open: it asks from one place all the time, so it outlives a turn of the phone and her page over it. */
+    private var visit: HappenedRoom? = null
+    /** Whether this phone listens to the open computer while the app is closed. */
+    var alerts by mutableStateOf<AlertSwitch?>(null); private set
+    private val listening by lazy { Listening(app) }
     /** The folder of the last task. */
     var project by mutableStateOf<String?>(null); private set
     /** The page for a new agent. A start that is on its way outlives the page too. */
@@ -174,6 +185,7 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
             val (chosen, all) = withContext(Dispatchers.IO) {
                 computers.moveOld(getApplication<Application>().getSharedPreferences("tasks", Context.MODE_PRIVATE))
                 isSwept = computers.sweep()
+                listening.sweep(isStart = true)
                 readLanguage()
                 // Read here once: the main thread finds it in the memory.
                 SoundStore(getApplication()).choice
@@ -217,7 +229,21 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
         }
     }
 
-    private fun knows(all: List<PairedComputer>) { paired = all; names = computers.names(all) }
+    private fun knows(all: List<PairedComputer>) {
+        paired = all
+        names = computers.names(all)
+        // Whoever was paired anew has another key now, and the one that listened before goes with the old pairing.
+        viewModelScope.launch { listens(withContext(Dispatchers.IO) { listening.sweep(); listening.isAny }) }
+    }
+
+    /** The service looks at what is written down, or ends. */
+    private fun listens(isAny: Boolean) { Listening.wake(getApplication(), isAny) }
+
+    /** The hive says itself who waits, so an alert that stands there is over. */
+    fun isInFront(isIt: Boolean) {
+        Listening.isAppInFront = isIt
+        if (isIt) Notices(getApplication()).clear()
+    }
 
     /**
      * The only place where the open computer changes. What was read from another one goes with it: its agents never stand under a new
@@ -225,20 +251,28 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
      */
     private fun belongsTo(paired: PairedComputer?) {
         val isAnother = paired?.key != computer?.key
+        // A copy of a file from an agent goes with its computer. At the start it is what a sudden end has left.
+        if (isAnother || !isKnown) GivenFolder(getApplication<Application>()).clear()
         if (isAnother) {
             reading = HiveReading()
             story = HiveStory()
             call = null
-            rooms.values.forEach { it.scope.cancel() }
+            rooms.values.forEach { it.shelf.leave(); it.scope.cancel() }
             rooms.clear()
             line?.close()
             line = paired?.let { Computer(it, keys, computers.store(it.id)) }
             project = paired?.let { computers.last(Computers.Folder.TASK, it.id) }
             beganIn = paired?.let { computers.last(Computers.Folder.AGENT, it.id) }
-            tasks = line?.let { TaskRoom(ComputerWays(it::ask)) }
+            visit = null
+            tasks?.scope?.cancel()
+            tasks = line?.let { line ->
+                val ways = ComputerWays(line::ask)
+                TaskRoom(ways, ways, PhonePress, scope = untilAnother(), computer = checkNotNull(paired).key) { gate.isOpen }
+            }
             beginning = line?.let { Beginning(ComputerWays(it::ask)) }
             further = emptyList()
             leaveIntroduction()
+            alerts = line?.let { line -> AlertSwitch(checkNotNull(paired).key, listening, viewModelScope, line::load, ::listens).also { it.look() } }
             check = line?.let { line -> ConnectionCheck(viewModelScope) { try { line.check() } catch (e: NoSignature) { unsigned(e); null } } }
         }
         computer = paired
@@ -307,12 +341,27 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
     fun arrival(offer: Offer) = Computers.arrival(offer, paired, names)
     fun pairAnother() { failure = null; pairsAnother = true }
 
+    /** For work that ends when the computer is another one, and not with a page. */
+    private fun untilAnother() = CoroutineScope(viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext.job))
+
     /** What the app knows about this agent of the computer. The same one until the computer is another one. */
     fun room(agent: AgentId): HerRoom = rooms.getOrPut(agent) {
         val of = checkNotNull(line)
-        val ways = ComputerWays(of::ask)
-        HerRoom(TalkRoom(agent, ways, computers.memory(checkNotNull(computer).id), fileWay = ways, press = PhonePress), ways, CoroutineScope(viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext.job))) { gate.isOpen }
+        val ways = ComputerWays(of::load, of::ask)
+        HerRoom(TalkRoom(agent, ways, computers.memory(checkNotNull(computer).id), fileWay = ways, press = PhonePress), ways, untilAnother()) { gate.isOpen }
     }
+
+    /** The page of what happened opens, or is there again after her page. */
+    fun visit(): HappenedRoom = visit ?: checkNotNull(computer).id.let { id ->
+        HappenedRoom(ComputerWays(checkNotNull(line)::ask), computers.mark(id), { computers.mark(id, it) }) { gate.isOpen }.also { visit = it }
+    }
+    /** The person has seen what stood there. A page of a computer that is not open any more says nothing. */
+    fun looked(room: HappenedRoom) { if (room === visit) room.hasBeenSeen() }
+    /** The next visit begins behind this one. */
+    fun leaves(room: HappenedRoom) { looked(room); if (room === visit) visit = null }
+
+    /** The app comes to the front. */
+    fun comesBack() { viewModelScope.launch(Dispatchers.IO) { GivenFolder(getApplication<Application>()).clearOld() } }
 
     /** From Android 13 on the phone's own settings can change it too. */
     fun readLanguage() { language = languages.language; ownLanguage = languages.own }
@@ -390,6 +439,8 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
             if (!computers.forget(leaving)) return@withContext null
             // The key only after the pairing: a pairing without its key would be of no use to anybody.
             runCatching { keys.forget(leaving.key) }
+            // With the computer out of reach too: its half alone hears nothing.
+            listening.forget(leaving.key)
             val isClear = computers.clear(leaving.id)
             computers.all() to isClear
         } ?: return false
@@ -402,6 +453,9 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
 
     /** Its name, where the person has to know which computer is meant: with two of them or more. */
     fun nameBesideOthers(one: PairedComputer?): String? = if (paired.size > 1) one?.let { names[it.id] } else null
+
+    /** On which of the other computers this project is open too, each with its name on this phone. */
+    fun alsoOn(project: ProjectWord?): List<Pair<String, SameProject>> = others.same(project).mapNotNull { one -> names[one.computer]?.let { it to one } }
 
     fun cancel() {
         if (pairing?.code != null) opened = null

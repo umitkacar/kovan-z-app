@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ContextWrapper
 import androidx.activity.compose.setContent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -12,12 +13,14 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.Lifecycle
 import io.github.umitkacar.kovanz.joy.Joy
 import io.github.umitkacar.kovanz.joy.OpeningRun
 import java.time.Duration
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -88,6 +91,10 @@ class OpeningTest {
             assertTrue("no line leaves its row: $where in ${row.top()}..${row.bottom()}", its.all {
                 it.top() >= row.top() && it.bottom() <= row.bottom() && it.positionInRoot.x >= row.positionInRoot.x && it.positionInRoot.x + it.size.width <= row.positionInRoot.x + row.size.width
             })
+            for (line in its) {
+                val layout = mutableListOf<TextLayoutResult>().also { out -> phone.runOnUiThread { line.config[SemanticsActions.GetTextLayoutResult].action!!(out) } }.single()
+                assertFalse("cut off: ${words(line)}", layout.didOverflowHeight || (0 until layout.lineCount).any(layout::isLineEllipsized))
+            }
         }
     }
 

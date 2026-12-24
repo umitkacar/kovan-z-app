@@ -165,6 +165,123 @@ final class BeginningAndEndTests: XCTestCase {
         XCTAssertEqual(ids.count, 1, "a new id could have started a second one there")
     }
 
+    /// Found by the seats that carry the page over to Android: the doubt went with the page.
+    func testADoubtOutlivesThePage() async {
+        let desk = Desk(), drafts = Beginnings(in: nil)
+        let page = Beginning(desk, drafts: drafts, pause: .zero)
+        await page.look(last: nil)
+        await page.start()
+        XCTAssertEqual(page.phase, .unsure)
+        let again = Beginning(desk, drafts: drafts, pause: .zero)
+        await again.look(last: nil)
+        XCTAssertEqual(again.phase, .unsure)
+        await desk.say([BeginResult.began(her)])
+        await again.start()
+        XCTAssertEqual(again.phase, .began(her))
+        let ids = await Set(desk.began.map(\.id))
+        XCTAssertEqual(ids.count, 1, "one wish, one agent")
+        let next = Beginning(desk, drafts: drafts, pause: .zero)
+        await next.look(last: nil)
+        XCTAssertEqual(next.phase, .ready, "she has begun: the next one is another wish")
+    }
+
+    /// The computer gives the same agent for the same id. Hours later that is one who has ended, not a new one.
+    func testAnOldDoubtIsNotForTheNextPage() async {
+        let start = Date.now
+        var passed: TimeInterval = 0
+        let desk = Desk(), drafts = Beginnings(in: nil, now: { start + passed })
+        let page = Beginning(desk, drafts: drafts, pause: .zero)
+        await page.look(last: nil)
+        await page.start()
+        passed = Beginnings.doubt
+        await page.look(last: nil)
+        XCTAssertEqual(page.phase, .unsure, "under an open page the id stays")
+        let later = Beginning(desk, drafts: drafts, pause: .zero)
+        await later.look(last: nil)
+        XCTAssertEqual(later.phase, .ready)
+        await later.start()
+        let ids = await Set(desk.began.map(\.id))
+        XCTAssertEqual(ids.count, 2)
+    }
+
+    func testWhoClosesThePageWhileItIsSentFindsTheDoubt() async {
+        let desk = Desk(), drafts = Beginnings(in: nil)
+        let page = Beginning(desk, drafts: drafts, pause: .milliseconds(200))
+        await page.look(last: nil)
+        let sending = Task { await page.start() }
+        while await desk.began.isEmpty { await Task.yield() }
+        let again = Beginning(desk, drafts: drafts, pause: .zero)
+        await again.look(last: nil)
+        XCTAssertEqual(again.phase, .unsure, "it is on its way, and nobody has the word yet")
+        await sending.value
+    }
+
+    /// Found by the reader: the closed page ends last, without a word, and wrote the doubt back.
+    func testAClosedPageDoesNotBringTheDoubtBack() async {
+        let desk = Desk(), drafts = Beginnings(in: nil)
+        await desk.say([BeginResult.noAnswer, .began(her)])
+        let closed = Beginning(desk, drafts: drafts, pause: .milliseconds(200))
+        await closed.look(last: nil)
+        let sending = Task { await closed.start() }
+        while await desk.began.isEmpty { await Task.yield() }
+        let again = Beginning(desk, drafts: drafts, pause: .zero)
+        await again.look(last: nil)
+        await again.start()
+        XCTAssertEqual(again.phase, .began(her))
+        await sending.value
+        XCTAssertEqual(closed.phase, .unsure, "its own tries had no answer")
+        let next = Beginning(desk, drafts: drafts, pause: .zero)
+        await next.look(last: nil)
+        XCTAssertEqual(next.phase, .ready)
+    }
+
+    /// Found by the seats that carry the page over to Android: iOS may end the app while the person looks for her in the hive.
+    func testADoubtOutlivesTheApp() async throws {
+        let name = "begins.\(UUID())", disk = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { disk.removePersistentDomain(forName: name) }
+        let start = Date.now, desk = Desk(asks: false)
+        let page = Beginning(desk, drafts: Beginnings(in: disk, now: { start }), pause: .zero)
+        await page.look(last: nil)
+        await page.start()
+        XCTAssertEqual(page.phase, .warns)
+        await page.start()
+        XCTAssertEqual(page.phase, .unsure)
+        let again = Beginning(desk, drafts: Beginnings(in: disk, now: { start + 599 }), pause: .zero)
+        await again.look(last: nil)
+        XCTAssertEqual(again.phase, .unsure, "the app was begun anew")
+        await desk.say([BeginResult.began(her)])
+        await again.start()
+        XCTAssertEqual(again.phase, .began(her), "the yes to the same word counts as well")
+        let ids = await Set(desk.began.map(\.id))
+        XCTAssertEqual(ids.count, 1)
+        XCTAssertNil(disk.object(forKey: Beginnings.key(desk.computer)), "nothing is left of it")
+    }
+
+    func testADoubtStandsOnTheDiskBeforeTheFirstTryHasItsWord() async throws {
+        let name = "begins.\(UUID())", disk = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { disk.removePersistentDomain(forName: name) }
+        let desk = Desk(), page = Beginning(desk, drafts: Beginnings(in: disk), pause: .milliseconds(200))
+        await page.look(last: nil)
+        let sending = Task { await page.start() }
+        while await desk.began.isEmpty { await Task.yield() }
+        let again = Beginning(desk, drafts: Beginnings(in: disk), pause: .zero)
+        await again.look(last: nil)
+        XCTAssertEqual(again.phase, .unsure)
+        await sending.value
+    }
+
+    func testAClockThatWasTurnedBackTellsNoAge() async throws {
+        let name = "begins.\(UUID())", disk = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { disk.removePersistentDomain(forName: name) }
+        let start = Date.now, desk = Desk()
+        let page = Beginning(desk, drafts: Beginnings(in: disk, now: { start }), pause: .zero)
+        await page.look(last: nil)
+        await page.start()
+        let later = Beginning(desk, drafts: Beginnings(in: disk, now: { start - 3600 }), pause: .zero)
+        await later.look(last: nil)
+        XCTAssertEqual(later.phase, .ready)
+    }
+
     func testADoubtIsNoYesForAnotherWord() async {
         let desk = Desk(), page = Beginning(desk, pause: .zero)
         await page.look(last: nil)

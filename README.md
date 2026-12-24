@@ -43,6 +43,8 @@ Claude Code, Codex and your other agents work on your computer. You are at the k
 
 **Answer with one tap.** When Claude Code asks for permission, you see the whole command and tap Allow or Deny. The answer goes only to that question. Claude Code needs [one setting](docs/start.md) for it.
 
+**Write to her, or speak.** Your words go into her talk, with a photo or a PDF if you like. If she is working, they [go when she is ready](docs/start.md#write-to-an-agent-that-is-working), or at once when you tap Send now.
+
 <p align="center">
   <img src="docs/ui/hive-en.png" width="200" alt="The hive: one agent needs you, and its question stands there with Allow and Deny">
   <img src="docs/ui/answer-en.png" width="200" alt="The talk with an agent: its last words, and its question with the whole command">
@@ -94,7 +96,7 @@ You read the hive in one look, as a bee reads a dance.
 <!-- until the App Store has it -->
 - Early release. The app is not in the App Store yet; you [put it on your phone](docs/develop.md#put-the-app-on-a-phone) from a Mac with Xcode.
 <!-- /until the App Store has it -->
-- English and Turkish. iPhone with iOS 17 or later.
+- English and Turkish. iPhone and iPad, with iOS 17 or later.
 
 ## More
 

@@ -32,6 +32,25 @@ final class HiveCallTests: XCTestCase {
         XCTAssertEqual(HiveCall.next(after: shown, in: answered)?.pane, "%2")
     }
 
+    /// An agent who asks out of a command of hers is at work for KOVAN as long as her question stands.
+    func testWhoeverHasAQuestionCallsWhateverHerStateIs() {
+        func next(_ shown: HiveCall?, _ panes: Pane...) -> HiveCall? { HiveCall.next(after: shown, in: [SessionGroup(session: "work", panes: panes)]) }
+        let she = next(nil, pane("%1", .working), pane("%2", .working, asks: "Shall it go out?"))
+        XCTAssertEqual([she?.pane, she?.asks], ["%2", "Shall it go out?"])
+        XCTAssertEqual(next(nil, pane("%2", .done, asks: "A?"), pane("%3", .blocked, asks: "B?"))?.others, 1)
+        XCTAssertNil(next(she, pane("%1", .working), pane("%2", .working)), "the question has gone, and so has the call")
+        let looks = [pane("%2", .working, asks: "A?"), pane("%2", .working), pane("%2", .done, asks: "A?")].map(\.look)
+        XCTAssertEqual(looks.map(\.word), ["needs you", "working", "needs you"])
+        XCTAssertEqual(looks.map(\.needsPerson), [true, false, true])
+        var story = HiveStory()
+        for (n, one) in [pane("%2", .working), pane("%2", .working, asks: "A?"), pane("%2", .blocked, asks: "A?"), pane("%2", .working)].enumerated() {
+            story.read([SessionGroup(session: "work", panes: [one])], at: Date(timeIntervalSince1970: Double(n) * 3))
+            XCTAssertEqual(story.workers.map(\.place), [[.out], [.atQueen], [.atQueen], [.out]][n])
+            XCTAssertEqual(story.tally.waiting, [0, 1, 1, 0][n])
+            XCTAssertEqual(story.beat?.count ?? 0, [0, 1, 1, 1][n], "once for one question, also when KOVAN sees it later")
+        }
+    }
+
     /// `%N` alone is not a place: the same number in another session is somebody else.
     func testTheSameNumberInAnotherSessionIsSomebodyElse() {
         let shown = HiveCall.next(after: nil, in: [SessionGroup(session: "one", panes: [pane("%2", .blocked, asks: "A?")])])

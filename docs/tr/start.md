@@ -5,7 +5,7 @@
 Bir kez, yaklaşık on dakika sürer. Sonrasında uygulamayı açmanız yeterli.
 
 <!-- until the App Store has it -->
-> **Şimdilik Xcode kurulu bir Mac gerekiyor.** Uygulama bugün iPhone'a yalnızca oradan, kabloyla yüklenebiliyor: [nasıl yapılır](../develop.md#put-the-app-on-a-phone); bu da birkaç dakika daha ister. Yalnız Linux bilgisayarınız varsa bilgisayar tarafını kurabilirsiniz; telefon, uygulama App Store'a gelene kadar bekler.
+> **Şimdilik Xcode kurulu bir Mac gerekiyor.** Uygulama bugün iPhone'a yalnızca oradan, kabloyla yüklenebiliyor: [nasıl yapılır](develop.md#uygulamayı-telefona-yükleyin); bu da birkaç dakika daha ister. Yalnızca Linux yüklü bir bilgisayarınız varsa bilgisayar tarafını kurabilirsiniz; telefon, uygulama App Store'a gelene kadar bekler.
 <!-- /until the App Store has it -->
 
 **Gerekenler**
@@ -103,6 +103,15 @@ kovan-app hook --print claude
 Bu komut birkaç satır yazar, hiçbir şeyi değiştirmez. Satırları bilgisayardaki `~/.claude/settings.json` dosyasına, orada duranların yanına koyun. Dosyada `hooks` bölümü zaten varsa yalnız içindeki `PermissionRequest` bölümünü ekleyin. Bundan sonra başlattığınız Claude Code oturumları telefonda **İzin ver** ve **Reddet** gösterir. Soru bilgisayarda da durur; ilk yanıt geçerlidir.
 
 Bu ayar olmadan, telefondan da terminalde yanıtlarsınız.
+
+## Çalışan bir ajana yazma
+
+Her zamanki gibi yazın. Ajan çalışırken mesajınız sohbette **Hazır olunca gidecek** yazısıyla durur ve ajan işini bitirince kendiliğinden gider. Bilgisayarda değil telefonunuzda bekler; bu yüzden o zamana kadar sohbeti açık tutun. Daha önce sohbetten çıkarsanız bir şey kaybolmaz: döndüğünüzde yazdıklarınız yazı alanında durur, yeniden gönderirsiniz.
+
+- **Geri al**, yazdıklarınızı yazı alanına döndürür.
+- **Şimdi gönder** beklemez. Ajan sözünü yarıda keser ve mesajınızı okur; çalışan bir komut arka planda sürer. Bu düğme Claude Code'da, bilgisayar onun sürümünü tanıyorsa görünür.
+
+Ajan size bir şey sorarken ona mesaj gitmez. Önce sorusunu yanıtlayın.
 
 ## Mesajı sesle yazma
 

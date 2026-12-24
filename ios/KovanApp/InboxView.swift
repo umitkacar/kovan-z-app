@@ -58,6 +58,7 @@ struct InboxView: View {
         }
         .hiveGround()
         .navigationTitle(String(localized: "Inbox"))
+        .modifier(WholeTitle())
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if model.pairing?.canType == true, let source = model.source {

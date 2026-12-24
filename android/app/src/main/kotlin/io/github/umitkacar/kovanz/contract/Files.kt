@@ -19,15 +19,17 @@ enum class FileKind {
 data class FileLimits(
     /** In bytes. */
     val largest: Map<FileKind, Long>,
-    /** So many files go with one message. */
+    /** So many files go with one message or one task. */
     val withWords: Int,
+    /** An older computer would start a task without its files and not say so. */
+    val withTasks: Boolean = false,
 ) {
     companion object {
         private val SENT = setOf(FileKind.JPEG, FileKind.PNG, FileKind.PDF, FileKind.TEXT)
 
         fun of(reply: Reply): FileLimits = reply.good().let { body ->
             val limits = body.needObject("limits")
-            FileLimits(limits.keys().asSequence().filter { FileKind.of(it) in SENT }.associate { FileKind.of(it) to limits.needNumber(it) }, body.count("with_words"))
+            FileLimits(limits.keys().asSequence().filter { FileKind.of(it) in SENT }.associate { FileKind.of(it) to limits.needNumber(it) }, body.count("with_words"), body.isTrue("with_tasks"))
         }
     }
 }

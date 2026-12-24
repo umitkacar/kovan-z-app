@@ -102,6 +102,10 @@ public final class TalkRoom: ObservableObject {
     private var cursor: String?
     private var lastRead: String?
     @Published private var working = false
+    /// The computer can hand her a message while she works.
+    @Published private var takesNow = false
+    /// The person has said so of the message that waits. It holds for this one message and for one try.
+    @Published private var goesNow = false
     /// The note was read, so it may be written. Before that nothing is sent: an older message may stand in it.
     @Published private var remembered = false
     private var unsaved = false
@@ -129,6 +133,7 @@ public final class TalkRoom: ObservableObject {
     /// `reach` is nil when she is gone. `state` is that of her pane.
     public func update(reach: AgentReach?, state: PaneState?) {
         if working != (state == .working) { working.toggle() }
+        if takesNow != (reach?.takesNow == true) { takesNow.toggle() }
         let now: Gate
         if let reach {
             if reach.asks || state == .blocked {
@@ -295,6 +300,22 @@ public final class TalkRoom: ObservableObject {
         save()
     }
 
+    /// My message waits for the end of her work, and need not. A command, as "/clear", is no message: it always waits.
+    public var canSendNow: Bool {
+        fate == .waiting(.working) && working && takesNow && !goesNow && gate == .open && remembered && outgoing?.text.hasPrefix("/") == false
+    }
+
+    /// She stops where she is and reads it. A question that comes up meanwhile is never answered by it.
+    public func sendNow() async {
+        guard canSendNow else { return }
+        goesNow = true
+        while busy { try? await Task.sleep(for: .milliseconds(20)) } // that look may have taken it along already
+        busy = true
+        defer { busy = false }
+        await deliver()
+        save()
+    }
+
     /// Possible while nothing was sent, and after a failure. The text comes back into the field.
     public var canTakeBack: Bool {
         switch fate {
@@ -316,11 +337,12 @@ public final class TalkRoom: ObservableObject {
         guard var message = outgoing else { return }
         switch fate {
         case .waiting:
+            if gate != .open { goesNow = false }
             switch gate {
             case .ended: fate = .failed(.ended); return
             case .question: fate = .waiting(.question); return
             case .readOnly: fate = .waiting(.unknown); return
-            case .open: if working { fate = .waiting(.working); return }
+            case .open: if working, !goesNow { fate = .waiting(.working); return }
             }
         case .unsure:
             retries += 1
@@ -343,7 +365,12 @@ public final class TalkRoom: ObservableObject {
             }
         }
         if fate != .unsure { fate = .sending }
-        let result = await source.say(message.text, to: agent, id: message.id, files: message.files?.map(\.id) ?? [])
+        let files = message.files?.map(\.id) ?? []
+        // One tap is one try. When its answer is lost, the next one may go half an hour later, into other work that nobody has seen: it
+        // asks what became of the message and waits like any other.
+        let isNow = goesNow
+        goesNow = false
+        let result = isNow ? await source.sayNow(message.text, to: agent, id: message.id, files: files) : await source.say(message.text, to: agent, id: message.id, files: files)
         guard outgoing?.id == message.id, fate != .sent else { return }
         /// Nothing was typed, so it waits like a new one.
         func wait(_ why: SayResult.Why) {
@@ -373,6 +400,7 @@ public final class TalkRoom: ObservableObject {
 
     private func finish() {
         outgoing = nil
+        goesNow = false
         fate = nil
         unsaved = true
     }

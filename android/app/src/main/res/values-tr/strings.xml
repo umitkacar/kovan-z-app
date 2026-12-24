@@ -117,6 +117,8 @@
         <item quantity="other">%d adım daha</item>
     </plurals>
     <string name="steps_failed">%d adım başarısız</string>
+    <string name="steps_denied">%d adım reddedildi, çalıştırılmadı</string>
+    <string name="step_denied">Reddedildi, çalıştırılmadı</string>
     <string name="at_work">İş üstünde</string>
     <string name="she_is_thinking">Düşünüyor</string>
     <string name="copy">Kopyala</string>

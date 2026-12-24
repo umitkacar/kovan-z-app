@@ -32,6 +32,8 @@ class TalkMemory(private val folder: File) {
         val outgoing: Outgoing? = null,
         /** Files that the computer has and that no message has taken yet. The phone keeps their names, never their bytes. */
         val files: List<KeptFile> = emptyList(),
+        /** So many more were chosen and are not at the computer. Nothing else is known of them after the app has ended. */
+        val missing: Int = 0,
     )
 
     data class KeptFile(val id: UUID, val name: String, val kind: FileKind)
@@ -101,7 +103,7 @@ class TalkMemory(private val folder: File) {
             val note = JSONObject(text)
             note.getLong("saved") to Note(note.text("source"), note.text("lastRead"), note.getString("draft"), note.optJSONObject("outgoing")?.let {
                 Outgoing(it.getString("text"), UUID.fromString(it.getString("id")), it.getBoolean("tried"), files(it))
-            }, files(note))
+            }, files(note), note.optInt("missing"))
         } catch (_: JSONException) { null } catch (_: IllegalArgumentException) { null }
     }
 
@@ -113,7 +115,7 @@ class TalkMemory(private val folder: File) {
     private fun written(note: Note, nowMs: Long): ByteArray = JSONObject().put("saved", nowMs).put("draft", note.draft)
         .apply { note.source?.let { put("source", it) }; note.lastRead?.let { put("lastRead", it) } }
         .apply { note.outgoing?.let { put("outgoing", JSONObject().put("id", it.id.toString()).put("text", it.text).put("tried", it.tried).putFiles(it.files)) } }
-        .putFiles(note.files)
+        .putFiles(note.files).apply { if (note.missing > 0) put("missing", note.missing) }
         .toString().toByteArray()
 
     private companion object { val clears = ConcurrentHashMap<String, Int>() }

@@ -335,7 +335,17 @@ import XCTest
         let row = try XCTUnwrap(JSONDecoder().decode(List.self, from: reply("list").body).passes_for.first)
         XCTAssertEqual([row.name, row.phone, row.isMine ? "mine" : ""], ["garden-pc", "My iPhone", "mine"])
         XCTAssertNil(row.usedAt)
+        XCTAssertNotNil(row.computer, "the contract names the computer")
         let older = ComputerSource.alertWord(.init(status: 200, body: Data(#"{"version":2,"alerts":{"state":"off","why":null}}"#.utf8)))
         XCTAssertEqual(older, AlertWord(.state(.off)))
+    }
+
+    func testTwoComputersOfOneNameCanBeToldApart() throws {
+        func row(_ id: String, _ name: String, _ sign: String, _ phone: String = "iPhone") -> String {
+            #"{"id":"\#(id)","name":"\#(name)","for":"\#(String(repeating: sign, count: 32))","phone":"\#(phone)","mine":true,"since_ms":1,"used_ms":null}"#
+        }
+        let all = try JSONDecoder().decode([PassedOn].self, from: Data("[\([row("1", "office", "a1"), row("2", "office", "b2"), row("3", "garden", "c3"), row("4", "garden", "c3", "iPad")].joined(separator: ","))]".utf8))
+        XCTAssertEqual(all.map { $0.sign(among: all) }, ["a1a1 a1a1 a1a1 a1a1", "b2b2 b2b2 b2b2 b2b2", nil, nil], "one computer for two phones is one name")
+        XCTAssertEqual(all.map { $0.called(among: all) }, ["office (a1a1 a1a1 a1a1 a1a1)", "office (b2b2 b2b2 b2b2 b2b2)", "garden", "garden"])
     }
 }

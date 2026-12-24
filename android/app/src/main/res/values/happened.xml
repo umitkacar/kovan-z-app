@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The page "What happened", out of the iPhone app's catalog (android/tools/texts.py page HappenedView). -->
+<resources>
+    <string name="what_happened">What happened</string>
+    <string name="the_kovan_app_on_the_computer">The kovan-app on the computer is older than this page. Update it there.</string>
+    <string name="the_computer_did_not_look_the">The computer did not look the whole time. Something may be missing.</string>
+    <string name="nothing_has_happened_since_then">Nothing has happened since then.</string>
+    <string name="only_claude_code_tells_this_so">Only Claude Code tells this so far.</string>
+    <string name="older_ones_are_left_out">Older ones are left out.</string>
+    <string name="the_end_of_a_turn_does">The end of a turn does not say that the work is good or complete.</string>
+    <string name="since_you_last_looked">Since you last looked</string>
+    <string name="the_last_24_hours">The last 24 hours</string>
+    <string name="from">From: %s</string>
+    <string name="began">Began: %s</string>
+    <string name="closed">Closed: %s</string>
+    <string name="her_turn_ended_once">Her turn ended once: %s</string>
+    <string name="her_turn_ended_times_last">Her turn ended %1$d times. Last: %2$s</string>
+    <string name="she_asked_once">She asked once: %s</string>
+    <string name="she_asked_times_last">She asked %1$d times. Last: %2$s</string>
+</resources>

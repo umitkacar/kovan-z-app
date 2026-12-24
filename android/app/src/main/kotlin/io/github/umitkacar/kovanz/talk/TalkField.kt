@@ -61,16 +61,16 @@ import io.github.umitkacar.kovanz.talk.TalkRoom.Gate
 
 /**
  * The field at the bottom (TalkField of the iPhone app). Closed, it says why, and the draft stays where it is: in the [TalkRoom],
- * not here. [choice] is null for a talk without files; [places] says how many more may go along.
+ * not here. [choice] is null for a talk without files; [places] says how many more may go along. [speaking] is null where nobody can speak.
  */
 @Composable
-internal fun TalkField(draft: String, write: (String) -> Unit, gate: Gate, canSend: Boolean, hasFiles: Boolean, places: Int, choice: FileChoice?, send: () -> Unit) {
+internal fun TalkField(draft: String, write: (String) -> Unit, gate: Gate, canSend: Boolean, hasFiles: Boolean, places: Int, choice: FileChoice?, speaking: Speaking? = null, send: () -> Unit) {
     if (gate != Gate.Open) return Closed(wordsOf(gate), if (gate == Gate.Question) R.drawable.ic_hand else R.drawable.ic_eye)
-    LettersUpTo(BESIDE_THE_PAGE) { Open(draft, write, canSend, hasFiles, places, choice, send) }
+    LettersUpTo(BESIDE_THE_PAGE) { Open(draft, write, canSend, hasFiles, places, choice, speaking, send) }
 }
 
 @Composable
-private fun Open(draft: String, write: (String) -> Unit, canSend: Boolean, hasFiles: Boolean, places: Int, choice: FileChoice?, send: () -> Unit) {
+private fun Open(draft: String, write: (String) -> Unit, canSend: Boolean, hasFiles: Boolean, places: Int, choice: FileChoice?, speaking: Speaking?, send: () -> Unit) {
     val colors = LocalPalette.current
     Row(Modifier.testTag("open").onTheGround(), verticalAlignment = Alignment.Bottom) {
         if (choice != null) Clip(places > 0, choice)
@@ -86,6 +86,7 @@ private fun Open(draft: String, write: (String) -> Unit, canSend: Boolean, hasFi
                 letters()
             }
         }
+        speaking?.speak?.let { EarButton(speaking.ear.phase, it) }
         val words = stringResource(R.string.send)
         Box(Modifier.testTag("send").padding(2.dp).size(48.dp).clip(CircleShape).clickable(canSend, role = Role.Button, onClick = send).semantics { contentDescription = words }, contentAlignment = Alignment.Center) {
             Box(Modifier.alpha(if (canSend) 1f else 0.4f).size(38.dp).background(colors.accent, CircleShape), contentAlignment = Alignment.Center) {
@@ -103,9 +104,16 @@ private fun Clip(isOn: Boolean, choice: FileChoice) = Box {
     Box(Modifier.testTag("clip").padding(2.dp).size(48.dp).clip(CircleShape).clickable(isOn, role = Role.Button) { isOpen = true }.semantics { contentDescription = words }, contentAlignment = Alignment.Center) {
         Icon(painterResource(R.drawable.ic_clip), null, Modifier.size(22.dp).alpha(if (isOn) 1f else 0.4f), colors.textSecondary)
     }
-    DropdownMenu(isOpen, { isOpen = false }, containerColor = colors.cellLight) {
+    FileWays(isOpen, { isOpen = false }, choice)
+}
+
+/** The two ways to choose something, under the button that was pressed. */
+@Composable
+internal fun FileWays(isOpen: Boolean, close: () -> Unit, choice: FileChoice) {
+    val colors = LocalPalette.current
+    DropdownMenu(isOpen, close, containerColor = colors.cellLight) {
         @Composable fun Way(@StringRes words: Int, @DrawableRes sign: Int, choose: () -> Unit) = DropdownMenuItem(
-            { Text(stringResource(words), color = colors.textPrimary, fontSize = 17.sp) }, { isOpen = false; choose() },
+            { Text(stringResource(words), color = colors.textPrimary, fontSize = 17.sp) }, { close(); choose() },
             leadingIcon = { Icon(painterResource(sign), null, Modifier.size(20.dp), colors.textSecondary) },
         )
         Way(R.string.photos, R.drawable.ic_photo, choice.photos)
@@ -193,12 +201,12 @@ private fun wordsOf(fate: Fate): Pair<Int, Int> = when (fate) {
     } to R.drawable.ic_failed
 }
 
-/** The files that went with my words, by name, under them. */
+/** The files that went with my words, by name, under them: at the right in the talk, at the left in a card. */
 @Composable
-internal fun FilesOf(files: List<TalkFile>) {
+internal fun FilesOf(files: List<TalkFile>, isInACard: Boolean = false) {
     if (files.isEmpty()) return
     val color = LocalPalette.current.textSecondary
-    Column(Modifier.fillMaxWidth().padding(start = 56.dp), Arrangement.spacedBy(4.dp), Alignment.End) {
+    Column(Modifier.fillMaxWidth().padding(start = if (isInACard) 0.dp else 56.dp), Arrangement.spacedBy(4.dp), if (isInACard) Alignment.Start else Alignment.End) {
         for (file in files) Row(Modifier.testTag("went").semantics(mergeDescendants = true) {}, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             Icon(painterResource(if (file.kind == FileKind.JPEG || file.kind == FileKind.PNG) R.drawable.ic_photo else R.drawable.ic_file), null, Modifier.size(16.dp), color)
             Text(seen(file.name), Modifier.weight(1f, fill = false), color, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)

@@ -9,6 +9,23 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- To keep the windows of other apps away while a question stands on the screen. It lets the app see nothing. -->
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
+    <!-- To speak a message instead of typing it. Asked for at the first touch of the microphone, and the app does everything else without it. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- To read the pairing code. Asked for at the touch of that button, and without it the link is opened or pasted. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+
+    <!-- While the person has the alerts switched on: one open line to their own computer, with a notice that stands as long. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <!-- Android 14 wants one right of this kind beside the one above. The app changes nothing with it. -->
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <!-- The alerts begin again after a restart, once the phone was unlocked. What hears of the start is off until the person switches them on. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- The speech app of the phone, which reads an answer aloud when the person asks for it. Without this the app would not see one. -->
     <queries>
@@ -41,5 +58,24 @@
                 <data android:scheme="kovan" android:host="pair" />
             </intent-filter>
         </activity>
+        <!-- Draws the pages of a PDF in a process of its own that has no right of the app. No other app reaches it. -->
+        <service android:name=".talk.PdfReader" android:exported="false" android:isolatedProcess="true" />
+        <!-- A file that an agent gave goes to another app only through this, and only when the person shares it. No app can ask by itself. -->
+        <provider
+            android:name=".talk.GivenProvider"
+            android:authorities="${applicationId}.given"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/given" />
+        </provider>
+        <service android:name=".alerts.ListeningService" android:exported="false" android:foregroundServiceType="connectedDevice" />
+        <receiver android:name=".alerts.ListensAgain" android:enabled="false" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

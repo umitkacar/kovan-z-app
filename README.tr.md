@@ -15,7 +15,7 @@
   <a href="docs/tr/start.md"><img src="docs/media/card-start-tr.png" width="48%" alt="On dakikada başlayın"></a>
   <a href="docs/tr/start.md#telefonda-i̇zin-ver-ve-reddet"><img src="docs/media/card-answer-tr.png" width="48%" alt="Tek dokunuşla yanıtlayın"></a>
   <a href="docs/privacy.md#gizlilik"><img src="docs/media/card-private-tr.png" width="48%" alt="Yalnız sizin"></a>
-  <a href="docs/develop.md"><img src="docs/media/card-build-tr.png" width="48%" alt="Kendiniz derleyin"></a>
+  <a href="docs/tr/develop.md"><img src="docs/media/card-build-tr.png" width="48%" alt="Kendiniz derleyin"></a>
 </p>
 
 **Ajanlarınız tek kovanda, cebinizde.** Kovan-Z, [KOVAN](https://github.com/umitkacar/kovan-z)'ın telefon uygulamasıdır. İngilizcede adı Hive-Z'dir.
@@ -42,6 +42,8 @@ Claude Code, Codex ve öteki ajanlarınız bilgisayarınızda çalışıyor. Siz
 **Bir arıya dokunun, terminaline bakın.** Gerçek terminal, canlı ve kendi renkleriyle. Siz bakarken bilgisayarınızda hiçbir şey kıpırdamaz. Oradan yazabilirsiniz de.
 
 **Tek dokunuşla yanıtlayın.** Claude Code izin istediğinde komutun tamamını görür, İzin ver ya da Reddet düğmesine dokunursunuz. Yanıt yalnız o soruya gider. Bunun için Claude Code'a [bir ayar](docs/tr/start.md) eklersiniz.
+
+**Yazın ya da konuşun.** Sözleriniz ajanın sohbetine gider; isterseniz yanına bir fotoğraf ya da PDF koyun. Ajan çalışıyorsa mesajınız [o hazır olunca gider](docs/tr/start.md#çalışan-bir-ajana-yazma), Şimdi gönder'e dokunursanız hemen.
 
 <p align="center">
   <img src="docs/ui/hive-tr.png" width="200" alt="Kovan: bir ajan sizi bekliyor, sorusu İzin ver ve Reddet düğmeleriyle duruyor">
@@ -92,14 +94,14 @@ Bir arının dansı okuduğu gibi, siz de kovanı tek bakışta okursunuz.
 ## Bilmeniz iyi olur
 
 <!-- until the App Store has it -->
-- Erken sürüm. Uygulama henüz App Store'da değil; Xcode kurulu bir Mac ile [telefonunuza yüklersiniz](docs/develop.md#put-the-app-on-a-phone).
+- Erken sürüm. Uygulama henüz App Store'da değil; Xcode kurulu bir Mac ile [telefonunuza yüklersiniz](docs/tr/develop.md#uygulamayı-telefona-yükleyin).
 <!-- /until the App Store has it -->
-- Türkçe ve İngilizce. iOS 17 ya da sonrasını kullanan iPhone.
+- Türkçe ve İngilizce. iPhone ve iPad; iOS 17 ya da sonrası.
 
 ## Devamı
 
 - [Başlangıç](docs/tr/start.md) · [Sorun giderme](docs/tr/troubleshooting.md) · [Gizlilik](docs/privacy.md#gizlilik)
 - Sunucuyu açık tutmak: [Mac'te](docs/tr/run-on-mac.md) ve [Linux'ta](docs/tr/run-on-linux.md) · [eşleştirme nasıl çalışır](docs/tr/pairing.md)
-- İngilizce: [geliştiriciler için](docs/develop.md)
+- [Kendiniz derleyin](docs/tr/develop.md)
 
 Telif hakkı 2026 Dr. Ümit Kaçar. Lisans: KOVAN gibi Apache-2.0.

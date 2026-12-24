@@ -141,14 +141,15 @@ internal fun WorkLine(work: Work) {
             Modifier.testTag("work").fillMaxWidth().then(if (work.steps.isEmpty()) Modifier else Modifier.clickable(onClickLabel = hint) { open = !open }).heightIn(48.dp).padding(16.dp, 10.dp),
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
-            val failed = work.failed > 0
-            Icon(painterResource(if (failed) R.drawable.ic_failed else R.drawable.ic_check), null, Modifier.size(18.dp), if (failed) colors.danger else colors.leaf)
+            val (sign, color) = if (work.failed > 0) R.drawable.ic_failed to colors.danger else if (work.refused > 0) R.drawable.ic_denied to colors.textSecondary else R.drawable.ic_check to colors.leaf
+            Icon(painterResource(sign), null, Modifier.size(18.dp), color)
             Text(work.summary, Modifier.weight(1f), colors.textPrimary, fontSize = 15.sp)
             if (work.steps.isNotEmpty()) Icon(painterResource(R.drawable.ic_arrow), null, Modifier.size(14.dp).rotate(if (open) 90f else 0f), colors.textSecondary)
         }
         if (open) Column(Modifier.padding(start = 46.dp, end = 16.dp, bottom = 14.dp), Arrangement.spacedBy(8.dp)) {
             for (step in work.steps) Row(Modifier.testTag("step").semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp)) {
-                Text(cleanLine(step.tool), color = if (step.ok == false) colors.danger else colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+                if (step.isRefused) Icon(painterResource(R.drawable.ic_denied), stringResource(R.string.step_denied), Modifier.size(16.dp), colors.textSecondary)
+                Text(cleanLine(step.tool), color = if (step.isRefused) colors.textSecondary else if (step.ok == false) colors.danger else colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
                 Text(cleanLine(step.title), color = colors.textSecondary, fontSize = 13.sp, fontFamily = FontFamily.Monospace, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -163,6 +164,7 @@ internal val Work.summary: String
         if (ran > 0) pluralStringResource(R.plurals.commands_run, ran, ran) else null,
         if (other > 0) pluralStringResource(R.plurals.other_steps, other, other) else null,
         if (failed > 0) stringResource(R.string.steps_failed, failed) else null,
+        if (refused > 0) stringResource(R.string.steps_denied, refused) else null,
     ).ifEmpty { listOf(stringResource(R.string.at_work)) }.joinToString(" · ")
 
 /** Copies her words without the signs that nobody sees: they may end up in a terminal. */

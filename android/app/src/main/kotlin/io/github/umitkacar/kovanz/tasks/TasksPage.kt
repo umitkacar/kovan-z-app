@@ -43,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -53,6 +54,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -70,13 +72,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.umitkacar.kovanz.LocalPalette
+import io.github.umitkacar.kovanz.QuestionText
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.contract.Pane
 import io.github.umitkacar.kovanz.contract.Project
 import io.github.umitkacar.kovanz.contract.Session
+import io.github.umitkacar.kovanz.contract.TalkFile
 import io.github.umitkacar.kovanz.contract.TalkText
 import io.github.umitkacar.kovanz.contract.TalkText.cleanLine
 import io.github.umitkacar.kovanz.contract.Task
@@ -88,7 +93,15 @@ import io.github.umitkacar.kovanz.hive.PaneLook
 import io.github.umitkacar.kovanz.hive.labels
 import io.github.umitkacar.kovanz.link.ComputerLine
 import io.github.umitkacar.kovanz.link.HoneyButton
+import io.github.umitkacar.kovanz.link.SameProjectLines
+import io.github.umitkacar.kovanz.talk.FileChoice
+import io.github.umitkacar.kovanz.talk.FileTray
+import io.github.umitkacar.kovanz.talk.FileWays
+import io.github.umitkacar.kovanz.talk.FilesOf
+import io.github.umitkacar.kovanz.talk.leftOutWords
+import io.github.umitkacar.kovanz.talk.rememberFileChoice
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -107,6 +120,12 @@ fun TasksPage(
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     // It stays when the person goes back to the list to look something up.
     var text by rememberSaveable { mutableStateOf("") }
+    // Android may end the app while the person chooses a photo or a task is on its way. The text comes back by itself, and so has to come what stood beside it.
+    var beside by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    LaunchedEffect(room) {
+        room.bringBack(beside)
+        snapshotFlow { room.kept }.collect { beside = it }
+    }
     var trouble by remember { mutableStateOf<RemoveResult?>(null) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     // Above the pages: a task that is on its way is not broken off by going back to the list.
@@ -126,19 +145,30 @@ fun TasksPage(
     when {
         isWriting -> NewTask(room, reading, last, text, { text = it }, { isWriting = false }) { project ->
             chose(project)
-            scope.launch { if (room.give(text, project)) { text = ""; isWriting = false } }
+            scope.launch { if (room.give(text, project)) { text = ""; isWriting = false; room.refresh() } }
         }
         shown != null -> OneTask(room, shown, reading, now, mayGive, remove, open) { opened = null }
         else -> TaskList(room, reading, now, mayGive && room.phase == TaskRoom.Phase.LIVE && room.projects.isNotEmpty(), mayGive, { isWriting = true }, { opened = it.id }, remove, close)
     }
-    trouble?.let { why ->
-        val colors = LocalPalette.current
-        AlertDialog(
-            onDismissRequest = { trouble = null }, confirmButton = { Plain(stringResource(R.string.ok)) { trouble = null } },
-            title = { Text(stringResource(R.string.not_now), fontSize = 20.sp) }, text = { Text(stringResource(why.sentence), Modifier.testTag("trouble"), fontSize = 15.sp) },
-            containerColor = colors.background, titleContentColor = colors.textPrimary, textContentColor = colors.textSecondary,
-        )
+    val why = trouble
+    val leftOut = room.leftOut
+    when {
+        why != null -> Told(stringResource(R.string.not_now), stringResource(why.sentence)) { trouble = null }
+        room.isUnread -> Told(stringResource(R.string.file_cannot_be_read), stringResource(R.string.file_may_be_too_large)) { room.isUnread = false }
+        leftOut != null -> Told(null, leftOutWords(leftOut)) { room.leftOut = null }
+        room.notArrived > 0 -> Told(null, pluralStringResource(R.plurals.files_not_arrived, room.notArrived, room.notArrived)) { room.notArrived = 0 }
     }
+}
+
+/** One word over the page. It goes when the person has read it. */
+@Composable
+private fun Told(title: String?, words: String, close: () -> Unit) {
+    val colors = LocalPalette.current
+    AlertDialog(
+        onDismissRequest = close, confirmButton = { Plain(stringResource(R.string.ok), close) },
+        title = title?.let { { Text(it, fontSize = 20.sp) } }, text = { QuestionText { Text(words, Modifier.testTag("trouble"), fontSize = 15.sp) } },
+        containerColor = colors.background, titleContentColor = colors.textPrimary, textContentColor = colors.textSecondary,
+    )
 }
 
 private const val EVERY_MS = 3_000L
@@ -257,7 +287,7 @@ private fun Removal(task: Task, no: () -> Unit, yes: () -> Unit) {
     AlertDialog(
         onDismissRequest = no, confirmButton = { Plain(stringResource(task.removal), yes) }, dismissButton = { Plain(stringResource(R.string.cancel), no) },
         title = { Text(if (task.canBeDropped) cleanLine(task.text) else stringResource(R.string.delete_this_task), fontSize = 20.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) },
-        text = if (task.canBeDropped) null else ({ Text(stringResource(R.string.its_text_and_her_answer_go), fontSize = 15.sp) }),
+        text = if (task.canBeDropped) null else ({ QuestionText { Text(stringResource(R.string.its_text_and_her_answer_go), fontSize = 15.sp) } }),
         containerColor = colors.background, titleContentColor = colors.textPrimary, textContentColor = colors.textSecondary,
     )
 }
@@ -294,7 +324,7 @@ private fun TaskBody(task: Task, project: Project?, isLeaving: Boolean, sessions
         }
     }
     task.reason?.let { Small(stringResource(it)) }
-    Words(R.string.the_task, task.text)
+    Words(R.string.the_task, task.text, task.files)
     task.result?.takeIf { it.isNotBlank() }?.let { result ->
         Words(R.string.her_answer, result)
         if (task.isResultCut) Text(stringResource(R.string.only_the_beginning_the_whole_answer), color = colors.textSecondary, fontSize = 13.sp)
@@ -310,9 +340,10 @@ private fun TaskBody(task: Task, project: Project?, isLeaving: Boolean, sessions
 }
 
 @Composable
-private fun Words(head: Int, text: String) = Card {
+private fun Words(head: Int, text: String, files: List<TalkFile> = emptyList()) = Card {
     Text(stringResource(head), Modifier.semantics { heading() }, LocalPalette.current.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     SelectionContainer { Text(remember(text) { TalkText.clean(text) }, color = LocalPalette.current.textPrimary, fontSize = 17.sp, lineHeight = 25.sp) }
+    FilesOf(files, isInACard = true)
 }
 
 @Composable
@@ -332,10 +363,20 @@ private fun NewTask(room: TaskRoom, reading: HiveReading, last: String?, text: S
     // Not again when the phone is turned: the mark never moves by itself.
     var hasBegun by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        if (!hasBegun || room.chosen == null) room.begin(last)
-        hasBegun = true
         typing.requestFocus()
+        if (hasBegun && room.chosen != null) return@LaunchedEffect
+        // After Android has ended the app this page is there before the first reading.
+        snapshotFlow { room.projects.isNotEmpty() }.first { it }
+        room.begin(last)
+        hasBegun = true
     }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // Asked at each opening, for the program on the computer may be a newer one by now; and again and again only while the line is broken.
+    LaunchedEffect(room, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { while (!room.askForFiles()) delay(EVERY_MS) } }
+    LifecycleResumeEffect(room) { room.isShown = true; onPauseOrDispose { room.isShown = false } }
+    // The page of the system closes the door, so what was chosen comes in before this page is there again. Its work must not end with the page.
+    val works = room.scope ?: rememberCoroutineScope()
+    val choice = rememberFileChoice(room, room.placesLeft, works)
     val isSending = room.giving == TaskRoom.Giving.Sending
     // Also the name of the field for the ear: what stands in an empty field is gone with the first letter.
     val ask = stringResource(R.string.what_shall_be_done)
@@ -343,11 +384,14 @@ private fun NewTask(room: TaskRoom, reading: HiveReading, last: String?, text: S
         // Beside the button, so that it is read before the task goes.
         Column(Modifier.padding(vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
             val target = room.target
-            target?.let { ProjectWarning(it) }
+            target?.let {
+                ProjectWarning(it)
+                SameProjectLines(reading.sessions.wordOf(it))
+            }
             room.giving.sentence?.let { Text(stringResource(it), Modifier.testTag("refusal").fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, colors.danger, fontSize = 15.sp, textAlign = TextAlign.Center) }
             if (isSending) Box(Modifier.testTag("sending").fillMaxWidth().heightIn(52.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp).clearAndSetSemantics {}, colors.accent, 2.dp) }
             else Box(Modifier.testTag("give")) {
-                HoneyButton(stringResource(if (room.giving == TaskRoom.Giving.Unsure) R.string.send_the_task_again else R.string.give_the_task), target != null && TaskRoom.canGive(text)) { target?.let { give(it.id) } }
+                HoneyButton(stringResource(if (room.giving == TaskRoom.Giving.Unsure) R.string.send_the_task_again else R.string.give_the_task), target != null && room.canGive(text)) { target?.let { give(it.id) } }
             }
         }
     }
@@ -370,6 +414,8 @@ private fun NewTask(room: TaskRoom, reading: HiveReading, last: String?, text: S
                             letters()
                         }
                     }
+                    FileTray(room.files, room.limits, { room.canRetry(it.id) }, { works.launch { room.retry(it.id) } }, { works.launch { room.detach(it.id) } }, Modifier, isOn = !isSending)
+                    if (room.placesLeft > 0) AddsFiles(choice)
                 }
                 Text(stringResource(R.string.project), Modifier.padding(start = 16.dp, top = 12.dp).semantics { heading() }, colors.textSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(colors.cellFill).selectableGroup()) {
@@ -381,6 +427,18 @@ private fun NewTask(room: TaskRoom, reading: HiveReading, last: String?, text: S
             if (!isLast) foot()
         }
     }
+}
+
+/** A photo or a file for the task. It leaves the phone when it is chosen, and goes to an agent with the task alone. */
+@Composable
+private fun AddsFiles(choice: FileChoice) = Box {
+    val honey = LocalPalette.current.honey
+    var isOpen by remember { mutableStateOf(false) }
+    Row(Modifier.testTag("add").fillMaxWidth().clickable(role = Role.Button) { isOpen = true }.heightIn(48.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Icon(painterResource(R.drawable.ic_clip), null, Modifier.size(22.dp), honey)
+        Text(stringResource(R.string.add_a_file), color = honey, fontSize = 17.sp)
+    }
+    FileWays(isOpen, { isOpen = false }, choice)
 }
 
 /** What a person has to know before an agent works there. Nothing where she asks. */

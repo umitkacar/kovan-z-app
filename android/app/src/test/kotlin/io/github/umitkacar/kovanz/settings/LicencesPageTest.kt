@@ -52,11 +52,20 @@ class LicencesPageTest {
                 val (begins, ends) = when (licence) {
                     "Apache-2.0" -> "Apache License Version 2.0, January 2004" to "END OF TERMS AND CONDITIONS"
                     "MPL-2.0" -> "Mozilla Public License Version 2.0" to "Incompatible With Secondary Licenses\", as defined by the Mozilla Public License, v. 2.0."
+                    // The one of LibYuv, which camera-core has inside: its owner stands in it, so it is the text of that part alone.
+                    "BSD-3-Clause" -> { assertEquals("androidx.camera:camera-core", part.id); "Copyright 2011 The LibYuv Project Authors. All rights reserved." to "EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE." }
                     else -> error("${part.id}: say here how $licence begins and ends")
                 }
                 assertTrue("${part.id}: $licence", part.texts.map(::flat).any { it.startsWith(begins) && ends in it })
             }
         }
+    }
+
+    /** What reads the pairing code, and what came along with it. */
+    @Test fun theCameraIsNamedWithAllItsTerms() {
+        val core = parts.single { it.id == "androidx.camera:camera-core" }
+        assertEquals("Apache-2.0, BSD-3-Clause" to 2, core.licence to core.texts.size)
+        for (id in listOf("androidx.camera:camera-camera2", "androidx.camera:camera-lifecycle", "com.google.zxing:core")) assertEquals(id, "Apache-2.0", parts.single { it.id == id }.licence)
     }
 
     /** The list of domains in OkHttp is not OkHttp's own. */

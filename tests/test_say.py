@@ -8,6 +8,7 @@ import os
 import re
 import secrets
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -20,7 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / "server"))
 sys.path.insert(0, str(Path(__file__).parent))
 import test_terminal  # noqa: E402
-from kovan_app import ask, cli, kovan, say, talk  # noqa: E402
+from kovan_app import ask, cli, keys, kovan, say, talk  # noqa: E402
 from kovan_app.store import Store  # noqa: E402
 
 RULE = "\x1b[38;5;244m" + "─" * 40
@@ -122,7 +123,7 @@ class Remembered(unittest.TestCase):
 
 STAND_IN = r'''
 import json, os, signal, sys, time, tty
-kind, note = sys.argv[1], "%s/%d.json" % (sys.argv[2], os.getpid())
+kind, note = sys.argv[1], "%s/%d.json" % (sys.argv[2], os.getppid() if sys.argv[1] == "server" else os.getpid())
 tty.setraw(0)
 if kind == "stubborn": signal.signal(signal.SIGTERM, signal.SIG_IGN)
 text, log = {"home": "a draft", "blanks": "   "}.get(kind, ""), open("log", "ab", 0)
@@ -130,8 +131,8 @@ def status(word):
     d = json.load(open(note)); d["status"] = word; d["statusUpdatedAt"] = d.get("statusUpdatedAt", 0) + 1; open(note + "x", "w").write(json.dumps(d)); os.rename(note + "x", note)
 def draw():
     rows = text.split("\n")
-    os.write(1, ("\x1b[?2004h\x1b[H\x1b[2J" + "─" * 60 + "\r\n❯\xa0" + "\r\n  ".join(rows) + "\r\n" + "─" * 60 + "\r\n  READY"
-                 + "\x1b[%d;%dH" % (1 + len(rows), 3 if kind == "home" else 3 + len(rows[-1]))).encode())
+    os.write(1, ("\x1b[?2004h\x1b[H\x1b[2J" + "✻ Finished · 1 shell still running\r\n" * (kind == "server") + "─" * 60 + "\r\n❯\xa0" + "\r\n  ".join(rows) + "\r\n" + "─" * 60 + ("\r\n  ⏵⏵ accept edits on · 1 shell · ↓ to manage" if kind == "server" else "\r\n  READY")
+                 + "\x1b[%d;%dH" % (1 + len(rows) + (kind == "server"), 3 if kind == "home" else 3 + len(rows[-1]))).encode())
 draw()
 while True:
     data = os.read(0, 65536)
@@ -173,7 +174,15 @@ class Disturbed(test_terminal.Live):
         folder = self.tmp / ".claude" / "sessions"
         folder.mkdir(parents=True, exist_ok=True)
         (self.tmp / "stand_in.py").write_text(STAND_IN)
-        who = self.pane("work", f"exec {sys.executable} -I {self.tmp}/stand_in.py {kind} {folder}")
+        her = f"{sys.executable} -I {self.tmp}/stand_in.py {kind} {folder}"
+        if kind == "server":   # KOVAN reads the screen of a program that it knows: a shell under the name of Claude Code, and she is its child
+            shutil.copyfile("/bin/bash", self.tmp / "claude")
+            os.chmod(self.tmp / "claude", 0o700)
+            if sys.platform == "darwin":   # it ends a copy with the signature of Apple at its start
+                subprocess.run(["codesign", "-s", "-", "-f", self.tmp / "claude"], capture_output=True, check=True)
+            who = self.pane("work", f"exec {self.tmp}/claude -c '{her}; exit'")
+        else:
+            who = self.pane("work", f"exec {her}")
         self.note = folder / f"{who[1].split('.')[0]}.json"
         self.note.write_text(json.dumps(test_terminal.note(who[1], str(uuid.uuid4()), status)))
         return who
@@ -201,6 +210,18 @@ class Disturbed(test_terminal.Live):
         self.assertEqual(self.say(who, "at work now")[1]["why"], "working")
         self.assertEqual(self.log(), typed)
         self.assertEqual(self.tmux("display-message", "-p", "-t", "work", "#{pane_width}x#{pane_height}"), "100x30")
+
+    def test_a_program_that_runs_on_behind_her_holds_no_message_back(self):
+        """Her turn has ended, and a server that she started runs. KOVAN calls that `working`; she herself waits and takes the text."""
+        who, seen, end = self.agent("server", "shell"), None, time.monotonic() + 20
+        while seen != [("working", "background")] and time.monotonic() < end:   # KOVAN says so when the screen has stood still for some seconds
+            time.sleep(0.1)
+            rows = json.loads(subprocess.run([test_terminal.KOVAN, "-S", self.sock, "snapshot"], capture_output=True, check=True).stdout)["panes"]
+            seen = [(r["state"], r.get("work_mode")) for r in rows if r["pin"]["pane"] == int(who[0].split(".")[4])]
+        self.assertEqual(seen, [("working", "background")])
+        self.assertEqual(self.say(who, "hello"), (200, {"version": 2, "result": "sent"}))
+        self.assertEqual(self.log(), b"\x1b[200~hello\x1b[201~\r")
+        self.assertEqual(self.say(who, "at work now")[1]["why"], "working")
 
     def test_two_phones_at_once_do_not_mix(self):
         who, got = self.agent(), []
@@ -441,7 +462,7 @@ class Api(BaseHTTPRequestHandler):
 
     def do_POST(self):   # noqa: N802
         said = json.loads(self.rfile.read(int(self.headers["Content-Length"])) or b"{}")
-        last = said["messages"][-1]["content"] if "messages" in said else ""
+        last = [m for m in said["messages"] if m["role"] == "user"][-1]["content"] if "messages" in said else ""   # a word of the system can stand behind hers
         text = last if isinstance(last, str) else " ".join(b.get("text", "") for b in last if b["type"] == "text")
         # What nobody has answered comes again before the next words: only the last of them count.
         if no := re.search(r"please fail with (4[0-9]{2})(?!.*hello)", text, re.S):
@@ -456,19 +477,28 @@ class Api(BaseHTTPRequestHandler):
             return
         if "please wait" in text:
             time.sleep(6)
-        tool = "please ring" in text and any(t["name"] == "Bash" for t in said.get("tools", []))
+        bash = any(t["name"] == "Bash" for t in said.get("tools", []))
+        if bash and "please ponder" in text:
+            time.sleep(3)
+        tool = bash and ("please ring" in text or "please work" in text or "please ponder" in text)
         block = {"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": {}} if tool else {"type": "text", "text": ""}
-        given = json.dumps({"command": "touch rung", "description": "Ring"})
+        given = json.dumps({"command": "sleep 8", "description": "Work"} if "please work" in text else {"command": "touch rung", "description": "Ring"})
+        talks = [{"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": f"Sentence {n}. "}} for n in range(40)] if bash and "please talk" in text else []
         delta = {"type": "input_json_delta", "partial_json": given} if tool else {"type": "text_delta", "text": "Three tests pass."}
         for event in (
                 {"type": "message_start", "message": {
                     "id": "msg_1", "type": "message", "role": "assistant", "model": said.get("model"), "content": [],
                     "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}}},
-                {"type": "content_block_start", "index": 0, "content_block": block},
+                {"type": "content_block_start", "index": 0, "content_block": block}, *talks,
                 {"type": "content_block_delta", "index": 0, "delta": delta}, {"type": "content_block_stop", "index": 0},
                 {"type": "message_delta", "delta": {"stop_reason": "tool_use" if tool else "end_turn", "stop_sequence": None},
                  "usage": {"output_tokens": 5}}, {"type": "message_stop"}):
-            self.wfile.write(f"event: {event['type']}\ndata: {json.dumps(event)}\n\n".encode())
+            try:
+                self.wfile.write(f"event: {event['type']}\ndata: {json.dumps(event)}\n\n".encode())
+            except OSError:   # she has broken off
+                return
+            if event in talks:
+                time.sleep(0.3)
 
 
 @unittest.skipUnless(CLAUDE, "NOT RUN: no Claude Code here (CLAUDE_BIN)")
@@ -591,6 +621,253 @@ class ClaudeCode(test_terminal.Live):
         second = failed("please fail with 400 once more", first)
         self.assertTrue(first and second and first != second, (first, second))
         self.assertIsNone(failed("hello again", second, lambda its: its is None))
+
+    def at_rest(self, **settings):
+        """She, at rest, and how a phone says something to her."""
+        who, work = self.start(**settings)
+        if self.asks_first():
+            self.tmux("send-keys", "-t", "work", "Escape")
+            self.until("idle")
+
+        def tell(text, id=None, late=0, **more):
+            body = {"id": id or str(uuid.uuid4()), "pin": who[0], "process": who[1], "text": text, **more}
+            signed = self.phone.headers("POST", "/v2/say", json.dumps(body).encode(), at=self.phone.now() - late)
+            return self.phone.ask("POST", "/v2/say", body, signed)
+        return who, work, tell
+
+    def record(self):
+        return "".join(f.read_text() for f in (self.tmp / ".claude" / "projects").glob("*/*.jsonl"))
+
+    def reach(self):
+        return self.phone.ask("GET", "/v2/agents")[1]["data"]["sessions"][0]["panes"][0]["reach"]
+
+    SENT, WORKS = (200, {"version": 2, "result": "sent"}), (409, {"version": 2, "error": "not_ready", "why": "working"})
+
+    def hold(self, name, its):
+        """Another word or deed of the host for a while; the real one comes back at the end of the test."""
+        holder = say if name.isupper() else say.Speaker
+        self.addCleanup(setattr, holder, name, getattr(holder, name))
+        setattr(holder, name, its)
+
+    def test_now_she_breaks_off_and_reads_it(self):
+        who, _, tell = self.at_rest()
+        self.assertEqual(tell("hello", now=True), self.SENT, "at rest it is a message like any other")
+        self.until("idle")
+        self.assertIs(self.reach()["now"], False)
+        self.assertEqual(tell("please talk"), self.SENT)
+        self.until("busy")
+        self.assertIs(self.reach()["now"], True)
+        id = str(uuid.uuid4())
+        self.assertEqual(tell("stop there, look here", id), self.WORKS)
+        self.assertEqual(tell("not this", now="yes")[1]["error"], "bad_request")
+        self.assertEqual(tell("/clear", now=True), self.WORKS, "a command of hers would take away what she works at")
+        self.assertEqual(tell("too late", now=True, late=3_000), self.WORKS)
+        begun = time.monotonic()
+        self.assertEqual(tell("stop there, look here", id, now=True), self.SENT, "the same id, after a no")
+        self.assertEqual(tell("stop there, look here", id, now=True), self.SENT, "the answer was lost, and it asks again")
+        self.until("idle")
+        self.assertLess(time.monotonic() - begun, 7, "forty sentences take twelve seconds")
+        said = [i["text"] for i in talk.page(talk.record(who[1], self.tmp)[0], "s")["items"] if i["who"] == "me"]
+        self.assertEqual(said, ["hello", "please talk", "stop there, look here"])
+        self.assertIn("Sentence 1.", self.record(), "what she had said stays")
+        self.assertNotIn("Sentence 39.", self.record())
+
+    def test_now_a_command_runs_on_behind_her(self):
+        _, _, tell = self.at_rest(permissions={"defaultMode": "default", "allow": ["Bash(sleep:*)"]})
+        self.assertEqual(tell("please work"), self.SENT)
+        end = time.monotonic() + 10
+        while time.monotonic() < end and "$ sleep 8" not in self.tmux("capture-pane", "-p", "-t", "work"):
+            time.sleep(0.1)
+        time.sleep(1)
+        self.assertEqual(tell("one thing more", now=True), self.SENT)
+        end = time.monotonic() + 20
+        while time.monotonic() < end and "completed (exit code 0)" not in self.record():
+            time.sleep(0.2)
+        self.assertIn("one thing more", self.record())
+        self.assertIn("completed (exit code 0)", self.record(), "her command was killed")
+
+    def test_now_hurries_nobody_elses_words(self):
+        _, _, tell = self.at_rest()
+        self.assertEqual(tell("please talk"), self.SENT)
+        self.until("busy")
+        self.tmux("send-keys", "-t", "work", "-l", "half a draft")
+        time.sleep(0.5)
+        self.assertEqual(tell("mine", now=True)[1].get("why"), "draft")
+        self.tmux("send-keys", "-t", "work", "C-s")
+        time.sleep(0.5)
+        self.assertEqual(tell("mine", now=True), self.WORKS, "their draft lies aside, and there is room for one")
+        self.tmux("send-keys", "-t", "work", "C-s")
+        time.sleep(0.5)
+        self.assertIn("half a draft", self.tmux("capture-pane", "-p", "-t", "work"))
+        self.tmux("send-keys", "-t", "work", "Enter")
+        time.sleep(0.5)
+        self.assertEqual(tell("mine", now=True), self.WORKS, "somebody at the computer has written to her")
+        self.assertEqual(self.status(), ["busy"])
+        self.assertNotIn("mine", self.record())
+
+    def test_a_question_that_opens_under_the_key_is_not_answered(self):
+        """The text stood in the field and nobody asked. In the next moment she asks, and somebody at the computer empties the field. Then
+        the key comes. With Enter the command would run: nobody has allowed it."""
+        _, work, tell = self.at_rest()
+        self.assertEqual(tell("hello"), self.SENT)
+        self.until("idle")
+        self.assertEqual(tell("please ring"), self.SENT)
+        self.until("waiting")
+        self.assertEqual(tell("yes")[1].get("why"), "question")
+        real, keyed = say.Speaker.pump, []
+
+        def pump(speaker, view, seconds, until=None, keys=b""):
+            if keys in (say.SEND, say.ENTER):
+                keyed.append(keys)
+                self.tmux("send-keys", "-t", "work", "C-u")
+                time.sleep(2)   # for a moment behind that she takes no answer at all
+            return real(speaker, view, seconds, until, keys)
+        self.hold("pump", pump)
+        self.hold("ready", lambda speaker, now=False: None)   # as if the last look had been a moment earlier
+        said = [tell("yes"), tell("1", now=True)]
+        time.sleep(1)
+        self.assertFalse((work / "rung").exists(), "the key of a message has allowed a command")
+        self.assertEqual(self.status(), ["waiting"])
+        self.assertNotIn(self.SENT, said)
+        self.assertEqual(keyed, [say.SEND] * 2)
+
+    def test_now_beside_a_slow_hook_and_a_question(self):
+        """She works, the hook holds the words back, and in this time she asks. They come into her queue behind the hook."""
+        _, work, tell = self.at_rest(hooks={"UserPromptSubmit": [{"hooks": [{"type": "command", "command": "sleep 5"}]}]})
+        self.assertEqual(tell("please ponder"), self.SENT)
+        self.until("busy")
+        self.assertEqual(tell("one thing more", now=True), self.SENT)
+        self.assertEqual(self.status(), ["waiting"], "this test wants a question that opened meanwhile")
+        self.assertFalse((work / "rung").exists())
+        self.assertIn("one thing more", self.record())
+
+    def test_an_empty_field_is_no_proof(self):
+        """ctrl+s alone lays the text aside, as it happens in a question. The field is empty then, and she has read nothing."""
+        _, _, tell = self.at_rest()
+        self.hold("SEND", b"\x13")
+        self.assertEqual(tell("hello"), (200, {"version": 2, "result": "unknown"}))
+        self.assertNotIn("hello", self.record())
+
+    def test_a_slow_hook_of_the_owner_is_waited_for(self):
+        """Her field is empty at once, and the words come into her record when the hook has ended."""
+        _, _, tell = self.at_rest(hooks={"UserPromptSubmit": [{"hooks": [{"type": "command", "command": "sleep 5"}]}]})
+        self.assertEqual(tell("hello"), self.SENT)
+        self.assertIn("hello", self.record())
+
+    def untried(self):
+        """A Claude Code of tomorrow: the same one, and nobody has written it down."""
+        self.addCleanup(setattr, talk, "SENDS", talk.SENDS)
+        talk.SENDS = set()
+
+    def learned(self):
+        try:
+            return [one["sends"] for one in json.loads((self.tmp / "phones" / "keys.json").read_text()).values()]
+        except FileNotFoundError:
+            return []
+
+
+    def test_a_new_version_is_learned_at_rest(self):
+        _, _, tell = self.at_rest()
+        self.untried()
+        self.assertEqual(tell("/context"), self.SENT, "a command teaches nothing")
+        self.until("idle")
+        self.assertEqual(self.learned(), [])
+        self.assertEqual(tell("hello"), self.SENT)
+        self.assertIn("hello", self.record())
+        self.assertEqual(self.learned(), [True])
+        self.until("idle")
+        self.assertEqual(tell("please talk"), self.SENT)
+        self.until("busy")
+        self.assertEqual((self.reach()["now"], tell("mine", now=True)), (False, self.WORKS), "that it sends does not say what it does in a question")
+
+    def test_a_key_that_does_nothing_any_more(self):
+        _, _, tell = self.at_rest()
+        self.untried()
+        self.hold("SEND", b"\x1b[24~")   # F12
+        self.assertEqual(tell("hello"), self.SENT, "the text stood there, and went by Enter")
+        self.until("idle")
+        self.assertEqual((self.record().count('"content":"hello"'), self.learned()), (1, [False]))
+        begun = time.monotonic()
+        self.assertEqual(tell("hello again"), self.SENT)
+        self.assertLess(time.monotonic() - begun, 3, "it is not tried a second time")
+
+    def test_a_key_that_does_something_else(self):
+        """It lays the text aside. The person hears that nobody knows, once, and the next message goes by Enter."""
+        _, _, tell = self.at_rest()
+        self.untried()
+        self.hold("SEND", b"\x13")
+        self.assertEqual(tell("hello"), (200, {"version": 2, "result": "unknown"}))
+        self.assertEqual(self.learned(), [False])
+        self.assertEqual(tell("once more"), self.SENT)
+
+    def test_a_slow_moment_teaches_no_lie(self):
+        """The look at her record is over before the words stand there. They went by her key all the same: no Enter comes behind it."""
+        _, _, tell = self.at_rest()
+        self.untried()
+
+        def slow(speaker, view, text, since_ms):
+            end = time.monotonic() + 10
+            while "hello" not in self.record() and time.monotonic() < end:
+                time.sleep(0.1)
+            return False
+        self.hold("taken", slow)
+        real, pressed = say.Speaker.pump, []
+        self.hold("pump", lambda speaker, view, seconds, until=None, keys=b"": pressed.append(keys) or real(speaker, view, seconds, until, keys))
+        self.assertEqual(tell("hello"), self.SENT)
+        self.assertEqual((self.learned(), say.ENTER in pressed, say.SEND in pressed), ([True], False, True))
+
+    def test_a_no_holds_for_a_day(self):
+        now = [1_800_000_000_000]
+        its = keys.Keys(self.tmp, lambda: now[0])
+        self.untried()
+        (self.tmp / "keys.json").write_text(json.dumps({"9.9.1": {"sends": False, "at_ms": now[0]}, "9.9.2": {"sends": True, "at_ms": now[0]}, "9.9.3": "no"}))
+        self.assertEqual([its.of_version(v) for v in ("9.9.1", "9.9.2", "9.9.3", "9.9.4", None)], [keys.ENTER, keys.LEARNED, keys.NEW, keys.NEW, keys.ENTER])
+        now[0] += keys.NO_MS
+        self.assertEqual([its.of_version(v) for v in ("9.9.1", "9.9.2")], [keys.NEW, keys.LEARNED])
+
+    def test_a_question_teaches_nothing(self):
+        _, work, tell = self.at_rest()
+        self.untried()
+        self.tmux("send-keys", "-t", "work", "-l", "please ring")
+        self.tmux("send-keys", "-t", "work", "Enter")
+        self.until("waiting")
+        self.hold("ready", lambda speaker, now=False: None)
+        self.hold("SEND", b"\x13")   # so the text is not in her record, for whatever reason
+        self.assertEqual(tell("yes")[1].get("result"), "unknown")
+        self.assertEqual(self.learned(), [])
+        self.assertFalse((work / "rung").exists())
+
+    def test_the_computer_says_by_which_key(self):
+        self.at_rest()
+
+        def said():
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(cli.main(["--state-dir", str(self.tmp / "phones"), "check"]), 0)
+            return out.getvalue()
+        self.assertIn(cli.KEY[keys.TRIED], said())
+        self.untried()
+        self.assertIn(cli.KEY[keys.NEW], said())
+        (self.tmp / ".claude" / "keybindings.json").write_text('{"bindings": [{"bindings": {"ctrl+s": "chat:submit"}}]}')
+        self.assertIn(cli.KEY[keys.ENTER], said())
+        self.assertIn("keybindings.json", said())
+
+    def test_a_version_that_nobody_tried_and_keys_of_the_owner(self):
+        who, _, tell = self.at_rest()
+        self.assertTrue(talk.sends(who[1], self.tmp), "this Claude Code is not in talk.SENDS: try her key first, then write her in")
+        note = next((self.tmp / ".claude" / "sessions").glob("*.json"))
+        copy = self.tmp / "other" / ".claude" / "sessions"
+        copy.mkdir(parents=True)
+        for version in ("2.1.345", "2.1.3540", "3.0.0", "", None):
+            (copy / note.name).write_text(json.dumps({**json.loads(note.read_text()), "version": version}))
+            self.assertFalse(talk.sends(who[1], self.tmp / "other"), version)
+        own = self.tmp / ".claude" / "keybindings.json"
+        own.write_text(json.dumps({"bindings": [{"context": "Chat", "bindings": {"ctrl+g": "chat:externalEditor"}}]}))
+        self.assertTrue(talk.sends(who[1], self.tmp))
+        own.write_text(json.dumps({"bindings": [{"context": "Chat", "bindings": {"Control+S": "chat:submit"}}]}))
+        self.assertFalse(talk.sends(who[1], self.tmp))
+        self.assertEqual(tell("please talk"), self.SENT, "at rest it goes as before")
+        self.until("busy")
+        self.assertEqual((self.reach()["now"], tell("mine", now=True)), (False, self.WORKS), "Enter is no key for an agent at work")
 
     def test_a_command_that_opens_a_menu_and_the_one_that_ends_her(self):
         who, _ = self.start()

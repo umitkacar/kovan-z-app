@@ -25,6 +25,7 @@ struct HappenedView: View {
         }
         .hiveGround()
         .navigationTitle(String(localized: "What happened"))
+        .modifier(WholeTitle())
         .refreshable { await room.refresh() }
         .task(id: phase) {
             // As on the page of the tasks: it never opens on nothing.
@@ -94,12 +95,13 @@ struct HappenedView: View {
 struct HappenedRow: View {
     let row: Happened.Row
     let name: String
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        (textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))) {
             CellBee(look: look, kind: WorkerKind(for: name))
             VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: name).font(.system(.body, design: .rounded).weight(.semibold)).foregroundStyle(Theme.textPrimary).lineLimit(1)
+                Text(verbatim: name).font(.system(.body, design: .rounded).weight(.semibold)).foregroundStyle(Theme.textPrimary).lineLimit(textSize.isAccessibilitySize ? 3 : 1)
                 Group {
                     if row.finished > 0 { line(finished, "checkmark.circle", .leaf) }
                     if row.asked > 0 { line(asked, "questionmark.bubble", nil) }

@@ -2,6 +2,7 @@ package io.github.umitkacar.kovanz.link
 
 import io.github.umitkacar.kovanz.contract.NoSignature
 import io.github.umitkacar.kovanz.contract.Pane
+import io.github.umitkacar.kovanz.contract.ProjectWord
 import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.contract.Session
 import java.io.File
@@ -33,7 +34,8 @@ class OtherComputersTest {
     }
     private val lines = mutableListOf<Line>()
     private val answers = mutableMapOf<String, suspend () -> List<Session>>()
-    private val others = OtherComputers { one -> Line(one.key).also { lines += it } }
+    private var now = 1_000_000L
+    private val others = OtherComputers({ now }) { one -> Line(one.key).also { lines += it } }
 
     @Test fun eachSaysWhetherSomebodyWaitsAndNoMore() = runTest {
         answers["key-1"] = { hive(Pane.State.BLOCKED) }
@@ -71,14 +73,76 @@ class OtherComputersTest {
         val slow = CompletableDeferred<Unit>()
         answers["key-1"] = { hive(Pane.State.BLOCKED) }
         answers["key-2"] = { slow.await(); hive(Pane.State.BLOCKED) }
+        val hers = ProjectWord("TTNCqQHpNMHIhg7HbzFdgg", "main", true)
         launch { others.look(listOf(one(1), one(2))) }
         runCurrent()
         assertTrue(others.somebodyWaits)
+        assertEquals(1, others.same(hers).size)
         others.are(listOf(one(2, "anew")))
         assertEquals(emptyMap<String, Glance>(), others.glances)
         assertEquals(listOf(true, true, false), lines.map { it.isClosed })
         slow.complete(Unit)
         runCurrent()
         assertEquals("an answer to the old pairing says nothing about the new one", emptyMap<String, Glance>(), others.glances)
+        assertEquals("nor about its projects", emptyList<SameProject>(), others.same(hers))
+    }
+
+    private val garden = "g".repeat(22)
+    private val letters = "l".repeat(22)
+    private val mine = ProjectWord(garden, "main", true)
+    /** One agent in each of these projects. */
+    private fun at(vararg words: ProjectWord?) = all.map { s -> s.copy(panes = words.map { word -> s.panes.first { it.id == "%0" }.let { it.copy(reach = it.reach!!.copy(project = word)) } }) }
+
+    @Test fun theSameProjectOnAnotherComputer() = runTest {
+        val (a, b) = one(1) to one(2)
+        answers["key-1"] = { at(ProjectWord(garden, "main", false), ProjectWord(letters, "main", true), null) }
+        answers["key-2"] = { at(ProjectWord(garden, "bees", true), ProjectWord(garden, "main", true)) }
+        assertEquals("nobody was asked yet", emptyList<SameProject>(), others.same(mine))
+        others.look(listOf(a, b))
+        assertEquals("what matters most stands first", listOf(SameProject(b.id, "main", true, true), SameProject(a.id, "main", true, false)), others.same(mine))
+        assertEquals(listOf(SameProject(a.id, "main", false, false), SameProject(b.id, "bees", false, false)), others.same(mine.copy(branch = "third")))
+        assertEquals("nobody can tell", listOf(false, false), others.same(mine.copy(isOpen = null)).map { it.areBothOpen })
+        assertEquals("another project", listOf(SameProject(a.id, "main", true, true)), others.same(mine.copy(same = letters)))
+        assertEquals(emptyList<SameProject>(), others.same(null))
+        answers["key-1"] = { at(ProjectWord(garden, null, true)) }
+        others.look(listOf(a))
+        assertEquals("no branch is not the same branch", listOf(SameProject(a.id, null, false, false)), others.same(mine.copy(branch = null)))
+        answers["key-1"] = { at(ProjectWord(garden, "main", null)) }
+        others.look(listOf(a))
+        assertEquals("the other one cannot tell", listOf(SameProject(a.id, "main", true, false)), others.same(mine))
+    }
+
+    /** What is known says something for ninety seconds, and nothing when it is certain that it holds no more. */
+    @Test fun aWordOfAProjectGrowsOld() = runTest {
+        val both = listOf(one(1), one(2))
+        fun where() = others.same(mine).map { it.computer }
+        for (key in listOf("key-1", "key-2")) answers[key] = { at(mine) }
+        others.look(both)
+        assertEquals(both.map { it.id }, where())
+        now += 90_000
+        assertEquals(2, where().size)
+        now += 1
+        assertEquals("an old word says nothing", emptyList<String>(), where())
+        others.look(both)
+        answers["key-2"] = { throw NoAnswer(NoAnswer.Why.LINE) }
+        now += 30_000
+        others.look(both)
+        assertEquals("silent for a moment", 2, where().size)
+        now += 61_000
+        others.look(both)
+        assertEquals("and for too long", listOf(one(1).id), where())
+        answers["key-1"] = { throw NoAnswer(NoAnswer.Why.WRONG_COMPUTER) }
+        others.look(both)
+        assertEquals("it does not know this phone any more", emptyList<String>(), where())
+        answers["key-1"] = { at(mine) }
+        others.look(both)
+        assertEquals(1, where().size)
+        answers["key-1"] = { at(null) }
+        others.look(both)
+        assertEquals("she has gone to something else", emptyList<String>(), where())
+        answers["key-1"] = { at(mine) }
+        others.look(both)
+        others.are(listOf(one(2)))
+        assertEquals("opened or taken off, and its words with it", emptyList<String>(), where())
     }
 }

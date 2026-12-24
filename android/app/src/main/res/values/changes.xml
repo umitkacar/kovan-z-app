@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The page of the changes, out of the iPhone app's catalog (android/tools/texts.py page ChangesView). -->
+<resources>
+    <string name="changes_in_this_folder">Changes in this folder</string>
+    <string name="nothing_to_read">Nothing to read</string>
+    <string name="all_is_committed">All is committed</string>
+    <string name="nothing_is_changed_here">Nothing is changed in this folder.</string>
+    <string name="not_committed_yet">not committed yet</string>
+    <string name="only_the_first_files">Only the first %d files are shown.</string>
+    <string name="compared_with_the_last_commit">Compared with the last commit. Not every change must be from this agent. You only read here; nothing is changed on the computer.</string>
+    <string name="no_commit_yet">There is no commit yet, so every file is new. You only read here; nothing is changed on the computer.</string>
+    <string name="not_kept_with_git">This folder is not kept with Git, so there is nothing to compare with.</string>
+    <string name="file_not_changed_any_more">This file is not changed any more. It was committed, or it is as it was.</string>
+    <string name="took_too_long_to_compare">The computer took too long to compare. Try again.</string>
+    <string name="reading_something_else">The computer is reading something else for this phone. Look again in a moment.</string>
+    <string name="file_new">New</string>
+    <string name="file_changed">Changed</string>
+    <string name="file_deleted">Deleted</string>
+    <string name="file_renamed">Renamed</string>
+    <string name="name_before">before: %s</string>
+    <string name="often_holds_a_secret">This kind of file often holds a secret. Look at it at the computer.</string>
+    <string name="not_text">Not text</string>
+    <string name="changed_since_the_list">The file has changed since the list was read. This is how it is now.</string>
+    <string name="signs_written_out">The computer has written out signs that cannot be seen.</string>
+    <string name="ends_as_on_windows">Each line of this file ends as on Windows.</string>
+    <string name="only_the_beginning">Only the beginning is shown. Read the rest on the computer.</string>
+    <string name="line_added">added</string>
+    <string name="line_taken_away">taken away</string>
+    <plurals name="changed_files">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
+    </plurals>
+    <plurals name="lines_added">
+        <item quantity="one">%d line added</item>
+        <item quantity="other">%d lines added</item>
+    </plurals>
+    <plurals name="lines_taken_away">
+        <item quantity="one">%d line taken away</item>
+        <item quantity="other">%d lines taken away</item>
+    </plurals>
+</resources>

@@ -1,5 +1,6 @@
 package io.github.umitkacar.kovanz.talk
 
+import androidx.compose.runtime.snapshots.Snapshot
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.FileKind
 import io.github.umitkacar.kovanz.contract.FileLimits
@@ -7,8 +8,11 @@ import io.github.umitkacar.kovanz.contract.Pane.State
 import io.github.umitkacar.kovanz.contract.Reach
 import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.contract.TalkPage
-import io.github.umitkacar.kovanz.talk.TalkRoom.Attachment.State.Failed
-import io.github.umitkacar.kovanz.talk.TalkRoom.Attachment.State.There
+import io.github.umitkacar.kovanz.link.ComputerWays
+import io.github.umitkacar.kovanz.talk.FileBasket.About
+import io.github.umitkacar.kovanz.talk.FileBasket.Attachment.State.Coming
+import io.github.umitkacar.kovanz.talk.FileBasket.Attachment.State.Failed
+import io.github.umitkacar.kovanz.talk.FileBasket.Attachment.State.There
 import io.github.umitkacar.kovanz.talk.TalkRoom.Failure
 import io.github.umitkacar.kovanz.talk.TalkRoom.Fate
 import java.io.File
@@ -88,6 +92,82 @@ class AttachingTest {
         assertEquals(listOf(listOf(id)), computer.went)
         assertTrue(room.files.isEmpty())
         assertEquals(listOf("notes.txt"), room.outgoing!!.files.map { it.name })
+    }
+
+    @Test fun theWordsWaitForWhatWasChosenAndIsNotReadYet() = runBlocking {
+        val room = ready()
+        room.draft = "Read it"
+        val ids = room.basket.expect(listOf("a.txt", "b.txt", "c.txt").map { About(it, isPhoto = false) })
+        assertEquals("no more than the computer takes with one message", 1, room.basket.settle(ids, room.mostFiles))
+        assertEquals(listOf("a.txt" to Coming, "b.txt" to Coming), room.files.map { it.name to it.state })
+        assertEquals(0, room.placesLeft)
+        assertFalse("the words would go without them, and nobody would say so", room.canSend)
+        room.send()
+        assertNull(room.outgoing)
+        room.basket.attach("b".toByteArray(), ids[1], isPhoto = false)
+        assertEquals(listOf(Coming, There), room.files.map { it.state })
+        assertFalse("one of the two is still being read", room.canSend)
+        room.basket.attach("a".toByteArray(), ids[0], isPhoto = false)
+        assertTrue(room.canSend)
+        room.send()
+        assertEquals("both, in the order of the choice", listOf(ids.take(2)), computer.went)
+    }
+
+    @Test fun whatCannotBeReadOrWasTakenAwayGivesItsPlaceBack() = runBlocking {
+        val room = ready()
+        room.draft = "Read it"
+        val ids = room.basket.expect(listOf("a.txt", "b.txt").map { About(it, isPhoto = false) })
+        room.basket.attach(null, ids[0], isPhoto = false)
+        assertEquals(listOf(ids[1]), room.files.map { it.id })
+        room.detach(ids[1])
+        room.basket.attach("b".toByteArray(), ids[1], isPhoto = false)
+        assertTrue("the person took it away before it was read", room.files.isEmpty())
+        assertTrue(room.canSend)
+        assertEquals("and it never left the phone", emptyList<UUID>(), computer.arriving)
+    }
+
+    /** Only Android: it ends the app while the person writes to somebody else. What had not arrived is gone, and the person has to hear of it. */
+    @Test fun whatHadNotArrivedIsSaidOnceWhenTheAppComesBack() = runBlocking {
+        val room = ready()
+        room.attach("notes")
+        val (_, lost, large) = room.basket.expect(listOf("a.txt", "b.txt", "large.txt").map { About(it, isPhoto = false) })
+        room.basket.attach("x".repeat(2_000).toByteArray(), large, isPhoto = false)
+        assertEquals("one is too large for ever", listOf(There, Coming, Coming, Failed(PutResult.TooLong)), room.files.map { it.state })
+        room.save()
+        val next = room()
+        assertEquals(listOf("notes.txt") to 2, next.files.map { it.name } to next.notArrived)
+        next.save()
+        assertEquals("once", 0, room().notArrived)
+        // It arrived or the person took it away: nothing is missing, although nobody wrote a word meanwhile.
+        room.detach(lost)
+        room.basket.attach("a".toByteArray(), room.files[1].id, isPhoto = false)
+        assertEquals(listOf("notes.txt", "a.txt") to 0, room().let { it.files.map { file -> file.name } to it.notArrived })
+    }
+
+    /** The computer says it while the phone still reads: then no kind is right, and the file does not leave without a word. */
+    @Test fun aComputerThatTakesNoneAnyMoreIsSaidBesideTheFile() = runBlocking {
+        val room = ready()
+        val id = room.basket.expect(listOf(About("a.txt", isPhoto = false))).single()
+        computer.limits = LimitsRead.TakesNone
+        room.basket.ask()
+        room.basket.attach("a".toByteArray(), id, isPhoto = false)
+        assertEquals(listOf(Failed(PutResult.WrongKind)) to emptyList<UUID>(), room.files.map { it.state } to computer.arriving)
+    }
+
+    /** Only Android: the page of the system can bring something back while my last message still waits. */
+    @Test fun whatIsChosenWhileAMessageWaitsIsForTheNextOne() = runBlocking {
+        val room = ready(State.WORKING)
+        val her = HerRoom(room, ComputerWays { error("nobody asks") }, this)
+        her.isShown = true
+        room.draft = "First"
+        room.send()
+        val way = launch { her.bring(listOf(Picked("a.txt"))) }
+        repeat(20) { yield() }
+        assertEquals(listOf("a.txt" to Coming) to emptyList<UUID>(), room.files.map { it.name to it.state } to computer.arriving)
+        room.takeBack()
+        Snapshot.sendApplyNotifications()
+        way.join()
+        assertEquals(listOf(There) to null, room.files.map { it.state } to her.leftOut)
     }
 
     @Test fun whatNoComputerTakesNeverLeavesThePhone() = runBlocking {

@@ -33,7 +33,7 @@ Each answer with the place that makes it true. When that place changes, the answ
 Apple calls it collecting when data leaves the device so that the developer or a partner can get at it. Nothing does.
 
 - The app opens connections to the paired computers alone, and each only with the certificate of its pairing: `Client.swift`, `ComputerTerminal.swift`, `Fingerprint.swift`.
-- No library for analytics, advertising or crashes: `Package.resolved` names the terminal's own library and what it needs.
+- No library for analytics, advertising or crashes: `ios/KovanTerminal/Package.swift` names the one library from outside, the terminal's own (SwiftTerm), by its exact revision.
 - `PrivacyInfo.xcprivacy`: no tracking, no collected data, UserDefaults for the app's own settings (CA92.1), the size of files in the app's own folder (C617.1): the terminal's library can look at a picture that a pane names, and `SwiftTermEngine.swift` switches pictures off, so it never does. `scripts/privacy-ios.py` holds the file against the programs.
 - An alert goes from the person's own computer to Apple and on to the phone; its content is sealed for the phone (`HiveAlert.swift`). We never see it.
 - Tracking: No.

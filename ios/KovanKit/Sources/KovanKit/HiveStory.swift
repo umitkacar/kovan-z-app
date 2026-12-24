@@ -148,7 +148,8 @@ public struct HiveStory: Equatable, Sendable {
             for pane in group.agentPanes {
                 let id = group.id + " " + pane.id
                 guard nextKnown[id] == nil else { continue }
-                guard let place = Self.place(of: pane.state) else {
+                let state = pane.needsPerson ? .blocked : pane.state
+                guard let place = Self.place(of: state) else {
                     if pane.state == .down, known[id] != nil, turned[.down] == nil { turned[.down] = pane.id }
                     // Unknown is not a change. For one reading she stays as she was, then she is out of sight, and
                     // remembered. Down is gone.
@@ -170,14 +171,14 @@ public struct HiveStory: Equatable, Sendable {
                 }
                 worker.name = pane.ownName
                 worker.place = place
-                worker.honey = pane.state == .done
-                if follows, states[id] != pane.state {
-                    if pane.state == .blocked, called == nil { called = pane.id }
-                    if pane.state == .done, before != nil { brought.append((pane.ownName, pane.id)) }
+                worker.honey = state == .done
+                if follows, states[id] != state {
+                    if state == .blocked, called == nil { called = pane.id }
+                    if state == .done, before != nil { brought.append((pane.ownName, pane.id)) }
                 }
                 nextWorkers.append(worker)
                 nextKnown[id] = worker
-                nextStates[id] = pane.state
+                nextStates[id] = state
             }
         }
 

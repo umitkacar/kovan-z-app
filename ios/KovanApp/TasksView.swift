@@ -26,6 +26,7 @@ struct TasksView: View {
         }
         .hiveGround()
         .navigationTitle(String(localized: "Tasks"))
+        .modifier(WholeTitle())
         .toolbar {
             if canGive {
                 ToolbarItem(placement: .topBarTrailing) {

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Gradle reads this by itself and builds nothing with a library of these two that has other bytes, or that is not named here.
+  They read the pairing code from the camera. What is not one of theirs is trusted as it comes for now.
+  A new version of them: put the SHA-256 of the file here, taken from the publisher's own repository.
+-->
+<verification-metadata xmlns="https://schema.gradle.org/dependency-verification" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="https://schema.gradle.org/dependency-verification https://schema.gradle.org/dependency-verification/dependency-verification-1.3.xsd">
+   <configuration>
+      <verify-metadata>false</verify-metadata>
+      <verify-signatures>false</verify-signatures>
+      <trusted-artifacts>
+         <trust group="^(?!(androidx\.camera|com\.google\.zxing)$).*$" regex="true"/>
+      </trusted-artifacts>
+   </configuration>
+   <components>
+      <component group="androidx.camera" name="camera-camera2" version="1.7.0">
+         <artifact name="camera-camera2-1.7.0.aar">
+            <sha256 value="c5d6196f5b62165bae422871f640499947d3ee80b85e91a6f258c1aa8a06b184" origin="the publisher's repository"/>
+         </artifact>
+      </component>
+      <component group="androidx.camera" name="camera-camera2-pipe" version="1.7.0">
+         <artifact name="camera-camera2-pipe-1.7.0.aar">
+            <sha256 value="804466f35c15cd1e649981b2af51cee23125608bd8d08cdfbde0e65ba18beaee" origin="the publisher's repository"/>
+         </artifact>
+      </component>
+      <component group="androidx.camera" name="camera-common" version="1.7.0">
+         <artifact name="camera-common-1.7.0.aar">
+            <sha256 value="8e6eb6127087e778d50b2c5295a0944bae98db5aea544d5284307d40e18863c5" origin="the publisher's repository"/>
+         </artifact>
+      </component>
+      <component group="androidx.camera" name="camera-core" version="1.7.0">
+         <artifact name="camera-core-1.7.0.aar">
+            <sha256 value="049523079931c0e65438f8ce91fa29de0c2736ef80e76f624afbcba50738b159" origin="the publisher's repository"/>
+         </artifact>
+      </component>
+      <component group="androidx.camera" name="camera-lifecycle" version="1.7.0">
+         <artifact name="camera-lifecycle-1.7.0.aar">
+            <sha256 value="129ae5d3384fd63d67a85bbda971a1dc0e1a83f123404d855ab515d762eeed59" origin="the publisher's repository"/>
+         </artifact>
+      </component>
+      <component group="com.google.zxing" name="core" version="3.6.0">
+         <artifact name="core-3.6.0.jar">
+            <sha256 value="79f35eddfe9d72b3a0c84324a712d6fd4c14263e34cff15cb2ab1f3fad6e5392" origin="the publisher's repository"/>
+         </artifact>
+      </component>
+   </components>
+</verification-metadata>

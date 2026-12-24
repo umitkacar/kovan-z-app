@@ -9,9 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDoc
 import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.github.umitkacar.kovanz.R
@@ -19,6 +17,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -43,39 +42,34 @@ class FileChoice internal constructor(val photos: () -> Unit, val documents: () 
 
 /**
  * The system shows its own page for the photos and for the documents, and the app gets only what the person picks: it has no right to
- * the storage and asks for none. [places]: so many may still go along. [take] gets the bytes, a name, and whether it is a photo;
- * [ready] waits until files can go and says how many: Android may have ended the app meanwhile. [scope] has to live longer than the page when a door can take the page away. [unread] is told when something could not be read, and [leftOut] how many had no place any more: the page for documents knows no limit.
+ * the storage and asks for none. What is picked goes to its [place]. [places]: so many may still go along; the page of the documents knows
+ * no limit. [scope] has to live longer than the page when a door can take the page away.
  */
 @Composable
-fun rememberFileChoice(places: Int, scope: CoroutineScope = rememberCoroutineScope(), ready: suspend () -> Int = { places }, take: suspend (bytes: ByteArray, name: String, isPhoto: Boolean) -> Unit, unread: () -> Unit, leftOut: (Int) -> Unit): FileChoice {
+fun rememberFileChoice(place: FilePlace, places: Int, scope: CoroutineScope = rememberCoroutineScope()): FileChoice {
     val resolver = LocalContext.current.contentResolver
     // The phone never knows the real name of a photo, so nobody is told one.
-    val photo = stringResource(R.string.file_photo) + ".jpg"
-    val takes by rememberUpdatedState(take)
-    val fails by rememberUpdatedState(unread)
-    val tooMany by rememberUpdatedState(leftOut)
-    val waits by rememberUpdatedState(ready)
-    fun read(chosen: List<Uri>, isPhoto: Boolean) {
-        if (chosen.isNotEmpty()) scope.launch {
-            val most = waits()
-            // Before the first one goes: afterwards there are fewer places.
-            val go = chosen.take(most)
-            if (chosen.size > go.size) tooMany(chosen.size - go.size)
-            for (one in go) {
-                val bytes = withContext(Dispatchers.IO) { resolver.read(one) }
-                if (bytes == null) fails() else takes(bytes, if (isPhoto) photo else withContext(Dispatchers.IO) { resolver.nameOf(one) }, isPhoto)
-            }
-        }
+    val photo = FileBasket.About(stringResource(R.string.file_photo) + ".jpg", isPhoto = true)
+    fun bring(chosen: List<Uri>, known: FileBasket.About?) {
+        // In this very step and not a moment later: nobody may send the words without what was just chosen.
+        if (chosen.isNotEmpty()) scope.launch(start = CoroutineStart.UNDISPATCHED) { place.bring(chosen.map { OfThePhone(resolver, it, known) }) }
     }
-    val single = rememberLauncherForActivityResult(PickVisualMedia()) { read(listOfNotNull(it), isPhoto = true) }
-    val several = rememberLauncherForActivityResult(PickMultipleVisualMedia(places.coerceAtLeast(2))) { read(it, isPhoto = true) }
-    val documents = rememberLauncherForActivityResult(OpenMultipleDocuments()) { read(it, isPhoto = false) }
+    val single = rememberLauncherForActivityResult(PickVisualMedia()) { bring(listOfNotNull(it), photo) }
+    val several = rememberLauncherForActivityResult(PickMultipleVisualMedia(places.coerceAtLeast(2))) { bring(it, photo) }
+    val documents = rememberLauncherForActivityResult(OpenMultipleDocuments()) { bring(it, null) }
     val pictures = PickVisualMediaRequest(PickVisualMedia.ImageOnly)
     return FileChoice({ if (places > 1) several.launch(pictures) else single.launch(pictures) }, { documents.launch(arrayOf("application/pdf", "text/*", "application/json", "application/xml")) })
 }
 
-private fun ContentResolver.read(file: Uri): ByteArray? = try { openInputStream(file)?.use { it.readAtMost(LARGEST_READ) } } catch (_: IOException) { null } catch (_: SecurityException) { null } catch (_: OutOfMemoryError) { null }
+private class OfThePhone(private val resolver: ContentResolver, private val file: Uri, override val known: FileBasket.About?) : ChosenFile {
+    override suspend fun look() = withContext(Dispatchers.IO) { FileBasket.About(resolver.nameOf(file), isPhoto = false) }
+    override suspend fun read(about: FileBasket.About) = withContext(Dispatchers.IO) { resolver.read(file) }
+}
 
-private fun ContentResolver.nameOf(file: Uri): String = try {
-    query(file, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
-} catch (_: SecurityException) { null } ?: file.lastPathSegment.orEmpty()
+/** The app that has the file answers here, and any error of it comes out of these calls: then the file cannot be read, and no more. */
+private fun <T> asked(answer: () -> T?): T? = try { answer() } catch (_: IOException) { null } catch (_: RuntimeException) { null } catch (_: OutOfMemoryError) { null }
+
+private fun ContentResolver.read(file: Uri): ByteArray? = asked { openInputStream(file)?.use { it.readAtMost(LARGEST_READ) } }
+
+private fun ContentResolver.nameOf(file: Uri): String =
+    asked { query(file, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } } ?: file.lastPathSegment.orEmpty()

@@ -13,9 +13,9 @@ import io.github.umitkacar.kovanz.MainActivity
 import io.github.umitkacar.kovanz.joy.Joy
 import io.github.umitkacar.kovanz.joy.OpeningRun
 import java.io.File
+import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -76,18 +76,25 @@ class UnreadPairingTest {
         assertEquals("nobody pressed again, and the pairing is the same", one.key, model.computer!!.key)
     }
 
+    /** From the making of the app's model to its first word, in milliseconds. It needs no page. */
+    private fun firstWord(): Long {
+        val made = System.nanoTime()
+        val model = AppModel(app, keys)
+        try {
+            while (model.unread == null) {
+                assertTrue("it says nothing at all", System.nanoTime() - made < 20_000_000_000)
+                Thread.sleep(1)
+            }
+            return (System.nanoTime() - made) / 1_000_000
+        } finally { model.works.cancel() }
+    }
+
     /** A phone that needs a moment at its start does not flash a page of words. */
     @Test fun nothingIsSaidInTheFirstMoment() {
         keepsItBack()
-        val start = System.nanoTime()
-        open()
-        while (true) {
-            val said = model.unread
-            if (System.nanoTime() - start > 900_000_000) break
-            assertNull("too early", said)
-            Thread.sleep(5)
-        }
-        waitsFor(YET)
+        firstWord()   // the first one is slow for reasons of its own
+        val after = firstWord()
+        assertTrue("too early: after $after ms", after >= AppModel.READ_AGAIN_MS)
     }
 
     private companion object {

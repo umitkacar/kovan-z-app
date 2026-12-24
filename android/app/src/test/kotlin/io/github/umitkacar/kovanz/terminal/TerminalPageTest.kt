@@ -49,6 +49,7 @@ import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.Reach
 import io.github.umitkacar.kovanz.contract.Refusal
 import io.github.umitkacar.kovanz.contract.TerminalWord
+import io.github.umitkacar.kovanz.readsToTheEnd
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -316,6 +317,14 @@ class TerminalPageTest {
         }
         phone.onNodeWithText(phone.activity.getString(R.string.terminal_ok)).assertIsDisplayed()
         assertTrue("room for a picture: ${live.room}", live.room.second >= 10)
+    }
+
+    @Test @Config(qualifiers = "tr-rTR-w320dp-h534dp", fontScale = 2f) fun withVeryLargeLettersTheQuestionBeforeFittingIsReadToItsEnd() {
+        val live = draw()
+        live.canFit = true; phone.waitForIdle()
+        tap("Telefona sığdır")
+        phone.readsToTheEnd("Oradaki geçmişinde bazı satırlar iki kez görünür.", "Telefona sığdır", "İptal")
+        assertEquals("not before the yes", emptyList<String>(), live.keys)
     }
 
     /** As the card of a question: no key goes while another app's window lies over ours, also when it covers only the words. */

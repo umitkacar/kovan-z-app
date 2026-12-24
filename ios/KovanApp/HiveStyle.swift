@@ -93,7 +93,32 @@ struct WelcomeHeader: View {
     }
 }
 
+/// The largest letters need the whole width of a small phone: what stands before the words goes above them, else they break inside.
+struct RoomForWords: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var textSize
+    func body(content: Content) -> some View { content.labelStyle(Style(isLarge: textSize.isAccessibilitySize)) }
+
+    private struct Style: LabelStyle {
+        let isLarge: Bool
+        func makeBody(configuration: Configuration) -> some View {
+            if isLarge {
+                VStack(alignment: .leading, spacing: 6) { configuration.icon; configuration.title }
+            } else {
+                Label(configuration)
+            }
+        }
+    }
+}
+
+/// A large title is one line and never two: in the largest letters it was cut, so there the small one in the bar says it whole.
+struct WholeTitle: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var textSize
+    func body(content: Content) -> some View { content.navigationBarTitleDisplayMode(textSize.isAccessibilitySize ? .inline : .automatic) }
+}
+
 struct PairSteps: View {
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             step(1, Text("On the computer, start the server, then run:"))
@@ -102,6 +127,7 @@ struct PairSteps: View {
                 Text("First time? Every step is on this page.")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.color(.honey))
+                    .multilineTextAlignment(.leading)
                     .frame(minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
             }
@@ -115,9 +141,10 @@ struct PairSteps: View {
     }
 
     private func step(_ number: Int, _ text: Text) -> some View {
-        HStack(spacing: 12) {
+        (textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))) {
             Text(verbatim: "\(number)")
                 .font(.system(.subheadline, design: .rounded, weight: .heavy))
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge) // its cell does not grow
                 .foregroundStyle(Theme.textPrimary)
                 .frame(width: 30, height: 34)
                 .background { Hexagon().fill(Theme.accent.opacity(0.25)) }

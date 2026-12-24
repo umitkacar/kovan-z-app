@@ -13,12 +13,20 @@ class Call private constructor(val method: String, val path: String, val query: 
 
     /** The body is the file itself. Its SHA-256 goes along in a header: the computer checks the signature before it reads. */
     val isFile: Boolean get() = method == "POST" && path == FILE
-    /** The answer takes its time: a photo over a slow line, or a computer that calls another one, for which it has twelve seconds. */
-    val isLong: Boolean get() = isFile || path == INTRODUCE
+    /** The answer takes its time: a file over a slow line, there or here, or a computer that calls another one, for which it has twelve seconds. */
+    val isLong: Boolean get() = isFile || bringsFile || path == INTRODUCE
+
+    /** The answer is a file itself, and no words about one. */
+    val bringsFile: Boolean get() = method == "GET" && path == GIVEN
+
+    /** It waits for news, and is signed by the key that can do nothing else. */
+    val listens: Boolean get() = method == "GET" && path == LISTEN
 
     companion object {
         private const val FILE = "/v2/file"
         private const val INTRODUCE = "/v2/machines/introduce"
+        private const val GIVEN = "/v2/given"
+        private const val LISTEN = "/v2/listen"
 
         fun agents() = get("/v2/agents")
 
@@ -37,6 +45,11 @@ class Call private constructor(val method: String, val path: String, val query: 
         /** What stood in her terminal. An older computer does not know the call. */
         fun lines(agent: AgentId) = get("/v2/lines", *agent.pairs())
 
+        /** What is not committed in the folder in which she works. An older computer does not know the call. */
+        fun changes(agent: AgentId) = get("/v2/changes", *agent.pairs())
+        /** The lines of one [file], by the id that the list gave it. */
+        fun change(agent: AgentId, file: String) = get("/v2/change", *agent.pairs(), "id" to file)
+
         /** The same [id] never types twice. [files] are ids of files that the computer has already; it takes [FileLimits.withWords] at most. */
         fun say(agent: AgentId, id: String, text: String, files: List<String> = emptyList()): Call {
             val words = arrayOf<Pair<String, Any>>("id" to id, "pin" to agent.pin, "process" to agent.process, "text" to text)
@@ -51,6 +64,12 @@ class Call private constructor(val method: String, val path: String, val query: 
 
         /** Takes back a file that no message has used. */
         fun forgetFile(id: String) = post("$FILE/forget", "id" to id)
+
+        /** The copy of a file that an agent has given, whole. */
+        fun given(id: String) = get(GIVEN, "id" to id)
+
+        /** Takes that copy out of the talk. Her own file stays. */
+        fun forgetGiven(id: String) = post("$GIVEN/forget", "id" to id)
 
         /** [hash] names the question that the person read, [n] the choice. The same [id] counts only once. */
         fun answer(agent: AgentId, id: String, hash: String, n: Int) =
@@ -75,12 +94,27 @@ class Call private constructor(val method: String, val path: String, val query: 
         /** What the computer can say about itself. Only when the person asks. An older one does not know the call. */
         fun check() = get("/v2/check")
 
+        /** What the agents did since the place [after], which the computer gave with an answer before. Null: the last 24 hours. An older one does not know the call. */
+        fun happened(after: String? = null) = if (after == null) get("/v2/happened") else get("/v2/happened", "after" to after)
+
+        /** [key]: the public half of the key that listens. A new one takes the place of the old one. An older host does not know the call. */
+        fun listenOn(key: ByteArray) = post("$LISTEN/on", "listen_key" to base64url(key))
+        fun listenOff() = post("$LISTEN/off")
+
+        /** Whether somebody waits. The answer comes when that is no longer as in [turn], or after a while. Null: the first call. */
+        fun listen(turn: String?) = if (turn == null) get(LISTEN) else get(LISTEN, "turn" to turn)
+
         fun projects() = get("/v2/projects")
         fun tasks(project: String? = null) = if (project == null) get("/v2/tasks") else get("/v2/tasks", "project" to project)
 
-        /** For [agent] alone; null: the computer takes one of this project, or starts one. The same [id] gives one task only. */
-        fun give(id: String, project: String, text: String, agent: AgentId? = null) =
-            post("/v2/tasks", "agent" to (agent?.let { JSONObject().put("pin", it.pin).put("process", it.process) } ?: JSONObject.NULL), "id" to id, "project" to project, "text" to text)
+        /**
+         * For [agent] alone; null: the computer takes one of this project, or starts one. The same [id] gives one task only. [files] are
+         * ids of files that the computer has already, and only for one whose [FileLimits] say so ([FileLimits.withTasks]).
+         */
+        fun give(id: String, project: String, text: String, agent: AgentId? = null, files: List<String> = emptyList()): Call {
+            val words = arrayOf<Pair<String, Any>>("agent" to (agent?.let { JSONObject().put("pin", it.pin).put("process", it.process) } ?: JSONObject.NULL), "id" to id, "project" to project, "text" to text)
+            return if (files.isEmpty()) post("/v2/tasks", *words) else post("/v2/tasks", *words, "files" to JSONArray(files))
+        }
 
         /** Takes back a task that nobody has begun. */
         fun drop(id: String) = post("/v2/tasks/drop", "id" to id)

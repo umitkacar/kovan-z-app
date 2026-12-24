@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_code">Scan pairing code</string>
+    <string name="camera_only_for_the_code">The camera is used only to scan the pairing code. No picture of it is saved or sent.</string>
+    <string name="no_scanner">The camera scanner is not available on this device.</string>
+    <string name="no_camera_allowed">Hive-Z may not use the camera. Paste the text of the code instead, or allow the camera in the settings of the phone.</string>
+</resources>

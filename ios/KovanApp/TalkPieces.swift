@@ -289,6 +289,8 @@ struct OutgoingWords: View {
     let text: String
     var files: [SentFile] = []
     let fate: TalkRoom.Fate
+    /// Nil: she takes nothing in the middle of her work, or it does not wait for that.
+    var sendNow: (() -> Void)?
     let takeBack: () -> Void
     let openTerminal: () -> Void
 
@@ -300,17 +302,34 @@ struct OutgoingWords: View {
                 .font(.footnote)
                 .foregroundStyle(failed ? Theme.danger : Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 20) {
-                if fate == .uncertain { action(Text("Open the terminal"), openTerminal) }
-                switch fate {
-                case .waiting: action(Text("Take back"), takeBack)
-                case .failed, .uncertain: action(Text("Back to the text field"), takeBack)
-                case .sending, .unsure, .sent: EmptyView()
-                }
+            if case .waiting = fate {
+                // It waits on the phone and not at the computer: whoever leaves the talk would wait for nothing.
+                Text("Keep this talk open until then.").font(.footnote).foregroundStyle(Theme.textSecondary)
+                    .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 20) { actions }
+                VStack(alignment: .trailing, spacing: 0) { actions }
             }
             .padding(.top, -6)
+            if sendNow != nil {
+                // Measured with Claude Code: a sentence of hers is cut, a command goes on behind her.
+                Text("She breaks off her sentence and reads your message. A command that runs goes on in the background.").font(.footnote).foregroundStyle(Theme.textSecondary)
+                    .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    @ViewBuilder private var actions: some View {
+        if fate == .uncertain { action(Text("Open the terminal"), openTerminal) }
+        switch fate {
+        case .waiting:
+            action(Text("Take back"), takeBack)
+            if let sendNow { action(Text("Send now", comment: "Button under my message that waits until she has finished: she gets it in the middle of her work"), sendNow) }
+        case .failed, .uncertain: action(Text("Back to the text field"), takeBack)
+        case .sending, .unsure, .sent: EmptyView()
+        }
     }
 
     private func action(_ title: Text, _ run: @escaping () -> Void) -> some View {

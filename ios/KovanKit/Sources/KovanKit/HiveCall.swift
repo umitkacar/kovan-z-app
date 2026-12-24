@@ -19,7 +19,7 @@ public struct HiveCall: Equatable, Sendable {
         var waiting: [(session: String, pane: Pane, name: String)] = []
         for group in sessions where !group.unavailable {
             let labels = group.paneLabels
-            waiting += group.agentPanes.filter { $0.state == .blocked }
+            waiting += group.agentPanes.filter(\.needsPerson)
                 .map { (group.session, $0, Display.clean(labels[$0.id] ?? $0.name)) }
         }
         let stays = waiting.first { one in

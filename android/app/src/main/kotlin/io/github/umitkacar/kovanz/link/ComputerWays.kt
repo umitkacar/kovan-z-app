@@ -4,9 +4,15 @@ import io.github.umitkacar.kovanz.agents.AgentWay
 import io.github.umitkacar.kovanz.agents.BeginResult
 import io.github.umitkacar.kovanz.agents.CloseResult
 import io.github.umitkacar.kovanz.agents.FoldersRead
+import io.github.umitkacar.kovanz.changes.ChangesRead
+import io.github.umitkacar.kovanz.changes.ChangesWay
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.Call
+import io.github.umitkacar.kovanz.contract.Change
+import io.github.umitkacar.kovanz.contract.Changes
 import io.github.umitkacar.kovanz.contract.FileLimits
+import io.github.umitkacar.kovanz.contract.GivenFile
+import io.github.umitkacar.kovanz.contract.Happened
 import io.github.umitkacar.kovanz.contract.NoSignature
 import io.github.umitkacar.kovanz.contract.NotTheContract
 import io.github.umitkacar.kovanz.contract.Project
@@ -16,11 +22,15 @@ import io.github.umitkacar.kovanz.contract.TalkPage
 import io.github.umitkacar.kovanz.contract.Task
 import io.github.umitkacar.kovanz.contract.needList
 import io.github.umitkacar.kovanz.contract.needText
+import io.github.umitkacar.kovanz.happened.HappenedRead
+import io.github.umitkacar.kovanz.happened.HappenedWay
 import io.github.umitkacar.kovanz.search.LinesRead
 import io.github.umitkacar.kovanz.search.LinesWay
 import io.github.umitkacar.kovanz.talk.AnswerResult
 import io.github.umitkacar.kovanz.talk.AnswerWay
 import io.github.umitkacar.kovanz.talk.FileWay
+import io.github.umitkacar.kovanz.talk.GivenResult
+import io.github.umitkacar.kovanz.talk.GivenWay
 import io.github.umitkacar.kovanz.talk.LimitsRead
 import io.github.umitkacar.kovanz.talk.PutResult
 import io.github.umitkacar.kovanz.talk.SayResult
@@ -32,15 +42,24 @@ import io.github.umitkacar.kovanz.tasks.GiveResult
 import io.github.umitkacar.kovanz.tasks.RemoveResult
 import io.github.umitkacar.kovanz.tasks.TaskWay
 import io.github.umitkacar.kovanz.tasks.TasksRead
+import java.security.MessageDigest
+import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * What the pages ask the paired computer for (ComputerSource of the iPhone app). [ask] signs one call and sends it.
  * Whatever is not certain counts as no answer, never as a no: the same id may be sent again, a new one may not. Only the
  * end of the page is thrown, and by [answer] also a signature that the phone did not give.
  */
-class ComputerWays(private val ask: suspend (Call) -> Reply) : TalkWay, FileWay, AnswerWay, StopWay, TaskWay, LinesWay, AgentWay {
+class ComputerWays(private val ask: suspend (Call) -> Reply) : TalkWay, FileWay, GivenWay, AnswerWay, StopWay, TaskWay, LinesWay, AgentWay, HappenedWay, ChangesWay {
+    /** As [ask], for a call whose answer is a file. Null: this one brings none. */
+    private var load: (suspend (Call) -> Answer)? = null
+
+    constructor(load: suspend (Call) -> Answer, ask: suspend (Call) -> Reply) : this(ask) { this.load = load }
+
     /** [notSent]: the call never left the phone, or nobody but a stranger was there and heard nothing. [lost]: nobody knows. */
     private suspend fun <T> said(call: Call, notSent: T, lost: T, read: (Reply) -> T): T = try { read(ask(call)) }
     catch (e: CancellationException) { throw e }
@@ -78,10 +97,34 @@ class ComputerWays(private val ask: suspend (Call) -> Reply) : TalkWay, FileWay,
 
     override suspend fun forget(id: UUID) = said(Call.forgetFile(id.toString()), Unit, Unit) {}
 
+    /** Whole or not at all: what is not the copy that the computer has named is not shown. */
+    override suspend fun given(file: GivenFile): GivenResult = try {
+        val answer = load?.invoke(Call.given(file.id))
+        when (answer?.status) {
+            200 -> if (withContext(Dispatchers.Default) { file.fits(answer.bytes) && digest(answer.bytes) == file.sha256 }) GivenResult.Here(answer.bytes) else GivenResult.Broken
+            404 -> GivenResult.Gone
+            503 -> GivenResult.Busy
+            else -> GivenResult.NoAnswer
+        }
+    } catch (e: CancellationException) { throw e } catch (_: Exception) { GivenResult.NoAnswer }
+
+    override suspend fun forgetGiven(id: String): Boolean = said(Call.forgetGiven(id), false, false) { it.isRemoved }
+
     override suspend fun stop(turn: String, agent: AgentId, id: UUID): StopResult =
         said(Call.stop(agent, id.toString(), turn), StopResult.NOT_SENT, StopResult.NO_ANSWER, StopResult::of)
 
     override suspend fun lines(agent: AgentId): LinesRead = said(Call.lines(agent), LinesRead.Lost, LinesRead.Lost, LinesRead::of)
+
+    override suspend fun happened(after: String?): HappenedRead = said(Call.happened(after), HappenedRead.Lost, HappenedRead.Lost) { reply ->
+        when (reply.refusal?.kind) {
+            null -> HappenedRead.Page(Happened.of(reply))
+            Refusal.Kind.NOT_FOUND -> HappenedRead.OldHost
+            else -> HappenedRead.Lost
+        }
+    }
+
+    override suspend fun changes(agent: AgentId): ChangesRead<Changes> = said(Call.changes(agent), ChangesRead.Broken, ChangesRead.Broken) { ChangesRead.of(it, Changes::of) }
+    override suspend fun change(agent: AgentId, file: String): ChangesRead<Change> = said(Call.change(agent, file), ChangesRead.Broken, ChangesRead.Broken) { ChangesRead.of(it, Change::of) }
 
     override suspend fun folders(): FoldersRead = said(Call.projects(), FoldersRead.Lost, FoldersRead.Lost) { reply ->
         when (reply.refusal?.kind) {
@@ -110,7 +153,8 @@ class ComputerWays(private val ask: suspend (Call) -> Reply) : TalkWay, FileWay,
         else -> TasksRead.Lost
     }
 
-    override suspend fun give(text: String, project: String, id: UUID): GiveResult = said(Call.give(id.toString(), project, text), GiveResult.NoAnswer, GiveResult.NoAnswer, GiveResult::of)
+    override suspend fun give(text: String, project: String, id: UUID, files: List<UUID>): GiveResult =
+        said(Call.give(id.toString(), project, text, files = files.map(UUID::toString)), GiveResult.NoAnswer, GiveResult.NoAnswer, GiveResult::of)
     override suspend fun drop(task: String): RemoveResult = said(Call.drop(task), RemoveResult.NO_ANSWER, RemoveResult.NO_ANSWER, RemoveResult::of)
     override suspend fun forget(task: String): RemoveResult = said(Call.forget(task), RemoveResult.NO_ANSWER, RemoveResult.NO_ANSWER, RemoveResult::of)
 
@@ -121,6 +165,8 @@ class ComputerWays(private val ask: suspend (Call) -> Reply) : TalkWay, FileWay,
     catch (_: Exception) { AnswerResult.NO_ANSWER }
 
     internal companion object {
+        fun digest(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(Locale.ROOT, it) }
+
         fun answered(reply: Reply): AnswerResult = when (reply.refusal?.kind) {
             null -> if (reply.isSent) AnswerResult.SENT else AnswerResult.UNCERTAIN
             Refusal.Kind.QUESTION_CHANGED -> if (reply.refusal.by == Refusal.By.DESK) AnswerResult.ANSWERED_THERE else AnswerResult.QUESTION_CHANGED

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A word that is not what it seems, in the words of the iPhone app (LookAlikeNotes). -->
+<resources>
+    <string name="letters_of_another_alphabet">“%1$s” is not what it seems. These letters come from another alphabet: %2$s</string>
+    <string name="signs_that_look_alike">“%1$s” is not what it seems. These signs only look alike: %2$s</string>
+    <string name="a_word_reads_as_something_else">A word here reads as something else than it is. Look at it at the computer.</string>
+</resources>

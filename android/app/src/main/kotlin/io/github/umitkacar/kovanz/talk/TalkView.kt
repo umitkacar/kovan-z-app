@@ -52,6 +52,7 @@ import io.github.umitkacar.kovanz.Hexagon
 import io.github.umitkacar.kovanz.LocalIsUnder
 import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.contract.GivenFile
 import io.github.umitkacar.kovanz.contract.TalkItem
 import io.github.umitkacar.kovanz.contract.TalkText.cleanLine
 import io.github.umitkacar.kovanz.hasLargeLetters
@@ -68,24 +69,25 @@ private const val QUIET_MS = 15 * 60_000L
 fun TalkView(reading: TalkReading, activity: TalkReading.Activity?, modifier: Modifier = Modifier, asked: (@Composable () -> Unit)? = null,
     mine: (@Composable () -> Unit)? = null, /** Another id is another message: the talk goes to it. */ mineId: Any? = null, canWrite: Boolean = false, openTerminal: (() -> Unit)? = null,
     /** The wish to stop her, beside what she does now. */ stopping: Stopping? = null, stop: (() -> Unit)? = null,
-    /** Before the button that copies her newest words. */ readAloud: (@Composable RowScope.(item: String, text: String) -> Unit)? = null, seen: (String) -> Unit, older: () -> Unit) {
+    /** Before the button that copies her newest words. */ readAloud: (@Composable RowScope.(item: String, text: String) -> Unit)? = null, /** The files that she gave. */ given: List<GivenFile> = emptyList(), givenCard: @Composable (GivenFile) -> Unit = {}, seen: (String) -> Unit, older: () -> Unit) {
+    val entries = remember(reading.items, given, reading.hasMore) { TalkEntry.order(reading.items, given, reading.hasMore) }
     Column(modifier.fillMaxSize().background(LocalPalette.current.background)) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             // Another record is another talk: it opens at its own place.
-            if (reading.items.isNotEmpty()) key(reading.source) { Talk(reading, activity, asked, mine, mineId, stopping, stop, openTerminal, readAloud, seen, older) }
+            if (entries.isNotEmpty()) key(reading.source) { Talk(reading, entries, givenCard, activity, asked, mine, mineId, stopping, stop, openTerminal, readAloud, seen, older) }
             // A question is there to be answered, and my message to be followed, also when there is no talk to read.
             else Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp, 12.dp), Arrangement.spacedBy(18.dp), Alignment.CenterHorizontally) { Nothing(reading.phase, canWrite, openTerminal.takeIf { asked == null }); mine?.invoke(); asked?.invoke() }
         }
-        if (reading.phase == TalkReading.Phase.LOST && reading.items.isNotEmpty() && reading.readAtMs != null) OldTalk(reading.readAtMs)
+        if (reading.phase == TalkReading.Phase.LOST && entries.isNotEmpty() && reading.readAtMs != null) OldTalk(reading.readAtMs)
     }
 }
 
 @Composable
-private fun Talk(reading: TalkReading, activity: TalkReading.Activity?, asked: (@Composable () -> Unit)?, mine: (@Composable () -> Unit)?, mineId: Any?, stopping: Stopping?, stop: (() -> Unit)?, openTerminal: (() -> Unit)?, readAloud: (@Composable RowScope.(String, String) -> Unit)?, seen: (String) -> Unit, older: () -> Unit) {
+private fun Talk(reading: TalkReading, entries: List<TalkEntry>, givenCard: @Composable (GivenFile) -> Unit, activity: TalkReading.Activity?, asked: (@Composable () -> Unit)?, mine: (@Composable () -> Unit)?, mineId: Any?, stopping: Stopping?, stop: (() -> Unit)?, openTerminal: (() -> Unit)?, readAloud: (@Composable RowScope.(String, String) -> Unit)?, seen: (String) -> Unit, older: () -> Unit) {
     val items = reading.items
     val before = if (reading.hasMore) 1 else 0
-    val end = before + items.size + (if (activity != null) 1 else 0) + (if (mine != null) 1 else 0) + if (asked != null) 1 else 0
-    val unread = items.indexOfFirst { it.id == reading.firstUnread }
+    val end = before + entries.size + (if (activity != null) 1 else 0) + (if (mine != null) 1 else 0) + if (asked != null) 1 else 0
+    val unread = entries.indexOfFirst { it is TalkEntry.Item && it.item.id == reading.firstUnread }
     val list = rememberLazyListState(if (unread < 0) end else before + unread)
     val scope = rememberCoroutineScope()
     // At the end the talk moves on with her. A reader who has gone back stays where they are.
@@ -95,7 +97,7 @@ private fun Talk(reading: TalkReading, activity: TalkReading.Activity?, asked: (
         snapshotFlow { Triple(list.layoutInfo.totalItemsCount > 0, list.isScrollInProgress, list.canScrollForward) }
             .collect { (isDrawn, moves, isBefore) -> if (isDrawn && (moves || !isBefore)) following = !isBefore }
     }
-    val last = items.last().id
+    val last = entries.last().key
     // Her last words: the ones to copy.
     val newest = items.lastOrNull { it.who == TalkItem.Who.AGENT && it.text != null }?.id
     LaunchedEffect(last, activity == null, asked == null) { if (following) list.animateScrollToItem(end) }
@@ -110,15 +112,15 @@ private fun Talk(reading: TalkReading, activity: TalkReading.Activity?, asked: (
     val isUnder = LocalIsUnder.current
     // What lies under another page was not seen.
     LaunchedEffect(list, isUnder) {
-        if (!isUnder) snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull { (it.key as String).startsWith(ITEM) }?.key as String? }
-            .collect { if (it != null) tellSeen(it.removePrefix(ITEM)) }
+        if (!isUnder) snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull { (it.key as String).startsWith(TalkEntry.ITEM) }?.key as String? }
+            .collect { if (it != null) tellSeen(it.removePrefix(TalkEntry.ITEM)) }
     }
 
     // Older words come in above: the one that was the first stays in its place.
-    var first by remember { mutableStateOf(items.first().id) }
-    LaunchedEffect(items.first().id) {
-        val place = items.indexOfFirst { it.id == first }
-        first = items.first().id
+    var first by remember { mutableStateOf(entries.first().key) }
+    LaunchedEffect(entries.first().key) {
+        val place = entries.indexOfFirst { it.key == first }
+        first = entries.first().key
         if (place > 0) list.scrollToItem(before + place)
     }
 
@@ -130,13 +132,15 @@ private fun Talk(reading: TalkReading, activity: TalkReading.Activity?, asked: (
                 Text(stringResource(R.string.earlier_in_this_talk), color = LocalPalette.current.honey, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
-        items(items.size, { ITEM + items[it].id }) { i ->
-            val item = items[i]
+        items(entries.size, { entries[it].key }) { i ->
+            val entry = entries[i]
+            val item = (entry as? TalkEntry.Item)?.item
             Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 // A time stands where the talk begins and after a quarter of an hour of silence.
-                if (i == 0 || item.atMs - items[i - 1].atMs > QUIET_MS) TimeMark(item.atMs)
-                if (item.id == reading.firstUnread) UnreadMark()
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (i == 0 || entry.atMs - entries[i - 1].atMs > QUIET_MS) TimeMark(entry.atMs)
+                if (item != null && item.id == reading.firstUnread) UnreadMark()
+                if (entry is TalkEntry.File) givenCard(entry.file)
+                if (item != null) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     TalkRow(item)
                     if (item.id == newest) {
                         val isLarge = hasLargeLetters()
@@ -165,8 +169,6 @@ private fun Talk(reading: TalkReading, activity: TalkReading.Activity?, asked: (
         }
     }
 }
-
-private const val ITEM = "item "
 
 @Composable
 private fun TalkRow(item: TalkItem) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -204,8 +206,8 @@ private fun NowLine(activity: TalkReading.Activity, stopping: Stopping?, stop: (
                     (steps.lastOrNull { it.ok == null } ?: steps.lastOrNull())?.let {
                         Text(cleanLine(it.tool) + "  " + cleanLine(it.title), color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    // One step alone is still running: to call it done would be too early.
-                    if (steps.size != 1) Text(activity.work.summary, color = colors.textSecondary, fontSize = 13.sp)
+                    // One step alone is still running: to call it done would be too early. One that was denied does not run.
+                    if (steps.singleOrNull()?.isRefused != false) Text(activity.work.summary, color = colors.textSecondary, fontSize = 13.sp)
                 }
             }
         }

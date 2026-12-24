@@ -369,7 +369,7 @@ class PairingTest {
         val may = listOf(
             Call.agents(), Call.talk(agent), Call.lines(agent), Call.say(agent, id, "x"), Call.say(agent, id, "x", listOf(id)), Call.answer(agent, id, "5d41402abc4b2a76", 1), Call.stop(agent, id, "1"),
             Call.fileLimits(), Call.file(id, "x.txt", ByteArray(1)), Call.forgetFile(id),
-            Call.check(), Call.projects(), Call.tasks(), Call.give(id, "3f2a9c1e5b7d4860", "x"), Call.drop(id), Call.forget(id),
+            Call.check(), Call.changes(agent), Call.change(agent, "5b1c0a9d3e7f2468"), Call.happened(), Call.happened("5b0c9e2f7a1d4c38-1c2"), Call.projects(), Call.tasks(), Call.give(id, "3f2a9c1e5b7d4860", "x"), Call.drop(id), Call.forget(id),
             Call.begin(id, "3f2a9c1e5b7d4860"), Call.close(agent, id, "9f86d081884c7d65"),
         )
         for (call in may) runBlocking { line.send(call) }

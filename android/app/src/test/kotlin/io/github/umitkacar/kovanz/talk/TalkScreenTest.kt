@@ -1,9 +1,13 @@
 package io.github.umitkacar.kovanz.talk
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -17,10 +21,13 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.lifecycle.Lifecycle
 import io.github.umitkacar.kovanz.HiveTheme
 import io.github.umitkacar.kovanz.InTheLanguageOfTheTexts
@@ -39,11 +46,15 @@ import io.github.umitkacar.kovanz.contract.TalkFile
 import io.github.umitkacar.kovanz.contract.TalkItem
 import io.github.umitkacar.kovanz.contract.TalkItem.Who
 import io.github.umitkacar.kovanz.contract.TalkPage
+import io.github.umitkacar.kovanz.isWhole
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -103,6 +114,26 @@ class TalkScreenTest {
     private val stops = mutableListOf<String>()
     private fun working(turn: String? = "t1") = pane(open.copy(turn = turn), State.WORKING)
 
+    /** What the phone understands, and every step of the microphone. */
+    private var hearing: Hearing? = Hearing.NO_LANGUAGE
+    private val heard = mutableListOf<String>()
+    private val quiet = mutableListOf<Boolean>()
+    private var told: (Heard) -> Unit = {}
+    /** For a phone that takes its time to say whether it understands. */
+    private var phoneAnswers: (Hearing) -> Unit = {}
+    private val ear = object : Ear {
+        override fun asks(language: String, told: (Hearing) -> Unit) { heard += "asks $language"; phoneAnswers = told; hearing?.let(told) }
+        override fun listen(language: String, told: (Heard) -> Unit): Boolean { heard += "listens"; this@TalkScreenTest.told = told; return true }
+        override fun finish() { heard += "finishes" }
+        override fun close() { heard += "closes" }
+    }
+    private fun says(text: String) { phone.runOnUiThread { told(Heard.Words(text, isPause = false)) }; pass(50) }
+    private fun allows() = shadowOf(phone.activity.application).grantPermissions(Manifest.permission.RECORD_AUDIO)
+
+    /** Runs once, when the field was drawn anew and before the page looks at what was drawn. */
+    private var between: (() -> Unit)? = null
+    @Composable private fun Between() = DisposableEffect(room!!.draft) { between?.also { between = null }?.invoke(); onDispose {} }
+
     private fun draw(first: TalkRoom = room(), at: Pane? = pane(open), hasFiles: Boolean = true) {
         room = first
         hers = at
@@ -110,8 +141,9 @@ class TalkScreenTest {
         phone.setContent {
             InTheLanguageOfTheTexts { HiveTheme {
                 glass = LocalView.current
-                if (isOpen) TalkScreen("ada", hers ?: pane(null), hers, room!!, answering, { _, hash, _, _ -> answers += hash; answer.await() }, { unsigned++ }, {},
-                    if (hasFiles) FileChoice({ chosen += "photos" }, { chosen += "documents" }) else null, stopping, { turn, _, _ -> stops += turn; stopped.await() }, beganMs, if (isSilent) ({ Text("silent") }) else null, { terminals++ }) {}
+                Between()
+                if (isOpen) TalkScreen("ada", hers ?: pane(null), hers, room!!, answering, { _, hash, _, _ -> answers += hash; answer.await() }, { unsigned++ }, { quiet += it },
+                    if (hasFiles) FileChoice({ chosen += "photos" }, { chosen += "documents" }) else null, stopping, { turn, _, _ -> stops += turn; stopped.await() }, beganMs, if (isSilent) ({ Text("silent") }) else null, { terminals++ }, phoneEar = { ear }) {}
             } }
         }
         pass(200)
@@ -435,5 +467,239 @@ class TalkScreenTest {
         write("only here")
         pass(2_100)
         assertEquals(listOf("Your text could not be saved. It is only on this screen."), words("unsaved"))
+    }
+
+    /** What is said stands in her field, and goes to her only by the person's own touch. */
+    @Test fun whoeverSpeaksHasTheWordsInTheField() {
+        hearing = Hearing.YES
+        allows()
+        draw()
+        write("Look")
+        tap("ear")
+        assertEquals("Listening…", words("listening").single())
+        assertEquals(listOf(true), quiet)
+        says("at the log")
+        assertEquals("Look at the log", room!!.draft)
+        assertEquals(emptyList<String>(), computer.typed)
+        phone.onNodeWithContentDescription("Stop listening").performClick()
+        pass(50)
+        assertEquals("finishes", heard.last())
+        says("at the log file")
+        phone.runOnUiThread { told(Heard.End()) }
+        pass(50)
+        assertEquals("Look at the log file", room!!.draft)
+        assertEquals(0, count("listening"))
+        assertEquals(listOf(true, false), quiet)
+        tap("send")
+        assertEquals(listOf("Look at the log file"), computer.typed)
+    }
+
+    /** The first touch says what is done with the voice, and Android is asked only after that. A no here asks nothing. */
+    @Test fun whatIsDoneWithTheVoiceIsSaidBeforeAndroidAsks() {
+        hearing = Hearing.YES
+        draw()
+        tap("ear")
+        phone.onNodeWithText("The app asks only the recognizer that Android calls on-device.", substring = true).assertExists()
+        assertNull("Android has asked nothing", shadowOf(phone.activity).lastRequestedPermission)
+        phone.onNodeWithText("Cancel").performClick()
+        pass(100)
+        assertNull(shadowOf(phone.activity).lastRequestedPermission)
+        assertFalse("listens" in heard)
+        tap("ear")
+        phone.onNodeWithText("Continue").performClick()
+        pass(100)
+        val asked = shadowOf(phone.activity).lastRequestedPermission
+        assertEquals(listOf(Manifest.permission.RECORD_AUDIO), asked.requestedPermissions.toList())
+        assertFalse("listens" in heard)
+        phone.runOnUiThread { phone.activity.onRequestPermissionsResult(asked.requestCode, asked.requestedPermissions, intArrayOf(PackageManager.PERMISSION_DENIED)) }
+        pass(100)
+        phone.onNodeWithText("The microphone is not allowed. You can allow it in the settings of the phone.").assertExists()
+        phone.onNodeWithText("Cancel").assertDoesNotExist()
+        phone.onNodeWithText("OK").performClick()
+        pass(100)
+        assertFalse("listens" in heard)
+        write("typed all the same")
+        assertEquals("typed all the same", room!!.draft)
+    }
+
+    /** Asked without the right the phone may not say. Then the button stands, and after the yes the phone is asked again: only a clear yes of its own opens the microphone. */
+    @Test fun aPhoneThatCouldNotSayIsAskedAgainAndTheMicrophoneIsCounted() {
+        allows()
+        hearing = Hearing.CANNOT_SAY
+        draw()
+        val opens = mutableListOf<Int>()
+        for ((then, why) in listOf(Hearing.YES to null, Hearing.NO_LANGUAGE to "This phone cannot turn this language into text by itself, so it does not listen.", Hearing.CANNOT_SAY to "The phone cannot turn speech into text right now. Try again later.", null to "The phone cannot turn speech into text right now. Try again later.")) {
+            AskedInVain.isSo = false
+            hearing = Hearing.CANNOT_SAY
+            isOpen = false; pass(50); isOpen = true; pass(50)
+            assertEquals("$then: the button stands", 1, count("ear"))
+            val before = heard.count { it == "listens" }
+            hearing = then
+            tap("ear")
+            pass(8_100)
+            opens += heard.count { it == "listens" } - before
+            if (why != null) {
+                phone.onNodeWithText(why).assertExists()
+                phone.onNodeWithText("OK").performClick()
+                pass(100)
+                assertEquals("$then: nobody is sent there twice", 0, count("ear"))
+            } else assertEquals("it goes on standing", 1, count("ear"))
+        }
+        assertEquals(listOf(1, 0, 0, 0), opens)
+        hearing = Hearing.CANNOT_SAY
+        isOpen = false; pass(50); isOpen = true; pass(50)
+        assertEquals("nor on another page, as long as the app runs", 0, count("ear"))
+        hearing = Hearing.YES
+        isOpen = false; pass(50); isOpen = true; pass(50)
+        assertEquals("a phone that says yes is believed", 1, count("ear"))
+    }
+
+    /** Nobody gives the right for a promise. */
+    @Test fun whoeverCannotBeSureIsToldSoBeforeAndroidAsks() {
+        AskedInVain.isSo = false
+        for (now in listOf(Hearing.YES, Hearing.CANNOT_SAY)) {
+            hearing = now
+            if (room == null) draw() else { isOpen = false; pass(50); isOpen = true; pass(50) }
+            tap("ear")
+            assertEquals("$now", if (now == Hearing.CANNOT_SAY) 1 else 0, phone.onAllNodesWithText("Whether this phone can turn your language into text by itself, it says only after your yes. If it cannot, it does not listen.", substring = true).fetchSemanticsNodes().size)
+            assertNull(shadowOf(phone.activity).lastRequestedPermission)
+            phone.onNodeWithText("Cancel").performClick()
+            pass(100)
+        }
+    }
+
+    @Test @Config(qualifiers = "en-rUS-w320dp-h640dp", fontScale = 2f) fun onASmallGlassWithLargeLettersAllOfItCanBeRead() = readsToTheEnd("If it cannot, it does not listen.", "Cancel", "Continue")
+
+    @Test @Config(qualifiers = "tr-rTR-w320dp-h640dp", fontScale = 2f) fun onASmallGlassWithLargeLettersAllOfItCanBeReadInTurkish() = readsToTheEnd("Çeviremiyorsa dinlemez.", "İptal", "Devam")
+
+    /** The longest explanation there is: its beginning is seen at once, its [end] is reached with the finger, and both buttons stand below it all the time. */
+    private fun readsToTheEnd(end: String, no: String, goOn: String) {
+        AskedInVain.isSo = false
+        hearing = Hearing.CANNOT_SAY
+        draw()
+        tap("ear")
+        val said = phone.onNodeWithText(end, substring = true)
+        phone.isWhole(said.fetchSemanticsNode().config[SemanticsProperties.Text].single().text, lines = 99)
+        fun top() = said.fetchSemanticsNode().run { boundsInRoot.top - positionInRoot.y }
+        fun hidden() = said.fetchSemanticsNode().run { positionInRoot.y + size.height - boundsInRoot.bottom }
+        fun buttons() = listOf(no, goOn).forEach { phone.onNodeWithText(it).assertIsDisplayed(); phone.isWhole(it) }
+        assertEquals("it begins with its first line", 0f, top(), 1f)
+        val seen = said.fetchSemanticsNode().boundsInRoot.height / phone.density.density
+        assertTrue("no peephole: $seen dp", seen >= 100)
+        buttons()
+        for (n in 1..10) if (hidden() > 1f) { said.performTouchInput { swipeUp() }; pass(1_000) }
+        assertEquals("the last line is on the glass", 0f, hidden(), 1f)
+        buttons()
+        phone.onNodeWithText(goOn).performClick()
+        pass(100)
+        assertEquals(listOf(Manifest.permission.RECORD_AUDIO), shadowOf(phone.activity).lastRequestedPermission.requestedPermissions.toList())
+    }
+
+    /** Android's question lies over the app and pauses it. That must not end what it was asked for: the yes opens the microphone. */
+    @Test fun aYesInAndroidsQuestionOpensTheMicrophone() {
+        hearing = Hearing.YES
+        draw()
+        tap("ear")
+        phone.onNodeWithText("Continue").performClick()
+        pass(100)
+        val asked = shadowOf(phone.activity).lastRequestedPermission
+        phone.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        pass(100)
+        assertFalse("nobody has said yes yet", "listens" in heard)
+        allows()
+        phone.runOnUiThread { phone.activity.onRequestPermissionsResult(asked.requestCode, asked.requestedPermissions, intArrayOf(PackageManager.PERMISSION_GRANTED)) }
+        phone.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        pass(100)
+        assertEquals("listens", heard.last())
+        assertEquals(1, count("listening"))
+    }
+
+    /** Another window over the app, half the glass for another app: the app is paused and not yet in the back. */
+    @Test fun whoeverOnlyPausesTheAppIsNotHeardEither() {
+        hearing = Hearing.YES
+        allows()
+        draw()
+        tap("ear")
+        assertEquals("listens", heard.last())
+        phone.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        assertEquals("closes", heard.last())
+        phone.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        pass(100)
+        assertEquals("nobody listens again by itself", "closes" to 0, heard.last { !it.startsWith("asks") } to count("listening"))
+    }
+
+    /** The phone may take seconds to say what it understands. Whoever has turned away meanwhile is not heard, also not when they come back. */
+    @Test fun anAnswerThatComesWhileTheAppIsPausedOpensNothing() {
+        hearing = Hearing.YES
+        allows()
+        draw()
+        hearing = null
+        tap("ear")
+        phone.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        phone.runOnUiThread { phoneAnswers(Hearing.YES) }
+        pass(50)
+        assertFalse("the app is paused", "listens" in heard)
+        phone.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        pass(100)
+        assertEquals("nobody listens by itself afterwards", false to 0, ("listens" in heard) to count("listening"))
+        hearing = Hearing.YES
+        tap("ear")
+        assertEquals("a new touch is heard", "listens", heard.last())
+    }
+
+    /** There is no button where the phone does not understand the language by itself, and none in place of it. */
+    @Test fun withoutARecognizerOnThePhoneThereIsNoMicrophone() {
+        for (no in listOf(Hearing.TOO_OLD, Hearing.NO_LANGUAGE)) {
+            hearing = no
+            if (room == null) draw() else { isOpen = false; pass(50); isOpen = true; pass(50) }
+            assertEquals("$no", 0, count("ear"))
+        }
+        hearing = Hearing.YES
+        isOpen = false; pass(50); isOpen = true; pass(50)
+        assertEquals("the same page has one when the phone understands", 1, count("ear"))
+        assertFalse("listens" in heard)
+    }
+
+    /** The next word may be in the field before the last one has been drawn. That is no hand of the person. */
+    @Test fun twoWordsWithinOneDrawingDoNotStopTheListening() {
+        hearing = Hearing.YES
+        allows()
+        draw()
+        tap("ear")
+        for (n in 1..5) {
+            between = { told(Heard.Words("one ".repeat(2 * n).trim(), isPause = false)) }
+            phone.runOnUiThread { told(Heard.Words("one ".repeat(2 * n - 1).trim(), isPause = false)) }
+            pass(100)
+            assertNull("the second word came within the drawing", between)
+        }
+        assertEquals("one ".repeat(10).trim(), room!!.draft)
+        assertEquals(1, count("listening"))
+        assertEquals("listens", heard.last { !it.startsWith("asks") })
+    }
+
+    /** Leaving, a hand that writes, a question of hers, sending: each closes the microphone, and a late word reaches no field. */
+    @Test fun theMicrophoneClosesWithEverythingElse() {
+        hearing = Hearing.YES
+        allows()
+        draw()
+        fun speaks(): (Heard) -> Unit { if (count("ear") == 0) pass(100); tap("ear"); assertEquals(1, count("listening")); return told }
+        fun isClosed(why: String, late: (Heard) -> Unit, hasGlass: Boolean = true) {
+            pass(50)
+            assertEquals(why, "closes", heard.last { !it.startsWith("asks") })
+            if (hasGlass) assertEquals(why, 0, count("listening"))
+            val before = room!!.draft
+            phone.runOnUiThread { late(Heard.Words("a secret", isPause = false)) }
+            pass(50)
+            assertEquals(why, before, room!!.draft)
+        }
+        speaks().let { write("x"); isClosed("the person writes", it) }
+        speaks().let { hers = pane(open.copy(question = question, asks = true), State.BLOCKED); isClosed("she asks", it) }
+        hers = pane(open); pass(100)
+        speaks().let { phone.activityRule.scenario.moveToState(Lifecycle.State.CREATED); isClosed("the app is left", it, hasGlass = false) }
+        phone.activityRule.scenario.moveToState(Lifecycle.State.RESUMED); pass(100)
+        assertEquals("back again, and nobody listens", 0, count("listening"))
+        speaks().let { isOpen = false; isClosed("the page goes", it) }
+        isOpen = true; pass(100)
+        speaks().let { tap("send"); isClosed("the words are sent", it) }
     }
 }

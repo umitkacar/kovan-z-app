@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_code">Eşleştirme kodunu okut</string>
+    <string name="camera_only_for_the_code">Kamera yalnızca eşleştirme kodunu okumak için kullanılır. Görüntüsü kaydedilmez ya da gönderilmez.</string>
+    <string name="no_scanner">Bu cihazda kamerayla kod okutma kullanılamıyor.</string>
+    <string name="no_camera_allowed">Kovan-Z kamerayı kullanamıyor. Bunun yerine kodun metnini yapıştırın ya da telefonun ayarlarından kameraya izin verin.</string>
+</resources>

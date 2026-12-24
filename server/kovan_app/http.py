@@ -33,6 +33,7 @@ from . import (
     fit,
     given,
     happened,
+    keys,
     listening,
     machines,
     passing,
@@ -392,15 +393,20 @@ class Handler(BaseHTTPRequestHandler):
 
     def _say(self, data: bytes, body: dict) -> None:
         def wanted() -> tuple[str, object]:
-            text, ids = say.checked(body.get("text")), its_files(body)
+            text, ids, now = say.checked(body.get("text")), its_files(body), body.get("now", False)
+            if type(now) is not bool:
+                raise ValueError
+            now = now and not self.late   # what the person saw is over: it waits on, as if nobody had tapped
+            if now:
+                print("kovan-app: /v2/say: a phone writes to an agent that may be at work", file=sys.stderr, flush=True)
             if not ids:
-                return text, lambda speaker, begin: speaker.say(text, begin)
+                return text, lambda speaker, begin: speaker.say(text, begin, now)
             phone = self.headers.get("Kovan-Device")   # the signature has been checked
             whole = say.checked(self.files.line(phone, ids) + "\n" + text)
 
             def act(speaker, begin):
                 with self.files.held_for(phone, ids):
-                    return speaker.say(whole, begin)
+                    return speaker.say(whole, begin, now)
             return whole, act
         return self._typed(data, body, self.said, "sent", wanted)
 
@@ -1214,6 +1220,8 @@ def its_files(body: dict) -> list[str]:
 def make_handler(store: Store, kovan: Kovan, server_name: str, fingerprint: str = "") -> type[Handler]:
     """One handler for all addresses of this computer. Its memory (signatures seen, messages typed, questions answered,
     terminals open) must be one, or a repeat through the other address would count again."""
+    if kovan:
+        kovan.learns(keys.Keys(store.dir, store.clock))
     handler = type("BoundHandler", (Handler,), {"store": store, "kovan": kovan, "server_name": server_name,
                                              "gate": Gate(fingerprint), "terminals": {}, "lines": {}, "reading": set(), "changing": set(), "terminals_lock": threading.Lock(),
                                              "said": say.Said(store.dir, store.clock), "turns": say.Turns(), "pace": Pace(),

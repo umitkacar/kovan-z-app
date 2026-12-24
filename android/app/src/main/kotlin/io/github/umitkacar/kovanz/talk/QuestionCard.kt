@@ -46,6 +46,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -54,8 +57,10 @@ import androidx.compose.ui.unit.sp
 import io.github.umitkacar.kovanz.LocalIsUnder
 import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.NoForeignWindows
+import io.github.umitkacar.kovanz.QuestionText
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.allowsOnlyInSight
+import io.github.umitkacar.kovanz.changes.LookAlikeNotes
 import io.github.umitkacar.kovanz.contract.Question
 import io.github.umitkacar.kovanz.contract.Question.Role as Kind
 import io.github.umitkacar.kovanz.contract.TalkText
@@ -90,7 +95,9 @@ fun QuestionCard(question: Question, answering: Answering, modifier: Modifier = 
                 Text(stringResource(if (question.isPlainPermission) R.string.asks_for_permission else R.string.asks_you), color = colors.coral, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text(titleOf(question), Modifier.semantics { heading() }, colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, lineHeight = 25.sp)
             }
-            question.command?.takeIf { it.isNotEmpty() }?.let { Command(TalkText.clean(it)) }
+            question.command?.takeIf { it.isNotEmpty() }?.let { Command(TalkText.clean(it), question.lookAlikes.known.map { one -> one.written }) }
+            // Named where the command stands, before her own words and before the buttons.
+            if (!question.lookAlikes.isEmpty) LookAlikeNotes(question.lookAlikes, colors.honey)
             // Hers, and she can write it over any command: under what will run, and smaller.
             question.detail?.takeIf { it.isNotEmpty() }?.let { Small(stringResource(R.string.in_her_words, TalkText.clean(it))) }
             when (val phase = answering.phase) {
@@ -180,7 +187,7 @@ private fun Choices(question: Question, isSettled: Boolean, covered: MutableStat
             dismissButton = { Plain(stringResource(R.string.cancel)) { asksForGood = null } },
             title = { Text(TalkText.clean(choice.label), fontSize = 20.sp) }, text = {
                 NoForeignWindows()
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                QuestionText {
                     Text(stringResource(R.string.she_will_not_ask_again), fontSize = 15.sp)
                     if (isCovered) Covered()
                 }
@@ -193,14 +200,28 @@ private fun Choices(question: Question, isSettled: Boolean, covered: MutableStat
     Note(stringResource(R.string.only_to_this_question), R.drawable.ic_lock, colors.textSecondary, FontWeight.Normal)
 }
 
-/** A command as it will run: every sign of it, broken into lines instead of leading out of sight. */
+/**
+ * A command as it will run: every sign of it, broken into lines instead of leading out of sight. [marked]: words that are not what
+ * they seem. They stand out in the command itself.
+ */
 @Composable
-private fun Command(text: String) = Row(
+private fun Command(text: String, marked: List<String>) = Row(
     Modifier.testTag("command").fillMaxWidth().background(Color(0xFF0E0B07), RoundedCornerShape(14.dp)).border(1.dp, LocalPalette.current.cellStroke.copy(alpha = 0.5f), RoundedCornerShape(14.dp)).padding(14.dp, 12.dp),
     Arrangement.spacedBy(8.dp),
 ) {
     Text("$", Modifier.clearAndSetSemantics {}, Color(0xFFFFC247), fontSize = 13.sp, fontFamily = FontFamily.Monospace)
-    Text(text, Modifier.weight(1f), Color(0xFFF5EBD6), fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+    Text(remember(text, marked) { withMarks(text, marked) }, Modifier.weight(1f), Color(0xFFF5EBD6), fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+}
+
+private fun withMarks(text: String, marked: List<String>): AnnotatedString = buildAnnotatedString {
+    append(text)
+    for (word in marked) if (word.isNotEmpty()) {
+        var at = text.indexOf(word)
+        while (at >= 0) {
+            addStyle(SpanStyle(Color(0xFF0E0B07), background = Color(0xFFFFC247)), at, at + word.length)
+            at = text.indexOf(word, at + word.length)
+        }
+    }
 }
 
 @Composable

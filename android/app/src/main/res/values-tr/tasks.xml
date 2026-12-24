@@ -26,6 +26,7 @@
     <string name="it_waited_for_a_day_so">Bir gün bekledi, kimse başlamadı. Hâlâ istiyorsanız yeniden verin.</string>
     <string name="nobody_knows_whether_she_got_it">Ona ulaşıp ulaşmadığı bilinmiyor. Yeniden vermeden önce bilgisayara bakın.</string>
     <string name="the_computer_did_not_allow_it">Sırası geldiğinde bilgisayar buna artık izin vermedi.</string>
+    <string name="a_file_of_this_task_is">Bu işin dosyası artık bilgisayarda yok. İşi yeniden verin.</string>
     <string name="look_at_the_computer_this_phone">Bilgisayara bakın: bu telefon nedenini bilmiyor.</string>
     <string name="take_it_back">Geri al</string>
     <string name="delete">Sil</string>
@@ -46,6 +47,7 @@
     <string name="give_the_task">İşi ver</string>
     <string name="the_computer_did_not_answer_sending">Bilgisayar yanıt vermedi. Yeniden göndermek güvenli: tek iş olur.</string>
     <string name="this_folder_is_not_there_any">Bu klasör artık yerinde değil.</string>
+    <string name="nothing_was_started_a_file_is">Hiçbir şey başlatılmadı. Bir dosya artık bilgisayarda değil.</string>
     <string name="the_computer_cannot_take_this_text">Bilgisayar bu metni alamıyor.</string>
     <string name="too_many_tasks_are_open_take">Çok fazla açık iş var. Birkaçını geri alın ya da bazılarının bitmesini bekleyin.</string>
 </resources>

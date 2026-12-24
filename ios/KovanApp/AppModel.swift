@@ -31,7 +31,10 @@ final class AppModel: ObservableObject {
     @Published private(set) var sessions: [SessionGroup] = []
     /// When the reading behind `sessions` left the phone. Only one that was asked for after a word can contradict it.
     @Published private(set) var readingAsked = Date.distantPast
-    @Published private(set) var inbox: InboxReport?
+    /// The Inbox as KOVAN has it. The pages take `inbox`.
+    @Published private var toldInbox: InboxReport?
+    /// And whoever has a question here, also while KOVAN calls her at work.
+    var inbox: InboxReport? { toldInbox?.calling(in: sessions) }
     /// The ends that the person has seen on this computer. They are no news any more.
     @Published private(set) var seenEnds = SeenEnds()
     @Published private(set) var link: Link = .starting {
@@ -43,6 +46,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var call: HiveCall?
     /// The question on the hive, and the one answer to it.
     let answering = Answering()
+    /// The new agents of whom nobody knows yet whether they started.
+    let beginnings = Beginnings()
     /// The way that is used now: Wi-Fi at home, Tailscale outside. Nil with a pairing that knows one address only.
     @Published private(set) var way: Address?
     @Published private(set) var lastGood: Date?
@@ -213,7 +218,7 @@ final class AppModel: ObservableObject {
         sessions = []
         story = HiveStory()
         call = nil
-        inbox = nil
+        toldInbox = nil
         lastGood = nil
         link = .starting
         notice = nil
@@ -471,7 +476,7 @@ final class AppModel: ObservableObject {
                 call = HiveCall.next(after: call, in: $0)
                 answering.show(call?.question, of: call?.agent, asked: left)
             },
-            inboxOrder.applied(iTicket, i) { inbox = $0 },
+            inboxOrder.applied(iTicket, i) { toldInbox = $0 },
         ].compactMap { $0 }
         switch RefreshVerdict.from(applied: applied) {
         case .unchanged:
@@ -520,7 +525,7 @@ final class AppModel: ObservableObject {
             return
         }
         // Whoever is off the list sees nothing more. The phone goes on asking: the list may have been wrong.
-        (sessions, story, call, inbox) = ([], HiveStory(), nil, nil)
+        (sessions, story, call, toldInbox) = ([], HiveStory(), nil, nil)
         answering.show(nil, of: nil)
         link = .off
     }
@@ -534,6 +539,8 @@ final class AppModel: ObservableObject {
             link = .failing(String(localized: "The computer's server does not offer this."))
         case .pairingRefused:
             link = .failing(String(localized: "Pairing refused."))
+        case .server(503, _): // it has said so itself, and is asked again
+            link = .failing(String(localized: "The computer is busy at this moment. The app keeps trying."))
         case .server(502, _): // the host is there, and the program behind it says nothing
             link = .failing(String(localized: "KOVAN on the computer does not answer. The connection check in Settings shows what to do."))
         case .server(let code, let text):

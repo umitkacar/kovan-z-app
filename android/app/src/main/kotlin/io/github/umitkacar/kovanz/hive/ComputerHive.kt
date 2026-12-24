@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -65,28 +66,34 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.umitkacar.kovanz.LocalIsBesideTheHive
 import io.github.umitkacar.kovanz.LocalPalette
+import io.github.umitkacar.kovanz.QuestionText
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.Under
 import io.github.umitkacar.kovanz.agents.EndCard
 import io.github.umitkacar.kovanz.agents.Ending
 import io.github.umitkacar.kovanz.agents.MoreOfHer
+import io.github.umitkacar.kovanz.changes.ChangesPage
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.NoSignature
 import io.github.umitkacar.kovanz.contract.Pane
+import io.github.umitkacar.kovanz.contract.ProjectWord
 import io.github.umitkacar.kovanz.contract.Reach
 import io.github.umitkacar.kovanz.contract.Session
+import io.github.umitkacar.kovanz.isWide
 import io.github.umitkacar.kovanz.link.ComputerLine
 import io.github.umitkacar.kovanz.link.ComputerTitle
-import io.github.umitkacar.kovanz.isWide
+import io.github.umitkacar.kovanz.link.SameProjectLines
 import io.github.umitkacar.kovanz.search.SearchPage
 import io.github.umitkacar.kovanz.search.SearchRoom
 import io.github.umitkacar.kovanz.talk.AgentPage
+import io.github.umitkacar.kovanz.talk.GivenPage
 import io.github.umitkacar.kovanz.talk.HerRoom
 import io.github.umitkacar.kovanz.talk.Mouth
 import io.github.umitkacar.kovanz.talk.PhoneMouth
 import io.github.umitkacar.kovanz.talk.TalkReading
 import io.github.umitkacar.kovanz.talk.TalkScreen
 import io.github.umitkacar.kovanz.talk.TerminalSide
+import io.github.umitkacar.kovanz.talk.leftOutWords
 import io.github.umitkacar.kovanz.talk.rememberFileChoice
 import io.github.umitkacar.kovanz.tasks.Said
 import io.github.umitkacar.kovanz.terminal.OpenTerminal
@@ -108,6 +115,8 @@ fun ComputerHive(
     /** The page for a new agent. It gets the way to her and back to the list. Null: this phone starts nobody. */ begins: (@Composable (open: (Session, Pane) -> Unit, close: () -> Unit) -> Unit)? = null,
     /** The page of the computers; the name over the hive leads to it. Null: there is one alone. */ computers: (@Composable (close: () -> Unit) -> Unit)? = null, /** On one that is not open. */ somebodyWaits: Boolean = false,
     /** The pages of the settings. */ settings: (@Composable (close: () -> Unit) -> Unit)? = null, mouth: (Context) -> Mouth = ::PhoneMouth,
+    /** The page of what happened since the person looked last. It gets whose page stands beside it, the way to an agent and back to the Inbox. Null: there is none. */
+    happened: (@Composable (beside: Pair<String, String>?, open: (Session, Pane) -> Unit, close: () -> Unit) -> Unit)? = null,
     /** Reads now and returns when that is done. Null: nobody can pull. */ refresh: (suspend () -> Unit)? = null,
 ) {
     var showsTasks by rememberSaveable { mutableStateOf(false) }
@@ -115,6 +124,7 @@ fun ComputerHive(
     var showsBeginning by rememberSaveable { mutableStateOf(false) }
     var showsComputers by rememberSaveable { mutableStateOf(false) }
     var showsInbox by rememberSaveable { mutableStateOf(false) }
+    var showsHappened by rememberSaveable { mutableStateOf(false) }
     val kept = LocalContext.current.let { remember(it) { LookStore(it) } }
     var look by remember { mutableStateOf(kept.look) }
     var unfolds by rememberSaveable { mutableStateOf<String?>(null) }
@@ -169,6 +179,9 @@ fun ComputerHive(
                 computers { showsComputers = false }
             } else if (showsSettings && settings != null) {
                 settings { showsSettings = false }
+            } else if (showsHappened && happened != null) {
+                // It stands in the place of the Inbox, also on a wide glass. The next visit begins at its head.
+                screens.SaveableStateProvider("happened") { happened(beside, ::open) { showsHappened = false; screens.removeState("happened") } }
             } else {
                 if (showsInbox) BackHandler { showsInbox = false }
                 screens.SaveableStateProvider(if (showsInbox) "inbox" else "agents") {
@@ -185,7 +198,7 @@ fun ComputerHive(
                         val head = title.takeIf { computers == null }
                         Pulled(refresh, Modifier.weight(1f).fillMaxWidth()) {
                             val below = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).widthIn(max = 560.dp)
-                            if (showsInbox) InboxPage(reading, below, beside) { chosenSession, chosen -> open(chosenSession, chosen) }
+                            if (showsInbox) InboxPage(reading, below, beside, if (happened == null) null else ({ showsHappened = true })) { chosenSession, chosen -> open(chosenSession, chosen) }
                             else when (look) {
                                 Look.HIVE -> HivePage(reading, story, call?.takeIf { it.session to it.pane != answersBeside }?.let { asking(it, reading, room, unsigned, ::open) }, below, title = head, others = { turn(Look.LIST, it) }) { chosenSession, chosen, _ -> open(chosenSession, chosen) }
                                 Look.LIST -> AgentList(reading, below, title = head, unfolds = unfolds, beside = beside) { chosenSession, chosen, _ -> open(chosenSession, chosen) }
@@ -226,7 +239,7 @@ private fun asking(call: HiveCall, reading: HiveReading, room: (AgentId) -> HerR
 /** Whoever pulls down what is in it does not wait for the next reading. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Pulled(refresh: (suspend () -> Unit)?, modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
+internal fun Pulled(refresh: (suspend () -> Unit)?, modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
     if (refresh == null) return Box(modifier, Alignment.TopCenter, content = content)
     val colors = LocalPalette.current
     val scope = rememberCoroutineScope()
@@ -262,13 +275,12 @@ private fun HerPage(name: String, /** Her session. */ place: String, shown: Pane
     val moment = hers?.reach?.moment
     // In a doubt nobody can say that she is still there.
     LaunchedEffect(ending, hers == null, moment, beganMs) { if (hers != null) ending.show(moment, beganMs.takeIf { hers.reach?.agent != null }) }
-    val choice = rememberFileChoice(
-        talk.placesLeft,
-        // The page of the system closes the door, so what was chosen comes in before this page is there again. Its work must not end with the page.
-        scope = room.scope, ready = room::placesForFiles,
-        take = talk::attach, unread = { room.isUnread = true }, leftOut = { count -> room.leftOut = count to (talk.limits?.withWords ?: 0) },
-    )
+    // The page of the system closes the door, so what was chosen comes in before this page is there again. Its work must not end with the page.
+    val choice = rememberFileChoice(room, talk.placesLeft, room.scope)
+    // Only the person ends the look at a file. The door and a turn of the phone do not.
+    val leave = { room.shelf.leave(); close() }
     var searches by rememberSaveable { mutableStateOf(false) }
+    var readsChanges by rememberSaveable { mutableStateOf(false) }
     var showsTerminal by rememberSaveable { mutableStateOf(terminals != null) }
     val terminal = terminals?.let {
         TerminalSide(showsTerminal, { isWanted -> showsTerminal = isWanted; it.turned() }) {
@@ -279,21 +291,33 @@ private fun HerPage(name: String, /** Her session. */ place: String, shown: Pane
     }
     // A phone on its side is low: there the terminal needs every row.
     val hasRoom = isWide() || LocalConfiguration.current.orientation != Configuration.ORIENTATION_LANDSCAPE
-    Column(Modifier.fillMaxSize()) { if (hasRoom) ComputerLine(Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 16.dp)); Box(Modifier.weight(1f)) {
+    Column(Modifier.fillMaxSize()) { if (hasRoom) HerComputer(hers?.reach?.project, terminal?.isShown == true); Box(Modifier.weight(1f)) {
         // Her page stays under the search: a message that is on its way still goes. Nobody hears or touches it there.
-        Under(searches) {
-            TalkScreen(name, shown, hers, talk, room.answering, room.ways, unsigned, isReading, choice, room.stopping, room.ways, beganMs, silent, if (terminal == null) null else ({ terminal.show(true) }), { searches = true }, terminal, mouth, answers = room.scope,
-                more = if (!isAgent || moment == null || hers.reach.closes != true) null else ({ MoreOfHer { ending.ask(moment); closes = true } }), close = close)
+        val given = room.shelf.shown
+        Under(searches || readsChanges || given != null) {
+            TalkScreen(name, shown, hers, talk, room.answering, room.ways, unsigned, isReading, choice, room.stopping, room.ways, beganMs, silent, if (terminal == null) null else ({ terminal.show(true) }), { searches = true }, terminal, mouth, answers = room.scope, shelf = room.shelf, givenWay = room.ways,
+                more = if (!isAgent || hers?.reach == null) null else ({ MoreOfHer({ readsChanges = true }, if (moment == null || hers.reach.closes != true) null else ({ ending.ask(moment); closes = true })) }), close = leave)
         }
+        if (given != null) Box(Modifier.pointerInput(Unit) {}) { GivenPage(given) { room.shelf.close() } }
         if (searches) Box(Modifier.pointerInput(Unit) {}) { SearchPage(talk.agent, name, room.ways, room.ways, if (showsTerminal) SearchRoom.Side.TERMINAL else SearchRoom.Side.TALK) { searches = false } }
+        if (readsChanges) Box(Modifier.pointerInput(Unit) {}) { ChangesPage(talk.agent, room.ways) { readsChanges = false } }
     } }
     if (closes) EndCard(ending, name, place, hers, { room.scope.launch { ending.end(talk.agent, room.ways) } }, terminal?.let { { ending.keep(); closes = false; it.show(true) } }) {
         closes = false
-        if (ending.phase == Ending.Phase.Over) close() else ending.keep()
+        if (ending.phase == Ending.Phase.Over) leave() else ending.keep()
     }
     val leftOut = room.leftOut
     if (room.isUnread) Word(stringResource(R.string.file_cannot_be_read), stringResource(R.string.file_may_be_too_large)) { room.isUnread = false }
-    else if (leftOut != null) Word(null, pluralStringResource(R.plurals.files_left_out, leftOut.first, leftOut.first, leftOut.second)) { room.leftOut = null }
+    else if (leftOut != null) Word(null, leftOutWords(leftOut)) { room.leftOut = null }
+    else if (talk.notArrived > 0) Word(null, pluralStringResource(R.plurals.files_not_arrived, talk.notArrived, talk.notArrived)) { talk.notArrived = 0 }
+}
+
+/** Over her page: on which computer she is, and where else her project is open. */
+@Composable
+private fun ColumnScope.HerComputer(project: ProjectWord?, isBesideTerminal: Boolean) {
+    ComputerLine(Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 16.dp))
+    // The terminal needs its rows: there only what a person should act on.
+    SameProjectLines(project, Modifier.align(Alignment.CenterHorizontally).widthIn(max = 720.dp).padding(16.dp, 4.dp), onlyUrgent = isBesideTerminal)
 }
 
 /** One word about a file that did not come along. It goes when the person has read it. */
@@ -302,7 +326,7 @@ private fun Word(title: String?, words: String, close: () -> Unit) {
     val colors = LocalPalette.current
     AlertDialog(
         onDismissRequest = close, confirmButton = { TextButton(close) { Text(stringResource(R.string.ok), color = colors.honey) } },
-        title = title?.let { { Text(it, fontSize = 20.sp) } }, text = { Text(words, fontSize = 15.sp) },
+        title = title?.let { { Text(it, fontSize = 20.sp) } }, text = { QuestionText { Text(words, fontSize = 15.sp) } },
         containerColor = colors.background, titleContentColor = colors.textPrimary, textContentColor = colors.textSecondary,
     )
 }

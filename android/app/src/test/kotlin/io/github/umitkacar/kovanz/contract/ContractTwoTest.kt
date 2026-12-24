@@ -185,7 +185,7 @@ class ContractTwoTest {
         assertEquals(listOf("0 work", "0 work", "0 work"), session.panes.map { it.window })
         assertEquals(listOf("", "", ""), session.panes.map { it.task })
         val (works, asks, shell) = session.panes.map { it.reach!! }
-        assertEquals(Reach(agent, hasTalk = true, refusal = null, asks = false, question = null, screen = emptyList(), turn = "1797801012345", closes = true, moment = "9f86d081884c7d65", folder = "~/work/garden"), works)
+        assertEquals(Reach(agent, hasTalk = true, refusal = null, asks = false, question = null, screen = emptyList(), turn = "1797801012345", closes = true, moment = "9f86d081884c7d65", folder = "~/work/garden", project = ProjectWord("TTNCqQHpNMHIhg7HbzFdgg", "main", true)), works)
         assertEquals("nothing to stop", listOf(null, null), listOf(asks.turn, shell.turn))
         assertTrue(works.canType && asks.canType && asks.asks)
         assertEquals(
@@ -229,6 +229,22 @@ class ContractTwoTest {
         assertNull(asking { it.remove("pin") })
     }
 
+    /** The computer finds a word that reads as another one. The warning is never lost on the way to the card, and never a reason to lose the question. */
+    @Test fun aQuestionNamesWhatIsNotWhatItSeems() {
+        fun asked(change: (JSONObject) -> Unit) = Session.all(reply("agents") { body ->
+            change(body.getJSONObject("data").getJSONArray("sessions").getJSONObject(0).getJSONArray("panes").getJSONObject(1).getJSONObject("reach").getJSONObject("question"))
+        }).single().panes[1].reach!!.question!!
+        assertTrue("nothing to say about this one", asked { }.lookAlikes.isEmpty)
+        val named = asked { it.put("look_alikes", vector("agents").getJSONArray("look_alikes")) }
+        assertEquals(LookAlikes(listOf(LookAlike("\u0440\u0430ypal", "\u0440\u0430", LookAlike.Script.CYRILLIC, "paypal")), hasUnreadable = false), named.lookAlikes)
+        assertEquals("nothing else is another one", asked { }, named.copy(lookAlikes = LookAlikes.NONE))
+        for (nothing in listOf(null, JSONObject.NULL, JSONArray())) assertTrue("a computer of before: $nothing", asked { it.put("look_alikes", nothing) }.lookAlikes.isEmpty)
+        for (odd in listOf(JSONArray(listOf("paypal")), JSONArray(listOf(JSONObject(mapOf("word" to 1)))), "paypal", 7)) asked { it.put("look_alikes", odd) }.run {
+            assertEquals("$odd: it still says that there is something", LookAlikes(emptyList(), hasUnreadable = true), lookAlikes)
+            assertEquals(2, choices.size)
+        }
+    }
+
     // ---- the talk
 
     @Test fun aTalk() {
@@ -244,6 +260,18 @@ class ContractTwoTest {
         assertEquals(Work(12, 2, 1, 0, 0, listOf(Work.Step("Bash", "swift test", true), Work.Step("Read", "Hive.swift", null))), page.items[1].work)
         assertEquals("110 test geçti, hata yok." to false, page.items[2].text to page.items[2].isCut)
         assertEquals(Work(0, 0, 1, 0, 0, listOf(Work.Step("Bash", "swift build", null))), page.doing)
+    }
+
+    @Test fun whatWasRefusedHasNotRun() {
+        val work = Work(vector("talk").getJSONObject("refused").getJSONObject("work"))
+        assertEquals("the computer counts it as failed for an older phone", Work(0, 0, 0, 0, 0, listOf(Work.Step("Bash", "Remove the old build", false, isRefused = true)), refused = 1), work)
+    }
+
+    @Test fun anOlderComputerSaysOnlyFailed() {
+        fun work(text: String) = Work(JSONObject(text))
+        assertEquals(Work(0, 0, 2, 0, 1, listOf(Work.Step("Bash", "swift test", false))), work("""{"ran":2,"failed":1,"steps":[{"tool":"Bash","title":"swift test","ok":false}]}"""))
+        assertEquals(Work(0, 0, 3, 0, 2, emptyList(), refused = 1), work("""{"ran":3,"failed":3,"refused":1}"""))
+        assertEquals("never less than none", Work(0, 0, 0, 0, 0, emptyList(), refused = 2), work("""{"failed":1,"refused":2}"""))
     }
 
     // ---- a message and an answer
@@ -288,6 +316,21 @@ class ContractTwoTest {
         for (odd in listOf("true", 1, JSONObject.NULL)) assertFalse("$odd", works { it.put("closes", odd) }.closes)
         for (odd in listOf("", 7, JSONObject.NULL)) assertNull("$odd", works { it.put("moment", odd) }.moment)
         assertNull(works { it.remove("folder") }.folder)
+    }
+
+    /** A word that is none says nothing, and she herself is shown as always. */
+    @Test fun inWhichProjectSheWorks() {
+        fun project(change: (JSONObject) -> Unit) = Session.all(reply("agents") { change(it.getJSONObject("data").getJSONArray("sessions").getJSONObject(0).getJSONArray("panes").getJSONObject(0).getJSONObject("reach")) }).single().panes[0].reach!!.project
+        fun word(text: String) = project { it.put("project", JSONObject(text)) }
+        val same = "TTNCqQHpNMHIhg7HbzFdgg"
+        assertEquals(ProjectWord(same, "main", true), project {})
+        assertEquals(ProjectWord(same, null, null), word("""{"same":"$same","branch":null,"open":null}"""))
+        assertEquals("only the plain words say it", ProjectWord(same, null, null), word("""{"same":"$same","branch":7,"open":"true"}"""))
+        assertEquals(ProjectWord(same, "a b", false), word("""{"same":"$same","branch":"a\u202Eb","open":false}"""))
+        assertNull("nothing that could be seen", word("""{"same":"$same","branch":"\u200B"}""")!!.branch)
+        for (none in listOf("short", "${same}g", same.dropLast(1) + "!", same.dropLast(1) + "ş", same.dropLast(1) + "\\n")) assertNull(none, word("""{"same":"$none"}"""))
+        for (none in listOf(JSONObject(), JSONObject.NULL, 5, same)) assertNull("$none", project { it.put("project", none) })
+        assertNull("an older computer", project { it.remove("project") })
     }
 
     @Test fun theCheckOfTheConnection() {
@@ -337,9 +380,11 @@ class ContractTwoTest {
         assertEquals(listOf(null, null, null, "All 110 tests pass.", null), tasks.map { it.result })
         assertEquals(listOf(Task.Agent("ada", agent), null), listOf(tasks[0].agent, tasks[4].agent))
         assertEquals(1797800749282 to 1797801044282, tasks[0].madeMs to tasks[0].sinceMs)
-        val whys = file.getJSONObject("why").let { it.getJSONArray("waiting").texts() + it.getJSONArray("unknown").texts() }
+        // The computer writes no_file as well; the list of the contract is about to name it.
+        val whys = file.getJSONObject("why").let { it.getJSONArray("waiting").texts() + it.getJSONArray("unknown").texts() + "no_file" }.distinct()
         assertEquals("every reason of the contract, and one of tomorrow", whys.map { it.uppercase() } + "OTHER", Task.Why.entries.sortedBy { whys.indexOf(it.name.lowercase()).let { at -> if (at < 0) 99 else at } }.map { it.name })
         for (why in whys) assertEquals(why.uppercase(), task { it.put("why", why) }.why!!.name)
+        assertEquals("most tasks have no file", emptyList<TalkFile>(), tasks.flatMap { it.files })
     }
 
     private fun task(change: (JSONObject) -> Unit) = Task.all(reply("tasks") { change(it.getJSONObject("data").getJSONArray("tasks").getJSONObject(0)) })[0]
@@ -382,6 +427,17 @@ class ContractTwoTest {
         assertEquals(Refusal.Kind.BEGUN to Refusal.Kind.OPEN, read(file.getJSONObject("refused")).refusal!!.kind to read(forget.getJSONObject("refused")).refusal!!.kind)
     }
 
+    @Test fun filesGoWithATaskAndStandInIt() {
+        val asked = vector("task-files").getJSONObject("request").getJSONObject("body")
+        val (id, project, text) = listOf("id", "project", "text").map(asked::getString)
+        assertCall("task-files", Call.give(id, project, text, files = asked.getJSONArray("files").texts()))
+        assertFalse("a task without files says nothing of them", JSONObject(String(Call.give(id, project, text).body)).has("files"))
+        assertEquals(listOf(TalkFile("page.jpg", FileKind.JPEG), TalkFile("notes.txt", FileKind.TEXT)), Task.given(reply("task-files")).files)
+        fun files(value: Any?) = Task.given(reply("task-files") { it.getJSONObject("task").put("files", value) }).run { assertEquals(text, this.text); files }
+        for (strange in listOf(null, 7, JSONObject())) assertEquals("$strange", emptyList<TalkFile>(), files(strange))
+        assertEquals("one that cannot be read hides neither the task nor the other", listOf(TalkFile("a", FileKind.GONE)), files(JSONArray("""[7,{"name":"x"},{"name":"a","kind":"gone"}]""")))
+    }
+
     // ---- files
 
     @Test fun aFileIsSignedByItsOwnBytes() {
@@ -411,9 +467,11 @@ class ContractTwoTest {
 
     @Test fun aComputerSaysWhichFilesItTakes() {
         assertCall("file-limits", Call.fileLimits())
-        assertEquals(FileLimits(mapOf(FileKind.JPEG to 10_000_000L, FileKind.PDF to 10_000_000L, FileKind.PNG to 10_000_000L, FileKind.TEXT to 250_000L), 4), FileLimits.of(reply("file-limits")))
+        assertEquals(FileLimits(mapOf(FileKind.JPEG to 10_000_000L, FileKind.PDF to 10_000_000L, FileKind.PNG to 10_000_000L, FileKind.TEXT to 250_000L), 4, withTasks = true), FileLimits.of(reply("file-limits")))
         val tomorrow = FileLimits.of(reply("file-limits") { it.getJSONObject("limits").put("a_new_kind", 5).put("gone", 5).remove("pdf") })
         assertEquals("a kind that this app cannot send is no kind to choose", setOf(FileKind.JPEG, FileKind.PNG, FileKind.TEXT), tomorrow.largest.keys)
+        // It would start a task without its files and not say so.
+        for (word in listOf(null, false, "true", 1)) assertFalse("$word", FileLimits.of(reply("file-limits") { it.put("with_tasks", word) }).withTasks)
         assertThrows(NotTheContract::class.java) { FileLimits.of(reply("file-limits") { it.getJSONObject("limits").put("jpeg", "much") }) }
         assertEquals("an older one", Refusal.Kind.NOT_FOUND, reply("not-found").refusal!!.kind)
     }
@@ -443,6 +501,77 @@ class ContractTwoTest {
         assertThrows(NotTheContract::class.java) { Lines.of(reply("lines") { it.remove("captured_ms") }) }
     }
 
+    @Test fun whatHappened() {
+        assertCall("happened", Call.happened("5b0c9e2f7a1d4c38-1c2"))
+        assertEquals("without a place: the last day", "/v2/happened", Call.happened().target)
+        fun told(part: String) = Happened.of(reply("happened") { it.put("data", vector("happened").getJSONObject(part).getJSONObject("data")) })
+        val rows = listOf(
+            Happened.Row("claude %0", agent, 3, 1797800929282, 1, 1797800749282, null, null),
+            Happened.Row("claude %2", AgentId("4242.1797800000.0.0.2.4350", "4360.1797800100000000"), 1, 1797793600000, 0, null, 1797790000000, 1797797200000),
+        )
+        assertEquals(Happened(rows, "5b0c9e2f7a1d4c38-1f4", 1797772200000, true, false, 1797801049282), Happened.of(reply("happened")))
+        assertEquals("something may be missing", Happened(emptyList(), "c41e07d2b6f98a55-0", 1797801000000, false, false, 1797801049282), told("gap"))
+        assertEquals("the same place comes back", Happened(emptyList(), "5b0c9e2f7a1d4c38-1f4", 1797800931004, true, false, 1797801049282), told("nothing"))
+        fun changed(name: String, value: Any?) = reply("happened") { it.getJSONObject("data").put(name, value) }
+        assertTrue(Happened.of(changed("more", true)).hasMore)
+        // "Nothing happened" and "the whole time" are promises: they are never made out of an answer that nobody can read.
+        for ((name, value) in listOf("agents" to null, "agents" to "x", "agents" to JSONArray("[7]"), "cursor" to null, "cursor" to 7, "since_ms" to null, "since_ms" to "x", "complete" to null, "complete" to "true", "more" to null, "more" to 1))
+            assertThrows("$name $value", NotTheContract::class.java) { Happened.of(changed(name, value)) }
+        fun row(name: String, value: Any?) = reply("happened") { it.getJSONObject("data").getJSONArray("agents").getJSONObject(0).put(name, value) }
+        for ((name, value) in listOf("name" to null, "pin" to null, "process" to 7, "finished" to null, "finished" to "3", "finished_ms" to "x", "asked" to null, "ended_ms" to "x"))
+            assertThrows("$name $value", NotTheContract::class.java) { Happened.of(row(name, value)) }
+        assertEquals("never less than none", 0, Happened.of(row("finished", -1)).rows.first().finished)
+        assertThrows(NotTheContract::class.java) { Happened.of(reply("happened") { it.remove("captured_ms") }) }
+    }
+
+    @Test fun whatIsNotCommittedInAFolder() {
+        assertCall("changes", Call.changes(agent))
+        fun list(change: (JSONObject) -> Unit = {}) = Changes.of(reply("changes") { change(it.getJSONObject("data")) })
+        val list = list()
+        assertEquals(listOf("~/work/garden", "main", "3f2a9c1", "The first bee flies"), listOf(list.folder, list.branch, list.base!!.commit, list.base.title))
+        assertEquals(listOf("CHANGED", "NEW", "RENAMED", "DELETED", "CHANGED", "NEW"), list.files.map { it.state.name })
+        assertEquals("a picture has none, and of a secret one nothing is asked", listOf(true, true, true, true, false, false), list.files.map { it.hasLines })
+        assertEquals("src/box.py" to null, list.files[2].was to list.files[0].was)
+        assertEquals((12 to 3) to (null to null), (list.files[0].added to list.files[0].removed) to (list.files[4].added to list.files[4].removed))
+        assertNull(list { it.put("base", JSONObject.NULL) }.base)
+        assertNull(list { it.put("branch", JSONObject.NULL) }.branch)
+        fun first(name: String, value: Any?) = list { it.getJSONArray("files").getJSONObject(0).put(name, value) }.files[0]
+        assertEquals(ChangedFile.State.OTHER, first("state", "of tomorrow").state)
+        for (word in listOf(true, JSONObject.NULL, "false", 0, null)) assertTrue("whatever is no plain no is a secret: $word", first("secret", word).run { isSecret && !hasLines })
+        assertEquals("a sign that turns the writing never reaches the page", "a b", first("name", "a\u202Eb").name)
+        for ((name, value) in listOf("id" to null, "name" to 7, "binary" to "no", "stamp" to null, "added" to "12", "was" to 7)) assertThrows("$name $value", NotTheContract::class.java) { first(name, value) }
+        for ((name, value) in listOf("files" to null, "files" to "none", "more" to null, "folder" to null, "base" to "x")) assertThrows("$name $value", NotTheContract::class.java) { list { it.put(name, value) } }
+    }
+
+    @Test fun theLinesOfOneFile() {
+        assertCall("change", Call.change(agent, "5b1c0a9d3e7f24685b1c0a9d3e7f2468"))
+        fun one(change: (JSONObject) -> Unit = {}) = Change.of(reply("change") { change(it.getJSONObject("data")) })
+        fun piece(old: Int, new: Int, vararg lines: String) = JSONObject(mapOf("from_old" to old, "from_new" to new, "lines" to JSONArray(lines.map { JSONObject(mapOf("mark" to it.take(1), "text" to it.drop(1))) })))
+        val lines = one().pieces.single()
+        assertEquals(listOf(Change.Mark.BOTH, Change.Mark.GONE, Change.Mark.ADDED, Change.Mark.ADDED), lines.map { it.mark })
+        assertEquals(listOf(10, 11, null, null) to listOf(10, null, 11, 12), lines.map { it.old } to lines.map { it.new })
+        // One that came moves the new side alone, one that went the old side alone.
+        val mixed = one { it.put("pieces", JSONArray(listOf(piece(5, 7, "+a", "-b", "+c", " d", "-e"), piece(40, 41, " \tx\u202Ey")))) }.pieces
+        assertEquals(listOf(null, 5, null, 6, 7) to listOf(7, null, 8, 9, null), mixed[0].map { it.old } to mixed[0].map { it.new })
+        assertEquals(Change.Line(Change.Mark.BOTH, "    x y", 40, 41), mixed[1].single())
+        assertThrows("an unknown mark is no line that stayed", NotTheContract::class.java) { one { it.put("pieces", JSONArray(listOf(piece(1, 1, "?x")))) } }
+        assertEquals(listOf(true, false, false), listOf(true, false, null).map { word -> one { it.put("crlf", word) }.endsAsOnWindows })
+        for (name in listOf("cut", "altered", "pieces", "file")) assertThrows(name, NotTheContract::class.java) { one { it.remove(name) } }
+    }
+
+    /** A warning is never lost, and never hides the lines. */
+    @Test fun aWordThatIsNotWhatItSeemsIsNamed() {
+        fun look(change: (JSONObject) -> Unit = {}) = Change.of(reply("change") { change(it.getJSONObject("data")) }).also { assertTrue(it.pieces.isNotEmpty()) }.lookAlikes
+        val known = look().known.single()
+        assertEquals(LookAlike.Script.CYRILLIC to "paypal", known.script to known.reads)
+        assertTrue("it is written otherwise", known.written != known.reads && !look().hasUnreadable)
+        val good = JSONObject(mapOf("word" to "x", "letters" to "x", "script" to "Klingon", "reads" to "y"))
+        val half = look { it.put("look_alikes", JSONArray(listOf(good, JSONObject(mapOf("word" to "x")), "y"))) }
+        assertEquals(listOf(LookAlike.Script.OTHER) to true, half.known.map { it.script } to half.hasUnreadable)
+        for (strange in listOf("x", 7, JSONObject(mapOf("word" to "x")))) assertTrue("$strange", look { it.put("look_alikes", strange) }.run { hasUnreadable && !isEmpty })
+        for (nothing in listOf(null, JSONObject.NULL, JSONArray())) assertTrue("$nothing", look { it.put("look_alikes", nothing) }.isEmpty)
+    }
+
     @Test fun aFileThatCannotBeReadNeverHidesTheTalk() {
         fun files(value: Any) = TalkPage.of(reply("talk-files") { it.getJSONObject("data").getJSONArray("items").getJSONObject(0).put("files", value) }).items.single().run {
             assertEquals("the words stay", "Bu çiçek ne?", text)
@@ -459,9 +588,9 @@ class ContractTwoTest {
 
     private val refusals = mapOf(
         "agent-ended" to Refusal.Kind.AGENT_ENDED, "bad-file" to Refusal.Kind.BAD_FILE, "bad-request" to Refusal.Kind.BAD_REQUEST, "bad-text" to Refusal.Kind.BAD_TEXT, "busy" to Refusal.Kind.BUSY, "changed" to Refusal.Kind.CHANGED,
-        "clock" to Refusal.Kind.CLOCK, "kovan-failed" to Refusal.Kind.KOVAN_FAILED, "no-claude" to Refusal.Kind.NO_CLAUDE, "no-file" to Refusal.Kind.NO_FILE, "no-project" to Refusal.Kind.NO_PROJECT, "no-room" to Refusal.Kind.NO_ROOM, "no-talk" to Refusal.Kind.NO_TALK, "not-found" to Refusal.Kind.NOT_FOUND,
+        "clock" to Refusal.Kind.CLOCK, "kovan-failed" to Refusal.Kind.KOVAN_FAILED, "no-claude" to Refusal.Kind.NO_CLAUDE, "no-change" to Refusal.Kind.NO_CHANGE, "no-file" to Refusal.Kind.NO_FILE, "no-repository" to Refusal.Kind.NO_REPOSITORY, "too-slow" to Refusal.Kind.TOO_SLOW, "no-project" to Refusal.Kind.NO_PROJECT, "no-room" to Refusal.Kind.NO_ROOM, "no-talk" to Refusal.Kind.NO_TALK, "not-found" to Refusal.Kind.NOT_FOUND,
         "not-introduced" to Refusal.Kind.NOT_INTRODUCED, "not-ready" to Refusal.Kind.NOT_READY, "question-changed" to Refusal.Kind.QUESTION_CHANGED, "refused" to Refusal.Kind.REFUSED,
-        "pair-refused" to Refusal.Kind.PAIRING_REFUSED, "repeated" to Refusal.Kind.REPEATED, "too-long" to Refusal.Kind.TOO_LONG, "too-many" to Refusal.Kind.TOO_MANY, "unauthorized" to Refusal.Kind.UNAUTHORIZED,
+        "pair-refused" to Refusal.Kind.PAIRING_REFUSED, "repeated" to Refusal.Kind.REPEATED, "too-long" to Refusal.Kind.TOO_LONG, "too-often" to Refusal.Kind.TOO_OFTEN, "too-many" to Refusal.Kind.TOO_MANY, "unauthorized" to Refusal.Kind.UNAUTHORIZED,
     )
 
     @Test fun everyNoIsKnown() {
@@ -486,6 +615,42 @@ class ContractTwoTest {
         assertEquals(Refusal.Why.UNKNOWN, read(409, """{"version":2,"error":"not_ready","why":"a_new_word"}""").refusal!!.why)
         for (body in listOf("", "no JSON", "[]", "{}", """{"version":1,"data":{}}""", """{"version":"2","data":{}}""", """{"version":2.5}"""))
             assertThrows(body, NotTheContract::class.java) { read(200, body) }
+    }
+
+    // ---- a phone that listens
+
+    @Test fun whatAPhoneThatListensSaysAndHears() {
+        val file = vector("listen")
+        assertCall("listen", Call.listen("AAECAwQFBgcICQoLDA0ODw"))
+        assertEquals("the first call names no state", "/v2/listen", Call.listen(null).target)
+        val key = ByteArray(65) { 4 }
+        for ((name, call) in listOf("on" to Call.listenOn(key), "off" to Call.listenOff())) {
+            val asks = file.getJSONObject(name).getJSONObject("request")
+            assertEquals(name, asks["method"] to asks["path"], call.method to call.path)
+            assertEquals(name, asks.getJSONObject("body").keys().asSequence().toSet(), JSONObject(String(call.body)).keys().asSequence().toSet())
+            val reply = file.getJSONObject(name).getJSONObject("reply")
+            assertEquals(name == "on", Reply.read(reply.getInt("status"), reply.getJSONObject("body").toString().toByteArray()).listens)
+            assertFalse("it is signed by the key that acts", call.listens)
+        }
+        assertEquals(base64url(key), JSONObject(String(Call.listenOn(key).body))["listen_key"])
+        val said = file.getJSONObject("reply").getJSONObject("body").toString()
+        assertEquals(Waits("Q1p6b3R0ZXN0d29yZHRlcw", true), Waits.of(said.toByteArray()))
+        for (odd in listOf("{}", "no", """{"turn":"Q1p6b3R0ZXN0d29yZHRlcw","waits":2}""", """{"turn":"Q1p6b3R0ZXN0d29yZHRlcw","waits":true}""", """{"turn":"short","waits":1}""", """{"turn":7,"waits":1}"""))
+            assertThrows(odd, NotTheContract::class.java) { Waits.of(odd.toByteArray()) }
+    }
+
+    /** Another beginning of the text, and one door for one of them: neither key can be made to sign for the other. */
+    @Test fun neitherKeySignsForTheOther() {
+        val texts = mutableListOf<String>()
+        val key = object : PhoneKey { override val publicKey = ByteArray(65); override fun sign(text: ByteArray) = text.also { texts += String(it) } }
+        val acts = RequestSigner("0123456789abcdef", "ab".repeat(32), key)
+        val listens = RequestSigner("0123456789abcdef", "ab".repeat(32), key, purpose = Purpose.LISTENS)
+        listens.headers(Call.listen(null))
+        acts.headers(Call.agents())
+        assertEquals(listOf("kovan-app-listen-1", "kovan-app-v2"), texts.map { it.lines().first() })
+        assertThrows(IllegalStateException::class.java) { acts.headers(Call.listen(null)) }
+        for (call in listOf(Call.agents(), Call.listenOn(ByteArray(65)), Call.listenOff(), Call.stop(agent, "0".repeat(32), "1"))) assertThrows(call.path, IllegalStateException::class.java) { listens.headers(call) }
+        assertEquals("nothing else was signed", 2, texts.size)
     }
 
     // ---- the terminal
@@ -539,11 +704,11 @@ class ContractTwoTest {
 
     /** A new file of the contract fails here until this app reads it, or until it is named among those that it reads later. */
     @Test fun noFileOfTheContractIsLeftOut() {
-        val read = refusals.keys + setOf("agent-close", "agent-new", "agents", "alert", "alerts", "answer", "check", "file", "file-limits", "introduce", "lines", "machines", "pair-claim", "pair-paired", "projects", "say", "say-files", "signature", "stop", "talk", "talk-files", "task-drop", "task-files", "task-new", "tasks", "terminal")
-        val later = setOf("board", "change", "changes", "commands", "feed", "given", "happened", "listen", "no-board", "no-change", "no-repository", "pass", "too-often", "too-slow")
+        val read = refusals.keys + setOf("agent-close", "agent-new", "agents", "alert", "alerts", "answer", "change", "changes", "check", "file", "file-limits", "given", "happened", "introduce", "lines", "listen", "machines", "pair-claim", "pair-paired", "projects", "say", "say-files", "signature", "stop", "talk", "talk-files", "task-drop", "task-files", "task-new", "tasks", "terminal")
+        val later = setOf("board", "commands", "feed", "no-board", "pass")
         assertEquals(emptySet<String>(), read intersect later)
         assertEquals(folder.listFiles()!!.map { it.nameWithoutExtension }.toSet(), read + later)
-        assertEquals(49 to 14, read.size to later.size)
+        assertEquals(58 to 5, read.size to later.size)
     }
 
     private companion object {

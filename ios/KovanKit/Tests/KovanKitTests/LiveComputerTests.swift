@@ -533,7 +533,7 @@ final class LiveComputerTests: XCTestCase {
         }
         let before = try await others()
 
-        let beginning = Beginning(source)
+        let beginning = Beginning(source, drafts: Beginnings(in: nil))
         await beginning.look(last: nil)
         beginning.choose(try XCTUnwrap(beginning.projects.first { $0.name == folder }, "\(beginning.projects.map(\.name))").id)
         print("LIVE she asks there: \(String(describing: beginning.target?.asks))")

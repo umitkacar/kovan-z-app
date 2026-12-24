@@ -11,6 +11,7 @@ enum Words {
         case "working", "running": return String(localized: "working", comment: "State of an agent. KOVAN: WORKING")
         case "needs you", "blocked": return String(localized: "needs you", comment: "State of an agent that waits for the person. KOVAN: NEEDS YOU")
         case "standby", "idle": return String(localized: "standby", comment: "State of an agent that is ready for new work. KOVAN: STANDBY")
+        case "background": return String(localized: "background", comment: "State of an agent that waits while a program that she started runs on. KOVAN: BACKGROUND")
         case "done": return String(localized: "done", comment: "State of an agent whose turn has ended. KOVAN: DONE")
         case "down": return String(localized: "down", comment: "State of a pane whose program has ended. KOVAN: DOWN")
         case "unknown": return String(localized: "unknown", comment: "State that could not be read. KOVAN: UNKNOWN")

@@ -27,7 +27,7 @@ class TalkMemoryTest {
 
     @Test fun aDraftSurvivesANewStart() {
         val note = Note("s1", "i9", "Şu işi bitir, sonra\nİzmir notlarını yaz 🐝", Outgoing("gönder", files = listOf(KeptFile(UUID.randomUUID(), "Bahçe.jpg", FileKind.JPEG))),
-            listOf(KeptFile(UUID.randomUUID(), "notlar.txt", FileKind.TEXT)))
+            listOf(KeptFile(UUID.randomUUID(), "notlar.txt", FileKind.TEXT)), missing = 2)
         assertTrue(memory.save(note, "pin-1/100"))
         assertEquals(note, TalkMemory(folder).load("pin-1/100"))
     }

@@ -4,8 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.umitkacar.kovanz.contract.AgentId
-import io.github.umitkacar.kovanz.contract.FileKind
 import io.github.umitkacar.kovanz.contract.FileLimits
+import io.github.umitkacar.kovanz.contract.GivenFile
 import io.github.umitkacar.kovanz.contract.NotTheContract
 import io.github.umitkacar.kovanz.contract.Pane
 import io.github.umitkacar.kovanz.contract.Reach
@@ -82,7 +82,7 @@ class TalkRoom(
     val agent: AgentId, private val way: TalkWay, private val memory: TalkMemory,
     private val nowMs: () -> Long = System::currentTimeMillis,
     /** Null: a talk without files, such as that of the sample hive. */
-    private val fileWay: FileWay? = null, private val press: PhotoPress = PhotoPress { null }, private val pauseMs: Long = 700,
+    fileWay: FileWay? = null, press: PhotoPress = PhotoPress { null }, pauseMs: Long = 700,
 ) {
     /** Whether a message can be written now, and why not. */
     sealed interface Gate {
@@ -116,28 +116,19 @@ class TalkRoom(
         NOT_KEPT,
     }
 
-    /** A photo or a file that goes with my next words. It leaves the phone when it is chosen; the words go when all are there. */
-    data class Attachment(val id: UUID, val name: String, val kind: FileKind, val state: State) {
-        sealed interface State {
-            data object Going : State
-            data object There : State
-            data class Failed(val why: PutResult) : State
-        }
-    }
-
-    var files by mutableStateOf<List<Attachment>>(emptyList())
-        private set
+    /** The photos and files that go with my next words. */
+    internal val basket = FileBasket(fileWay, press, pauseMs) { keep() }
+    val files: List<FileBasket.Attachment> get() = basket.files
     /** Null: this computer takes none, or it has not said yet. */
-    var limits by mutableStateOf<FileLimits?>(null)
-        private set
-    private var knowsLimits = false
-    /** The bytes of those that are not there yet. */
-    private val bytes = mutableMapOf<UUID, ByteArray>()
-    /** One file after the other: the computer takes one at a time from a phone, and calls the next one busy. */
-    private var isCarrying = false
+    val limits: FileLimits? get() = basket.limits
 
     var reading by mutableStateOf(TalkReading())
         private set
+    /** The files that she has given here, as the computer has them now. */
+    var given by mutableStateOf<List<GivenFile>>(emptyList())
+        private set
+    /** A reading that was on its way when the person took one out still knows it. */
+    private val takenOut = mutableSetOf<String>()
     /** Closed until [update] has said how she is. */
     var gate by mutableStateOf<Gate>(Gate.ReadOnly(Refusal.Why.UNKNOWN))
         private set
@@ -153,11 +144,15 @@ class TalkRoom(
         get() = text
         set(value) { if (value != text) { text = value; isUnsaved = true } }
     private var isWorking by mutableStateOf(false)
+    /** So many files had not arrived when Android ended the app. The person is told once. */
+    var notArrived by mutableStateOf(0)
 
     private val key = agent.pin + "\n" + agent.process
     /** The note was read, so it may be written. Before that nothing is sent: an older message may stand in it. */
     private var isRemembered by mutableStateOf(false)
     private var isUnsaved = false
+    /** What the note on the disk says of files that are not at the computer. */
+    private var missing = 0
     private var isBusy = false
     private var retries = 0
 
@@ -194,7 +189,10 @@ class TalkRoom(
     suspend fun readOlder() {
         val first = reading.items.firstOrNull() ?: return
         if (!reading.hasMore || isBusy) return
-        busily { (way.older(agent, first.id) as? TalkRead.Page)?.let { reading = reading.older(it.page) } }
+        busily {
+            val page = (way.older(agent, first.id) as? TalkRead.Page)?.page
+            if (page != null && page.source == reading.source) { reading = reading.older(page); show(page.given) }
+        }
     }
 
     /** The person has this item on the screen. */
@@ -206,14 +204,14 @@ class TalkRoom(
     private suspend fun read() {
         val cursor = reading.cursor
         if (cursor != null) when (val answer = way.newer(agent, cursor)) {
-            is TalkRead.Page -> reading.newer(answer.page, nowMs())?.let { return settle(it) }
+            is TalkRead.Page -> reading.newer(answer.page, nowMs())?.let { show(answer.page.given); return settle(it) }
             TalkRead.Changed -> Unit
             TalkRead.NoTalk -> { reading = reading.withoutTalk(); return }
             TalkRead.Lost -> { reading = reading.lost(); return }
         }
         // The first look, or the talk is another one now: two talks are never joined.
         when (val answer = way.latest(agent)) {
-            is TalkRead.Page -> settle(reading.latest(answer.page, nowMs()))
+            is TalkRead.Page -> { show(answer.page.given); settle(reading.latest(answer.page, nowMs())) }
             TalkRead.NoTalk -> reading = reading.withoutTalk()
             TalkRead.Changed, TalkRead.Lost -> reading = reading.lost()
         }
@@ -227,103 +225,45 @@ class TalkRoom(
 
     private fun isInTheTalk(id: UUID?) = id != null && reading.items.any { it.said == id }
 
+    // What she gave
+
+    private fun show(files: List<GivenFile>?) { given = files.orEmpty().filter { it.id !in takenOut } }
+
+    /** Takes her file out of the talk, on the computer too. False: the computer did not do it, and the file stays. */
+    suspend fun takeOut(file: GivenFile, way: GivenWay): Boolean {
+        if (!way.forgetGiven(file.id)) return false
+        takenOut += file.id
+        show(given)
+        return true
+    }
+
     // Files
 
     private suspend fun askForLimits() {
-        if (knowsLimits || gate != Gate.Open || reading.phase != TalkReading.Phase.READY) return
-        when (val answer = fileWay?.limits() ?: LimitsRead.TakesNone) {
-            is LimitsRead.Takes -> { limits = answer.limits; knowsLimits = true }
-            LimitsRead.TakesNone -> knowsLimits = true
-            LimitsRead.Lost -> Unit // a broken line has said nothing
-        }
+        if (basket.hasSaid || gate != Gate.Open || reading.phase != TalkReading.Phase.READY) return
+        basket.ask()
     }
 
+    /** So many go with one message. */
+    val mostFiles: Int get() = limits?.withWords ?: 0
     /** How many more go with the next words. */
-    val placesLeft: Int get() = if (gate == Gate.Open && outgoing == null) maxOf(0, (limits?.withWords ?: 0) - files.size) else 0
+    val placesLeft: Int get() = if (gate == Gate.Open && outgoing == null) maxOf(0, mostFiles - files.size) else 0
+    /** She can be written to, no message is on its way, and the computer has said whether it takes files. */
+    val knowsPlaces: Boolean get() = gate == Gate.Open && outgoing == null && basket.hasSaid
 
-    suspend fun attach(chosen: ByteArray, name: String, isPhoto: Boolean) {
-        if (placesLeft == 0) return
-        val ready = press.ready(chosen, isPhoto)
-        val largest = limits?.largest ?: return
-        if (placesLeft == 0) return // others came while the picture was drawn
-        // Looked at here: the computer would only cut the line in the middle of a file that is too large.
-        val no = when {
-            ready == null || ready.kind !in largest -> PutResult.WrongKind
-            ready.bytes.size > largest.getValue(ready.kind) -> PutResult.TooLong
-            else -> null
-        }
-        val one = Attachment(UUID.randomUUID(), name, ready?.kind ?: FileKind.OTHER, no?.let(Attachment.State::Failed) ?: Attachment.State.Going)
-        files = files + one
-        if (ready == null || no != null) return
-        bytes[one.id] = ready.bytes
-        carry(one.id)
-    }
-
-    /** Once more, after a line that broke or when there is room again. */
-    suspend fun retry(id: UUID) {
-        if (!canRetry(id) || files.none { it.id == id && it.state is Attachment.State.Failed }) return
-        mark(id, Attachment.State.Going)
-        carry(id)
-    }
-    fun canRetry(id: UUID): Boolean = id in bytes
-
-    private fun mark(id: UUID, state: Attachment.State) { files = files.map { if (it.id == id) it.copy(state = state) else it } }
-
-    private suspend fun carry(id: UUID) {
-        val way = fileWay ?: return
-        var result: PutResult = PutResult.NoAnswer
-        var isMine = false
-        try {
-            while (isCarrying) delay(20)
-            val name = files.firstOrNull { it.id == id }?.name ?: return // taken away before it left
-            isCarrying = true
-            isMine = true
-            for (attempt in 1..FILE_TRIES) {
-                val data = bytes[id] ?: break // taken away meanwhile; it may have arrived all the same
-                result = way.put(data, name, id)
-                if (result != PutResult.NoAnswer && result != PutResult.Busy || attempt == FILE_TRIES) break
-                delay(pauseMs * attempt)
-            }
-        } catch (e: CancellationException) {
-            // The page went away, also while this file still waited for its turn. The person can send it again: the same id
-            // with the same bytes is the same file.
-            mark(id, Attachment.State.Failed(PutResult.NoAnswer))
-            throw e
-        } finally { if (isMine) isCarrying = false }
-        if (files.none { it.id == id }) return way.forget(id) // the person changed their mind while it was on its way
-        if (result == PutResult.There) {
-            bytes.remove(id)
-            mark(id, Attachment.State.There)
-            isUnsaved = true
-            save()
-        } else {
-            if (!result.mayPassLater) bytes.remove(id)
-            mark(id, Attachment.State.Failed(result))
-        }
-    }
-
-    suspend fun detach(id: UUID) {
-        val was = files.firstOrNull { it.id == id } ?: return
-        files = files - was
-        bytes.remove(id)
-        isUnsaved = true
-        save()
-        if (was.state == Attachment.State.There) fileWay?.forget(id)
-    }
-
-    private fun there() = files.filter { it.state == Attachment.State.There }.map { TalkMemory.KeptFile(it.id, it.name, it.kind) }
-    private fun bring(back: List<TalkMemory.KeptFile>) { files = back.map { Attachment(it.id, it.name, it.kind, Attachment.State.There) } + files }
+    suspend fun retry(id: UUID) = basket.retry(id)
+    fun canRetry(id: UUID): Boolean = basket.canRetry(id)
+    suspend fun detach(id: UUID) = basket.detach(id)
 
     // Writing
 
     /** Never without a file that the person still sees there, and a file never without words. */
-    val canSend: Boolean get() = gate == Gate.Open && isRemembered && outgoing == null && draft.isNotBlank() && files.all { it.state == Attachment.State.There }
+    val canSend: Boolean get() = gate == Gate.Open && isRemembered && outgoing == null && draft.isNotBlank() && basket.isWhole
 
     /** Takes the draft as my message. It leaves with this call, or waits until she is ready. */
     suspend fun send() {
         if (!canSend) return
-        outgoing = TalkMemory.Outgoing(draft.trim(), files = there())
-        files = emptyList()
+        outgoing = TalkMemory.Outgoing(draft.trim(), files = basket.take())
         fate = Fate.Waiting(if (isWorking) Refusal.Why.WORKING else Refusal.Why.UNKNOWN)
         draft = ""
         retries = 0
@@ -345,7 +285,7 @@ class TalkRoom(
         if (!canTakeBack) return
         draft = joined(message.text, draft)
         // Of a message whose files are gone only the words come back.
-        if (fate != Fate.Failed(Failure.NO_FILE)) bring(message.files)
+        if (fate != Fate.Failed(Failure.NO_FILE)) basket.bring(message.files)
         finish()
         save()
     }
@@ -414,7 +354,9 @@ class TalkRoom(
         if (reading.source == null || reading.source == note.source) reading = reading.copy(source = note.source, lastRead = note.lastRead)
         val written = draft // before the note could be read
         text = joined(note.draft, written)
-        bring(note.files)
+        basket.bring(note.files)
+        missing = note.missing
+        notArrived = missing
         val old = note.outgoing ?: return
         if (outgoing != null) return
         if (old.tried) {
@@ -424,7 +366,7 @@ class TalkRoom(
         } else {
             // It never left. A message of yesterday does not go by itself today.
             draft = joined(old.text, draft)
-            bring(old.files)
+            basket.bring(old.files)
             isUnsaved = true
         }
     }
@@ -439,14 +381,18 @@ class TalkRoom(
         return !isUnsaved
     }
 
+    private fun keep() { isUnsaved = true; save() }
+
     /** Also when the page goes away and when the app leaves the front. */
     fun save() {
-        if (!isUnsaved) return
+        val missing = basket.missing
+        if (!isUnsaved && missing == this.missing) return
         // Loaded when the note could not be read, saved after it can: first bring back what is there, or its message would be lost.
         if (!isRemembered) remember()
         if (!isRemembered) return
         val kept = outgoing.takeIf { fate != Fate.Sent }
-        val isDone = memory.save(TalkMemory.Note(reading.source, reading.lastRead, draft, kept, there()), key)
+        val isDone = memory.save(TalkMemory.Note(reading.source, reading.lastRead, draft, kept, basket.arrived, missing), key)
+        if (isDone) this.missing = missing
         isUnsaved = !isDone
         isNotSaved = !isDone
     }
@@ -459,6 +405,5 @@ class TalkRoom(
     companion object {
         /** How often a lost answer is asked for again before the person has to look. */
         internal const val PATIENCE = 20
-        internal const val FILE_TRIES = 4
     }
 }

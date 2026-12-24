@@ -1,17 +1,20 @@
 """A computer of its own for the Android tests: the real kovan-app of this checkout, with a KOVAN session made for the test.
 
     python3 host.py KOVAN        serves on 127.0.0.1, prints one JSON line for each thing that happens
-    in: pair | introduced | ask | y | n | devices | revoke | odd WHAT | now | heard | agent | tells WORDS | stop
+    in: pair | introduced | ask | y | n | devices | revoke | unlisten | odd WHAT | now | heard | agent | tells WORDS | works ADDRESS | stop
 
 `pair` prints the link that the QR code would hold; `y` and `n` are the answer of the person at the computer. `odd` opens
 a second door with the same certificate that behaves badly: `moved` sends the phone elsewhere, `older` knows no contract 2,
 `gone` hangs up after it has read the call, `nap` is away for a second after it has taken the claim, `stranger`
 comes back from that with another certificate, `says-xwyn` takes the claim and answers one question after the other:
 x hangs up, w "wait", y yes, n no, l the yes, but only after the word `now`; the last one stays,
-`repeated` has heard every random word before, and `repeated-gone` hangs up for good after it, `clock` calls every time a wrong one, `408` and `503` say "come again in 0 seconds", `mute` never answers. `heard` says how many calls came to it.
+`repeated` has heard every random word before, and `repeated-gone` hangs up for good after it, `clock` calls every time a wrong one, `408` and `503` say "come again in 0 seconds", `mute` never answers.
+`hears-01cuox` has one sign for each call that listens: a state in which nobody (0) or somebody (1) waits, a wrong clock, off the
+list, too often, b busy, x hangs up; after the last one it is silent. `unlisten` takes the listening alone from every phone. `heard` says how many calls came to it.
 
 `agent` lets a program with the name of Claude Code run in the session, which only sleeps, with the note that she would write
-about herself; `tells` adds words of hers to the record of her talk."""
+about herself; `tells` adds words of hers to the record of her talk; `works` lets her work in a project with this remote, on the
+branch `main`, with a change that is not committed."""
 import json, os, shutil, ssl, subprocess, sys, tempfile, threading, time, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -50,6 +53,16 @@ def odd(state, what, heard):
             waiting = 202, {"version": 2, "status": "waiting", "claim": "C" * 43, "confirm_code": "482913"}
             if what in ("nap", "stranger"):
                 return self.reply(*waiting)
+            if what.startswith("hears-"):
+                now = says.pop(0) if says else ""
+                if now == "":
+                    return time.sleep(30)
+                if now == "x":
+                    return self.connection.close()
+                if now in "01":
+                    return self.reply(200, {"turn": f"{len(heard):022d}", "waits": int(now)})
+                return self.reply(*{"c": (401, {"version": 2, "error": "clock", "now_ms": 1797800000000}), "u": (401, {"version": 2, "error": "unauthorized"}),
+                                    "o": (429, {"version": 2, "error": "too_often"}), "b": (503, {"version": 2, "error": "busy"})}[now])
             if what.startswith("says-"):
                 now = "w" if b'"claim"' not in asked else says.pop(0) if len(says) > 1 else says[0]
                 if now == "l":
@@ -78,7 +91,7 @@ def odd(state, what, heard):
         do_GET = do_POST = answer
         def log_message(self, *_):
             pass
-    doors, says = [], list(what.removeprefix("says-"))
+    doors, says = [], list(what.removeprefix("says-").removeprefix("hears-"))
 
     def open_at(port, folder=state):
         door = ThreadingHTTPServer(("127.0.0.1", port), Door)
@@ -121,7 +134,8 @@ class Agent:
         session, said, talks = str(uuid.uuid4()), home / ".claude" / "sessions", home / ".claude" / "projects" / "x"
         said.mkdir(parents=True)
         talks.mkdir(parents=True)
-        (said / f"{self.pid}.json").write_text(json.dumps(
+        self.home, self.note = home, said / f"{self.pid}.json"
+        self.note.write_text(json.dumps(
             {"pid": self.pid, "sessionId": session, "procStart": (stat / "stat").read_text().rpartition(")")[2].split()[19], "status": "idle"}))
         self.record = talks / f"{session}.jsonl"
 
@@ -130,6 +144,16 @@ class Agent:
         with open(self.record, "a") as record:
             record.write(json.dumps({"type": "assistant", "uuid": str(uuid.uuid4()), "timestamp": now, "cwd": "/", "message": {
                 "role": "assistant", "model": "claude", "content": [{"type": "text", "text": words}]}}) + "\n")
+
+    def works(self, address):
+        folder, env = self.home / "garden", {"HOME": str(self.home), "PATH": os.environ["PATH"], "GIT_CONFIG_NOSYSTEM": "1"}
+        folder.mkdir()
+        (folder / "bees").write_text("one\n")
+        for words in (["init", "-q"], ["symbolic-ref", "HEAD", "refs/heads/main"], ["remote", "add", "origin", address], ["add", "bees"],
+                      ["-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "-m", "one"]):
+            subprocess.run(["git", "-C", str(folder), *words], env=env, check=True, capture_output=True, timeout=30)
+        (folder / "bees").write_text("one\ntwo\n")
+        self.note.write_text(json.dumps({**json.loads(self.note.read_text()), "cwd": str(folder)}))
 
 
 def main(kovan):
@@ -165,6 +189,8 @@ def main(kovan):
                 say(devices=store.devices())
             elif word == "revoke":
                 say(revoked=[store.revoke(phone["id"]) for phone in store.devices()])
+            elif word == "unlisten":
+                say(unlisten=[store.listen(phone["id"], None) is not None for phone in store.devices()])
             elif word.startswith("odd "):
                 heard.clear()
                 late.clear()
@@ -178,6 +204,9 @@ def main(kovan):
             elif word.startswith("tells "):
                 agent.tells(word[6:])
                 say(told=True)
+            elif word.startswith("works "):
+                agent.works(word[6:])
+                say(works=True)
             elif word == "heard":
                 say(heard=heard)
             elif word == "stop":

@@ -1,5 +1,6 @@
 package io.github.umitkacar.kovanz.contract
 
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** A folder on the computer in which agents work or have worked. The phone knows its [id] and never sends a path. */
@@ -22,13 +23,13 @@ data class Project(
 /** One text for an agent. The computer reads the [state] from what she really does; nobody sets it by hand. */
 data class Task(
     val id: String, val project: String, val text: String, val state: State, val why: Why?, val agent: Agent?,
-    val madeMs: Long, val sinceMs: Long, val result: String?, val isResultCut: Boolean,
+    val madeMs: Long, val sinceMs: Long, val result: String?, val isResultCut: Boolean, /** What went with it, by name. */ val files: List<TalkFile> = emptyList(),
 ) {
     /** [UNKNOWN] is what the computer itself calls so. A word this app does not know is [OTHER], never a good one. */
     enum class State { WAITING, WORKING, NEEDS_YOU, DONE, UNKNOWN, OTHER }
 
     /** Why it waits (up to [FULL]), or why nobody knows what became of it. */
-    enum class Why { BUSY, DRAFT, STARTING, TRUST, FULL, ENDED, LATE, UNCERTAIN, REFUSED, OTHER }
+    enum class Why { BUSY, DRAFT, STARTING, TRUST, FULL, ENDED, LATE, UNCERTAIN, REFUSED, NO_FILE, OTHER }
 
     data class Agent(val name: String, val id: AgentId?) {
         companion object {
@@ -61,6 +62,7 @@ data class Task(
                 Agent(she.needText("name"), if (pin != null && process != null) AgentId(pin, process) else null)
             },
             task.needNumber("made_ms"), task.number("since_ms") ?: task.needNumber("made_ms"), task.text("result"), task.isTrue("result_cut"),
+            (task.present("files") as? JSONArray)?.let(TalkFile::all).orEmpty(),
         )
     }
 }

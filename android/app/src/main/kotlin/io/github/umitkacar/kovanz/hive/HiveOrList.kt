@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -53,11 +54,15 @@ import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.SampleAnswer
 import io.github.umitkacar.kovanz.SampleHive
+import io.github.umitkacar.kovanz.Under
 import io.github.umitkacar.kovanz.contract.Pane
 import io.github.umitkacar.kovanz.contract.Session
 import io.github.umitkacar.kovanz.talk.AgentPage
 import io.github.umitkacar.kovanz.talk.AnswerResult
 import io.github.umitkacar.kovanz.talk.Answering
+import io.github.umitkacar.kovanz.talk.GivenCard
+import io.github.umitkacar.kovanz.talk.GivenPage
+import io.github.umitkacar.kovanz.talk.GivenShelf
 import io.github.umitkacar.kovanz.talk.QuestionCard
 import io.github.umitkacar.kovanz.talk.SampleTalks
 import io.github.umitkacar.kovanz.talk.TalkReading
@@ -89,6 +94,7 @@ fun HiveOrList(hive: SampleHive, talks: SampleTalks, seconds: Long, answers: Lis
     fun page(pane: Pane) = talks.page(pane.name, language, startMs, seconds, answers)
     val answering = remember { Answering() }
     val scope = rememberCoroutineScope()
+    var takenOut by remember { mutableStateOf(emptySet<String>()) }
     val pane = session.panes.firstOrNull { it.id == opened }
     if (pane != null) {
         LaunchedEffect(pane.id, language, seconds, answers) {
@@ -103,7 +109,18 @@ fun HiveOrList(hive: SampleHive, talks: SampleTalks, seconds: Long, answers: Lis
                 scope.launch { answering.answer(choice.n, question.hash) { n, _, _, _ -> answer(pane.name, n); AnswerResult.SENT } }
             }
         })
-        AgentPage(session.labels.getValue(pane.id), pane, read[pane.id] ?: TalkReading(), card, seen = { id -> read[pane.id]?.let { read[pane.id] = it.seen(id) } }, older = {}) { opened = null }
+        // As with a computer: the card, the page over the talk, and the way to take it out.
+        val shelf = remember(her, language) { GivenShelf(talks.way(pane.name, language, startMs), scope) }
+        val given = remember(her, language, takenOut) { page(pane)?.given.orEmpty().filter { it.id !in takenOut } }
+        val shown = shelf.shown
+        Box(Modifier.fillMaxSize()) {
+            Under(shown != null) {
+                AgentPage(session.labels.getValue(pane.id), pane, read[pane.id] ?: TalkReading(), card, given = given,
+                    givenCard = { file -> GivenCard(file, shelf.loading == file.id, shelf.trouble[file.id], { shelf.tap(file) }) { takenOut = takenOut + file.id } },
+                    seen = { id -> read[pane.id]?.let { read[pane.id] = it.seen(id) } }, older = {}) { shelf.leave(); opened = null }
+            }
+            if (shown != null) Box(Modifier.pointerInput(Unit) {}) { GivenPage(shown) { shelf.close() } }
+        }
         return
     }
     screens.SaveableStateProvider("agents") {

@@ -84,8 +84,10 @@ class Screen:
     def __init__(self, program: str, route: list[str]):
         self.command = [str(core_path(program)), *route]
 
-    def _run(self, *args: str) -> str:
-        done = subprocess.run([*self.command, *args], capture_output=True, stdin=subprocess.DEVNULL, timeout=TIMEOUT_S,
+    def _run(self, *args: str, folder: str | None = None) -> str:
+        """`folder`: where the client stands, and with it whatever it begins. The name of a folder is never a word of the command: tmux reads
+        formats there, and "#(...)" in it would be run."""
+        done = subprocess.run([*self.command, *args], capture_output=True, stdin=subprocess.DEVNULL, timeout=TIMEOUT_S, cwd=folder,
                               env={**os.environ, "LC_ALL": "en_US.UTF-8"})
         if done.returncode != 0:
             raise PaneGone(done.stderr.decode("utf-8", "replace").strip()[:200])

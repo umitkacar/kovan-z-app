@@ -15,10 +15,15 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import io.github.umitkacar.kovanz.changes.ChangesPage
+import io.github.umitkacar.kovanz.changes.ChangesRoom
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.FileKind
+import io.github.umitkacar.kovanz.contract.GivenFile
+import io.github.umitkacar.kovanz.contract.Happened
 import io.github.umitkacar.kovanz.contract.Inbox
 import io.github.umitkacar.kovanz.contract.Lines
 import io.github.umitkacar.kovanz.contract.Project
@@ -30,6 +35,10 @@ import io.github.umitkacar.kovanz.contract.TalkFile
 import io.github.umitkacar.kovanz.contract.TalkPage
 import io.github.umitkacar.kovanz.contract.TalkText
 import io.github.umitkacar.kovanz.contract.Task
+import io.github.umitkacar.kovanz.happened.HappenedPage
+import io.github.umitkacar.kovanz.happened.HappenedRead
+import io.github.umitkacar.kovanz.happened.HappenedRoom
+import io.github.umitkacar.kovanz.happened.HappenedWay
 import io.github.umitkacar.kovanz.hive.AgentList
 import io.github.umitkacar.kovanz.hive.ComputerHive
 import io.github.umitkacar.kovanz.hive.HiveCall
@@ -46,6 +55,7 @@ import io.github.umitkacar.kovanz.search.SearchRoom
 import io.github.umitkacar.kovanz.talk.AgentPage
 import io.github.umitkacar.kovanz.talk.AnswerResult
 import io.github.umitkacar.kovanz.talk.Answering
+import io.github.umitkacar.kovanz.talk.GivenCard
 import io.github.umitkacar.kovanz.talk.HerRoom
 import io.github.umitkacar.kovanz.talk.QuestionCard
 import io.github.umitkacar.kovanz.talk.SayResult
@@ -90,7 +100,7 @@ class NothingHiddenTest {
     private var screen by mutableStateOf<@Composable () -> Unit>({})
 
     /** Only these are words between the two programs: a changed one has another meaning, and none is shown as it came. */
-    private val signals = setOf("state", "who", "kind", "role", "refusal")
+    private val signals = setOf("state", "who", "kind", "role", "refusal", "mark")
 
     private fun spoiled(value: Any?, name: String = ""): Any? = when (value) {
         is JSONObject -> JSONObject().also { out -> value.keys().forEach { out.put(it, spoiled(value.get(it), it)) } }
@@ -213,16 +223,25 @@ class NothingHiddenTest {
     }
 
     @Test fun onTheCardOfAQuestion() {
-        val pane = agents().single().panes[1]
+        val alike = JSONObject(File(System.getProperty("kovanz.contract")!!, "agents.json").readText()).getJSONArray("look_alikes")
+        val pane = agents { session, _ -> session.getJSONArray("panes").getJSONObject(1).getJSONObject("reach").getJSONObject("question").put("look_alikes", alike) }.single().panes[1]
         val question = pane.reach!!.question!!
         val answering = Answering().also { it.show(question, pane.reach!!.agent) }
         show { AgentPage("ada", pane, TalkReading().withoutTalk(), asked = { QuestionCard(question, answering, openTerminal = {}) {} }, seen = {}, older = {}, close = {}) }
-        nothingIsHidden("Run this command?", "swift test", "Run the tests", "Deny", "hidden characters", "Answer the question first")
+        nothingIsHidden("Run this command?", "swift test", "“paypal", "Run the tests", "Deny", "hidden characters", "Answer the question first")
         // Her own choices instead of a yes and a no.
         val own = question.copy(hash = "b", title = "Which one?$HIDDEN", choices = question.choices.map { it.copy(role = Question.Role.OTHER) })
         phone.runOnIdle { answering.show(own, pane.reach!!.agent) }
         screen = { QuestionCard(own, answering) {} }
         nothingIsHidden("Which one?")
+    }
+
+    /** An agent names the file, and a name that ends in other letters than it shows would be a trap. */
+    @Test fun onTheCardOfAFile() {
+        val given = JSONObject().put("id", "a".repeat(32)).put("sha256", "b".repeat(64)).put("name", "Plan 2$HIDDEN.pdf").put("kind", "pdf").put("size", 1000).put("at_ms", 1)
+        val file = GivenFile.all(JSONArray().put(given)).single()
+        show { GivenCard(file, isLoading = false, trouble = null, open = {}) {} }
+        nothingIsHidden("Plan 2", ".pdf")
     }
 
     @Test fun inTheSearch() {
@@ -245,12 +264,20 @@ class NothingHiddenTest {
         nothingIsHidden("swift test", "All tests")
     }
 
+    @Test fun inTheChanges() {
+        val way = ComputerWays { call -> answer(if (call.path == "/v2/changes") "changes.json" else "change.json") {} }
+        show { ChangesPage(AgentId("1.2.3", "70.99"), {}) { ChangesRoom(AgentId("1.2.3", "70.99"), way) } }
+        nothingIsHidden("~/work/garden", "main", "The first bee flies", "bee.py", "before: src/box.py")
+        phone.onNodeWithText("bee.py", substring = true).performClick()
+        nothingIsHidden("bee.py", "def fly(bee):", "return bee.up()", "paypal")
+    }
+
     @Test fun inTheTasks() {
         val tasks = Task.all(answer("tasks.json") {})
         val projects = Project.all(answer("projects.json") {})
         val way = object : TaskWay {
             override suspend fun read() = TasksRead.Page(tasks, projects)
-            override suspend fun give(text: String, project: String, id: UUID) = GiveResult.NoAnswer
+            override suspend fun give(text: String, project: String, id: UUID, files: List<UUID>) = GiveResult.NoAnswer
             override suspend fun drop(task: String) = RemoveResult.NO_ANSWER
             override suspend fun forget(task: String) = RemoveResult.NO_ANSWER
         }
@@ -262,6 +289,14 @@ class NothingHiddenTest {
         phone.onNodeWithContentDescription("Back").performClick()
         phone.onAllNodesWithTag("task")[0].performClick()
         nothingIsHidden("Run the tests", "ada", "garden")
+    }
+
+    @Test fun whereWhatHappenedIsTold() {
+        val told = Happened.of(answer("happened.json") { it.put("complete", false).put("more", true) })
+        val room = HappenedRoom(object : HappenedWay { override suspend fun happened(after: String?) = HappenedRead.Page(told) }, null, {})
+        show { HappenedPage(room, HiveReading().read(agents(), 1), null, { _, _ -> }, {}) {} }
+        phone.waitUntil(10_000) { room.phase == HappenedRoom.Phase.LIVE }
+        nothingIsHidden("What happened", "work %0", "claude %2", "Her turn ended 3 times", "She asked once", "Began", "Closed", "Something may be missing", "Older ones are left out")
     }
 
     private companion object { const val HIDDEN = "\u202E\uE000\u2800" }

@@ -15,10 +15,13 @@ data class TalkPage(
     val hasMore: Boolean,
     /** What she is doing now, new at every reading. */
     val doing: Work?,
+    /** The files that she has given in this talk, all that the computer still has. Null: it does not know such files. */
+    val given: List<GivenFile>? = null,
 ) {
     companion object {
         fun of(reply: Reply): TalkPage = reply.data.let { page ->
-            TalkPage(page.needText("source"), page.needText("cursor"), page.needList("items").map(::TalkItem), page.isTrue("more"), (page.present("doing") as? JSONObject)?.let(::Work))
+            TalkPage(page.needText("source"), page.needText("cursor"), page.needList("items").map(::TalkItem), page.isTrue("more"), (page.present("doing") as? JSONObject)?.let(::Work),
+                (page.present("given") as? JSONArray)?.let(GivenFile::all))
         }
     }
 }
@@ -48,14 +51,17 @@ data class TalkItem(
     )
 }
 
-/** What she did between two sentences: files read and edited, commands run. */
-data class Work(val read: Int, val edited: Int, val ran: Int, val other: Int, val failed: Int, val steps: List<Step>) {
-    /** [ok] is null while it still runs, or when she did not say. */
-    data class Step(val tool: String, val title: String, val ok: Boolean?)
+/** What she did between two sentences: files read and edited, commands run. [failed] ran and ended badly; [refused] never ran, and is in no other number. */
+data class Work(val read: Int, val edited: Int, val ran: Int, val other: Int, val failed: Int, val steps: List<Step>, val refused: Int = 0) {
+    /** [ok] is null while it still runs, or when she did not say. [isRefused]: somebody said No before it began. */
+    data class Step(val tool: String, val title: String, val ok: Boolean?, val isRefused: Boolean = false)
 
     internal constructor(work: JSONObject) : this(
-        work.count("read"), work.count("edited"), work.count("ran"), work.count("other"), work.count("failed"),
-        (work.present("steps") as? JSONArray)?.objects().orEmpty().map { Step(it.needText("tool"), it.needText("title"), it.opt("ok") as? Boolean) },
+        work.count("read"), work.count("edited"), work.count("ran"), work.count("other"),
+        // The computer counts a refused step among the failed ones too, for a phone that knows only those.
+        (work.count("failed") - work.count("refused")).coerceAtLeast(0),
+        (work.present("steps") as? JSONArray)?.objects().orEmpty().map { Step(it.needText("tool"), it.needText("title"), it.opt("ok") as? Boolean, it.isTrue("refused")) },
+        work.count("refused"),
     )
 }
 

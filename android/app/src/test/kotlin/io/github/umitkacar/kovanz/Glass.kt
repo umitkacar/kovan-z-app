@@ -1,10 +1,17 @@
 package io.github.umitkacar.kovanz
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.TextLayoutResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,4 +40,20 @@ internal fun ComposeTestRule.isWhole(words: String, lines: Int = 1) {
     val isCut = layout.didOverflowHeight || (0 until layout.lineCount).any { layout.isLineEllipsized(it) || layout.getLineRight(it) - layout.getLineLeft(it) > layout.size.width + 1 }
     assertFalse("$words: cut off, ${layout.size} for ${layout.lineCount} lines", isCut)
     assertTrue("$words: ${layout.lineCount} lines", layout.lineCount <= lines)
+}
+
+/** A window that asks: the text with [end] is whole, begins with its first line, its last line is reached with the finger, and the [buttons] stand below it all the time. */
+internal fun ComposeTestRule.readsToTheEnd(end: String, vararg buttons: String) {
+    fun node() = onNodeWithText(end, substring = true).fetchSemanticsNode()
+    isWhole(node().config[SemanticsProperties.Text].single().text, lines = 99)
+    val scroller = onNode(hasScrollAction() and hasAnyDescendant(hasText(end, substring = true)))
+    fun hidden() = node().run { positionInRoot.y + size.height - boundsInRoot.bottom }
+    fun allStand() = buttons.forEach { onNodeWithText(it).assertIsDisplayed(); isWhole(it, lines = 2) }
+    val seen = scroller.fetchSemanticsNode()
+    assertEquals("it begins with its first line", 0f, seen.config[SemanticsProperties.VerticalScrollAxisRange].value(), 1f)
+    assertTrue("no peephole: ${seen.boundsInRoot.height / density.density} dp", seen.boundsInRoot.height >= 100 * density.density)
+    allStand()
+    for (n in 1..10) if (hidden() > 1f) { scroller.performTouchInput { swipeUp() }; waitForIdle(); mainClock.advanceTimeBy(1_000); waitForIdle() }
+    assertEquals("the last line is on the glass", 0f, hidden(), 1f)
+    allStand()
 }

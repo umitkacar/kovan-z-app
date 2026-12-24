@@ -19,4 +19,8 @@
     <string name="new_computer_beside">This is a new computer. The others stay paired.</string>
     <string name="known_computer_anew">This computer is paired already. Its pairing is made anew, and what you have not sent stays.</string>
     <string name="known_name_new_certificate">A computer of this name shows another certificate. If you have set it up again, pair it anew; the old entry stays until you take it off.</string>
+    <string name="same_project">The same project is open on %s.</string>
+    <string name="same_project_on_branch">The same project is open on %1$s, branch %2$s.</string>
+    <string name="same_project_same_branch">The same project and the same branch are open on %s.</string>
+    <string name="same_project_both_open">The same project and the same branch are open on %s. Both have changes that are not committed.</string>
 </resources>

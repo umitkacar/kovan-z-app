@@ -3,6 +3,7 @@
     <string name="file_send_again">Yeniden gönder: %s</string>
     <string name="file_remove">Kaldır: %s</string>
     <string name="file_the_agent_reads_it">Ajan bu dosyayı okur. Yalnızca nereden geldiğini bildiğiniz dosyaları gönderin.</string>
+    <string name="file_the_phone_reads_it">Telefon okuyor</string>
     <string name="file_on_its_way">Bilgisayara gidiyor</string>
     <string name="file_on_the_computer">Bilgisayarda</string>
     <string name="file_too_large">Bu dosya çok büyük.</string>
@@ -14,6 +15,7 @@
     <string name="file_not_whole">Dosya eksik ulaştı. Yeniden deneyin.</string>
     <string name="file_has_place">Fotoğrafta çekildiği yer kalmış; bu yüzden gönderilmedi.</string>
     <string name="file_not_taken">Bilgisayar kabul etmedi.</string>
+    <string name="remove_it_and_add_it_again">Kaldırıp yeniden ekleyin.</string>
     <string name="file_photo">Fotoğraf</string>
     <string name="file_pdf">PDF</string>
     <string name="file_text">Metin dosyası</string>
@@ -21,7 +23,26 @@
     <string name="file_cannot_be_read">Bu dosya okunamıyor</string>
     <string name="file_may_be_too_large">Çok büyük olabilir ya da henüz telefona inmemiştir.</string>
     <plurals name="files_left_out">
-        <item quantity="one">%1$d dosya alınmadı. Bir mesajla en çok %2$d dosya gidebilir.</item>
-        <item quantity="other">%1$d dosya alınmadı. Bir mesajla en çok %2$d dosya gidebilir.</item>
+        <item quantity="one">%1$d dosya alınmadı. Bir seferde en çok %2$d dosya gidebilir.</item>
+        <item quantity="other">%1$d dosya alınmadı. Bir seferde en çok %2$d dosya gidebilir.</item>
     </plurals>
+    <plurals name="files_not_taken_yet">
+        <item quantity="one">%d dosya alınmadı. Bu bilgisayar burada henüz dosya almıyor.</item>
+        <item quantity="other">%d dosya alınmadı. Bu bilgisayar burada henüz dosya almıyor.</item>
+    </plurals>
+    <plurals name="files_not_arrived">
+        <item quantity="one">Uygulama kapandığında %d dosya henüz ulaşmamıştı. Yeniden ekleyin.</item>
+        <item quantity="other">Uygulama kapandığında %d dosya henüz ulaşmamıştı. Yeniden ekleyin.</item>
+    </plurals>
+    <string name="given_take_out">Sohbetten kaldır</string>
+    <string name="given_take_out_asks">Bu dosya sohbetten kaldırılsın mı?</string>
+    <string name="given_copy_goes">Bilgisayardaki kopyası silinir. Ajanın kendi dosyası kalır.</string>
+    <string name="given_loading">Yükleniyor…</string>
+    <string name="given_tap_to_open">Açmak için dokunun</string>
+    <string name="given_gone">Bu dosya artık bilgisayarda değil.</string>
+    <string name="given_not_opened">Bu dosya açılamadı.</string>
+    <string name="given_not_shared">Bu dosya paylaşılamadı.</string>
+    <string name="given_page_of">Sayfa %1$d / %2$d</string>
+    <string name="given_first_pages">Dosya %2$d sayfa. Burada ilk %1$d sayfa görünür. Tamamını okumak için paylaşın.</string>
+    <string name="share">Paylaş</string>
 </resources>

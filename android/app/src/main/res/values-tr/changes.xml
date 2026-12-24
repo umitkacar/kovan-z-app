@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The page of the changes, out of the iPhone app's catalog (android/tools/texts.py page ChangesView). -->
+<resources>
+    <string name="changes_in_this_folder">Bu klasördeki değişiklikler</string>
+    <string name="nothing_to_read">Okunacak bir şey yok</string>
+    <string name="all_is_committed">Her şey commit edilmiş</string>
+    <string name="nothing_is_changed_here">Bu klasörde değişiklik yok.</string>
+    <string name="not_committed_yet">henüz commit edilmemiş</string>
+    <string name="only_the_first_files">Yalnızca ilk %d dosya gösteriliyor.</string>
+    <string name="compared_with_the_last_commit">Son commit ile karşılaştırılır. Değişikliklerin hepsi bu ajandan olmayabilir. Burada yalnızca okursunuz; bilgisayarda hiçbir şey değişmez.</string>
+    <string name="no_commit_yet">Henüz commit yok; bu yüzden her dosya yeni. Burada yalnızca okursunuz; bilgisayarda hiçbir şey değişmez.</string>
+    <string name="not_kept_with_git">Bu klasör Git ile tutulmuyor; karşılaştırılacak bir şey yok.</string>
+    <string name="file_not_changed_any_more">Bu dosyada artık değişiklik yok. Commit edilmiş ya da eski hâline dönmüş.</string>
+    <string name="took_too_long_to_compare">Karşılaştırma çok uzun sürdü. Yeniden deneyin.</string>
+    <string name="reading_something_else">Bilgisayar şu anda bu telefon için başka bir şey okuyor. Birazdan yeniden bakın.</string>
+    <string name="file_new">Yeni</string>
+    <string name="file_changed">Değişti</string>
+    <string name="file_deleted">Silindi</string>
+    <string name="file_renamed">Adı değişti</string>
+    <string name="name_before">önceki adı: %s</string>
+    <string name="often_holds_a_secret">Bu tür dosyalar çoğu zaman gizli bilgi taşır. Bilgisayarda bakın.</string>
+    <string name="not_text">Metin değil</string>
+    <string name="changed_since_the_list">Liste okunduktan sonra dosya değişti. Şu anki hâlini görüyorsunuz.</string>
+    <string name="signs_written_out">Bilgisayar, görünmeyen işaretleri yazıyla gösterdi.</string>
+    <string name="ends_as_on_windows">Bu dosyanın satırları Windows\'taki gibi bitiyor.</string>
+    <string name="only_the_beginning">Yalnızca başı gösteriliyor. Devamını bilgisayarda okuyun.</string>
+    <string name="line_added">eklendi</string>
+    <string name="line_taken_away">çıkarıldı</string>
+    <plurals name="changed_files">
+        <item quantity="one">%d dosya</item>
+        <item quantity="other">%d dosya</item>
+    </plurals>
+    <plurals name="lines_added">
+        <item quantity="one">%d satır eklendi</item>
+        <item quantity="other">%d satır eklendi</item>
+    </plurals>
+    <plurals name="lines_taken_away">
+        <item quantity="one">%d satır çıkarıldı</item>
+        <item quantity="other">%d satır çıkarıldı</item>
+    </plurals>
+</resources>

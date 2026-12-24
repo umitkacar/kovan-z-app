@@ -33,7 +33,7 @@ public struct SeenEnds: Codable, Equatable, Sendable {
     }
 
     /// How she is shown on this phone: without the dot of the unseen when her end has been seen here, whatever the computer still says.
-    public func look(_ pane: Pane) -> PaneLook { holds(pane) ? PaneLook(state: pane.state, attention: false) : pane.look }
+    public func look(_ pane: Pane) -> PaneLook { holds(pane) && !pane.needsPerson ? PaneLook(state: pane.state, attention: false) : pane.look }
 
     /// True when one of them is new. Those who are not there any more leave the book: it never grows beyond the hive.
     public mutating func mark(_ panes: [Pane], among sessions: [SessionGroup]) -> Bool {

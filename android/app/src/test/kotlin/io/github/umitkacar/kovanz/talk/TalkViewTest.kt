@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -93,6 +94,25 @@ class TalkViewTest {
         assertEquals(listOf("Bash|swift test", "Read|Hive.swift"), texts("step"))
         phone.onNodeWithTag("work").performClick()
         assertEquals(emptyList<String>(), texts("step"))
+    }
+
+    private fun refused() = JSONObject(File(System.getProperty("kovanz.contract")!!, "talk.json").readText()).getJSONObject("refused").getJSONObject("work")
+
+    /** Somebody said No to a step: it has not run, and nothing here says that it ran or failed. */
+    @Test fun aDeniedStepHasNotRun() {
+        val denied = refused()
+        draw(TalkReading().latest(page { data -> data.getJSONArray("items").getJSONObject(1).put("work", denied); data.put("doing", denied) }, 1))
+        assertEquals(listOf("1 denied, not run"), texts("work"))
+        assertEquals("one that was denied is not the step that runs", listOf("Bash  Remove the old build|1 denied, not run"), texts("now"))
+        phone.onNodeWithContentDescription("Denied, not run").assertDoesNotExist()
+        phone.onNodeWithTag("work").performClick()
+        assertEquals(listOf("Bash|Remove the old build"), texts("step"))
+        phone.onNodeWithContentDescription("Denied, not run").assertIsDisplayed()
+    }
+
+    @Test fun deniedAndFailedStandBesideEachOther() {
+        draw(TalkReading().latest(page { data -> data.getJSONArray("items").getJSONObject(1).put("work", refused().put("ran", 3).put("failed", 3)) }, 1))
+        assertEquals(listOf("3 commands run · 2 failed · 1 denied, not run"), texts("work"))
     }
 
     @Test fun codeKeepsItsColumnsAndNothingOfHersIsHidden() {

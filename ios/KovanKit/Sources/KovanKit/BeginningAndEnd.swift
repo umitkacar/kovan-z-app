@@ -48,6 +48,55 @@ public enum CloseResult: Equatable, Sendable {
     case uncertain
 }
 
+/// The starts whose fate is not known, of every computer. They stand on the disk, for iOS may end the app in the very minutes in which
+/// the person looks for her in the hive: whoever comes back in doubt must not start a second one beside the first.
+@MainActor
+public final class Beginnings {
+    /// `asks`: what the computer said of the folder when the person tapped. A yes counts for that word alone.
+    struct Draft: Codable { var id = UUID(), asks: Bool?, isDoubtful = false }
+    struct Place { let computer: String, project: Project.ID }
+    private struct Entry: Codable { let draft: Draft, at: Date }
+    private typealias Book = [Project.ID: Entry]
+    /// By then she stands in the hive, or she never came. Later the same id would bring her back, who may have ended long ago.
+    static let doubt: TimeInterval = 600
+
+    nonisolated static func key(_ computer: String) -> String { "begins.doubt.\(computer)" }
+
+    private let defaults: UserDefaults?
+    private let now: () -> Date
+    /// Only without a disk.
+    private var books: [String: Book] = [:]
+
+    public init() { (defaults, now) = (.standard, { .now }) }
+    init(in defaults: UserDefaults?, now: @escaping () -> Date = { .now }) { (self.defaults, self.now) = (defaults, now) }
+
+    private func book(_ computer: String) -> Book {
+        guard let defaults else { return books[computer] ?? [:] }
+        return defaults.data(forKey: Self.key(computer)).flatMap { try? JSONDecoder().decode(Book.self, from: $0) } ?? [:]
+    }
+
+    private func write(_ book: Book, of computer: String) {
+        guard let defaults else { return books[computer] = book }
+        if !book.isEmpty, let data = try? JSONEncoder().encode(book) { defaults.set(data, forKey: Self.key(computer)) } else { defaults.removeObject(forKey: Self.key(computer)) }
+    }
+
+    /// Only when a page opens: under an open page nothing changes its id. A time that lies ahead comes from a clock that was turned back,
+    /// and tells no age: it counts as old.
+    func pageOpens(at computer: String) {
+        let now = now(), book = book(computer), young = book.filter { (0..<Self.doubt).contains(now.timeIntervalSince($0.value.at)) }
+        if young.count != book.count { write(young, of: computer) }
+    }
+
+    subscript(place: Place) -> Draft? {
+        get { book(place.computer)[place.project]?.draft }
+        set {
+            var book = book(place.computer)
+            book[place.project] = newValue.map { Entry(draft: $0, at: now()) }
+            write(book, of: place.computer)
+        }
+    }
+}
+
 /// The page for a new agent, without a picture and without words: a folder, whether she will ask there, and one start.
 @MainActor
 public final class Beginning: ObservableObject {
@@ -78,19 +127,21 @@ public final class Beginning: ObservableObject {
     private let pause: Duration
     /// The start keeps its id until the computer has spoken, also when the person asks again.
     /// One for each folder: a start in another one says nothing about this.
-    private var drafts: [Project.ID: Draft] = [:]
-    /// `asks`: what the computer said of the folder when the person tapped. A yes counts for that word alone.
-    private struct Draft { let id = UUID(); var asks: Bool?, isDoubtful = false }
+    private let drafts: Beginnings
 
-    public init(_ source: any AgentSource) { (self.source, pause) = (source, .seconds(1)) }
-    init(_ source: any AgentSource, pause: Duration) { (self.source, self.pause) = (source, pause) }
+    public convenience init(_ source: any AgentSource, drafts: Beginnings) { self.init(source, drafts: drafts, pause: .seconds(1)) }
+    init(_ source: any AgentSource, drafts: Beginnings? = nil, pause: Duration) {
+        (self.source, self.drafts, self.pause) = (source, drafts ?? Beginnings(in: nil), pause)
+        self.drafts.pageOpens(at: source.computer)
+    }
+    private func place(_ project: Project.ID) -> Beginnings.Place { .init(computer: source.computer, project: project) }
 
     /// Nil when nothing is chosen, or the folder has left the list.
     public var target: Project? { projects.first { $0.id == chosen } }
     public var isBusy: Bool { phase == .looking || phase == .sending }
     private var isOver: Bool { if case .began = phase { true } else { false } }
     /// Nobody knows whether she started in the chosen folder. Reading the folders anew does not answer that.
-    private var isInDoubt: Bool { chosen.flatMap { drafts[$0] }?.isDoubtful == true }
+    private var isInDoubt: Bool { chosen.flatMap { drafts[place($0)] }?.isDoubtful == true }
 
     public func look(last: Project.ID?) async {
         phase = .looking
@@ -118,7 +169,7 @@ public final class Beginning: ObservableObject {
     public func start() async {
         guard !isBusy, !isOver, let seen = target else { return }
         // What was told of the folder when the person said yes: on the glass now, or when the start that is in doubt was made.
-        let yes: Bool?? = phase == .warns ? .some(seen.asks) : phase == .unsure && isInDoubt ? drafts[seen.id].map(\.asks) : nil
+        let yes: Bool?? = phase == .warns ? .some(seen.asks) : phase == .unsure && isInDoubt ? drafts[place(seen.id)].map(\.asks) : nil
         (phase, kovanFailed) = (.sending, false)
         let now: [Project]
         do { now = try await source.projects() } catch {
@@ -129,9 +180,12 @@ public final class Beginning: ObservableObject {
         guard let project = target else { return phase = .failed(.noProject) }
         guard project.asks == true || yes == .some(project.asks) else { return phase = .warns }
         // Another word about the same folder is still the same wish: a new id could start a second one beside the first.
-        var draft = drafts[project.id] ?? Draft()
+        let place = place(project.id)
+        var draft = drafts[place] ?? Beginnings.Draft()
         draft.asks = project.asks
-        drafts[project.id] = draft
+        var onItsWay = draft
+        onItsWay.isDoubtful = true   // before it leaves the phone: the page may be closed, or the app ended, before the word has come
+        drafts[place] = onItsWay
         var result = BeginResult.noAnswer, runs = false
         for attempt in 1...Self.tries {
             result = await source.begin(in: project.id, id: draft.id)
@@ -148,13 +202,21 @@ public final class Beginning: ObservableObject {
         if runs, result == .noAnswer { result = .began(nil) }
         if result != .noAnswer { kovanFailed = false }
         switch result {
-        case .began(let agent): (drafts[project.id], phase) = (nil, .began(agent))
-        case .noAnswer: (drafts[project.id], phase) = (draft, .unsure)
+        case .began(let agent): (drafts[place], phase) = (nil, .began(agent))
+        case .noAnswer:
+            keep(draft, at: place)
+            phase = .unsure
         default:
             // A no about the start itself comes only when this id has never started anybody: the doubt is over.
             draft.isDoubtful = false
-            (drafts[project.id], phase) = (draft, .failed(result))
+            keep(draft, at: place)
+            phase = .failed(result)
         }
+    }
+
+    /// Not when the wish is over: another page may have heard meanwhile that she began, and a closed one must not bring the doubt back.
+    private func keep(_ draft: Beginnings.Draft, at place: Beginnings.Place) {
+        if drafts[place]?.id == draft.id { drafts[place] = draft }
     }
 }
 

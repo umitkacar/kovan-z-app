@@ -19,6 +19,7 @@ from .waiting import Waiting
 PURPOSE = "kovan-app-listen-1"
 HOLD_S = 240.0    # so long a call waits for news
 PACE_S = 2.0
+SILENT_S = 30.0   # so long KOVAN may be silent while a call waits: a short pause must not end the calls of all phones
 LINES = 8         # phones that listen at the same time
 CALLS = 20        # of one phone in a minute; more is a phone that goes round in a circle
 
@@ -103,6 +104,8 @@ class Listening:
                 with self.news:
                     if self.lines.get(phone) is not me or self.over:
                         return None
+                    if self.turn == turn and time.monotonic() - self.seen > SILENT_S:   # "the same as before" is not known any more
+                        raise Busy("late")
                     if self.turn != turn or time.monotonic() - now >= HOLD_S:
                         return {"turn": self.turn, "waits": self.waits}
                     self.news.wait(1)

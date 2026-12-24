@@ -57,6 +57,7 @@ struct SoundPage: View {
         }
         .hiveGround()
         .navigationTitle(String(localized: "Music and sounds"))
+        .modifier(WholeTitle())
         .onDisappear(perform: stop)
     }
 
@@ -84,37 +85,58 @@ private struct Choice: View {
     let isChosen: Bool
     let isHeard: Bool
     let choose: () -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         Button(action: choose) {
-            HStack(spacing: 14) {
-                Image(systemName: isHeard ? "speaker.wave.2.fill" : "music.note")
-                    .font(.subheadline.weight(.semibold))
-                    .symbolEffect(.variableColor.iterative, isActive: isHeard)
-                    .foregroundStyle(isChosen ? Theme.accent : Theme.textSecondary)
-                    .frame(width: 38, height: 42)
-                    .background(Theme.cellLight, in: Hexagon())
-                    .overlay(Hexagon().stroke(isChosen ? Theme.accent : Theme.cellStroke, lineWidth: isChosen ? 2 : 1))
-                    .accessibilityHidden(true)
-                Text(verbatim: title)
-                    .font(.system(.body, design: .rounded).weight(isChosen ? .semibold : .regular))
-                    .foregroundStyle(Theme.textPrimary)
-                Spacer(minLength: 8)
-                if let note {
-                    Text(verbatim: note)
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.textSecondary)
+            Group {
+                if textSize.isAccessibilitySize {
+                    // Side by side, the largest letters broke the words in the middle.
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack { cell; Spacer(); mark }
+                        VStack(alignment: .leading, spacing: 2) { words }
+                    }
+                } else {
+                    HStack(spacing: 14) {
+                        cell
+                        HStack(spacing: 8) { words }
+                        mark
+                    }
                 }
-                Image(systemName: "checkmark")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Theme.accent)
-                    .opacity(isChosen ? 1 : 0)
-                    .accessibilityHidden(true)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private var cell: some View {
+        Image(systemName: isHeard ? "speaker.wave.2.fill" : "music.note")
+            .font(.subheadline.weight(.semibold))
+            .symbolEffect(.variableColor.iterative, isActive: isHeard)
+            .foregroundStyle(isChosen ? Theme.accent : Theme.textSecondary)
+            .frame(width: 38, height: 42)
+            .background(Theme.cellLight, in: Hexagon())
+            .overlay(Hexagon().stroke(isChosen ? Theme.accent : Theme.cellStroke, lineWidth: isChosen ? 2 : 1))
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var words: some View {
+        Text(verbatim: title)
+            .font(.system(.body, design: .rounded).weight(isChosen ? .semibold : .regular))
+            .foregroundStyle(Theme.textPrimary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        if let note {
+            Text(verbatim: note).font(.subheadline).foregroundStyle(Theme.textSecondary)
+        }
+    }
+
+    private var mark: some View {
+        Image(systemName: "checkmark")
+            .font(.body.weight(.semibold))
+            .foregroundStyle(Theme.accent)
+            .opacity(isChosen ? 1 : 0)
+            .accessibilityHidden(true)
     }
 }

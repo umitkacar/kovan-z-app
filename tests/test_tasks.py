@@ -7,6 +7,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 import unittest
 import uuid
 from http.server import ThreadingHTTPServer
@@ -299,6 +300,40 @@ class Given(test_say.Disturbed):
         self.assertEqual(self.new(agent=who), (409, {"version": 2, "error": "agent_ended"}))
         self.assertEqual(self.tmux("list-sessions", "-F", "#{session_name}"), "work", "nobody was started for it")
 
+    def test_only_the_talk_for_which_it_was_written(self):
+        """The same process goes on with another talk, behind /clear. The words of before are no words for it."""
+        who = self.worker(status="busy")
+        id, other = (self.new(agent=who)[1]["task"]["id"] for _ in range(2))
+        self.task(id, "waiting", why="busy")
+        self.change(sessionId=str(uuid.uuid4()))
+        self.assertEqual((self.task(id, "unknown")["why"], self.task(other, "unknown")["why"]), ("ended", "ended"))
+        self.change(status="idle")
+        self.task(self.new("Another one.", agent=who)[1]["task"]["id"], "working")
+        self.assertEqual(self.log(), self.TYPED.replace(b"Run the tests.", b"Another one."))
+
+    def test_a_talk_that_ends_in_the_last_moment(self):
+        """After the first look, before the first key."""
+        self.tasks.close()
+        id = self.new(agent=self.worker())[1]["task"]["id"]
+        before, after = json.loads(self.note.read_text())["sessionId"], str(uuid.uuid4())
+        real, looks = tasks.in_talk, []
+        self.addCleanup(setattr, tasks, "in_talk", real)
+        tasks.in_talk = lambda process: looks.append(process) or (before if len(looks) == 1 else after)
+        last = tasks.Tasks(self.tmp / "phones", self.store.clock, self.kovan, self.store, say.Turns(), self.tasks.files)
+        last.look()
+        self.assertEqual((len(looks), self.log(), last.listed(None)[0]["state"]), (2, b"", "waiting"))
+        last.look()
+        self.assertEqual((self.log(), [(t["state"], t["why"]) for t in last.listed(None) if t["id"] == id]), (b"", [("unknown", "ended")]))
+
+    def test_a_task_of_an_older_host_goes_as_before(self):
+        who = self.worker(status="busy")
+        id = self.new(agent=who)[1]["task"]["id"]
+        self.task(id, "waiting", why="busy")
+        with self.tasks.book.open() as data:
+            del data["tasks"][0]["session"]
+        self.change(sessionId=str(uuid.uuid4()), status="idle")
+        self.task(id, "working")
+
     def test_she_ends_in_the_middle(self):
         id = self.new(agent=self.worker())[1]["task"]["id"]
         self.task(id, "working")
@@ -366,6 +401,55 @@ class Given(test_say.Disturbed):
         task = self.task(id, "working", wait=12)
         self.assertEqual((task["agent"]["name"], self.sessions()), ("kovan-garden", [f"kovan-garden {self.garden}"]))
         self.assertEqual((self.garden / "log").read_bytes(), self.TYPED)
+
+    def test_a_new_one_has_the_name_of_her_folder(self):
+        """A phone shows the name of her window. Without one a terminal gives it the name of her program's file, "2.1.358"."""
+        self.pane("other", "exec cat")
+        garden, self.garden = self.garden, self.tmp.resolve() / unicodedata.normalize("NFD", "Çiçek #{pid} bahçesi, günlük işler ve ağaçlar")
+        self.garden.mkdir()
+        self.known()
+        self.known(garden)
+        self.starter(status="busy")
+        for text, folder in (("One.", garden), ("Two.", garden), ("Three.", self.garden)):
+            self.task(self.new(text, project=tasks.project_id(str(folder)))[1]["task"]["id"], "waiting", why="starting", wait=12)
+        end, seen = time.monotonic() + 8, {}
+        while len(seen) < 3 and time.monotonic() < end:
+            time.sleep(0.2)
+            sessions = self.phone.ask("GET", "/v2/agents")[1]["data"]["sessions"]
+            seen = {s["session"]: s["panes"][0]["window"] for s in sessions if s["session"].startswith("kovan-")}
+        self.assertEqual(sorted(seen.values()), ["0 garden", "0 garden-2", "0 Çiçek {pid} bahçesi, günlük iş"], seen)
+        self.assertEqual((seen["kovan-garden"], seen["kovan-garden-2"]), ("0 garden", "0 garden-2"))
+        self.assertIn(self.tmux("display-message", "-p", "-t", "=other:", "#{automatic-rename}"), "1", "the window of a person stays as it is")
+
+    def test_the_name_of_a_folder_runs_nothing(self):
+        """A folder can come from somebody else. The terminal takes "#(...)" for a command, "#{...}" for a value and "#[...]" for a colour."""
+        self.pane("other", "exec cat")
+        self.starter(status="busy")
+        root, folders = self.tmp.resolve(), ("g #(touch ran) #{pid} ## #", "a#[b", "#[fg=red]x", "50%H %Y", "x#,y")
+        for name in folders:
+            (root / name).mkdir()
+            self.known(root / name)
+        screen = tasks.Screen(self.kovan.program, self.kovan.route())
+        for name in folders:
+            pane = self.tasks._launch(str(root / name))
+            time.sleep(0.6)
+            self.assertEqual(screen._run("display-message", "-p", "-t", pane, "#{pane_current_path}").rstrip("\n"), str(root / name))
+        time.sleep(1)
+        self.assertEqual([str(p) for p in (root, *(root / n for n in folders), Path.home(), Path.cwd()) if (p / "ran").exists()], [])
+
+    def test_a_folder_that_is_gone_or_closed(self):
+        """Nobody is started elsewhere, least of all in the home with everything before her."""
+        self.pane("other", "exec cat")
+        self.starter(status="busy")
+        with self.assertRaises(tasks.PaneGone):
+            self.tasks._launch(str(self.garden / "gone"))
+        self.known()
+        self.assertTrue(tasks.is_project(str(self.garden)))
+        os.chmod(self.garden, 0o600)
+        self.addCleanup(os.chmod, self.garden, 0o700)
+        if os.geteuid():
+            self.assertFalse(tasks.is_project(str(self.garden)))
+        self.assertEqual(self.tmux("list-sessions", "-F", "#{session_name}").split("\n"), ["other"])
 
     def test_a_new_one_that_asks_for_trust_waits_for_a_person(self):
         self.pane("other", "exec cat")
@@ -556,7 +640,10 @@ class Given(test_say.Disturbed):
 
 @unittest.skipUnless(test_say.CLAUDE, "NOT RUN: no Claude Code here (CLAUDE_BIN)")
 class WithClaudeCode(test_say.ClaudeCode):
-    test_a_talk_with_her = test_she_stops_and_goes_on_with_the_next_message = test_no_from_the_phone_and_no_at_the_desk = None
+    for name in dir(test_say.ClaudeCode):
+        if name.startswith("test_"):
+            locals()[name] = None
+    del name
 
     def test_a_whole_task(self):
         for name, value in (("TEMPORARY", ()), ("PACE_S", 0.3), ("KNOWN_S", 0)):
@@ -589,6 +676,19 @@ class WithClaudeCode(test_say.ClaudeCode):
         comes(third, "done")
         items = [i for i in talk.page(*talk.record(self.who("work")[1]))["items"] if i["who"] == "me"]
         self.assertEqual([i["text"] for i in items], ["Say hello.", "Say it again.", "please ring"])
+        self.tmux("send-keys", "-t", "work", "-l", "/compact")   # the talk goes on, only shorter
+        time.sleep(0.5)
+        fourth = new("Go on.")
+        time.sleep(1)
+        self.tmux("send-keys", "-t", "work", "Enter")
+        comes(fourth, "done", 40)
+        self.tmux("send-keys", "-t", "work", "-l", "/clear")
+        time.sleep(0.5)
+        fifth = new("Do not come into the next talk.")
+        time.sleep(1)
+        self.tmux("send-keys", "-t", "work", "Enter")
+        self.assertEqual(comes(fifth, "unknown")["why"], "ended")
+        self.assertNotIn("next talk", "".join(f.read_text() for f in (self.tmp / ".claude" / "projects").glob("*/*.jsonl")))
 
     def test_she_is_started_for_a_task(self):
         """In a folder that she knows, and in one that nobody has opened: there she asks, and nobody answers for a person."""

@@ -128,6 +128,7 @@ struct ComputersPage: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var others: OtherComputers
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var leaving: Pairing?
     @State private var renaming: Pairing?
     @State private var name = ""
@@ -226,20 +227,35 @@ struct ComputersPage: View {
             model.open(one.computer)
             dismiss()
         } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "desktopcomputer").font(.body).foregroundStyle(Theme.color(isOpen ? .honey : .gray)).dynamicTypeSize(...DynamicTypeSize.xxxLarge).frame(width: 28)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: title(one)).font(.system(.body, design: .rounded).weight(.semibold)).foregroundStyle(Theme.textPrimary)
-                    state(one, isOpen: isOpen)
-                    // Two of the same name have it in the name already.
-                    if !title(one).contains(one.address) { Text(verbatim: one.address).font(.caption).foregroundStyle(Theme.textSecondary) }
+            // Side by side, the largest letters broke a word in the middle on the smallest phone.
+            Group {
+                if textSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack { sign(isOpen); Spacer(); if isOpen { mark } }
+                        words(one, isOpen: isOpen)
+                    }
+                } else {
+                    HStack(spacing: 12) { sign(isOpen); words(one, isOpen: isOpen); Spacer(); if isOpen { mark } }
                 }
-                Spacer()
-                if isOpen { Image(systemName: "checkmark").foregroundStyle(Theme.color(.honey)).fontWeight(.bold) }
             }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOpen ? .isSelected : [])
     }
+
+    private func sign(_ isOpen: Bool) -> some View {
+        Image(systemName: "desktopcomputer").font(.body).foregroundStyle(Theme.color(isOpen ? .honey : .gray)).dynamicTypeSize(...DynamicTypeSize.xxxLarge).frame(width: 28)
+    }
+
+    private func words(_ one: Pairing, isOpen: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: title(one)).font(.system(.body, design: .rounded).weight(.semibold)).foregroundStyle(Theme.textPrimary)
+            state(one, isOpen: isOpen)
+            // Two of the same name have it in the name already.
+            if !title(one).contains(one.address) { Text(verbatim: one.address).font(.caption).foregroundStyle(Theme.textSecondary) }
+        }
+    }
+
+    private var mark: some View { Image(systemName: "checkmark").foregroundStyle(Theme.color(.honey)).fontWeight(.bold) }
 }

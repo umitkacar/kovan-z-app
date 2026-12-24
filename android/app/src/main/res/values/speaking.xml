@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="speak_a_message">Speak a message</string>
+    <string name="stop_listening">Stop listening</string>
+    <string name="listening">Listening…</string>
+    <string name="speaking_not_possible_now">Speaking is not possible now</string>
+    <string name="microphone_not_allowed">The microphone is not allowed. You can allow it in the settings of the phone.</string>
+    <string name="phone_does_not_know_the_language">This phone cannot turn this language into text by itself, so it does not listen.</string>
+    <string name="microphone_not_opened">The microphone could not be opened. Another app may be using it.</string>
+    <string name="open_the_settings">Open the settings</string>
+    <string name="only_the_one_called_on_device">The app asks only the recognizer that Android calls on-device.</string>
+    <string name="the_words_wait_in_the_field">Your words go into the field, and nothing is sent until you send it.</string>
+    <string name="only_then_the_phone_can_say">Whether this phone can turn your language into text by itself, it says only after your yes. If it cannot, it does not listen.</string>
+    <string name="cannot_listen_now">The phone cannot turn speech into text right now. Try again later.</string>
+    <string name="go_on">Continue</string>
+    <string name="how_do_i_speak">Can I speak instead of typing?</string>
+    <string name="tap_the_microphone">Tap the microphone beside the field and speak. It goes off when you tap again, after eight seconds without a word, and when you leave the page or the app.</string>
+    <string name="where_no_microphone_stands">No microphone beside the field? Then this phone has no such recognizer for the language of the app, or its Android is older than 13. The app does not listen there.</string>
+</resources>

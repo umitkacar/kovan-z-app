@@ -49,6 +49,7 @@ import io.github.umitkacar.kovanz.LocalIsBesideTheHive
 import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.Under
+import io.github.umitkacar.kovanz.contract.GivenFile
 import io.github.umitkacar.kovanz.contract.Pane
 import io.github.umitkacar.kovanz.hive.PaneLook
 import io.github.umitkacar.kovanz.hive.look
@@ -61,11 +62,11 @@ import io.github.umitkacar.kovanz.terminal.Ink
 fun AgentPage(name: String, /** Null: she is not there now. Her name and what was read stay. */ pane: Pane?, reading: TalkReading, asked: (@Composable () -> Unit)? = null,
     /** What stands in the place of the field while she asks. */ @StringRes whileAsked: Int = R.string.answer_the_question_first,
     /** Says that the computer is silent. See [IfNoTalkSaysIt]. */ silent: (@Composable () -> Unit)? = null,
-    seen: (String) -> Unit, older: () -> Unit, close: () -> Unit) {
+    /** The files that she gave. */ given: List<GivenFile> = emptyList(), givenCard: @Composable (GivenFile) -> Unit = {}, seen: (String) -> Unit, older: () -> Unit, close: () -> Unit) {
     val asks = pane?.state == Pane.State.BLOCKED || pane?.reach?.asks == true
     AgentFrame(name, pane, close) {
         IfNoTalkSaysIt(reading, silent)
-        TalkView(reading, reading.activity(pane?.state == Pane.State.WORKING, asks), Modifier.weight(1f), asked, seen = seen, older = older)
+        TalkView(reading, reading.activity(pane?.state == Pane.State.WORKING, asks), Modifier.weight(1f), asked, given = given, givenCard = givenCard, seen = seen, older = older)
         // A message now would answer her question, so nothing can be written.
         if (asks) Closed(whileAsked, R.drawable.ic_hand)
     }

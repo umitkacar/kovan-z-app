@@ -59,11 +59,11 @@ private fun Context.codeWords(language: SpokenText.Language): String =
 
 /** Under her newest words. [item]: their place in the talk. */
 @Composable
-fun ReadAloudButton(voice: TalkVoice, item: String, text: String, asks: Boolean, modifier: Modifier = Modifier) {
+fun ReadAloudButton(voice: TalkVoice, item: String, text: String, asks: Boolean, modifier: Modifier = Modifier, /** Whoever speaks stops: she would hear herself. */ begins: () -> Unit = {}) {
     val language = if (stringResource(R.string.language) == "tr") SpokenText.Language.TURKISH else SpokenText.Language.ENGLISH
     val isReading = voice.reading == item
     Column(modifier) {
-        Press(if (isReading) R.drawable.ic_stop else R.drawable.ic_sound, if (isReading) R.string.stop_reading else R.string.read_aloud) { voice.press(item, text, language, mayRead = !asks) }
+        Press(if (isReading) R.drawable.ic_stop else R.drawable.ic_sound, if (isReading) R.string.stop_reading else R.string.read_aloud) { begins(); voice.press(item, text, language, mayRead = !asks) }
         val why = if (voice.isWithoutVoice == item) R.string.no_voice_without_the_net else if (voice.isRefused == item) R.string.cannot_read_now else null
         if (why != null) Text(stringResource(why), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, LocalPalette.current.textSecondary, fontSize = 13.sp)
     }

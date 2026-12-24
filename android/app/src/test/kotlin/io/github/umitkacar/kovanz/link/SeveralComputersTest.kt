@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -20,18 +21,29 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import io.github.umitkacar.kovanz.MainActivity
 import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.alerts.Listening
 import io.github.umitkacar.kovanz.contract.AgentId
+import io.github.umitkacar.kovanz.contract.FileKind
+import io.github.umitkacar.kovanz.contract.GivenFile
 import io.github.umitkacar.kovanz.contract.Keys
 import io.github.umitkacar.kovanz.contract.NoSignature
-import io.github.umitkacar.kovanz.contract.PhoneKey
 import io.github.umitkacar.kovanz.contract.Phone
+import io.github.umitkacar.kovanz.contract.PhoneKey
+import io.github.umitkacar.kovanz.contract.PhoneKeys
 import io.github.umitkacar.kovanz.contract.Refusal
 import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.hive.HiveReading
 import io.github.umitkacar.kovanz.joy.Joy
 import io.github.umitkacar.kovanz.joy.OpeningRun
+import io.github.umitkacar.kovanz.joy.Owner
+import io.github.umitkacar.kovanz.joy.PhoneOwner
 import io.github.umitkacar.kovanz.settings.SettingsStore
+import io.github.umitkacar.kovanz.talk.FileBasket.Attachment
+import io.github.umitkacar.kovanz.talk.GivenFolder
+import io.github.umitkacar.kovanz.talk.Picked
 import io.github.umitkacar.kovanz.talk.TalkMemory
+import io.github.umitkacar.kovanz.tasks.TaskRoom
+import java.io.File
 import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
@@ -41,6 +53,7 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -83,7 +96,7 @@ class SeveralComputersTest {
     private val calls = CopyOnWriteArrayList<Pair<String, String>>()
     init { Joy.opening = { OpeningRun.Kind.NONE }; SettingsStore(app).wasOffered = true }
     private var shown: ActivityScenario<MainActivity>? = null
-    @After fun close() { shown?.close(); MainActivity.models = null }
+    @After fun close() { shown?.close(); MainActivity.models = null; MainActivity.owner = ::PhoneOwner }
 
     private val TestHost.id get() = fingerprint.lowercase()
     private fun model(): AppModel { var model: AppModel? = null; shown!!.onActivity { model = ViewModelProvider(it)[AppModel::class.java] }; return model!! }
@@ -153,6 +166,51 @@ class SeveralComputersTest {
         assertTrue("alone again", screen.onAllNodesWithTag("computer").fetchSemanticsNodes().isEmpty())
     }
 
+    /** What was handed to another app lies in our own folder for an hour at most, and never longer than its computer is the open one. */
+    @Test fun aSharedFileGoesWithItsComputerAndWithTheTime() {
+        val left = File(app.cacheDir, "given/a/left.pdf").apply { parentFile!!.mkdirs(); writeText("x") }
+        pair(first, null)
+        assertFalse("what a sudden end has left", left.exists())
+        fun shares() = GivenFolder(app).keep(GivenFile("0", "x.txt", FileKind.TEXT, 1, "", 0), byteArrayOf(120))!!
+        fun comesBack() { shown!!.moveToState(Lifecycle.State.CREATED); shown!!.moveToState(Lifecycle.State.RESUMED) }
+        val now = shares()
+        comesBack()
+        repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10)); Thread.sleep(5) }
+        assertTrue("another app may still read it", now.exists())
+        assertTrue(now.setLastModified(System.currentTimeMillis() - 3_700_000))
+        comesBack()
+        waitsUntil { !now.exists() }
+        val ofTheFirst = shares()
+        pair(second, SAME_NAME)
+        assertFalse("another computer is open", ofTheFirst.exists())
+        val ofTheSecond = shares()
+        shown!!.onActivity { model().unpair() }
+        waitsUntil { isOpen(first) }
+        assertFalse("its computer was taken off", ofTheSecond.exists())
+    }
+
+    /** Unpairing asks no computer, and a new pairing is a new entry there: the half on this phone goes with both. */
+    @Test fun theKeyThatListensGoesWithItsPairing() {
+        val ears = SoftKeys()
+        Listening.makeKeys = { ears }
+        try {
+            pair(first, null)
+            fun switches() { shown!!.onActivity { model().alerts!!.turn(true) }; waitsUntil { model().alerts!!.run { isOn && !isBusy } } }
+            switches()
+            assertEquals(1, ears.pairs.size)
+            assertTrue(first.ask("devices").getJSONArray("devices").getJSONObject(0).has("listens"))
+            pair(first, KNOWN)
+            waitsUntil { ears.pairs.isEmpty() }
+            waitsUntil { !model().alerts!!.isOn }
+            switches()
+            val before = calls.size
+            shown!!.onActivity { model().unpair() }
+            waitsUntil { model().computer == null }
+            waitsUntil { ears.pairs.isEmpty() }
+            assertTrue("no computer was asked", calls.drop(before).none { "listen" in it.second })
+        } finally { Listening.makeKeys = { PhoneKeys.listening() } }
+    }
+
     /** The one whose key is gone is named. The other one opens and is not touched. */
     @Test fun aLostKeyTakesOneComputerAlone() {
         pair(first, null)
@@ -191,6 +249,25 @@ class SeveralComputersTest {
         waitsUntil { model().others.glances[first.id] == Glance.Unclear }
         assertEquals(2, Computers(app).all().size)
         assertFalse(model().failure != null)
+    }
+
+    /** Two real computers with an agent in one project, whose address each writes in its own way. The phone is the one place that sees both. */
+    @Test fun theSameProjectOnBothIsSaidOnHerPage() {
+        for ((host, address) in listOf(first to "git@example.org:Bees/Garden.git", second to "https://example.org/bees/garden")) { host.ask("agent"); host.ask("works $address") }
+        pair(first, null)
+        pair(second, SAME_NAME)
+        waitsUntil { screen.onAllNodesWithTag("cell").fetchSemanticsNodes().size == 1 }
+        screen.onNodeWithTag("cell").performScrollTo().performClick()
+        // Each computer looks beside its readings, so its word comes with a later one. The phone would ask the other one again only in half a minute.
+        val model = model()
+        val looks = MainScope()
+        looks.launch { while (true) { model.lookAtOthers(); delay(500) } }
+        val words = "The same project and the same branch are open on ${name(first)}. Both have changes that are not committed."
+        waitsUntil { has(words) }
+        looks.cancel()
+        shown!!.onActivity { model.unpair(model.paired.single { it.id == first.id }) }
+        waitsUntil { !has(words) && isOpen(second) }
+        assertEquals("the page itself stays", 1, screen.onAllNodesWithTag("title").fetchSemanticsNodes().size)
     }
 
     @Test fun aKnownOneIsPairedAnewInItsPlace() {
@@ -251,9 +328,34 @@ class SeveralComputersTest {
         waitsUntil { after.isCompleted }
         repeat(100) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100)); Thread.sleep(5) }
         assertEquals("nothing of it goes to the one that is open now", emptySet<String>(), to(second))
-        assertFalse("and what still runs for her ends", room.scope.isActive)
+        assertEquals("and what still runs for her or for a task ends", false to false, room.scope.isActive to tasks.scope!!.isActive)
         assertTrue("her page is another one there", model().room(her) !== room && model().tasks !== tasks && model().beginning !== beginning)
         scope.cancel()
+    }
+
+    /** What was chosen for a task goes only past the open door of the app, and is at the computer that was open then. */
+    @Test fun filesForATaskWaitForTheDoorAndBelongToTheirComputer() {
+        MainActivity.owner = { object : Owner { override val asksOnAPageOfItsOwn = false; override fun ask(answer: (Boolean) -> Unit) = Unit } }
+        pair(second, null)
+        pair(first, SAME_NAME)
+        val tasks = model().tasks!!
+        val file = Picked("notes.txt")
+        shown!!.onActivity { model().gate.leave(isNeeded = true); tasks.isShown = true }
+        val way = tasks.scope!!.launch { while (!tasks.askForFiles()) delay(100); tasks.bring(listOf(file)) }
+        waitsUntil { tasks.files.isNotEmpty() }
+        aWhile()
+        assertEquals("the computer has said what it takes, and nothing is read behind the door", true to 0, tasks.takesFiles to file.reads)
+        shown!!.onActivity { model().gate.remove() }
+        waitsUntil { way.isCompleted }
+        fun at(room: TaskRoom) = room.files.map { it.name to it.state }
+        assertEquals(listOf("notes.txt" to Attachment.State.There), at(tasks))
+        val kept = tasks.kept
+        for ((host, there) in listOf(second to emptyList(), first to at(tasks))) {
+            shown!!.onActivity { model().goTo(host.id) }
+            waitsUntil { isOpen(host) }
+            shown!!.onActivity { model().tasks!!.bringBack(kept) }
+            assertEquals(there, at(model().tasks!!))
+        }
     }
 
     /** The page of the pairing was opened from the list. When the new one is there it has done its work. */

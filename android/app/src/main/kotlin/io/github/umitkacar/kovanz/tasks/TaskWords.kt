@@ -7,6 +7,8 @@ import androidx.annotation.StringRes
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.Worker
 import io.github.umitkacar.kovanz.contract.Pane
+import io.github.umitkacar.kovanz.contract.Project
+import io.github.umitkacar.kovanz.contract.ProjectWord
 import io.github.umitkacar.kovanz.contract.Session
 import io.github.umitkacar.kovanz.contract.Task
 import io.github.umitkacar.kovanz.hive.PaneLook
@@ -43,6 +45,7 @@ internal val Task.reason: Int? @StringRes get() = when (why) {
     Task.Why.LATE -> R.string.it_waited_for_a_day_so
     Task.Why.UNCERTAIN -> R.string.nobody_knows_whether_she_got_it
     Task.Why.REFUSED -> R.string.the_computer_did_not_allow_it
+    Task.Why.NO_FILE -> R.string.a_file_of_this_task_is
     Task.Why.OTHER -> R.string.look_at_the_computer_this_phone
     null -> null
 }
@@ -64,6 +67,7 @@ internal val Task.worker: Worker get() = Worker.of(agent?.name ?: id.uppercase(L
     TaskRoom.Giving.Unsure -> R.string.the_computer_did_not_answer_sending
     is TaskRoom.Giving.Failed -> when (why) {
         GiveResult.NoProject -> R.string.this_folder_is_not_there_any
+        GiveResult.NoFile -> R.string.nothing_was_started_a_file_is
         GiveResult.BadText -> R.string.the_computer_cannot_take_this_text
         GiveResult.TooMany -> R.string.too_many_tasks_are_open_take
         GiveResult.NoClaude -> R.string.no_claude_code_there
@@ -82,6 +86,12 @@ internal fun duration(ms: Long, locale: Locale): String {
         else -> seconds / 86_400 to MeasureUnit.DAY
     }
     return MeasureFormat.getInstance(locale, MeasureFormat.FormatWidth.SHORT).format(Measure(number, unit))
+}
+
+/** In which project somebody works there now. The computer says it for the folder of an agent; a project without anybody in it has no word. */
+internal fun List<Session>.wordOf(project: Project): ProjectWord? {
+    val place = project.place ?: return null
+    return firstNotNullOfOrNull { session -> session.panes.firstNotNullOfOrNull { pane -> pane.reach?.takeIf { it.folder == place }?.project } }
 }
 
 /** Where she sits now, while the same program still runs in her pane. */

@@ -139,6 +139,75 @@ def failed(path: Path) -> tuple[str, int] | None:
 
 
 TAIL_MAX = 262_144   # of a record, for the last word in it
+# The Claude Code with which her key for "send now" was tried: at rest, at work, and in each of her questions, where it must do nothing.
+SENDS = {"2.1.346", "2.1.353", "2.1.354", "2.1.356", "2.1.358"}
+
+
+def sends(process: str, home: Path | None = None) -> bool:
+    """Whether ctrl+x ctrl+s sends what stands in her field. Not for certain in a version that nobody has tried, or when the owner has
+    keys of his own for it."""
+    return note(process, home).get("version") in SENDS and not own_keys(home)
+
+
+def own_keys(home: Path | None = None) -> bool:
+    """Whether the owner has, or may have, keys of his own for what we press."""
+    try:
+        own = ((home or Path.home()) / ".claude" / "keybindings.json").read_text().lower()
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError):
+        return True
+    return any(word in own for word in ("ctrl+x", "ctrl+s", "ctrl-x", "ctrl-s", "control+x", "control+s", "sendnow"))
+
+
+def queue(path: Path | None) -> list[dict] | None:
+    """Every change of what was written to her while she works, the oldest first, as far as the end of her record has them. None: it cannot be
+    read."""
+    if path is None:
+        return []
+    with open(path, "rb") as file:
+        size = file.seek(0, os.SEEK_END)
+        file.seek(max(0, size - TAIL_MAX))
+        end = file.read(TAIL_MAX)
+    found = []
+    for line in end.split(b"\n"):
+        if b'"queue-operation"' in line:
+            try:
+                row = json.loads(line)
+            except ValueError:   # cut at the front, or she is writing it
+                return None
+            if isinstance(row, dict) and row.get("type") == "queue-operation":
+                found.append(row)
+    return found
+
+
+def queued(path: Path | None) -> list[str] | None:
+    """What was written to her and what she has not read yet. None: nobody knows."""
+    changes, waits = queue(path), []
+    if changes is None:
+        return None
+    for row in changes:
+        what, text = row.get("operation"), str(row.get("content", ""))
+        if what == "enqueue":
+            waits.append(text)
+        elif what == "dequeue":
+            del waits[:1]
+        elif what in ("remove", "popAll"):
+            if text in waits:
+                waits.remove(text)
+        else:   # a word of tomorrow
+            return None
+    return waits
+
+
+def given(path: Path | None, text: str, since_ms: int) -> bool:
+    """Whether this very text has come into her queue since then, and not one that has it as a part: a notice of hers has many short words
+    in it. Claude Code sets marks around a long one."""
+    words = "".join(text.split())
+    return any(row.get("operation") == "enqueue" and when(row) >= since_ms and words == "".join(PASTED.sub("", str(row.get("content", ""))).split())
+               for row in queue(path) or [])
+
+
 HEAD_MAX = 65_536   # of the first line, when it is longer
 
 

@@ -93,6 +93,7 @@ struct BoardView: View {
         }
         .hiveGround()
         .navigationTitle(String(localized: "The agents' board"))
+        .modifier(WholeTitle())
         .refreshable { await room.refresh() }
         .task(id: phase) {
             while phase == .active, !Task.isCancelled {

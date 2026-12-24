@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="speak_a_message">Mesajı söyleyin</string>
+    <string name="stop_listening">Dinlemeyi bitir</string>
+    <string name="listening">Dinliyor…</string>
+    <string name="speaking_not_possible_now">Şu anda sesle yazılamıyor</string>
+    <string name="microphone_not_allowed">Mikrofona izin verilmedi. Telefonun ayarlarından izin verebilirsiniz.</string>
+    <string name="phone_does_not_know_the_language">Bu telefon bu dili kendi başına yazıya çeviremiyor; bu yüzden dinlemiyor.</string>
+    <string name="microphone_not_opened">Mikrofon açılamadı. Başka bir uygulama kullanıyor olabilir.</string>
+    <string name="open_the_settings">Ayarları aç</string>
+    <string name="only_the_one_called_on_device">Uygulama yalnızca Android’in “cihaz üzerinde” dediği tanıyıcıya sorar.</string>
+    <string name="the_words_wait_in_the_field">Sözleriniz yazı alanına gelir; siz göndermeden hiçbir şey gönderilmez.</string>
+    <string name="only_then_the_phone_can_say">Bu telefon, dilinizi kendi başına yazıya çevirip çeviremediğini ancak izin verdikten sonra söyler. Çeviremiyorsa dinlemez.</string>
+    <string name="cannot_listen_now">Telefon şu anda konuşmayı yazıya çeviremiyor. Daha sonra yeniden deneyin.</string>
+    <string name="go_on">Devam</string>
+    <string name="how_do_i_speak">Yazmak yerine konuşabilir miyim?</string>
+    <string name="tap_the_microphone">Yazı alanının yanındaki mikrofona dokunup konuşun. Yeniden dokununca, sekiz saniye söz gelmeyince ve sayfadan ya da uygulamadan çıkınca kapanır.</string>
+    <string name="where_no_microphone_stands">Yazı alanının yanında mikrofon yok mu? O zaman bu telefonda uygulamanın dili için böyle bir tanıyıcı yoktur ya da Android sürümü 13’ten eskidir. Uygulama orada dinlemez.</string>
+</resources>

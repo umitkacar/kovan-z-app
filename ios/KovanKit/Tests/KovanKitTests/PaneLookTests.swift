@@ -26,6 +26,27 @@ final class PaneLookTests: XCTestCase {
         }
     }
 
+    /// Her turn has ended and a program that she started runs on. She rests, takes a text, and says what runs.
+    func testAProgramBehindHerIsNoWork() throws {
+        func pane(_ state: String, _ mode: String?) throws -> Pane {
+            let row = ["id": "%1", "state": state, "agent": "claude"].merging(mode.map { ["work_mode": $0] } ?? [:]) { $1 }
+            return try JSONDecoder().decode(Pane.self, from: JSONSerialization.data(withJSONObject: row))
+        }
+        let behind = try pane("working", "background")
+        XCTAssertEqual([behind.state], [.idle])
+        XCTAssertEqual([behind.look.word], ["background"])
+        XCTAssertEqual(behind.look.bee, .resting)
+        // Her own note says nothing of it here: whoever closes her is told all the same that the program ends with her.
+        XCTAssertNil(behind.reach)
+        XCTAssertEqual([behind.leavesAProgram, try pane("idle", nil).leavesAProgram, try pane("working", nil).leavesAProgram], [true, false, false])
+        // Helpers of her own work for her: that is her work. And no other state is changed by the word.
+        for (state, mode) in [("working", nil), ("working", "waiting"), ("working", "of a later KOVAN"), ("blocked", "background"), ("done", "background")] {
+            let other = try pane(state, mode)
+            XCTAssertEqual(other.state.rawValue, state)
+            XCTAssertNotEqual(other.look.word, "background", state)
+        }
+    }
+
     private func labels(_ panes: [(id: String, name: String, window: String)]) throws -> [String: String] {
         let rows = panes.map { ["id": $0.id, "name": $0.name, "window": $0.window] }
         let data = try JSONSerialization.data(withJSONObject: ["session": "work", "panes": rows])

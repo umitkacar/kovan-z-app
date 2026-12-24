@@ -173,7 +173,7 @@ private val WIDEST = 720.dp
 
 /** The clock and the battery of the phone stand on the dark bar. The page before gets its own back. */
 @Composable
-private fun LightSigns() {
+internal fun LightSigns() {
     val window = LocalActivity.current?.window ?: return
     DisposableEffect(window) {
         val signs = WindowCompat.getInsetsController(window, window.decorView)

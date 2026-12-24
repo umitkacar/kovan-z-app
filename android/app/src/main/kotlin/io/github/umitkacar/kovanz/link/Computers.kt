@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import io.github.umitkacar.kovanz.contract.TalkText
+import io.github.umitkacar.kovanz.happened.SeenMark
 import io.github.umitkacar.kovanz.link.Offer.Companion.atMost
 import io.github.umitkacar.kovanz.talk.TalkMemory
 import java.io.File
@@ -93,7 +94,7 @@ class Computers(private val folder: File, private val kept: SharedPreferences) :
         if (all().any { it.id == id } || try { store(id).readNow(); false } catch (_: IOException) { true }) return true
         // Nor does what was read of it once answer for a new pairing with it.
         lastRead -= id
-        kept.edit { remove(nameKey(id)); for (one in Folder.entries) remove(one.key(id)) }
+        kept.edit { if (kept.getString(OPEN, null) == id) remove(OPEN); remove(nameKey(id)); remove(markKey(id)); for (one in Folder.entries) remove(one.key(id)) }
         return memory(id).clear() && (!home(id).exists() || home(id).deleteRecursively())
     }
 
@@ -133,6 +134,13 @@ class Computers(private val folder: File, private val kept: SharedPreferences) :
     enum class Folder(private val word: String) { TASK("project"), AGENT("agent"); fun key(id: String) = "$word.$id" }
     fun last(which: Folder, id: String): String? = kept.getString(which.key(id), null)
     fun last(which: Folder, id: String, project: String?) = kept.edit { putString(which.key(id), project) }
+
+    // ---- what happened there
+
+    /** How far the person has seen it. */
+    fun mark(id: String): SeenMark? = kept.getString(markKey(id), null)?.let(SeenMark::read)
+    /** A page that closes because its computer was taken off leaves nothing behind. */
+    @Synchronized fun mark(id: String, mark: SeenMark) { if (store(id).isThere || old.isThere) kept.edit { putString(markKey(id), mark.written) } }
 
     // ---- from the time of one computer
 
@@ -176,6 +184,7 @@ class Computers(private val folder: File, private val kept: SharedPreferences) :
         const val MOST = 8
         private const val OPEN = "open"
         private fun nameKey(id: String) = "name.$id"
+        private fun markKey(id: String) = "seen.$id"
 
         /** [names]: what the computers of [all] are called here. Both the name that a computer gives itself and that of the person can be borrowed by a stranger. */
         fun arrival(offer: Offer, all: List<PairedComputer>, names: Map<String, String>): Arrival {

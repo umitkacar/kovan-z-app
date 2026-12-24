@@ -56,6 +56,8 @@ public struct AgentReach: Equatable, Sendable, Decodable {
     public let closes: Bool
     /// A program that she started runs behind her, also while she seems to rest. It ends with her.
     public let background: Bool
+    /// She works, and the computer can hand her a message in the middle of it. Only a true says so.
+    public let takesNow: Bool
     /// Where she works, as a person writes it: "~/work/garden".
     public let folder: String?
     /// Nil: nobody can tell in which project she works, or the computer is older.
@@ -70,7 +72,8 @@ public struct AgentReach: Equatable, Sendable, Decodable {
 
     public init(agent: AgentID, talk: Bool, refusal: Refusal? = nil, asks: Bool = false, question: Question? = nil, screen: [String] = [],
                 turn: String? = nil, moment: String? = nil, closes: Bool = false, background: Bool = false, folder: String? = nil,
-                project: ProjectWord? = nil, doneMS: Int64? = nil) {
+                project: ProjectWord? = nil, doneMS: Int64? = nil, takesNow: Bool = false) {
+        self.takesNow = takesNow
         self.agent = agent
         self.talk = talk
         self.refusal = refusal
@@ -87,7 +90,7 @@ public struct AgentReach: Equatable, Sendable, Decodable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case pin, process, talk, refusal, question, screen, turn, closes, background, moment, folder, project
+        case pin, process, talk, refusal, question, screen, turn, closes, background, moment, folder, project, now
         case doneMS = "done_ms"
     }
 
@@ -107,6 +110,7 @@ public struct AgentReach: Equatable, Sendable, Decodable {
         moment = ((try? c.decodeIfPresent(String.self, forKey: .moment)) ?? nil).flatMap { $0.isEmpty ? nil : $0 }
         closes = (try? c.decodeIfPresent(Bool.self, forKey: .closes)) == true && moment != nil
         background = (try? c.decodeIfPresent(Bool.self, forKey: .background)) == true
+        takesNow = (try? c.decodeIfPresent(Bool.self, forKey: .now)) == true
         folder = ((try? c.decodeIfPresent(String.self, forKey: .folder)) ?? nil).map(Display.clean).flatMap { $0.isEmpty ? nil : $0 }
         project = (try? c.decodeIfPresent(ProjectWord.self, forKey: .project)) ?? nil
         doneMS = (try? c.decodeIfPresent(Int64.self, forKey: .doneMS)) ?? nil

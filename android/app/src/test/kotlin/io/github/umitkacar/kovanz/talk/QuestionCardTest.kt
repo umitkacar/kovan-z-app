@@ -9,6 +9,7 @@ import android.view.Window
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
@@ -18,9 +19,11 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -28,6 +31,8 @@ import androidx.compose.ui.window.DialogWindowProvider
 import io.github.umitkacar.kovanz.HiveTheme
 import io.github.umitkacar.kovanz.InTheLanguageOfTheTexts
 import io.github.umitkacar.kovanz.contract.AgentId
+import io.github.umitkacar.kovanz.contract.LookAlike
+import io.github.umitkacar.kovanz.contract.LookAlikes
 import io.github.umitkacar.kovanz.contract.Question
 import io.github.umitkacar.kovanz.contract.Question.Choice
 import io.github.umitkacar.kovanz.contract.Question.Role
@@ -58,8 +63,8 @@ class QuestionCardTest {
     private val all = listOf(Choice(1, "Yes", Role.ALLOW), Choice(2, "Always allow in this session", Role.ALWAYS), Choice(3, "No", Role.DENY))
     private val yesAndNo = all - all[1]
 
-    private fun question(hash: String = "a", title: String = "Run this command?", detail: String? = null, command: String? = "swift test", isCut: Boolean = false, isAnswerable: Boolean = true, choices: List<Choice> = all) =
-        Question(hash, title, detail, command, isCut, isAltered = false, isAnswerable, choices)
+    private fun question(hash: String = "a", title: String = "Run this command?", detail: String? = null, command: String? = "swift test", isCut: Boolean = false, isAnswerable: Boolean = true, choices: List<Choice> = all, look: LookAlikes = LookAlikes.NONE) =
+        Question(hash, title, detail, command, isCut, isAltered = false, isAnswerable, choices, look)
 
     private fun draw(first: Question, hasTerminal: Boolean = true, settled: Boolean = true) {
         phone.mainClock.autoAdvance = false
@@ -180,6 +185,43 @@ class QuestionCardTest {
                 assertEquals("$about ${choice.label}", listOf(choice.n to question.hash), asked)
             }
         }
+    }
+
+    private val paypal = LookAlike("\u0440\u0430ypal", "\u0440\u0430", LookAlike.Script.CYRILLIC, "paypal")
+    private fun marked() = phone.onNodeWithTag("command").onChildren().fetchSemanticsNodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+        .flatMap { line -> line.spanStyles.filter { it.item.background != Color.Unspecified && it.item.background != it.item.color }.map { line.text.substring(it.start, it.end) } }
+
+    /** Both spellings look the same on the glass: the word stands out in the command, and its letters are named before her words and before the buttons. */
+    @Test fun aWordThatIsNotWhatItSeemsIsNamedAndNotForbidden() {
+        val word = paypal.written
+        draw(question(detail = "Looks at the page", command = "curl $word.com paypal.com $word.org", choices = yesAndNo, look = LookAlikes(listOf(paypal), false)))
+        val said = "“paypal” is not what it seems. These letters come from another alphabet: \u0440 \u0430"
+        assertEquals(listOf(said), words("alike"))
+        assertEquals("each of them, and not the real one", listOf(word, word), marked())
+        val order = listOf(phone.onNodeWithTag("command"), phone.onNodeWithTag("alike"), phone.onNodeWithText("In her words: Looks at the page"), phone.onNodeWithTag("allow")).map { it.getUnclippedBoundsInRoot().top.value }
+        assertEquals(order.sorted(), order)
+        tap("allow")
+        assertEquals("nobody can say from here what was meant", listOf(1 to "a"), asked)
+    }
+
+    @Test fun signsAreNoLettersAndAWarningThatCannotBeReadIsStillOne() {
+        val slash = LookAlike("github.com\u2215evil.example", "\u2215", LookAlike.Script.OTHER, "github.com/evil.example")
+        draw(question(command = "curl ${slash.written}", look = LookAlikes(listOf(slash, paypal), true)))
+        assertEquals(listOf(listOf("“github.com/evil.example” is not what it seems. These signs only look alike: \u2215",
+            "“paypal” is not what it seems. These letters come from another alphabet: \u0440 \u0430", "A word here reads as something else than it is. Look at it at the computer.").joinToString("|")), words("alike"))
+        assertEquals(listOf(slash.written), marked())
+        // The word can stand in the name of a tool: then there is no command.
+        phone.runOnUiThread { answering.show(question("b", title = "Use this?", command = null, look = LookAlikes(emptyList(), true)), her) }
+        pass(700)
+        assertEquals(listOf("A word here reads as something else than it is. Look at it at the computer."), words("alike"))
+        phone.runOnUiThread { answering.show(question("c", command = "curl paypal.com"), her) }
+        pass(700)
+        assertEquals("nothing to say", 0 to emptyList<String>(), count("alike") to marked())
+    }
+
+    @Test @Config(qualifiers = "tr-rTR-w400dp-h1200dp") fun aWordThatIsNotWhatItSeemsInTurkish() {
+        draw(question(command = "curl ${paypal.written}.com", look = LookAlikes(listOf(paypal), true)))
+        assertEquals(listOf("“paypal” göründüğü gibi değil. Şu harfler başka bir alfabeden: \u0440 \u0430|Buradaki bir sözcük göründüğünden farklı. Ona bilgisayarda bakın."), words("alike"))
     }
 
     @Test fun toWhatCannotBeReadThereIsOnlyANo() {

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Alerts while the app is closed. The first seven are the words of the iPhone app. What stands between two ` is typed at the computer. -->
+<resources>
+    <string name="alerts">Alerts</string>
+    <string name="alert_needs_you">An agent needs you</string>
+    <string name="alerts_not_allowed">Alerts are not allowed for this app. You can allow them in the settings of the phone.</string>
+    <string name="open_phone_settings">Open the settings of the phone</string>
+    <string name="alerts_need_newer_host">The computer needs a newer kovan-app for alerts.</string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="listens_for_agents">Listens whether an agent needs you</string>
+    <string name="listens_and_one_waits">Listens: an agent waits for you</string>
+    <string name="a_computer_out_of_reach">A computer cannot be reached now</string>
+    <string name="not_listening_out_of_reach">Not listening: computer unreachable</string>
+    <string name="tell_me_who_waits">Tell me when an agent needs me</string>
+    <string name="what_alerts_promise">While the notice of this app stands and the phone reaches your computer, you hear that an agent waits.</string>
+    <string name="alerts_name_nobody">The alert names nobody: no agent, no folder and no computer. The app shows who it is.</string>
+    <string name="alerts_without_errors">An agent that has stopped at an error brings no alert. You see it in the app.</string>
+    <string name="alerts_can_be_late">When the phone sleeps deeply, an alert can come late or not at all, and the quiet notice can be late too. After a restart they begin when you have unlocked the phone once.</string>
+    <string name="alerts_and_the_network">Nobody stands in between. Somebody on the same network can see that this phone keeps a line to your computer, and roughly when an answer comes, not what it says.</string>
+    <string name="alerts_and_your_phone">Whoever holds your phone can learn that somebody waits, and nothing that can be used. At the computer you take it away with `kovan-app revoke --listening` and the ID of the phone.</string>
+    <string name="computer_ended_alerts">The computer has ended the alerts for this phone. You can switch them on again.</string>
+    <string name="alerts_not_switched">The computer did not switch the alerts on. Try again.</string>
+    <string name="computer_not_told">This phone no longer listens. The computer could not be told, so its list still says that it does.</string>
+</resources>

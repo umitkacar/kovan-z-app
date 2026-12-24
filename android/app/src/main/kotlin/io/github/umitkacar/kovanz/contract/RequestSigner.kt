@@ -13,6 +13,14 @@ interface PhoneKey {
     fun sign(text: ByteArray): ByteArray
 }
 
+/** What a key is for. It stands in front of everything that the key signs, so neither of the two can stand in for the other. */
+enum class Purpose(internal val word: String) {
+    /** Whatever the person does and reads. It signs only on an unlocked phone. */
+    ACTS("kovan-app-v2"),
+    /** Whether somebody waits, and nothing else ([Call.listens]). It signs on a locked phone too. */
+    LISTENS("kovan-app-listen-1"),
+}
+
 /** The keys of this phone, by name. Each of these throws [NoSignature] when the phone cannot do it. */
 interface Keys {
     fun make(): String
@@ -33,14 +41,16 @@ class RequestSigner(
     private val key: PhoneKey,
     private val now: () -> Long = System::currentTimeMillis,
     private val word: () -> ByteArray = { ByteArray(16).also(SecureRandom()::nextBytes) },
+    private val purpose: Purpose = Purpose.ACTS,
 ) {
     init { check(device, fingerprint) }
 
     /** The headers for this very call. Each call needs its own: the computer takes a random word only once. */
     fun headers(call: Call): Map<String, String> {
+        check(call.listens == (purpose == Purpose.LISTENS)) { "a call of the other key" }
         val time = now().toString()
         val word = base64url(word().also { check(it.size == 16) { "a random word has 16 bytes" } })
-        val signature = key.sign(text(fingerprint, call, time, word).toByteArray())
+        val signature = key.sign(text(fingerprint, call, time, word, purpose).toByteArray())
         return buildMap {
             device?.let { put("Kovan-Device", it) }
             put("Kovan-Time", time)
@@ -60,8 +70,8 @@ class RequestSigner(
         }
 
         /** Eight lines, a line end between two and none at the end. Path and query stand as they go over the wire. */
-        fun text(fingerprint: String, call: Call, time: String, word: String): String =
-            listOf("kovan-app-v2", fingerprint, call.method, call.path, call.query, time, word, sha256(call.body)).joinToString("\n")
+        fun text(fingerprint: String, call: Call, time: String, word: String, purpose: Purpose = Purpose.ACTS): String =
+            listOf(purpose.word, fingerprint, call.method, call.path, call.query, time, word, sha256(call.body)).joinToString("\n")
 
         private fun sha256(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
     }

@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.os.Build
 import android.os.Looper
 import android.os.SystemClock
+import android.speech.RecognitionSupport
 import android.view.MotionEvent
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
@@ -24,6 +25,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
@@ -47,6 +49,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
+import androidx.lifecycle.Lifecycle
 import io.github.umitkacar.kovanz.HiveTheme
 import io.github.umitkacar.kovanz.agents.Beginning
 import io.github.umitkacar.kovanz.agents.NewAgentPage
@@ -57,16 +60,21 @@ import io.github.umitkacar.kovanz.contract.Inbox
 import io.github.umitkacar.kovanz.contract.Pane
 import io.github.umitkacar.kovanz.contract.PhoneWord
 import io.github.umitkacar.kovanz.contract.Project
+import io.github.umitkacar.kovanz.contract.ProjectWord
 import io.github.umitkacar.kovanz.contract.Question
 import io.github.umitkacar.kovanz.contract.Reach
 import io.github.umitkacar.kovanz.contract.Refusal
 import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.contract.Session
 import io.github.umitkacar.kovanz.contract.TerminalWord
+import io.github.umitkacar.kovanz.happened.HappenedPage
+import io.github.umitkacar.kovanz.happened.HappenedRoom
 import io.github.umitkacar.kovanz.isWhole
 import io.github.umitkacar.kovanz.link.ComputerWays
 import io.github.umitkacar.kovanz.link.LineEvent
 import io.github.umitkacar.kovanz.link.LocalComputerName
+import io.github.umitkacar.kovanz.link.LocalSameProject
+import io.github.umitkacar.kovanz.link.SameProject
 import io.github.umitkacar.kovanz.link.TerminalLink
 import io.github.umitkacar.kovanz.talk.HerRoom
 import io.github.umitkacar.kovanz.talk.Mouth
@@ -97,6 +105,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSpeechRecognizer
 
 /** The pages of a paired computer with the answers that stand in the contract, and what each page sends. */
 @RunWith(RobolectricTestRunner::class)
@@ -122,6 +131,9 @@ class ComputerHiveTest {
         HerRoom(TalkRoom(agent, ways, TalkMemory(File(place.root, "talk")), fileWay = ways, pauseMs = 1), ways, MainScope())
     }
     private val taskRoom = TaskRoom(ComputerWays { call -> asked += call; answer(call) }, pauseMs = 1)
+    private val visit = HappenedRoom(ComputerWays { call -> asked += call; answer(call) }, null, {})
+    /** How often the page of what happened was left. */
+    private var looks = 0
     private val first = live.sessions.single().panes.single { it.id == "%0" }.reach!!.agent!!
 
     /** The line of a terminal in memory: what the computer sends, and what arrives there. */
@@ -163,10 +175,11 @@ class ComputerHiveTest {
 
     /** Only where the phone knows several computers. */
     private var ownName: String? = null
+    private var alsoOn: (ProjectWord?) -> List<Pair<String, SameProject>> = { emptyList() }
     private fun show(first: HiveReading = live, terminals: Terminals? = null, look: Look = Look.LIST, refresh: (suspend () -> Unit)? = null) {
         reading = first
         LookStore(phone.activity).look = look
-        phone.setContent { HiveTheme { CompositionLocalProvider(LocalComputerName provides ownName) { ComputerHive(reading, story, call, "test-host", ::room, {}, { reads += it }, mouth = { mouth }, turned = { turns += 1 }, terminals = terminals, refresh = refresh, begins = { open, close -> NewAgentPage(beginning, scope, reading, null, { beganIn += it }, open, close) }, tasks = { open, close -> TasksPage(taskRoom, reading, true, null, {}, open, close) }) } } }
+        phone.setContent { HiveTheme { CompositionLocalProvider(LocalComputerName provides ownName, LocalSameProject provides alsoOn) { ComputerHive(reading, story, call, "test-host", ::room, {}, { reads += it }, mouth = { mouth }, turned = { turns += 1 }, terminals = terminals, refresh = refresh, begins = { open, close -> NewAgentPage(beginning, scope, reading, null, { beganIn += it }, open, close) }, tasks = { open, close -> TasksPage(taskRoom, reading, true, null, {}, open, close) }, happened = { beside, open, close -> HappenedPage(visit, reading, beside, open, { looks += 1 }, close) }) } } }
     }
     /** The line of a terminal lives in the main thread, which goes on only when somebody lets it: here as fast as the real time. */
     private fun until(isTrue: () -> Boolean) = phone.waitUntil(20_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10)); phone.waitForIdle(); isTrue() }
@@ -235,6 +248,24 @@ class ComputerHiveTest {
         assertEquals("/v2/answer", said.path)
         val body = JSONObject(String(said.body))
         assertEquals(listOf(1, "5d41402abc4b2a76", reach.agent!!.pin, reach.agent!!.process), listOf(body["n"], body["hash"], body["pin"], body["process"]))
+    }
+
+    /** From the words of the computer to the card, wherever the question is answered: over the comb and on her page. */
+    @Test fun aWordThatIsNotWhatItSeemsIsNamedWhereverSheAsks() {
+        val vector = JSONObject(File(System.getProperty("kovanz.contract")!!).resolve("agents.json").readText())
+        val body = vector.getJSONObject("reply").getJSONObject("body")
+        body.getJSONObject("data").getJSONArray("sessions").getJSONObject(0).getJSONArray("panes").getJSONObject(1).getJSONObject("reach").getJSONObject("question")
+            .put("command", "curl \u0440\u0430ypal.com").put("look_alikes", vector.getJSONArray("look_alikes"))
+        val named = HiveReading().read(Session.all(Reply.read(200, body.toString().toByteArray())), 1797801049282)
+        call = HiveCall.next(null, named.sessions)
+        show(named, look = Look.HIVE)
+        val said = "“paypal” is not what it seems. These letters come from another alphabet: \u0440 \u0430"
+        waitsFor(said)
+        assertEquals("over the comb", 1, phone.onAllNodesWithTag("alike").fetchSemanticsNodes().size)
+        phone.onNodeWithContentDescription("List").performClick()
+        phone.onNodeWithText("work %1").performClick()
+        waitsFor("curl \u0440\u0430ypal.com")
+        phone.onNodeWithText(said).assertIsDisplayed()
     }
 
     @Test fun aSilentComputerIsNamedOnEveryPage() {
@@ -370,6 +401,27 @@ class ComputerHiveTest {
         assertEquals("a search changes nothing", emptyList<Call>(), written)
     }
 
+    /** What is not committed lies over her page like the search. It asks for her folder, and writes nothing. */
+    @Test fun herFolderIsReadFromHerMenu() {
+        show()
+        phone.onNodeWithText("work %0").performClick()
+        waitsFor("110 test geçti, hata yok.")
+        phone.onNodeWithTag("field").performTextInput("half a word")
+        assertTrue("nobody reads her folder before", asked.none { it.path == "/v2/changes" })
+        phone.onNodeWithTag("more").performClick()
+        phone.onNodeWithText("Changes in this folder").performClick()
+        waitsFor("bee.py")
+        assertTrue(asked.filter { it.path == "/v2/changes" }.all { first.pin in it.query && first.process in it.query })
+        phone.onNodeWithTag("title").assertDoesNotExist()
+        phone.onNodeWithText("bee.py").performClick()
+        waitsFor("def fly(bee):")
+        repeat(2) { phone.runOnUiThread { phone.activity.onBackPressedDispatcher.onBackPressed() }; phone.waitForIdle() }
+        waitsFor("110 test geçti, hata yok.")
+        phone.onNodeWithTag("changes").assertDoesNotExist()
+        assertEquals("half a word", room(first).talk.draft)
+        assertEquals("looking changes nothing", emptyList<Call>(), written)
+    }
+
     /** Her terminal comes first, and the talk is one tap beside. Each key goes to the one whose page it is. */
     @Test fun herTerminalComesFirstAndTheTalkIsBeside() {
         show(terminals = terminals)
@@ -397,6 +449,25 @@ class ComputerHiveTest {
         phone.onNodeWithContentDescription("Back").performClick()
         waitsFor("test-host")
         assertTrue(lines.last().isClosed)
+    }
+
+    /** Beside the terminal, which needs its rows, stands only what a person should act on. */
+    @Test fun herPageSaysWhereElseHerProjectIsOpen() {
+        val hers = ProjectWord("TTNCqQHpNMHIhg7HbzFdgg", "main", true)
+        alsoOn = { if (it == hers) listOf("studio" to SameProject("b", "main", true, true), "attic" to SameProject("c", "bees", false, false)) else emptyList() }
+        fun said() = phone.onAllNodes(hasTestTag("elsewhere")).fetchSemanticsNodes().map { node -> node.config[SemanticsProperties.Text].joinToString { it.text } }
+        val urgent = "The same project and the same branch are open on studio. Both have changes that are not committed."
+        show(terminals = terminals)
+        assertEquals("only on her own page", emptyList<String>(), said())
+        phone.onNodeWithText("work %0").performClick()
+        until { lines.isNotEmpty() }
+        assertEquals(listOf(urgent), said())
+        phone.onNodeWithText("Talk").performClick()
+        phone.waitForIdle()
+        assertEquals(listOf(urgent, "The same project is open on attic, branch bees."), said())
+        next { it.copy(reach = it.reach!!.copy(project = null)) }
+        phone.waitForIdle()
+        assertEquals("she works on something else", emptyList<String>(), said())
     }
 
     /** The question lies under the terminal: neither a finger nor the keys of a keyboard may allow it there. */
@@ -516,9 +587,14 @@ class ComputerHiveTest {
         phone.onNodeWithText("work %0").performClick()
         waitsFor("110 test geçti, hata yok.")
         phone.runOnIdle { room(first).leftOut = 2 to 4 }
-        waitsFor("2 files were left out. At most 4 go with one message.")
+        waitsFor("2 files were left out. At most 4 can go at once.")
         phone.onNodeWithText("OK").performClick()
-        phone.onNodeWithText("2 files were left out. At most 4 go with one message.").assertDoesNotExist()
+        phone.onNodeWithText("2 files were left out. At most 4 can go at once.").assertDoesNotExist()
+        // Android ended the app while the phone was still reading it.
+        phone.runOnIdle { room(first).talk.notArrived = 1 }
+        waitsFor("1 file had not arrived when the app was closed. Add it again.")
+        phone.onNodeWithText("OK").performClick()
+        phone.onNodeWithText("1 file had not arrived when the app was closed. Add it again.").assertDoesNotExist()
     }
 
     private fun whose() = phone.onAllNodes(hasTestTag("whose"), useUnmergedTree = true).fetchSemanticsNodes().flatMap { node -> node.config[SemanticsProperties.Text].map { it.text } }
@@ -1025,6 +1101,102 @@ class ComputerHiveTest {
         assertEquals(2, turns)
     }
 
+    private fun toWhatHappened() {
+        phone.onNodeWithText("Inbox").performClick()
+        phone.onNodeWithText("What happened").performClick()
+        phone.waitUntil(20_000) { visit.phase != HappenedRoom.Phase.STARTING }
+    }
+    private fun did(name: String) = phone.onNode(hasTestTag("did") and hasText(name))
+
+    /** Below who waits and above the rest. Whoever is there still opens her page, and the way back leads here and then to the Inbox. */
+    @Test fun whatHappenedStandsInTheInboxAndLeadsToHer() {
+        show(live.copy(inbox = Inbox(listOf(item("%0", "done"), item("%1", "blocked")), emptyList(), true)))
+        phone.onNodeWithText("Inbox").performClick()
+        fun top(text: String) = phone.onNodeWithText(text).getUnclippedBoundsInRoot().top
+        assertTrue(top("Waiting for you") < top("What happened") && top("What happened") < top("News"))
+        assertTrue("nobody asks before the page is open", asked.none { it.path == "/v2/happened" })
+        phone.onNodeWithText("What happened").performClick()
+        phone.waitUntil(20_000) { visit.phase == HappenedRoom.Phase.LIVE }
+        phone.onNodeWithTag("inbox").assertDoesNotExist()
+        phone.onNodeWithText("From: ", substring = true).assertExists()
+        did("work %0").assert(hasText("Her turn ended 3 times. Last: ", substring = true)).assert(hasText("She asked once: ", substring = true))
+        // Another program by now, or none: the name of then, and nothing opens.
+        did("claude %2").assert(hasText("Her turn ended once: ", substring = true)).assert(hasText("Began: ", substring = true)).assert(hasText("Closed: ", substring = true))
+        assertFalse(did("claude %2").fetchSemanticsNode().config.contains(SemanticsActions.OnClick))
+        assertTrue("the latest stands first", did("work %0").getUnclippedBoundsInRoot().top < did("claude %2").getUnclippedBoundsInRoot().top)
+        for (text in listOf("The end of a turn does not say that the work is good or complete.", "Only Claude Code tells this so far.")) phone.onNodeWithText(text).assertExists()
+        for (tag in listOf("hole", "said", "old")) phone.onNodeWithTag(tag).assertDoesNotExist()
+        phone.onNodeWithText("Older ones are left out.").assertDoesNotExist()
+        assertEquals("the page stands there still", 0, looks)
+        did("work %0").performClick()
+        title("work %0")
+        assertEquals("whoever goes on to her page has seen this one", 1, looks)
+        phone.onNodeWithContentDescription("Back").performClick()
+        phone.onNodeWithTag("happened").assertExists()
+        phone.onNodeWithContentDescription("Back").performClick()
+        phone.onNodeWithTag("happened").assertDoesNotExist()
+        phone.onNodeWithTag("inbox").assertExists()
+        assertEquals(2, looks)
+    }
+
+    /** The app goes to the back while the page stands there: at the first step, as a door closes behind it a moment later. */
+    @Test fun whoeverLeavesTheAppHasSeenWhatStoodThere() {
+        show()
+        toWhatHappened()
+        phone.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        assertEquals(1, looks)
+        passes()
+        val calls = asked.count { it.path == "/v2/happened" }
+        passes()
+        assertEquals("nobody asks for a page that is not in front", calls, asked.count { it.path == "/v2/happened" })
+        phone.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        phone.waitUntil(20_000) { asked.count { it.path == "/v2/happened" } > calls }
+    }
+
+    @Test @Config(qualifiers = "en-rUS-w1000dp-h700dp-land") fun onAWideGlassWhatHappenedStandsBesideHerPage() {
+        show()
+        toWhatHappened()
+        did("work %0").performClick()
+        title("work %0")
+        phone.onNode(hasTestTag("did") and isSelected()).assert(hasText("work %0"))
+        assertTrue(phone.onNodeWithTag("happened").getUnclippedBoundsInRoot().right <= 390.dp)
+        assertEquals("it stands there still", 0, looks)
+    }
+
+    /** What is not known is said: a time without a look, rows that were left out, and a computer that does not answer. */
+    @Test fun aHoleInWhatHappenedIsSaid() {
+        answer = { if (it.path == "/v2/happened") Reply.read(200, """{"version":2,"captured_ms":1797801049282,"data":{"agents":[],"complete":false,"cursor":"a-1","more":true,"since_ms":1797714649282}}""".toByteArray()) else reply(it.path.removePrefix("/v2/")) }
+        show()
+        toWhatHappened()
+        for (text in listOf("The computer did not look the whole time. Something may be missing.", "The last 24 hours", "Older ones are left out.")) phone.onNodeWithText(text).assertExists()
+        phone.onNodeWithText("Nothing has happened since then.", substring = true).assertExists()
+        answer = { Reply.read(503, """{"version":2,"error":"busy"}""".toByteArray()) }
+        phone.waitUntil(20_000) { visit.phase == HappenedRoom.Phase.OLD }
+        phone.onNodeWithTag("old").assertExists()
+        phone.onNodeWithText("The last 24 hours").assertExists()
+    }
+
+    @Test fun anOlderComputerDoesNotTellWhatHappened() {
+        answer = { Reply.read(404, """{"version":2,"error":"not_found"}""".toByteArray()) }
+        show()
+        toWhatHappened()
+        phone.onNodeWithText("The kovan-app on the computer is older than this page. Update it there.", substring = true).assertExists()
+        phone.onNodeWithText("Nothing has happened since then.", substring = true).assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "en-rUS-w320dp-h640dp", fontScale = 2f) fun inTheLargestLettersWhatHappenedIsWhole() {
+        show()
+        phone.onNodeWithText("Inbox").performClick()
+        phone.onNodeWithTag("inbox").performScrollToNode(hasText("What happened"))
+        phone.isWhole("What happened", 2)
+        phone.onNodeWithText("What happened").performClick()
+        phone.waitUntil(20_000) { visit.phase == HappenedRoom.Phase.LIVE }
+        phone.isWhole("What happened", 2)
+        phone.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("did") and hasText("claude %2"))
+        phone.isWhole("claude %2", 2)
+        for (part in listOf("Her turn ended once: ", "Closed: ")) phone.isWhole(did("claude %2").fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }.single { part in it }, 5)
+    }
+
     /** "Nothing needs you" is a promise: only a whole report can give it. */
     @Test fun anInboxWithAHoleGivesNoAllClear() {
         show(live.copy(inbox = Inbox(emptyList(), emptyList(), true)))
@@ -1039,6 +1211,28 @@ class ComputerHiveTest {
         phone.onNodeWithText("Pending handoffs unavailable.").assertExists()
         phone.runOnIdle { reading = reading.lost() }
         phone.onNodeWithTag("old").assertExists()
+    }
+
+    /** The page that a paired computer opens has the microphone of the phone itself, when the phone understands the language. */
+    @Test fun aMessageCanBeSpokenOnHerPage() {
+        ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
+        shadowOf(phone.activity.application).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        show()
+        phone.onNode(hasTestTag("agent") and hasText("work %0")).performClick()
+        until { ShadowSpeechRecognizer.getLatestSpeechRecognizer() != null }
+        phone.onNodeWithTag("ear").assertDoesNotExist()
+        shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer()).triggerSupportResult(RecognitionSupport.Builder().addInstalledOnDeviceLanguage("en-US").build())
+        until { phone.onAllNodesWithTag("ear").fetchSemanticsNodes().isNotEmpty() }
+        phone.onNodeWithTag("ear").performClick()
+        until { !shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer()).isDestroyed }
+        shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer()).triggerSupportResult(RecognitionSupport.Builder().addInstalledOnDeviceLanguage("en-US").build())
+        until { phone.onAllNodesWithTag("listening").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals("the hive is quiet", listOf(true), reads)
+        val listening = shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+        phone.onNodeWithContentDescription("Back").performClick()
+        until { listening.isDestroyed }
+        assertEquals(listOf(true, false), reads)
+        assertEquals("nothing goes by itself", emptyList<Call>(), written)
     }
 
     /** A plain shell: nobody is there to write to. */
@@ -1209,10 +1403,25 @@ class ComputerHiveTest {
         phone.onNodeWithText("work %0").performClick()
         title("work %0")
         phone.onNodeWithTag("more").assertExists()
+        fun offers(): List<Boolean> {
+            phone.onNodeWithTag("more").performClick()
+            phone.waitForIdle()
+            return listOf("Close this agent", "Changes in this folder").map { phone.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
+        }
+        // The menu is a window of its own, so it is left by its entry, which leads to her folder without the right to close her.
+        fun goesThereAndBack() {
+            phone.onNodeWithText("Changes in this folder").performClick()
+            waitsFor("bee.py")
+            phone.runOnUiThread { phone.activity.onBackPressedDispatcher.onBackPressed() }
+            phone.waitForIdle()
+            phone.onNodeWithTag("changes").assertDoesNotExist()
+        }
         next { it.copy(reach = it.reach!!.copy(closes = false)) }
-        phone.onNodeWithTag("more").assertDoesNotExist()
+        assertEquals("her folder can still be read", listOf(false, true), offers())
+        goesThereAndBack()
         next { it.copy(reach = it.reach!!.copy(moment = null)) }
-        phone.onNodeWithTag("more").assertDoesNotExist()
+        assertEquals(listOf(false, true), offers())
+        goesThereAndBack()
     }
 
     @Test fun aPageWithoutAProgramSendsNothing() {

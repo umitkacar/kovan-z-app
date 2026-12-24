@@ -57,8 +57,8 @@ struct NewAgentView: View {
     @AppStorage private var last: String
     let open: (HiveTarget) -> Void
 
-    init(source: any AgentSource, open: @escaping (HiveTarget) -> Void) {
-        _beginning = StateObject(wrappedValue: Beginning(source))
+    init(source: any AgentSource, drafts: Beginnings, open: @escaping (HiveTarget) -> Void) {
+        _beginning = StateObject(wrappedValue: Beginning(source, drafts: drafts))
         _last = AppStorage(wrappedValue: "", Computers.Folder.agents.key(source.computer))
         self.open = open
     }
@@ -264,7 +264,7 @@ struct EndCard: View {
     }
 
     @ViewBuilder private var facts: some View {
-        if pane?.reach?.background == true { word(Text("A program that she runs in the background ends with her."), Theme.warning) }
+        if pane?.leavesAProgram == true { word(Text("A program that she runs in the background ends with her."), Theme.warning) }
         Text("Her talk stays. At the computer, claude --resume takes it up again.").font(.subheadline).foregroundStyle(Theme.textSecondary)
     }
 

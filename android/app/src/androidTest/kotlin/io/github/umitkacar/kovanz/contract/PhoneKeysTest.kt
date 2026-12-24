@@ -51,6 +51,18 @@ class PhoneKeysTest {
 
     private fun assertNoSignature(why: NoSignature.Why, work: () -> Unit) = assertEquals(why, assertThrows(NoSignature::class.java) { work() }.why)
 
+    /** The key that can only listen: it asks nobody whether the phone is open, and it is none of the others. */
+    @Test fun theKeyThatListensIsAnotherOne() {
+        val ears = PhoneKeys.listening()
+        val name = ears.make()
+        try {
+            keys.forgetAllBut(emptySet())
+            val ear = ears.open(name)
+            assertTrue("the end of all pairings here is not its own", isGood(ear.publicKey, ear.sign("a".toByteArray()), "a"))
+        } finally { ears.forget(name) }
+        assertNoSignature(NoSignature.Why.LOST) { ears.open(name) }
+    }
+
     /** As the computer does it: from the 65 bytes of the pairing alone. */
     private fun isGood(publicKey: ByteArray, signature: ByteArray, text: String): Boolean {
         val curve = AlgorithmParameters.getInstance("EC").apply { init(ECGenParameterSpec("secp256r1")) }.getParameterSpec(ECParameterSpec::class.java)

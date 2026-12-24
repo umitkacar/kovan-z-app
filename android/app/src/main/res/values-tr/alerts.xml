@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Uygulama kapalıyken bildirimler. -->
+<resources>
+    <string name="alerts">Bildirimler</string>
+    <string name="alert_needs_you">Bir ajan sizi bekliyor</string>
+    <string name="alerts_not_allowed">Bu uygulamanın bildirimlerine izin verilmedi. Telefonun ayarlarından izin verebilirsiniz.</string>
+    <string name="open_phone_settings">Telefonun ayarlarını aç</string>
+    <string name="alerts_need_newer_host">Bildirimler için bilgisayarda daha yeni bir kovan-app gerekir.</string>
+    <string name="on">Açık</string>
+    <string name="off">Kapalı</string>
+    <string name="listens_for_agents">Sizi bekleyen ajan var mı diye dinliyor</string>
+    <string name="listens_and_one_waits">Dinliyor: bir ajan sizi bekliyor</string>
+    <string name="a_computer_out_of_reach">Bir bilgisayara şu an ulaşılamıyor</string>
+    <string name="not_listening_out_of_reach">Dinleyemiyor: bilgisayara ulaşılamıyor</string>
+    <string name="tell_me_who_waits">Bir ajan beni beklediğinde haber ver</string>
+    <string name="what_alerts_promise">Uygulamanın bildirimi durdukça ve telefon bilgisayarınıza ulaştıkça bir ajanın beklediğini duyarsınız.</string>
+    <string name="alerts_name_nobody">Bildirim ad vermez: ne ajan, ne klasör, ne bilgisayar. Kim olduğunu uygulama gösterir.</string>
+    <string name="alerts_without_errors">Hatada duran ajan için bildirim gelmez. Onu uygulamada görürsünüz.</string>
+    <string name="alerts_can_be_late">Telefon derin uykudayken bildirim geç gelebilir ya da hiç gelmeyebilir; sessiz bildirim de gecikebilir. Telefon yeniden başlatılınca, kilidini bir kez açtığınızda yeniden başlar.</string>
+    <string name="alerts_and_the_network">Arada kimse yoktur. Aynı ağdaki biri, bu telefonun bilgisayarınızla bağlantı kurduğunu ve yaklaşık ne zaman yanıt geldiğini görebilir; ne dendiğini göremez.</string>
+    <string name="alerts_and_your_phone">Telefonunuzu elinde tutan biri, bir ajanın beklediğini öğrenebilir; işine yarayacak bir şey öğrenemez. Bilgisayarda bunu `kovan-app revoke --listening` ve telefonun kimliğiyle kaldırırsınız.</string>
+    <string name="computer_ended_alerts">Bilgisayar bu telefonun bildirimlerini sonlandırdı. Yeniden açabilirsiniz.</string>
+    <string name="alerts_not_switched">Bilgisayar bildirimleri açmadı. Yeniden deneyin.</string>
+    <string name="computer_not_told">Bu telefon artık dinlemiyor. Bilgisayara söylenemedi; onun listesinde hâlâ dinliyor görünür.</string>
+</resources>

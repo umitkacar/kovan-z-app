@@ -44,7 +44,10 @@ public struct Pane: Decodable, Identifiable, Sendable, Equatable {
     public let window: String
     public let agent: String?
     public let kind: String?
+    /// How she herself is. KOVAN calls it `working` with the `work_mode` `background` when her turn has ended and only a program that
+    /// she started runs on, a server for example. She rests then and takes a text: `idle` here, and `background` is true.
     public let state: PaneState
+    public let background: Bool
     public let detail: String?
     public let active: Bool
     public let attention: Bool
@@ -60,7 +63,8 @@ public struct Pane: Decodable, Identifiable, Sendable, Equatable {
     }
 
     public init(id: String, name: String, window: String = "", agent: String?, state: PaneState, detail: String? = nil,
-                attention: Bool = false, task: String? = nil, reach: AgentReach? = nil) {
+                attention: Bool = false, task: String? = nil, reach: AgentReach? = nil, background: Bool = false) {
+        self.background = background
         (self.id, self.name, self.window, self.agent, self.state) = (id, name, window, agent, state)
         (self.detail, self.attention, self.task, self.reach) = (detail, attention, task, reach)
         (kind, active, report, workMode) = (nil, false, nil, nil)
@@ -73,14 +77,16 @@ public struct Pane: Decodable, Identifiable, Sendable, Equatable {
         window = try c.decodeIfPresent(String.self, forKey: .window) ?? ""
         agent = try c.decodeIfPresent(String.self, forKey: .agent)
         kind = try c.decodeIfPresent(String.self, forKey: .kind)
-        state = try c.decodeIfPresent(PaneState.self, forKey: .state) ?? .unknown
+        let said = try c.decodeIfPresent(PaneState.self, forKey: .state) ?? .unknown
+        workMode = try c.decodeIfPresent(String.self, forKey: .workMode)
+        background = said == .working && workMode == "background"
+        state = background ? .idle : said
         detail = try c.decodeIfPresent(String.self, forKey: .detail)
         active = try c.decodeIfPresent(Bool.self, forKey: .active) ?? false
         // Only a JSON true marks attention.
         attention = (try? c.decodeIfPresent(Bool.self, forKey: .attention)) == true
         task = try c.decodeIfPresent(String.self, forKey: .task)
         report = try c.decodeIfPresent(String.self, forKey: .report)
-        workMode = try c.decodeIfPresent(String.self, forKey: .workMode)
         // A reach that cannot be read opens nothing; the pane still shows its state.
         reach = try? c.decodeIfPresent(AgentReach.self, forKey: .reach)
     }
@@ -162,6 +168,24 @@ public struct InboxReport: Decodable, Sendable {
     }
 }
 
+extension InboxReport {
+    /// With everybody who has a question here and does not stand in KOVAN's list as one who waits. She stands there once: what KOVAN
+    /// says of her beside that, news for example, goes away as long as her question is there.
+    public func calling(in sessions: [SessionGroup]) -> InboxReport {
+        func name(_ session: String, _ pane: String) -> String { session + "\n" + pane }
+        let listed = Set(items.filter { $0.kind == "pane" && $0.isWaiting }.map { name($0.session, $0.id) })
+        let more = sessions.flatMap { group in group.agentPanes.filter { $0.needsPerson && !listed.contains(name(group.session, $0.id)) }.map { (group.session, $0) } }
+        guard !more.isEmpty else { return self }
+        let asking = Set(more.map { name($0.0, $0.1.id) })
+        return InboxReport(self, items: items.filter { $0.kind != "pane" || !asking.contains(name($0.session, $0.id)) } + more.map { InboxItem(asking: $0.1, in: $0.0) })
+    }
+
+    private init(_ told: InboxReport, items: [InboxItem]) {
+        (capturedMS, self.items, itemsMissing, errors) = (told.capturedMS, items, told.itemsMissing, told.errors)
+        (complete, working, idle, unknown) = (told.complete, told.working, told.idle, told.unknown)
+    }
+}
+
 public struct InboxItem: Decodable, Identifiable, Sendable {
     public let kind: String
     public let state: String
@@ -194,6 +218,11 @@ public struct InboxItem: Decodable, Identifiable, Sendable {
         needsReview = (try? c.decodeIfPresent(Bool.self, forKey: .needsReview)) == true
         from = try c.decodeIfPresent(String.self, forKey: .from)
         to = try c.decodeIfPresent(String.self, forKey: .to)
+    }
+
+    fileprivate init(asking pane: Pane, in session: String) {
+        (kind, state, self.session, id, task) = ("pane", PaneState.blocked.rawValue, session, pane.id, pane.task)
+        (name, window, ageMS, needsReview, from, to) = (pane.name, pane.window, nil, false, nil, nil)
     }
 }
 

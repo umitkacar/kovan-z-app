@@ -18,7 +18,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import ask, changes, commands, ended, say, talk
+from . import ask, changes, commands, ended, keys, say, talk
 from .alike import alikes
 from .fit import Fit
 from .screen import PaneGone, Screen, core_path
@@ -78,10 +78,25 @@ def arrived(process: str, text: str, since_ms: int) -> bool:
             note = talk.note(process)
             if note.get("status") == "waiting" and type(note.get("statusUpdatedAt")) is int and note["statusUpdatedAt"] >= since_ms:
                 return True
+        path, session = talk.record(process)   # a turn that began by itself in that moment has the text in its queue first
         return any(i["who"] == "me" and i["at_ms"] >= since_ms and say.mark(i.get("text", "")) == say.mark(text)
-                   for i in talk.page(*talk.record(process))["items"])
+                   for i in talk.page(path, session)["items"]) or talk.given(path, text, since_ms)
     except (talk.NoTalk, talk.Changed, OSError):
         return False
+
+
+def sends(process: str | None) -> bool:
+    try:
+        return process is not None and talk.sends(process)
+    except talk.NoTalk:
+        return False
+
+
+def queued(process: str) -> list[str] | None:
+    try:
+        return talk.queued(talk.record(process)[0])
+    except (talk.NoTalk, OSError):
+        return None
 
 
 def ask_to_end(process: str) -> None:
@@ -180,6 +195,7 @@ class Kovan:
     program: str
     server: str | None = None   # -L NAME
     socket: str | None = None   # -S PATH
+    keys: keys.Keys | None = None   # what this computer has learned about them
 
     @staticmethod
     def find(program: str | None = None) -> str:
@@ -187,6 +203,10 @@ class Kovan:
         if not found or not os.path.isabs(found) or not os.access(found, os.X_OK):
             raise KovanError("kovan not found: pass --kovan /absolute/path/to/kovan")
         return found
+
+    def learns(self, its: keys.Keys) -> None:
+        """From now on it keeps what it learns about the keys. The one thing that is not said when it is made: only a host has a folder."""
+        object.__setattr__(self, "keys", its)
 
     def route(self) -> list[str]:
         if self.server:
@@ -335,8 +355,10 @@ class Kovan:
             # The question as it stands there, until KOVAN can name it.
             with contextlib.suppress(KovanError, ValueError):
                 lines = self.preview(session, pane["id"], QUESTION_LINES).get("lines", [])
+        turn = turn_now(process)
         return {"pin": pin_text(row["pin"]), "process": process, "refusal": refusal, "talk": has_talk(process), "question": None,
-                "turn": turn_now(process), "screen": lines, **about, "closes": about["closes"] and refusal is None,
+                "turn": turn, "now": turn is not None and refusal is None and pane.get("state") != "blocked" and sends(process),
+                "screen": lines, **about, "closes": about["closes"] and refusal is None,
                 "done_ms": ended.done_ms(process) if process and pane.get("state") == "done" else None,
                 "columns": size[1], "rows": size[2]}
 
@@ -389,12 +411,16 @@ class Kovan:
 
         def state():
             row = self._who(pin, process)
+            # KOVAN counts a program that runs on behind her as work. She herself waits, and takes a text.
+            word = "background" if row.get("state") == "working" and row.get("work_mode") == "background" else row.get("state")
             try:
-                return row.get("state"), talk.note(process).get("status")
+                return word, talk.note(process).get("status")
             except talk.NoTalk:
-                return row.get("state"), None
+                return word, None
         return say.Speaker(lambda: self.view(pin, process), lambda: self.still(pin, process), state, lambda: screen.now(pane),
-                           lambda: talk.turn(process), lambda text, since_ms: arrived(process, text, since_ms))
+                           lambda: talk.turn(process), lambda text, since_ms: arrived(process, text, since_ms),
+                           lambda: self.keys.of(process) if self.keys else keys.TRIED if sends(process) else keys.ENTER,
+                           lambda its: self.keys.learn(process, its) if self.keys else None, lambda: queued(process))
 
     def _sizes(self) -> dict[str, tuple[int, int, int, int]]:
         """pane: (server, columns, rows, panes beside each other in its window; KOVAN's own sidebar does not count).

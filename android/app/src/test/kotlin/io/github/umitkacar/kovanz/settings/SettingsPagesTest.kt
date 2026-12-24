@@ -18,6 +18,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import io.github.umitkacar.kovanz.BuildConfig
+import io.github.umitkacar.kovanz.alerts.AlertSwitch
+import io.github.umitkacar.kovanz.alerts.Listening
 import io.github.umitkacar.kovanz.hive.HiveReading
 import io.github.umitkacar.kovanz.joy.Owner
 import io.github.umitkacar.kovanz.joy.SoundChoosing
@@ -26,8 +28,10 @@ import io.github.umitkacar.kovanz.joy.Sounds
 import io.github.umitkacar.kovanz.joy.Speaker
 import io.github.umitkacar.kovanz.joy.Surroundings
 import io.github.umitkacar.kovanz.link.Address
+import io.github.umitkacar.kovanz.link.Computers
 import io.github.umitkacar.kovanz.link.ConnectionCheck
 import io.github.umitkacar.kovanz.link.PairedComputer
+import io.github.umitkacar.kovanz.link.SoftKeys
 import kotlinx.coroutines.MainScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -86,6 +90,20 @@ class SettingsPagesTest {
         screen.runOnIdle { asked.last()(false) }
         row("Ask who it is when Hive-Z opens").assertIsOn()
         assertEquals("the switch and the store say the same", true, SettingsStore(app).chosen.hasDoor)
+    }
+
+    /** Whoever does not look for it is told where the way to it is that the computer has ended it. */
+    @Test fun theAlertsHaveTheirPage() {
+        val kept = app.getSharedPreferences("listens", android.content.Context.MODE_PRIVATE)
+        kept.edit().putString(computer.key, "ended").commit()
+        val alerts = AlertSwitch(computer.key, Listening(kept, SoftKeys(), Computers(app)), MainScope(), { error("nobody asked") }) {}
+        screen.setContent {
+            SettingsPages(computer, HiveReading(link = HiveReading.Link.LIVE), true, settings, owner, choosing, {}, AppLanguage.PHONE, {}, {}, {}, alerts = alerts)
+        }
+        screen.waitUntil(10_000) { shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(10)); alerts.word != null }
+        row("The computer has ended the alerts for this phone. You can switch them on again.").assertExists()
+        row("Alerts").performClick()
+        row("Tell me when an agent needs me").assertIsOff()
     }
 
     /** Without a lock of the phone the door opens for everybody, and the switch says so until there is one. */

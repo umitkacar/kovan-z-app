@@ -7,6 +7,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,7 +59,7 @@ import java.util.Locale
 
 /** Who waits for the person, what is good to know, and what one agent hands to another (InboxView of the iPhone app). */
 @Composable
-internal fun InboxPage(reading: HiveReading, modifier: Modifier = Modifier, /** Whose page stands beside the list. */ beside: Pair<String, String>? = null, open: (Session, Pane) -> Unit) {
+internal fun InboxPage(reading: HiveReading, modifier: Modifier = Modifier, /** Whose page stands beside the list. */ beside: Pair<String, String>? = null, /** Leads to what happened since the person looked last. Null: there is no such page. */ happened: (() -> Unit)? = null, open: (Session, Pane) -> Unit) {
     val colors = LocalPalette.current
     val inbox = reading.inbox
     LazyColumn(modifier.testTag("inbox").fillMaxSize().background(colors.background), contentPadding = PaddingValues(16.dp)) {
@@ -69,6 +70,8 @@ internal fun InboxPage(reading: HiveReading, modifier: Modifier = Modifier, /** 
         val (calls, news) = inbox?.items.orEmpty().partition { it.isWaiting }
         if (calls.isEmpty() && inbox?.isComplete == true) item { NobodyWaits() }
         section(R.string.waiting_for_you, PaneLook.Tone.CORAL, calls, reading, beside, open)
+        // Below whoever waits, and above the rest: the first question of somebody who was away.
+        if (happened != null) item { WhatHappened(happened) }
         section(R.string.news, PaneLook.Tone.LEAF, news, reading, beside, open)
         for (error in inbox?.errors.orEmpty()) item { Note(cleanLine(error)) }
     }
@@ -103,6 +106,17 @@ private fun Handoff(item: Inbox.Item, task: String, age: String?) {
         if (task.isNotBlank()) Text(task, color = colors.textSecondary, fontSize = 15.sp, maxLines = if (hasLargeLetters()) 6 else 2, overflow = TextOverflow.Ellipsis)
         if (age != null) Text(age, color = colors.textSecondary, fontSize = 13.sp)
     }
+}
+
+@Composable
+private fun WhatHappened(open: () -> Unit) = Row(
+    Modifier.padding(top = 20.dp).clip(RoundedCornerShape(26.dp)).background(LocalPalette.current.cellFill).clickable(role = Role.Button, onClick = open).fillMaxWidth().heightIn(56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+    Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+) {
+    val colors = LocalPalette.current
+    Icon(painterResource(R.drawable.ic_clock), null, Modifier.size(24.dp), colors.honey)
+    Text(stringResource(R.string.what_happened), Modifier.weight(1f), colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+    Icon(painterResource(R.drawable.ic_arrow), null, Modifier.size(16.dp), colors.textSecondary.copy(alpha = 0.5f))
 }
 
 @Composable

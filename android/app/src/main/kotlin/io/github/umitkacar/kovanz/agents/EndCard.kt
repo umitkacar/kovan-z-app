@@ -61,7 +61,7 @@ import io.github.umitkacar.kovanz.talk.Covered
 
 /** At the head of her page alone, never in a list: whoever closes her stands on her page. */
 @Composable
-internal fun MoreOfHer(close: () -> Unit) = Box {
+internal fun MoreOfHer(/** What is not committed in her folder. */ changes: () -> Unit, /** Null: nobody can end her from here. */ close: (() -> Unit)?) = Box {
     val colors = LocalPalette.current
     val words = stringResource(R.string.more)
     var isOpen by remember { mutableStateOf(false) }
@@ -70,6 +70,10 @@ internal fun MoreOfHer(close: () -> Unit) = Box {
     }
     DropdownMenu(isOpen, { isOpen = false }, containerColor = colors.cellLight) {
         DropdownMenuItem(
+            { Text(stringResource(R.string.changes_in_this_folder), color = colors.textPrimary, fontSize = 17.sp) }, { isOpen = false; changes() },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_file), null, Modifier.size(20.dp), colors.textPrimary) },
+        )
+        if (close != null) DropdownMenuItem(
             { Text(stringResource(R.string.close_this_agent), color = colors.danger, fontSize = 17.sp) }, { isOpen = false; close() },
             leadingIcon = { Icon(painterResource(R.drawable.ic_clear), null, Modifier.size(20.dp), colors.danger) },
         )

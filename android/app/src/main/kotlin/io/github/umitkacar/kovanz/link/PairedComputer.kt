@@ -149,6 +149,9 @@ class Computer(
     /** One signed call. A no of the computer comes back in the [Reply]; thrown is what brought no answer that can be read. */
     suspend fun ask(call: Call): Reply = signed(call).reply
 
+    /** The same before anybody has read it: the answer is a file and no words, or an older computer says it in the words of the first contract. */
+    suspend fun load(call: Call): Answer = signed(call)
+
     /** One look at everything, for a person who asks why something does not work. */
     suspend fun check(): ConnectionReport = ConnectionReport.look(ways::round, { ways.current }) { try { signed(it) } catch (_: NoAnswer) { null } }
 

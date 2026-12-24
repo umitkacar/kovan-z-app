@@ -18,6 +18,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 from pathlib import Path
 
 from . import say, talk
@@ -78,7 +79,7 @@ def is_project(path: str) -> bool:
     try:
         info = os.lstat(path)
         return stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid() and os.path.realpath(path) == path \
-            and not (path + "/").startswith(TEMPORARY) and "/.Trash/" not in path + "/"
+            and not (path + "/").startswith(TEMPORARY) and "/.Trash/" not in path + "/" and os.access(path, os.X_OK)
     except (OSError, ValueError):
         return False
 
@@ -255,6 +256,7 @@ class Tasks:
 
     def _write_down(self, now: int, id: str, given: tuple, its: dict, same) -> dict:
         phone, folder, text, agent, _ = given
+        session = in_talk(agent["process"]) if agent else None
         with self.book.open() as data:
             if there := same(data["tasks"]):
                 return there
@@ -262,7 +264,7 @@ class Tasks:
                 raise Full
             task = {"id": id, "phone": phone, "folder": folder, "text": text, "wanted": agent, "agent": agent, "pane": None,
                     "state": "waiting", "why": "busy" if agent else "starting", "made_ms": now, "since_ms": now, "typed_ms": None,
-                    "result": None, "result_cut": False, **its}
+                    "result": None, "result_cut": False, "session": session, **its}
             data["tasks"].append(task)
         return told(task)
 
@@ -338,16 +340,22 @@ class Tasks:
         return server
 
     def _launch(self, folder: str) -> str:
-        """A new Claude Code in the folder, in a session of her own, with her owner's settings and nothing else."""
+        """A new Claude Code in the folder, in a session of her own, with her owner's settings and nothing else. Her window has the name of the
+        folder: a phone shows it as hers, and without one a terminal takes that of the program's file, which is a number."""
         screen = Screen(self.kovan.program, self.kovan.route())
         base = "kovan-" + (re.sub(r"[^A-Za-z0-9_-]+", "-", os.path.basename(folder)).strip("-")[:30] or "task")
+        # People read this one, so it keeps their letters, each in one piece; "#" would be a word of the terminal's own.
+        title = unicodedata.normalize("NFC", os.path.basename(folder))
+        title = " ".join(re.sub(rf"{say.NOT_WRITING.pattern}|#", " ", title).split())[:30].strip() or base.removeprefix("kovan-")
         taken = set(screen._run("list-sessions", "-F", "#{session_name}").split("\n"))
         for name in (base, *(f"{base}-{k}" for k in range(2, 1000))):
             if name in taken:
                 continue
             try:
-                return screen._run("new-session", "-d", "-P", "-F", "#{pane_id}", "-s", name, "-x", "120", "-y", "34",
-                                   "-c", folder, shlex.quote(self.claude)).strip()
+                return screen._run("new-session", "-d", "-P", "-F", "#{pane_id}", "-s", name, "-n", title + name.removeprefix(base), "-x", "120", "-y", "34",
+                                   shlex.quote(self.claude), folder=folder).strip()
+            except OSError as error:   # the folder is gone or closed. Nobody is started elsewhere
+                raise PaneGone("no folder") from error
             except PaneGone as error:
                 if not str(error).startswith("duplicate session"):   # else somebody has taken the name since then
                     raise
@@ -427,13 +435,20 @@ class Tasks:
         agent = task["agent"] or self._find(task)
         if agent is None:
             return
+
+        def over() -> bool:
+            """A person has named her in one talk, and she is in another one now (/clear, /resume). The words were not written for it."""
+            return task.get("session") is not None and in_talk(agent["process"]) not in (None, task["session"])
+        if over():
+            self.book.change(id, waiting, state="unknown", why="ended")
+            return
         began, files = [], task.get("files", [])
 
         def begin():
             if files:
                 self.files.here(task["phone"], files)
             # Between the look and the first key: is it still wanted, and by a phone that is still on the list?
-            if self.store.phone(task["phone"]) is None or not self.book.change(
+            if over() or self.store.phone(task["phone"]) is None or not self.book.change(
                     id, waiting, state="typing", why=None, agent=agent, typed_ms=self.clock()):
                 raise say.NotReady("dropped")
             began.append(True)
@@ -584,6 +599,13 @@ class Tasks:
                     return {"result": words[-1][:RESULT_MAX], "result_cut": len(words[-1]) > RESULT_MAX}, over
                 return {}, over
         return {}, False
+
+
+def in_talk(process: str) -> str | None:
+    try:
+        return talk.note(process)["sessionId"]
+    except talk.NoTalk:
+        return None
 
 
 def typed(task: dict) -> str:

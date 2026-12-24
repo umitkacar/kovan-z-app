@@ -60,6 +60,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.umitkacar.kovanz.agents.NewAgentPage
 import io.github.umitkacar.kovanz.contract.ThisPhone
+import io.github.umitkacar.kovanz.happened.HappenedPage
 import io.github.umitkacar.kovanz.hive.ComputerHive
 import io.github.umitkacar.kovanz.hive.HiveOrList
 import io.github.umitkacar.kovanz.hive.HiveReading
@@ -79,6 +80,7 @@ import io.github.umitkacar.kovanz.link.Glance
 import io.github.umitkacar.kovanz.link.HoneyButton
 import io.github.umitkacar.kovanz.link.IntroducePage
 import io.github.umitkacar.kovanz.link.LocalComputerName
+import io.github.umitkacar.kovanz.link.LocalSameProject
 import io.github.umitkacar.kovanz.link.NoticeCard
 import io.github.umitkacar.kovanz.link.OffTheList
 import io.github.umitkacar.kovanz.link.OtherComputers
@@ -123,6 +125,21 @@ class MainActivity : ComponentActivity() {
     override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: Configuration) {
         super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
         cover.modeChanged()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        model.comesBack()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        model.isInFront(true)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        model.isInFront(false)
     }
 
     override fun onStop() {
@@ -231,7 +248,7 @@ private fun PairedHive(model: AppModel, computer: PairedComputer, owner: Owner) 
         else ComputersPage(model.paired, model.names, computer.id, model.others.glances + listOfNotNull(here?.let { computer.id to it }), model::lookAtOthers, { leave(); model.goTo(it) }, model::rename, { model.unpair(it) }, { leave(); model.pairAnother() }, close, model.further, model::lookFurther) { model.introduce(it, owner) }
     }
     var looksAtOthers by rememberSaveable(computer.key) { mutableStateOf(false) }
-    CompositionLocalProvider(LocalComputerName provides model.nameBesideOthers(computer)) {
+    CompositionLocalProvider(LocalComputerName provides model.nameBesideOthers(computer), LocalSameProject provides model::alsoOn) {
     Column(Modifier.fillMaxSize().background(LocalPalette.current.background).windowInsetsPadding(WindowInsets.safeDrawing), horizontalAlignment = Alignment.CenterHorizontally) {
         model.notice?.let { Box(Modifier.widthIn(max = 560.dp).padding(16.dp)) { NoticeCard(it) } }
         val places = rememberSaveableStateHolder()
@@ -246,8 +263,11 @@ private fun PairedHive(model: AppModel, computer: PairedComputer, owner: Owner) 
                 model.tasks?.let { TasksPage(it, model.reading, true, model.project, model::choseProject, open, close) }
             }, begins = { open, close ->
                 model.beginning?.let { NewAgentPage(it, model.works, model.reading, model.beganIn, model::beganIn, open, close) }
+            }, happened = { beside, open, close ->
+                val visit = remember { model.visit() }
+                HappenedPage(visit, model.reading, beside, open, { model.looked(visit) }) { model.leaves(visit); close() }
             }, computers = if (hasOthers) ({ close -> computers(close, close) }) else null, somebodyWaits = model.others.somebodyWaits, settings = { close ->
-                SettingsPages(computer, model.reading, true, model.choices, owner, model.joy.choosing, model.joy.dance::rehearse, model.language, model::choose, { model.unpair() }, close, model.way?.collectAsState()?.value, model.check, model.names[computer.id], model.paired.size) { back -> computers(close, back) }
+                SettingsPages(computer, model.reading, true, model.choices, owner, model.joy.choosing, model.joy.dance::rehearse, model.language, model::choose, { model.unpair() }, close, model.way?.collectAsState()?.value, model.check, model.names[computer.id], model.paired.size, { back -> computers(close, back) }, model.alerts)
             })
         }
     }

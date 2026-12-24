@@ -244,7 +244,9 @@ struct TalkScreen: View {
                     }
                 if row.id == newest, case .text(let text, _) = item.body {
                     AnswerButtons(text: text, isReading: voice.reading == row.id) {
-                        if voice.reading == row.id { voice.stop() } else { voice.read(text, of: row.id) }
+                        if voice.reading == row.id { return voice.stop() }
+                        ear.stop() // first: an open microphone would hear her, and closing it later would take the sound away from her
+                        voice.read(text, of: row.id)
                     }
                     .padding(.top, -14)
                 }

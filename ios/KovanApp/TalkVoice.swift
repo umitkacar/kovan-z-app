@@ -41,6 +41,8 @@ final class TalkVoice: NSObject, ObservableObject {
         #if os(iOS)
         // Music gets quieter meanwhile. The person asked for it, so the silent switch does not keep it back.
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
+        // Headphones that go away are an interruption then. Else iOS reads on over the speaker, for the whole room.
+        try? AVAudioSession.sharedInstance().setPrefersInterruptionOnRouteDisconnect(true)
         try? AVAudioSession.sharedInstance().setActive(true)
         #endif
         Sounds.shared.isQuiet = true

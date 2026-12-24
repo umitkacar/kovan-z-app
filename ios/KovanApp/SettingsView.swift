@@ -66,6 +66,7 @@ struct SettingsView: View {
         }
         .hiveGround()
         .navigationTitle(String(localized: "Settings"))
+        .task(id: model.pairing?.computer) { await model.alerts?.offer() }
     }
 }
 
@@ -153,7 +154,7 @@ struct ConnectionDetails: View {
                         Text("Something does not work? It looks at each way and at the computer.")
                     } }
                     Section {
-                        Button("Unpair this phone", role: .destructive) { confirm = true }
+                        Button(role: .destructive) { confirm = true } label: { Text("Unpair this phone").foregroundStyle(Theme.danger) }
                     } footer: { Quiet {
                         Text("To cut this phone off on the computer as well, run `kovan-app revoke` there.")
                     } }

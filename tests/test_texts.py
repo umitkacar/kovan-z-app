@@ -37,7 +37,7 @@ NOT_A_TEXT = {
 }
 
 # Small words in the code that no person reads: names of pictures, tags and states as KOVAN sends them.
-IDENTIFIERS = {"blocked", "cell", "checkmark", "clock", "dance", "desktopcomputer", "doc", "en", "end", "exclamationmark", "eye", "faceid",
+IDENTIFIERS = {"assigning", "blocked", "cell", "checkmark", "clock", "dance", "desktopcomputer", "doc", "en", "end", "exclamationmark", "eye", "faceid",
                "hexagon", "hive", "house", "idle", "keyboard", "kovan", "late", "list", "lproj", "magnifyingglass", "minus", "mov", "nosign", "pane",
                "paperclip", "photo", "qrcode", "queen", "return", "running", "terminal", "touchid", "tr", "txt", "xmark"}
 
@@ -170,6 +170,16 @@ class Texts(unittest.TestCase):
         found = [f"{file.name}:{number}" for file in sorted(APP.glob("*.swift")) for number, line in enumerate(file.read_text(encoding="utf-8").splitlines(), 1)
                  if 'navigationTitle("' in line]
         self.assertEqual(found, [])
+
+    def test_the_red_of_a_page_is_the_apps_own(self):
+        """The red that iOS gives a destructive button is 2.8 to 1 on the wax by day. In a question of the system it is right."""
+        pale = []
+        for path in APP.glob("*.swift"):
+            lines = path.read_text().split("\n")
+            for n, line in enumerate(lines):
+                if re.search(r'Button\("[^"]+", role: \.destructive', line) and not re.search(r"\.(confirmationDialog|alert)\(|confirmationDialog\(", "\n".join(lines[max(0, n - 3):n])):
+                    pale.append(f"{path.name}:{n + 1}")
+        self.assertEqual([], pale, 'Button(role: .destructive) { } label: { Text("...").foregroundStyle(Theme.danger) }')
 
     def test_verbatim_is_not_for_sentences(self):
         """`verbatim:` is for names, codes and terminal lines. Two words in a row are a text for a person."""

@@ -16,6 +16,7 @@ enum Words {
         case "unknown": return String(localized: "unknown", comment: "State that could not be read. KOVAN: UNKNOWN")
         case "waiting": return String(localized: "waiting", comment: "State of an agent that waits for another task. KOVAN: WAITING")
         case "offline": return String(localized: "offline", comment: "State of a worker that cannot be reached. KOVAN: OFFLINE")
+        case "assigning": return String(localized: "being given", comment: "State of a handoff that KOVAN is bringing to an agent")
         case "pending": return String(localized: "pending", comment: "State of a handoff nobody has accepted yet")
         case "accepted": return String(localized: "accepted", comment: "State of a handoff")
         case "verified": return String(localized: "verified", comment: "State of a job whose result was checked")

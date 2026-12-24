@@ -19,6 +19,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import socket
 import ssl
 import sys
@@ -234,7 +235,7 @@ def cmd_pair(args, state: Path) -> int:
         symbol = QR(pairing_link(endpoint, code).encode("utf-8"))
 
         def below(minutes: int) -> list[str]:
-            return [f"Scan with the KOVAN app. Valid once, for {minutes} minutes. Server: {endpoint['name']} "
+            return [f"Scan it with Hive-Z (Kovan-Z in Turkish). Valid once, for {minutes} minutes. Server: {endpoint['name']} "
                     f"https://{endpoint['host']}:{endpoint['port']}",
                     f"Certificate SHA-256: {endpoint['fingerprint']}", *behind_a_wall([endpoint["host"]], endpoint["port"]),
                     "Waiting for the phone... (Ctrl-C cancels)"]
@@ -462,11 +463,21 @@ def runtime_problem(version_info=sys.version_info, openssl_version: str = ssl.OP
     return None
 
 
+def lasting_python() -> str:
+    """The name of this Python that is still there after an update. Homebrew starts it as .../python@3.14/bin/python3.14, and takes that
+    away one day; a setting that a person has written down would then name a program that is gone. `python3` in the same place stays. Only
+    when it is this very program now: another one may be too old, and one of a virtual environment stands for itself."""
+    plain = shutil.which("python3")
+    if plain and os.path.isabs(plain) and sys.prefix == sys.base_prefix and os.path.realpath(plain) == os.path.realpath(sys.executable):
+        return plain
+    return sys.executable
+
+
 def cmd_hook(args, state: Path) -> int:
     if not args.show:
         return ask.hook(state)
     program = Path(sys.argv[0]).resolve()
-    command = [sys.executable, *([] if program.suffix else ["-B"]), str(program), "--state-dir", str(state), "hook", "claude"]
+    command = [lasting_python(), *([] if program.suffix else ["-B"]), str(program), "--state-dir", str(state), "hook", "claude"]
     print(json.dumps(ask.settings(shlex.join(command)), indent=2))
     print("Add this to ~/.claude/settings.json yourself, beside what stands there. A new session of Claude Code uses it. Then "
           "a phone that may type can answer her questions once: yes or no. Without it she asks at the computer only.",
@@ -477,7 +488,7 @@ def cmd_hook(args, state: Path) -> int:
 def cmd_give(args, state: Path) -> int:
     if args.agent:
         program = Path(sys.argv[0]).resolve()
-        its = shlex.join([sys.executable, *([] if program.suffix else ["-B"]), str(program)])   # her shell may find an older Python first
+        its = shlex.join([lasting_python(), *([] if program.suffix else ["-B"]), str(program)])   # her shell may find an older Python first
         print("When I ask for a file on my phone, or write from Hive-Z and the result is a file, give it to me with "
               f"`{its} give FILE`. It takes PDF, PNG, JPEG and plain text. Give only what I have asked for.")
         print("Add this to ~/.claude/CLAUDE.md yourself. A new session of Claude Code knows it then.", file=sys.stderr)
@@ -495,40 +506,40 @@ def main(argv=None) -> int:
         return 2
     parser = argparse.ArgumentParser(prog="kovan-app", description=__doc__.splitlines()[0])
     parser.add_argument("--state-dir", default=None)
-    sub = parser.add_subparsers(dest="command", required=True)
-    serve = sub.add_parser("serve")
+    sub = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
+    serve = sub.add_parser("serve", help="the server that your phones talk to; leave its window open")
     serve.add_argument("--host", action="append", metavar="IP|lan",
                        help="an address to answer on; more than one is good: --host lan --host 100.x.y.z")
-    serve.add_argument("--port", type=int, default=DEFAULT_PORT)
-    serve.add_argument("--kovan")
-    serve.add_argument("--name")
+    serve.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"another port than {DEFAULT_PORT}")
+    serve.add_argument("--kovan", metavar="PROGRAM", help="where kovan is, when your PATH does not lead there")
+    serve.add_argument("--name", help="what the phone calls this computer, in place of its own name")
     serve.add_argument("--alerts", metavar="FILE", help="your own key of Apple's push service: FILE names it (docs/contract-v2.md, An alert)")
     serve.add_argument("--machines", metavar="FILE", help="the file of `kovan machines`: computers that this one may introduce to a phone")
     route = serve.add_mutually_exclusive_group()
-    route.add_argument("-L", dest="server")
-    route.add_argument("-S", dest="socket")
-    pair = sub.add_parser("pair")
-    pair.add_argument("--png")
-    devices = sub.add_parser("devices")
-    devices.add_argument("--json", action="store_true")
-    sub.add_parser("board", help="the lists that you show on a phone (docs/contract-v2.md, A board and a feed)")
-    revoke = sub.add_parser("revoke")
-    revoke.add_argument("device_id", nargs="?")
+    route.add_argument("-L", dest="server", metavar="NAME", help="the name of the KOVAN server that your sessions use, usually kovan")
+    route.add_argument("-S", dest="socket", metavar="SOCKET", help="or its socket, with the whole path")
+    pair = sub.add_parser("pair", help="show the code that a new phone scans")
+    pair.add_argument("--png", metavar="FILE", help="the code as a picture; take it away afterwards")
+    devices = sub.add_parser("devices", help="list the paired phones, each with its ID")
+    devices.add_argument("--json", action="store_true", help="for a program")
+    revoke = sub.add_parser("revoke", help="cut a phone off, at once")
+    revoke.add_argument("device_id", nargs="?", metavar="DEVICE_ID", help="as devices shows it")
     revoke.add_argument("--listening", action="store_true", help="the phone stays paired and hears no more, while it is locked, whether somebody waits")
     revoke.add_argument("--introduced-by", metavar="NAME", help="all phones that a computer which calls itself so has introduced")
     revoke.add_argument("--introduced", action="store_true", help="all phones that no person has confirmed here, whoever brought them")
-    sub.add_parser("introduce", help="for another kovan-app, over SSH")
+    hook = sub.add_parser("hook", help="the setting that brings the questions of Claude Code to the phone")
+    hook.add_argument("agent", choices=["claude"])
+    hook.add_argument("--print", action="store_true", dest="show", help="show the setting; nothing is changed")
+    give = sub.add_parser("give", help="put a file into an agent's talk on the phone")
+    give.add_argument("files", nargs="*", metavar="FILE")
+    give.add_argument("--print", choices=["claude"], dest="agent", help="show the lines that teach it to an agent")
     introductions = sub.add_parser("introductions", help="whether another computer of yours may introduce a phone here")
     introductions.add_argument("word", nargs="?", choices=["on", "off"])
     passes_on = sub.add_parser("passing", help="whether alerts of one computer may go by way of another one")
     passes_on.add_argument("word", nargs="?", choices=["on", "off", "end"])
     passes_on.add_argument("id", nargs="?")
-    hook = sub.add_parser("hook")
-    hook.add_argument("agent", choices=["claude"])
-    hook.add_argument("--print", action="store_true", dest="show")
-    give = sub.add_parser("give")
-    give.add_argument("files", nargs="*", metavar="FILE")
-    give.add_argument("--print", choices=["claude"], dest="agent")
+    sub.add_parser("board", help="the lists that you show on a phone (docs/contract-v2.md, A board and a feed)")
+    sub.add_parser("introduce", help="for another kovan-app, over SSH; not for you")
     args = parser.parse_args(argv)
     try:
         state = private_dir(Path(args.state_dir) if args.state_dir else default_state_dir())

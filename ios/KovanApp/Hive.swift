@@ -102,9 +102,10 @@ struct HiveCluster: View {
 struct HiveCell: View {
     let pane: Pane
     let name: String
+    @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        let look = pane.look
+        let look = model.seenEnds.look(pane)
         let tone = Theme.color(look.tone)
         let cell = Hexagon(corner: 10)
         // Wax lit from above. The light ends where the words begin: they need the plain cell colour.
@@ -133,7 +134,7 @@ struct HiveCell: View {
     }
 
     var label: String {
-        var parts = [name, Words.spoken(pane.look)]
+        var parts = [name, Words.spoken(model.seenEnds.look(pane))]
         if let task = pane.task, !task.isEmpty { parts.append(clean(task)) }
         return parts.joined(separator: ", ")
     }
@@ -143,9 +144,10 @@ struct HiveCell: View {
 struct HiveCellLabel: View {
     let pane: Pane
     let name: String
+    @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        let look = pane.look
+        let look = model.seenEnds.look(pane)
         let plate = WordPlate(fill: look.dimmed ? .clear : Theme.cellFill)
         GeometryReader { geo in
             VStack(spacing: 0) {

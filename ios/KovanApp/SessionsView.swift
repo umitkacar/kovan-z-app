@@ -139,7 +139,7 @@ struct SessionsView: View {
         List {
             Section { LinkBanner() }.listRowBackground(Color.clear).listRowInsets(EdgeInsets())
             if model.sessions.isEmpty, model.link == .live {
-                Text("No KOVAN sessions on this computer.").foregroundStyle(Theme.textSecondary)
+                Text("No KOVAN sessions on this computer.").foregroundStyle(Theme.textSecondary).waxRows()
             }
             ForEach(model.sessions) { group in
                 Section {
@@ -196,6 +196,7 @@ private extension SessionGroup {
 }
 
 struct PaneRow: View {
+    @EnvironmentObject private var model: AppModel
     let pane: Pane
     let name: String
 
@@ -207,7 +208,7 @@ struct PaneRow: View {
             }
             .font(.subheadline)
         } else {
-            AgentRow(look: pane.look, kind: pane.workerKind, name: name, task: pane.task)
+            AgentRow(look: model.seenEnds.look(pane), kind: pane.workerKind, name: name, task: pane.task)
         }
     }
 }

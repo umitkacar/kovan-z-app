@@ -7967,6 +7967,37 @@
           }
         }
       }
+    },
+    "End the alerts of %@?" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ için bildirim iletme durdurulsun mu?"
+          }
+        }
+      }
+    },
+    "They go to another phone: %@. That phone shows it only when its Alerts page is opened." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu bildirimler başka bir telefona gidiyor: %@. Durdurulduğu, o telefonda ancak Bildirimler sayfası açılınca görülür."
+          }
+        }
+      }
+    },
+    "being given" : {
+      "comment" : "State of a handoff that KOVAN is bringing to an agent",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "veriliyor"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

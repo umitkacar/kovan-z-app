@@ -23,10 +23,12 @@ struct BoardLink: View {
 /// a row that is always there, since a row that only asks would stand as an empty strip in the list.
 struct AsksForBoard: ViewModifier {
     @ObservedObject var room: BoardRoom
+    /// Another number: the person has pulled the list, and wants to know anew.
+    let wish: Int
     @Environment(\.scenePhase) private var phase
 
     func body(content: Content) -> some View {
-        content.task(id: phase) {
+        content.task(id: "\(phase) \(wish)") {
             while phase == .active, !Task.isCancelled {
                 await room.refresh()
                 if room.isKnown { return }
@@ -39,10 +41,11 @@ struct AsksForBoard: ViewModifier {
 /// "What happened", and below it the board when there is one.
 struct LooksBack: View {
     let source: any AgentSource
+    let wish: Int
     @StateObject private var room: BoardRoom
 
-    init(source: any AgentSource) {
-        self.source = source
+    init(source: any AgentSource, wish: Int) {
+        (self.source, self.wish) = (source, wish)
         _room = StateObject(wrappedValue: BoardRoom(source) { !DoorWindow.shared.isClosed })
     }
 
@@ -52,7 +55,7 @@ struct LooksBack: View {
                 Label("What happened", systemImage: "clock.arrow.circlepath")
                     .font(.system(.body, design: .rounded).weight(.semibold)).foregroundStyle(Theme.textPrimary).frame(minHeight: 44)
             }
-            .modifier(AsksForBoard(room: room))
+            .modifier(AsksForBoard(room: room, wish: wish))
             BoardLink(room: room)
         }
     }

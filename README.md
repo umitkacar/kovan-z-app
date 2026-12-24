@@ -77,7 +77,7 @@ You read the hive in one look, as a bee reads a dance.
 ## Start
 
 1. Run [KOVAN](https://github.com/umitkacar/kovan-z) and your agents on your Mac or Linux computer.
-2. Start the small server there: `kovan-app serve -L kovan`
+2. Start the small server there: `kovan-app serve -L kovan --host lan`
 3. Show a code: `kovan-app pair`
 4. Scan it with the iPhone and compare six digits.
 
@@ -91,7 +91,9 @@ You read the hive in one look, as a bee reads a dance.
 
 ## Good to know
 
-- Early release. The app is not in the App Store yet; you [put it on your phone](docs/develop.md#put-the-app-on-a-phone) with Xcode.
+<!-- until the App Store has it -->
+- Early release. The app is not in the App Store yet; you [put it on your phone](docs/develop.md#put-the-app-on-a-phone) from a Mac with Xcode.
+<!-- /until the App Store has it -->
 - English and Turkish. iPhone with iOS 17 or later.
 
 ## More

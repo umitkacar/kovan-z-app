@@ -5,6 +5,7 @@ import json
 import re
 import unicodedata
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -73,7 +74,7 @@ class Docs(unittest.TestCase):
             everything = said(language)
             for message in messages:
                 with self.subTest(page=name, message=message):
-                    self.assertTrue(message in NOT_OURS or message in everything)
+                    self.assertTrue(message in NOT_OURS or all(part in everything for part in message.split(" ... ")))
 
     def test_an_example_is_no_address_of_a_real_home(self):
         """192.168.0.x stands for a home here. The gate before a publication stops at the range that routers really give."""
@@ -87,6 +88,25 @@ class Docs(unittest.TestCase):
             for block in re.findall(r"^```(?:sh|bash|console|zsh)\n(.*?)^```", page.read_text(encoding="utf-8"), re.S | re.M):
                 for line in block.splitlines():
                     self.assertNotRegex(line, r"(^|\s)#", f"{page.relative_to(ROOT)}: {line}")
+
+    def test_what_ends_with_the_app_store_stands_between_its_marks(self):
+        """Until the store has the app, a stranger has to read first that a Mac with Xcode is needed. On the day that it is there, all of
+        it goes in one stroke: everything between the marks."""
+        first, last = "<!-- until the App Store has it -->", "<!-- /until the App Store has it -->"
+        marked = 0
+        for page in [ROOT / "README.md", ROOT / "README.tr.md", *(p for p in (ROOT / "docs").rglob("*.md") if not p.name.startswith(("contract", "privacy")))]:
+            text = page.read_text(encoding="utf-8")
+            self.assertEqual(text.count(first), text.count(last), page.name)
+            marked += text.count(first)
+            self.assertNotIn("App Store", re.sub(f"{first}.*?{last}", "", text, flags=re.S), page.name)
+        self.assertEqual(marked, 4, "the first page and the start page, in both languages")
+
+    def test_every_word_of_the_program_says_what_it_does(self):
+        said = subprocess.run([sys.executable, "-B", str(ROOT / "server/kovan-app"), "--help"], capture_output=True, text=True, check=True).stdout
+        found = re.findall(r"^    (\w+)(?:  +| *\n +)(\S.*)", said, re.M)
+        self.assertEqual([word for word, _ in found][:2], ["serve", "pair"], said)
+        program = (ROOT / "server/kovan_app/cli.py").read_text(encoding="utf-8")
+        self.assertEqual(sorted(word for word, _ in found), sorted(re.findall(r'sub\.add_parser\("(\w+)"', program)))
 
     def test_both_languages_have_the_same_parts(self):
         def shape(page: Path) -> tuple:

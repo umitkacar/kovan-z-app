@@ -52,7 +52,10 @@ struct TasksView: View {
     @ViewBuilder private var content: some View {
         if room.tasks.isEmpty {
             Section {
-                Said(title: Text("Nothing to do"), text: Text("Write one sentence, choose a project, and an agent begins."), character: .queen)
+                // Without a project there is no button either: then the page does not ask for a sentence, and says what comes first.
+                Said(title: Text("Nothing to do"), text: room.phase == .live && room.projects.isEmpty
+                    ? Text("No agent has worked in a folder here yet. Start the first one at the computer.")
+                    : Text("Write one sentence, choose a project, and an agent begins."), character: .queen)
                 if canGive {
                     Button("New task") { isWriting = true }.buttonStyle(HoneyButtonStyle()).listRowSeparator(.hidden)
                 }

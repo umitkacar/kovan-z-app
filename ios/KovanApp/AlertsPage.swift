@@ -5,6 +5,8 @@ import SwiftUI
 struct AlertsPage: View {
     @ObservedObject var alerts: AlertSwitch
     @State private var trial: AlertTrial?
+    /// Whose way is to end: asked once, as with everything here that takes something away.
+    @State private var ending: PassedOn?
 
     var body: some View {
         Form {
@@ -21,6 +23,8 @@ struct AlertsPage: View {
                 if !alerts.isWanted, let name = alerts.helper {
                     Text("\(name) sends them on, since this computer has no key of its own. \(name) sees that somebody waits here, not what they ask. Open the app once in two weeks where it can reach \(name).")
                         .font(.subheadline).foregroundStyle(Theme.textSecondary)
+                } else if isHopeless, let name = alerts.silent {
+                    Text("\(name) does not answer, so nothing can come now.").font(.subheadline).foregroundStyle(Theme.textSecondary)
                 } else if isHopeless {
                     Text("This computer has no key of its own, and none of your other computers can send its alerts on.")
                         .font(.subheadline).foregroundStyle(Theme.textSecondary)
@@ -47,7 +51,7 @@ struct AlertsPage: View {
                             }
                             Spacer()
                             // Its own colour: the red that iOS gives such a button is pale on wax by day.
-                            Button(role: .destructive) { Task { await alerts.end(one.id) } } label: { Text("End").foregroundStyle(Theme.danger) }
+                            Button(role: .destructive) { ending = one } label: { Text("End").foregroundStyle(Theme.danger) }
                                 .buttonStyle(.borderless).disabled(alerts.isBusy)
                                 .accessibilityLabel(Text("End the alerts of \(one.name)"))
                         }
@@ -73,6 +77,13 @@ struct AlertsPage: View {
         .hiveGround()
         .navigationTitle(String(localized: "Alerts"))
         .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog(Text("End the alerts of \(ending?.name ?? "")?"), isPresented: .init(get: { ending != nil }, set: { if !$0 { ending = nil } }),
+                            titleVisibility: .visible, presenting: ending) { one in
+            Button("End", role: .destructive) { Task { await alerts.end(one.id) } }
+        } message: { one in
+            if !one.isMine { Text("They go to another phone: \(one.phone). That phone shows it only when its Alerts page is opened.") }
+        }
+        .whenLeft { ending = nil }
         .task { await alerts.open() }
     }
 

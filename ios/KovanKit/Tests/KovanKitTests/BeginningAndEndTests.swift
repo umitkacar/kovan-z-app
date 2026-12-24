@@ -7,7 +7,7 @@ final class BeginningAndEndTests: XCTestCase {
     private actor Desk: AgentSource {
         struct Closed: Equatable { let seen: String, id: UUID }
         var folders: [Project]
-        var isSilent = false, isOld = false
+        var isSilent = false, isOld = false, isLocked = false
         var starts: [BeginResult] = [], ends: [CloseResult] = []
         private(set) var began: [(project: String, id: UUID)] = []
         private(set) var closed: [Closed] = []
@@ -17,6 +17,7 @@ final class BeginningAndEndTests: XCTestCase {
         func remove(_ name: String) { folders.removeAll { $0.id == name } }
         func set(silent: Bool) { isSilent = silent }
         func set(old: Bool) { isOld = old }
+        func set(locked: Bool) { isLocked = locked }
         func say(_ starts: [BeginResult]) { self.starts = starts }
         func say(_ ends: [CloseResult]) { self.ends = ends }
 
@@ -26,6 +27,7 @@ final class BeginningAndEndTests: XCTestCase {
         func terminal(of agent: AgentID, size: TerminalSize, asShell: Bool) async throws -> any TerminalLink { throw TalkError.noTalk }
         func projects() async throws -> [Project] {
             if isOld { throw TasksError.oldHost }
+            if isLocked { throw TasksError.unsigned }
             if isSilent { throw KovanError.unreachable("gone") }
             return folders
         }
@@ -90,6 +92,96 @@ final class BeginningAndEndTests: XCTestCase {
         XCTAssertEqual(page.phase, .warns)
         let calls = await desk.began.count
         XCTAssertEqual(calls, 0)
+    }
+
+    /// Found by the seats that carry the page over to Android: the first call is signed as well, and the page blamed the computer.
+    func testWhatThePhoneCannotSignIsNotTheComputersSilence() async {
+        let desk = Desk(), page = Beginning(desk, pause: .zero)
+        await desk.set(locked: true)
+        await page.look(last: nil)
+        XCTAssertEqual(page.phase, .failed(.unsigned))
+        await desk.set(locked: false)
+        await page.look(last: nil)
+        XCTAssertEqual(page.phase, .ready)
+        await desk.set(locked: true)
+        await page.start()
+        XCTAssertEqual(page.phase, .failed(.unsigned), "nothing was sent, and the page can say so for certain")
+        await desk.set(locked: false)
+        await page.start()   // the word is lost: now she may run
+        XCTAssertEqual(page.phase, .unsure)
+        await desk.set(locked: true)
+        await page.start()
+        XCTAssertEqual(page.phase, .unsure, "about the start before it says nothing")
+    }
+
+    func testADoubtOutlivesAPull() async {
+        let desk = Desk(), page = Beginning(desk, pause: .zero)
+        await page.look(last: nil)
+        await page.start()
+        XCTAssertEqual(page.phase, .unsure)
+        await page.look(last: page.chosen)
+        XCTAssertEqual(page.phase, .unsure, "the folders were read anew, and nobody knows more of her")
+        await desk.set(silent: true)
+        await page.look(last: page.chosen)
+        XCTAssertEqual(page.phase, .unsure)
+        await desk.set(silent: false)
+        page.choose("shelf")
+        XCTAssertEqual(page.phase, .ready, "there nothing was started")
+        page.choose("garden")
+        XCTAssertEqual(page.phase, .unsure)
+        await desk.say([BeginResult.began(her)])
+        await page.start()
+        XCTAssertEqual(page.phase, .began(her))
+        let ids = await Set(desk.began.map(\.id))
+        XCTAssertEqual(ids.count, 1, "one wish, one agent")
+    }
+
+    /// Found by the reader: the computer had said that nobody was started, and a pull made a doubt of it again.
+    func testACertainNoEndsTheDoubt() async {
+        let desk = Desk(), page = Beginning(desk, pause: .zero)
+        await desk.say([BeginResult.noAnswer, .tooMany, .clock])
+        await page.look(last: nil)
+        await page.start()
+        XCTAssertEqual(page.phase, .failed(.tooMany))
+        await page.look(last: page.chosen)
+        XCTAssertEqual(page.phase, .ready)
+        await page.start()
+        XCTAssertEqual(page.phase, .failed(.clock), "about this try alone, and there is no other one in doubt")
+    }
+
+    func testEachFolderHasADoubtOfItsOwn() async {
+        let desk = Desk(), page = Beginning(desk, pause: .zero)
+        await page.look(last: nil)
+        await page.start()   // garden: nobody knows
+        page.choose("shelf")
+        await desk.say([BeginResult.tooMany])
+        await page.start()
+        XCTAssertEqual(page.phase, .failed(.tooMany))
+        page.choose("garden")
+        XCTAssertEqual(page.phase, .unsure, "what the shelf said is not about the garden")
+        await desk.say([BeginResult.began(her)])
+        await page.start()
+        let ids = await Set(desk.began.filter { $0.project == "garden" }.map(\.id))
+        XCTAssertEqual(ids.count, 1, "a new id could have started a second one there")
+    }
+
+    func testADoubtIsNoYesForAnotherWord() async {
+        let desk = Desk(), page = Beginning(desk, pause: .zero)
+        await page.look(last: nil)
+        await page.start()
+        XCTAssertEqual(page.phase, .unsure)
+        let before = await desk.began.count
+        await desk.set(asks: false)
+        await page.look(last: page.chosen)   // now the glass says that she would not ask, and nobody has said yes to that
+        await page.start()
+        XCTAssertEqual(page.phase, .warns)
+        let after = await desk.began.count
+        XCTAssertEqual(after, before)
+        await desk.say([BeginResult.began(her)])
+        await page.start()
+        XCTAssertEqual(page.phase, .began(her))
+        let ids = await Set(desk.began.map(\.id))
+        XCTAssertEqual(ids.count, 1, "the first one may run already: a new id would start a second")
     }
 
     func testAFolderThatHasGoneStartsNobodyElsewhere() async {

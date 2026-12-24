@@ -77,7 +77,10 @@ public final class Beginning: ObservableObject {
     private let source: any AgentSource
     private let pause: Duration
     /// The start keeps its id until the computer has spoken, also when the person asks again.
-    private var draft: (id: UUID, project: Project.ID, isDoubtful: Bool)?
+    /// One for each folder: a start in another one says nothing about this.
+    private var drafts: [Project.ID: Draft] = [:]
+    /// `asks`: what the computer said of the folder when the person tapped. A yes counts for that word alone.
+    private struct Draft { let id = UUID(); var asks: Bool?, isDoubtful = false }
 
     public init(_ source: any AgentSource) { (self.source, pause) = (source, .seconds(1)) }
     init(_ source: any AgentSource, pause: Duration) { (self.source, self.pause) = (source, pause) }
@@ -86,49 +89,57 @@ public final class Beginning: ObservableObject {
     public var target: Project? { projects.first { $0.id == chosen } }
     public var isBusy: Bool { phase == .looking || phase == .sending }
     private var isOver: Bool { if case .began = phase { true } else { false } }
+    /// Nobody knows whether she started in the chosen folder. Reading the folders anew does not answer that.
+    private var isInDoubt: Bool { chosen.flatMap { drafts[$0] }?.isDoubtful == true }
 
     public func look(last: Project.ID?) async {
         phase = .looking
         do {
             projects = try await source.projects()
             chosen = (projects.first { $0.id == last } ?? projects.first)?.id
-            phase = .ready
+            phase = isInDoubt ? .unsure : .ready
         } catch TasksError.oldHost {
             phase = .oldHost
+        } catch TasksError.unsigned {
+            phase = isInDoubt ? .unsure : .failed(.unsigned)
         } catch {
-            phase = .silent
+            phase = isInDoubt ? .unsure : .silent
         }
     }
 
     public func choose(_ project: Project.ID) {
         guard !isBusy, !isOver else { return }
-        (chosen, phase) = (project, .ready)
+        chosen = project
+        phase = isInDoubt ? .unsure : .ready
     }
 
     /// One tap. The folder is read anew right before: what stood on the glass may be old. Where she would not ask, the
     /// first tap only says so, and the second one counts for that word alone.
     public func start() async {
         guard !isBusy, !isOver, let seen = target else { return }
-        let hasSaidYes = phase == .warns || phase == .unsure
+        // What was told of the folder when the person said yes: on the glass now, or when the start that is in doubt was made.
+        let yes: Bool?? = phase == .warns ? .some(seen.asks) : phase == .unsure && isInDoubt ? drafts[seen.id].map(\.asks) : nil
         (phase, kovanFailed) = (.sending, false)
         let now: [Project]
         do { now = try await source.projects() } catch {
-            phase = draft?.isDoubtful == true ? .unsure : .failed(.noAnswer)
+            phase = isInDoubt ? .unsure : .failed(error as? TasksError == .unsigned ? .unsigned : .noAnswer)
             return
         }
         projects = now
         guard let project = target else { return phase = .failed(.noProject) }
-        guard project.asks == true || (hasSaidYes && project.asks == seen.asks) else { return phase = .warns }
-        if draft?.project != project.id { draft = (UUID(), project.id, false) }
-        guard let id = draft?.id else { return }
+        guard project.asks == true || yes == .some(project.asks) else { return phase = .warns }
+        // Another word about the same folder is still the same wish: a new id could start a second one beside the first.
+        var draft = drafts[project.id] ?? Draft()
+        draft.asks = project.asks
+        drafts[project.id] = draft
         var result = BeginResult.noAnswer, runs = false
         for attempt in 1...Self.tries {
-            result = await source.begin(in: project.id, id: id)
+            result = await source.begin(in: project.id, id: draft.id)
             kovanFailed = result == .kovanFailed
             if kovanFailed { result = .noAnswer }
             // These are about this try alone. About a try whose answer was lost they say nothing.
-            if draft?.isDoubtful == true, [.clock, .late, .notAllowed, .unsigned].contains(result) { result = .noAnswer }
-            if result == .noAnswer { draft?.isDoubtful = true }
+            if draft.isDoubtful, [.clock, .late, .notAllowed, .unsigned].contains(result) { result = .noAnswer }
+            if result == .noAnswer { draft.isDoubtful = true }
             // She runs, and the computer could not name her yet. The same id names her.
             if result == .began(nil) { runs = true }
             guard result == .noAnswer || result == .began(nil), attempt < Self.tries else { break }
@@ -137,9 +148,12 @@ public final class Beginning: ObservableObject {
         if runs, result == .noAnswer { result = .began(nil) }
         if result != .noAnswer { kovanFailed = false }
         switch result {
-        case .began(let agent): (draft, phase) = (nil, .began(agent))
-        case .noAnswer: phase = .unsure
-        default: phase = .failed(result)
+        case .began(let agent): (drafts[project.id], phase) = (nil, .began(agent))
+        case .noAnswer: (drafts[project.id], phase) = (draft, .unsure)
+        default:
+            // A no about the start itself comes only when this id has never started anybody: the doubt is over.
+            draft.isDoubtful = false
+            (drafts[project.id], phase) = (draft, .failed(result))
         }
     }
 }

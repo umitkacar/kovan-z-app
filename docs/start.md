@@ -4,10 +4,14 @@
 
 About ten minutes, once. After that, opening the app is enough.
 
+<!-- until the App Store has it -->
+> **For now you need a Mac with Xcode.** Only from there does the app come onto the iPhone today, by cable: [how](develop.md#put-the-app-on-a-phone), and it takes some minutes more. With a Linux computer alone you can set up the computer's side, and the phone waits until the app is in the App Store.
+<!-- /until the App Store has it -->
+
 **You need**
 - a Mac or a Linux computer with KOVAN and Claude Code, or another agent running in KOVAN: [from zero, line by line](https://github.com/umitkacar/kovan-z/blob/main/docs/from-zero.md);
-- Python 3.11 or later on that computer (on a Mac: `brew install python`);
-- an iPhone with iOS 17 or later. The app is not in the App Store yet: [put it on your phone](develop.md#put-the-app-on-a-phone) from a Mac with Xcode;
+- Python 3.11 or later and Git on that computer (on a Mac: `brew install python`; on Ubuntu: `sudo apt install git`);
+- an iPhone with iOS 17 or later, with the app on it;
 - both on the same Wi-Fi, or both on [Tailscale](https://tailscale.com). Tailscale also works away from home.
 
 ## Let your agent do the computer's part
@@ -49,27 +53,27 @@ chmod +x ~/.local/bin/kovan-app
 
 ## 2. Start it
 
-With Tailscale on the computer and on the phone:
-
-```sh
-kovan-app serve -L kovan
-```
-
-Without it, at home only:
+At home, in your own network:
 
 ```sh
 kovan-app serve -L kovan --host lan
 ```
 
-It says `kovan not found`? The KOVAN installer leaves your PATH alone. Tell your shell once where it put `kovan`, then open a new window: `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc` (on Ubuntu `~/.bashrc`). Or name the program: `kovan-app serve -L kovan --kovan ~/.local/bin/kovan` (the installer printed the path at its end).
+With Tailscale on the computer and on the phone, also from outside:
 
-Leave this window open. On a Mac, `caffeinate -is` in front keeps the computer awake: `caffeinate -is kovan-app serve -L kovan`. On an Ubuntu desktop switch Automatic Suspend off under Settings, Power. A computer that sleeps cannot answer the phone.
+```sh
+kovan-app serve -L kovan
+```
+
+It says `kovan not found`? The KOVAN installer leaves your PATH alone. Tell your shell once where it put `kovan`, then open a new window: `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc` (on Ubuntu `~/.bashrc`). Or name the program: add `--kovan ~/.local/bin/kovan` to your line (the installer printed the path at its end).
+
+Leave this window open. On a Mac, `caffeinate -is` in front keeps the computer awake: `caffeinate -is kovan-app serve -L kovan --host lan`. On an Ubuntu desktop switch Automatic Suspend off under Settings, Power. A computer that sleeps cannot answer the phone.
 
 On Ubuntu with its firewall switched on, the phone finds nothing until you let it in: [one line](troubleshooting.md#on-the-computer).
 
 ## 3. Show the code
 
-In a second window, and make it large: the code needs 61 columns and about 40 rows, more than a new window has. The window says when it is too small, and the code appears by itself as soon as there is room.
+In a second window, and make it large: the code needs more room than a new window has. When it is too small, the program says how large it has to be, and the code appears by itself.
 
 ```sh
 kovan-app pair

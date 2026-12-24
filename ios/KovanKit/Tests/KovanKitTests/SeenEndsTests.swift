@@ -27,6 +27,18 @@ final class SeenEndsTests: XCTestCase {
         XCTAssertEqual(report.news(in: hive(pane("%1", process: "2.2"), pane("%2")), seen: seen).map(\.id), ["%1", "%2"])
     }
 
+    func testTheDotGoesWithTheEndThatWasSeen() {
+        func done(_ at: Int64) -> Pane {
+            Pane(id: "%1", name: "%1", agent: "codex", state: .done, attention: true, reach: AgentReach(agent: AgentID(pin: "p", process: "1.1"), talk: false, doneMS: at))
+        }
+        var seen = SeenEnds()
+        XCTAssertTrue(seen.look(done(100)).unseen)
+        _ = seen.mark([done(100)], among: hive(done(100)))
+        XCTAssertFalse(seen.look(done(100)).unseen, "seen in the Inbox is seen in the hive")
+        XCTAssertEqual(seen.look(done(100)).word, "done")
+        XCTAssertTrue(seen.look(done(200)).unseen, "the next end is another one")
+    }
+
     func testWhoeverWaitsIsNeverHidden() throws {
         let report = try inbox([item("%1", "blocked"), item("%2", "done", #","needs_review":true"#), item("%3", "turn failed")].joined(separator: ","))
         var seen = SeenEnds()

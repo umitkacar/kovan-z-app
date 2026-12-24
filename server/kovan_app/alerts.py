@@ -261,9 +261,13 @@ class Alerts:
         return "slip" in one["by"] if "by" in one else "address" in one and self._serves()
 
     def own(self, phone: str) -> int:
-        """How many wait here, for a phone that wants to hear of them."""
-        with self._open() as data:
-            return len(self.waits) + len(self.still) if self._goes(data.get(phone, {})) else 0
+        """How many wait here, for a phone that wants to hear of them. The number on the app is a help and no more: a disk that takes no
+        lock must not hold back the alert of another computer."""
+        try:
+            with self._open() as data:
+                return len(self.waits) + len(self.still) if self._goes(data.get(phone, {})) else 0
+        except OSError:
+            return 0
 
     # What a phone asks
 

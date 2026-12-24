@@ -89,6 +89,8 @@ final class TalkEar: ObservableObject {
         Sounds.shared.isQuiet = true
         #if os(iOS)
         try? AVAudioSession.sharedInstance().setCategory(.record, mode: .measurement, options: .duckOthers)
+        // A headset that goes away takes its microphone along: nobody should speak into one that is not there any more.
+        try? AVAudioSession.sharedInstance().setPrefersInterruptionOnRouteDisconnect(true)
         try? AVAudioSession.sharedInstance().setActive(true, options: .notifyOthersOnDeactivation)
         #endif
         let request = SFSpeechAudioBufferRecognitionRequest()

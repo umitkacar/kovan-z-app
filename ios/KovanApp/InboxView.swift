@@ -6,6 +6,7 @@ struct InboxView: View {
     /// The ends without which the list was drawn. It changes only while the list is before the person: a row that goes away
     /// under an open page could take that page with it, and the file that is being read on top of it.
     @State private var seen = SeenEnds()
+    @State private var pulls = 0
 
     var body: some View {
         List {
@@ -23,7 +24,7 @@ struct InboxView: View {
                     }
                     // Below whoever waits, and above the rest: the first question of somebody who was away.
                     if model.canBegin, let source = model.source {
-                        LooksBack(source: source).id(source.computer)
+                        LooksBack(source: source, wish: pulls).id(source.computer)
                     }
                     if !news.isEmpty {
                         let ends = news.compactMap { $0.pane(in: model.sessions) }.filter(SeenEnds.canMark)
@@ -64,7 +65,10 @@ struct InboxView: View {
                 }
             }
         }
-        .refreshable { await model.refresh() }
+        .refreshable {
+            pulls += 1
+            await model.refresh()
+        }
         .onAppear { seen = model.seenEnds }
         .onChange(of: model.computer) { seen = model.seenEnds }
     }

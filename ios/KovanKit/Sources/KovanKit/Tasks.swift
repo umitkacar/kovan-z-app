@@ -143,4 +143,6 @@ public enum RemoveResult: Equatable, Sendable {
 public enum TasksError: Error, Equatable, Sendable {
     /// The program on the computer is older than tasks.
     case oldHost
+    /// Nothing has left the phone: its own key did not sign. The computer has not been asked, so nothing is said about it.
+    case unsigned
 }

@@ -6,6 +6,7 @@ import http.client
 import io
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -304,7 +305,9 @@ class FromAnAgent(test_terminal.Live):
     def test_how_she_learns_it(self):
         code, out, err = self.runs(self.command + "--print claude")
         self.assertEqual(code, 0)
-        self.assertIn(f"{sys.executable} -B ", out, "an agent's shell may find an older Python first")
+        its = re.search(r"`(\S+) -B ", out)[1]
+        self.assertTrue(os.path.isabs(its), "an agent's shell may find an older Python first")
+        self.assertEqual(os.path.realpath(its), os.path.realpath(sys.executable))
         self.assertIn(" give FILE", out)
         self.assertIn("CLAUDE.md yourself", err)
 

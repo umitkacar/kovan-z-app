@@ -490,6 +490,9 @@ class ByWay(test_alerts.Told):
     @unittest.skipIf(os.geteuid() == 0, "NOT RUN: nothing is closed to root")
     def test_a_full_disk_takes_no_answer_away(self):
         self.introduced()
+        lock = self.store_k.dir / "alerts.lock"   # the watcher makes it at some moment; here it was too late
+        if lock.exists():
+            lock.rename(lock.with_name("alerts.before"))
         os.chmod(self.store_k.dir, 0o500)
         self.addCleanup(os.chmod, self.store_k.dir, 0o700)
         self.assertEqual(self.bring(), self.SENT_ON)

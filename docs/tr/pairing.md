@@ -27,7 +27,7 @@ KOVAN'ın telefon uygulaması Kovan-Z (İngilizcede Hive-Z), KOVAN oturumların�
    kovan-app pair
    ```
 
-   Bir QR kod çıkar. Bir kez ve 5 dakika geçerlidir. 61 sütun, yaklaşık 40 satırlık bir pencere ister; sığmazsa pencereyi büyütün ya da `pair --png DOSYA` ile resme yazdırıp açın (resmi kimseye vermeyin). `pair`, sunucunun yanıt verip vermediğini denetlemez: birinci adımdaki pencere açık kalmalıdır.
+   Bir QR kod çıkar. Bir kez ve 5 dakika geçerlidir. Büyük bir pencere ister; sığmazsa program ne kadar büyük olması gerektiğini söyler, pencereyi büyütün ya da `pair --png DOSYA` ile resme yazdırıp açın (resmi kimseye vermeyin). `pair`, sunucunun yanıt verip vermediğini denetlemez: birinci adımdaki pencere açık kalmalıdır.
 
 3. **Telefonda Kovan-Z'yi açın, "Eşleştirme kodunu okut"a dokunup QR kodu okutun.** (Uygulamadaki alana yapıştırılan bir eşleştirme bağlantısı da olur.) Telefon kodun kimin olduğunu adı ve adresiyle gösterir; **Eşleştir**'e dokunun. Ardından 6 haneli bir kod gösterir, bilgisayarda da şu çıkar:
 

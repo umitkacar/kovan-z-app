@@ -84,11 +84,15 @@ public final class AlertSwitch: ObservableObject {
     @Published private var canSend = false
     /// It has no key of its own and can hand them to another one.
     @Published private var knowsWays = false
-    /// Also when they were switched on and the computer has lost its key since: then the page says why nothing comes. With several
-    /// computers the page finds out whether one of the others can pass them on.
-    public var isOffered: Bool { canSend || isWanted || knowsWays && !others().isEmpty }
+    /// Another computer of this phone has said that it can pass them on. While that one is only silent, this stays.
+    @Published private var couldPass = false
+    /// Also when they were switched on and the computer has lost its key since: then the page says why nothing comes. Whoever has no
+    /// computer with a key is told nothing of one.
+    public var isOffered: Bool { canSend || isWanted || couldPass }
     /// What the person calls the computer by whose way they go, or would go. Nil: they come directly, or nobody can pass them on.
     @Published public private(set) var helper: String?
+    /// One of the others has not answered whether it can. That is no no: nobody knows it now.
+    @Published public private(set) var silent: String?
     /// The page has asked the others whether one can pass them on.
     @Published public private(set) var hasAsked = false
     /// Directly or by way of another one.
@@ -128,7 +132,18 @@ public final class AlertSwitch: ObservableObject {
         knowsWays = !canSend && word.passes != nil
     }
 
-    /// The page is open. Here, and not at each start of the app, the others are asked, and the computer says how it stands now: one
+    /// The settings are open: here, and not at each start of the app, the others are asked whether there is anything to offer.
+    public func offer() async {
+        await alone {
+            guard !canSend, !isWanted else { return }
+            if !knowsWays { hear(await source.alertWord()) }
+            if knowsWays { await find() }
+            // Taken back here alone: the page hangs on this row, and would go from under the person who reads on it why nothing comes.
+            if found == nil, silent == nil { couldPass = false }
+        }
+    }
+
+    /// The page is open. The others are asked once more, and the computer says how it stands now: one
     /// whose alerts go by way of another asks that one first.
     public func open() async {
         await start()
@@ -145,7 +160,7 @@ public final class AlertSwitch: ObservableObject {
                     }
                 }
             } else if canSend {
-                (helper, found) = (nil, nil)
+                (helper, found, silent) = (nil, nil, nil)
             } else if knowsWays {
                 await find()
             }
@@ -157,14 +172,16 @@ public final class AlertSwitch: ObservableObject {
     /// The first of the others, in the order of the person, that has a key and passes on.
     private func find() async {
         let all = others()
-        let can = await withTaskGroup(of: String?.self) { group in
-            for one in all { group.addTask { await one.source.alertWord().passes == true ? one.computer : nil } }
-            var can = Set<String>()
-            for await one in group { if let one { can.insert(one) } }
-            return can
+        let words = await withTaskGroup(of: (String, AlertWord).self) { group in
+            for one in all { group.addTask { (one.computer, await one.source.alertWord()) } }
+            var words: [String: AlertWord] = [:]
+            for await (computer, word) in group { words[computer] = word }
+            return words
         }
-        found = all.first { can.contains($0.computer) }
+        found = all.first { words[$0.computer]?.passes == true }
         helper = found?.name
+        silent = found == nil ? all.first { words[$0.computer]?.answer == .noAnswer }?.name : nil
+        if found != nil { couldPass = true }
     }
 
     /// The person ends what this computer does for another one.
@@ -291,6 +308,7 @@ public final class AlertSwitch: ObservableObject {
             if await hasEnded { isGone = true } // without the slip nothing of it comes through
             told = nil
             if !isGone { phone.giveBack() }
+            if keys.key(of: computer)?.way != nil { couldPass = true } // the row, and the page behind it, stay for the way back
             keys.remove(of: computer)
             phase = .off
         }

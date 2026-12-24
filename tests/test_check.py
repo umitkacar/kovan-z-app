@@ -81,7 +81,7 @@ class Questions(unittest.TestCase):
     def test_the_hook_of_another_host_or_of_a_place_that_is_gone(self):
         command = self.settings["hooks"]["PermissionRequest"][0]["hooks"][0]["command"]
         for one, other in ((str(self.state), str(self.home / "another")), (f"--state-dir {self.state} ", ""), (str(APP), str(self.home / "kovan-app")),
-                           (sys.executable, str(self.home / "python-of-last-year")), ("hook claude", "devices")):
+                           (command.split()[0], str(self.home / "python-of-last-year")), ("hook claude", "devices")):
             self.assertIn(one, command)
             self.write(self.group(command=command.replace(one, other)))
             self.assertEqual(self.state_of(), "off", other)

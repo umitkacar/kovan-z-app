@@ -4,10 +4,14 @@
 
 Bir kez, yaklaşık on dakika sürer. Sonrasında uygulamayı açmanız yeterli.
 
+<!-- until the App Store has it -->
+> **Şimdilik Xcode kurulu bir Mac gerekiyor.** Uygulama bugün iPhone'a yalnızca oradan, kabloyla yüklenebiliyor: [nasıl yapılır](../develop.md#put-the-app-on-a-phone); bu da birkaç dakika daha ister. Yalnız Linux bilgisayarınız varsa bilgisayar tarafını kurabilirsiniz; telefon, uygulama App Store'a gelene kadar bekler.
+<!-- /until the App Store has it -->
+
 **Gerekenler**
 - KOVAN ve Claude Code kurulu bir Mac ya da Linux bilgisayar, ya da KOVAN içinde çalışan başka bir ajan: [sıfırdan, satır satır](https://github.com/umitkacar/kovan-z/blob/main/docs/tr/from-zero.md);
-- o bilgisayarda Python 3.11 ya da sonrası (Mac'te: `brew install python`);
-- iOS 17 ya da sonrasını kullanan bir iPhone. Uygulama henüz App Store'da değil: Xcode kurulu bir Mac ile [telefonunuza yükleyin](../develop.md#put-the-app-on-a-phone);
+- o bilgisayarda Python 3.11 ya da sonrası ve Git (Mac'te: `brew install python`, Ubuntu'da: `sudo apt install git`);
+- iOS 17 ya da sonrasını kullanan, uygulamanın yüklü olduğu bir iPhone;
 - ikisi aynı Wi-Fi ağında ya da ikisinde de [Tailscale](https://tailscale.com) açık. Tailscale evden uzakta da çalışır.
 
 ## Bilgisayardaki işi ajanınız yapsın
@@ -50,27 +54,27 @@ chmod +x ~/.local/bin/kovan-app
 
 ## 2. Başlatın
 
-Bilgisayarda da telefonda da Tailscale varsa:
-
-```sh
-kovan-app serve -L kovan
-```
-
-Yoksa, yalnızca evde:
+Evde, kendi ağınızda:
 
 ```sh
 kovan-app serve -L kovan --host lan
 ```
 
-`kovan not found` mı yazıyor? KOVAN'ın kurulumu PATH'inize dokunmaz. `kovan`'ın yerini kabuğunuza bir kez söyleyin, sonra yeni bir pencere açın: `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc` (Ubuntu'da `~/.bashrc`). Ya da programı adıyla verin: `kovan-app serve -L kovan --kovan ~/.local/bin/kovan` (kurulum, yolu en sonda yazdı).
+Bilgisayarda da telefonda da Tailscale varsa, dışarıdan da:
 
-Bu pencere açık kalsın. Mac'te başa `caffeinate -is` eklerseniz bilgisayar uyumaz: `caffeinate -is kovan-app serve -L kovan`. Ubuntu masaüstünde Ayarlar, Güç bölümünden otomatik askıya almayı kapatın. Uyuyan bilgisayar telefona yanıt veremez.
+```sh
+kovan-app serve -L kovan
+```
+
+`kovan not found` mı yazıyor? KOVAN'ın kurulumu PATH'inize dokunmaz. `kovan`'ın yerini kabuğunuza bir kez söyleyin, sonra yeni bir pencere açın: `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc` (Ubuntu'da `~/.bashrc`). Ya da programın yerini verin: satırınıza `--kovan ~/.local/bin/kovan` ekleyin (kurulum, yolu en sonda yazdı).
+
+Bu pencere açık kalsın. Mac'te başa `caffeinate -is` eklerseniz bilgisayar uyumaz: `caffeinate -is kovan-app serve -L kovan --host lan`. Ubuntu masaüstünde Ayarlar, Güç bölümünden otomatik askıya almayı kapatın. Uyuyan bilgisayar telefona yanıt veremez.
 
 Ubuntu'nun güvenlik duvarını açtıysanız, izin vermeden telefon bilgisayarı bulamaz: [tek satır](troubleshooting.md#bilgisayarda).
 
 ## 3. Kodu gösterin
 
-İkinci bir pencerede; pencereyi büyütün: kod 61 sütun ve yaklaşık 40 satır ister, yeni açılan pencere daha küçüktür. Pencere küçükse bunu söyler; yer açılınca kod kendiliğinden görünür.
+İkinci bir pencerede; pencereyi büyütün: kod, yeni açılan bir pencereden daha çok yer ister. Pencere küçükse program ne kadar büyük olması gerektiğini söyler; yer açılınca kod kendiliğinden görünür.
 
 ```sh
 kovan-app pair

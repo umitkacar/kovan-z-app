@@ -267,7 +267,8 @@ public struct ComputerSource: AgentSource {
     private struct Tasks: Decodable { let tasks: [HiveTask] }
 
     public func projects() async throws -> [Project] {
-        do { return try data(of: try await call("v2/projects"), as: Projects.self).projects } catch KovanError.notFound { throw TasksError.oldHost }
+        do { return try data(of: try await call("v2/projects"), as: Projects.self).projects } catch KovanError.notFound { throw TasksError.oldHost
+        } catch is Unsigned { throw TasksError.unsigned }
     }
 
     public func tasks() async throws -> [HiveTask] {

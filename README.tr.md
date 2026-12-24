@@ -77,7 +77,7 @@ Bir arının dansı okuduğu gibi, siz de kovanı tek bakışta okursunuz.
 ## Başlayın
 
 1. Mac ya da Linux bilgisayarınızda [KOVAN](https://github.com/umitkacar/kovan-z)'ı ve ajanlarınızı çalıştırın.
-2. Orada küçük sunucuyu başlatın: `kovan-app serve -L kovan`
+2. Orada küçük sunucuyu başlatın: `kovan-app serve -L kovan --host lan`
 3. Kodu gösterin: `kovan-app pair`
 4. iPhone ile okutun ve altı rakamı karşılaştırın.
 
@@ -91,7 +91,9 @@ Bir arının dansı okuduğu gibi, siz de kovanı tek bakışta okursunuz.
 
 ## Bilmeniz iyi olur
 
-- Erken sürüm. Uygulama henüz App Store'da değil; Xcode ile [telefonunuza yüklersiniz](docs/develop.md#put-the-app-on-a-phone).
+<!-- until the App Store has it -->
+- Erken sürüm. Uygulama henüz App Store'da değil; Xcode kurulu bir Mac ile [telefonunuza yüklersiniz](docs/develop.md#put-the-app-on-a-phone).
+<!-- /until the App Store has it -->
 - Türkçe ve İngilizce. iOS 17 ya da sonrasını kullanan iPhone.
 
 ## Devamı

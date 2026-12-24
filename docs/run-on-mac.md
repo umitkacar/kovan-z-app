@@ -41,7 +41,7 @@ In a second terminal window:
 kovan-app pair
 ```
 
-The QR needs a window of 61 columns by about 40 rows. If it does not fit, enlarge the window, or write it to an image with `pair --png FILE` and open that file; keep the file private and remove it after pairing.
+The QR needs a large window. If it does not fit, the program says how large it has to be: enlarge the window, or write it to an image with `pair --png FILE` and open that file; keep the file private and remove it after pairing.
 
 `pair` does not check that the server answers. Keep the Start window open; if the server stopped, start it again first, then run `pair` for a new QR.
 

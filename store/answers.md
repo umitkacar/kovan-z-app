@@ -57,14 +57,21 @@ Apple calls it collecting when data leaves the device so that the developer or a
 
 ## Pictures
 
-Apple requires one set for a large iPhone and, because the app also runs on the iPad, one for the 13 inch iPad. At most ten each, no transparency.
+Apple requires one set for the iPhone with Dynamic Island (medium display) and, because the app also runs on the iPad, one for the 13 inch iPad ([Screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications), read on 24 December 2026). The set of the large iPhone is no longer required; without it Apple scales another one. At most ten each, no transparency.
 
 | Set | Size | State |
 | --- | --- | --- |
-| iPhone 6.9 inch | 1320 x 2868 | 5 in English, 5 in Turkish |
-| iPad 13 inch | 2752 x 2064 | 4 in English, 4 in Turkish |
+| iPhone with Dynamic Island, medium display: **required** | 1206 x 2622 (or 1179 x 2556) | 5 in English, 5 in Turkish |
+| iPhone with Dynamic Island, large display: free | 1320 x 2868 | 5 in English, 5 in Turkish |
+| iPad 13 inch: **required** | 2752 x 2064 | 4 in English, 4 in Turkish |
 
 They show the sample hive in a window of a Mac in the size of the device, not a photograph of the device. From April 2027 Apple also requires pictures for the iPhone Duo from apps that are built with the iOS 27.1 SDK or a later one.
+
+## Mac and Apple Vision Pro
+
+Under "Pricing and Availability" App Store Connect offers an iPhone app on Macs with Apple silicon and on Apple Vision Pro by itself. **Take both marks away for 1.0.**
+
+Tried on a Mac on 24 December 2026, version 0.5.5 as it would come from the store: the window, the sample hive, an agent's terminal, Settings and a pairing with a computer work. But every page speaks of "this phone", of Face ID and of a passcode; the camera cannot read the code, so it has to be pasted; and the app stands in the folder Applications as `KOVAN.app`, the name of the program that a person at a Mac has already. Who sits at the computer has KOVAN itself. On an Apple Vision Pro nobody has tried it.
 
 ## Only the publisher can give
 

@@ -71,6 +71,7 @@ struct NewAgentView: View {
                 switch beginning.phase {
                 case .oldHost: Section { Said(title: Text("Not yet"), text: Text("The computer needs a newer kovan-app for this."), character: .queenAsleep) }.waxRows()
                 case .silent: Section { Said(title: Text("Not now"), text: Text("The computer did not answer. Look again in a moment."), character: .queenAsleep) }.waxRows()
+                case .failed(.unsigned) where beginning.projects.isEmpty: Section { Said(title: Text("Not now"), text: Text(verbatim: sentence ?? ""), character: .queenAsleep) }.waxRows()
                 case .looking where beginning.projects.isEmpty: ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
                 case .began: Section { Said(title: Text("A new agent is starting."), text: Text("Her page opens when she is there."), character: .queen) }.waxRows()
                 default: projects

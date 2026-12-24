@@ -5,7 +5,9 @@ import SwiftUI
 struct CellBee: View {
     let look: PaneLook
     let kind: WorkerKind
-    @ScaledMetric(relativeTo: .body) private var width: CGFloat = 48
+    @ScaledMetric(relativeTo: .body) private var grown: CGFloat = 48
+    /// She grows with the letters, as long as she leaves them their room.
+    private var width: CGFloat { min(grown, 72) }
 
     var body: some View {
         let tone = Theme.color(look.tone), cell = Hexagon(corner: 6)
@@ -38,7 +40,8 @@ struct AgentRow: View {
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        HStack(spacing: 12) {
+        // Beside her the largest letters have room for three in a line.
+        (textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))) {
             CellBee(look: look, kind: kind)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {

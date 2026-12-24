@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="read_aloud">Read aloud</string>
+    <string name="stop_reading">Stop reading</string>
+    <string name="code_is_on_the_screen">The code is on the screen.</string>
+    <string name="no_voice_without_the_net">This phone has no voice for this language that works without the network. You can add one in the phone\'s speech settings.</string>
+    <string name="who_reads_aloud">Who reads the answers aloud?</string>
+    <string name="the_speech_app_reads">The speech app of your phone. The answer is handed to it, and Hive-Z uses only voices that need no network.</string>
+    <string name="cannot_read_now">The phone cannot read aloud right now.</string>
+</resources>

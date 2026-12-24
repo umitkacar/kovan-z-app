@@ -1,0 +1,356 @@
+package io.github.umitkacar.kovanz.search
+
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.viewModelScope
+import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.contract.AgentId
+import io.github.umitkacar.kovanz.contract.TalkItem
+import io.github.umitkacar.kovanz.search.SearchRoom.Phase
+import io.github.umitkacar.kovanz.search.SearchRoom.Side
+import io.github.umitkacar.kovanz.talk.TalkWay
+import io.github.umitkacar.kovanz.terminal.Ink
+import io.github.umitkacar.kovanz.timeText
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * One field for the talk and the terminal of one agent (SearchPage of the iPhone app). It lies over her page and is dark by day
+ * too, as the terminal is. [side] is the one that she was read on. Nothing of it outlives the page: not the letters and not the lines.
+ */
+@Composable
+fun SearchPage(agent: AgentId, name: String, talkWay: TalkWay, linesWay: LinesWay, side: Side, close: () -> Unit) {
+    val phone = LocalContext.current.applicationContext // the room outlives an activity
+    val locale = LocalConfiguration.current.locales[0]
+    val you = stringResource(R.string.you)
+    SearchPage(agent, close) {
+        SearchRoom(agent, talkWay, linesWay, { item -> (if (item.who == TalkItem.Who.ME) you else name) + " · " + timeText(phone, locale, item.atMs) }, side)
+    }
+}
+
+/** Keeps the room while the phone is turned, and not a moment longer. */
+internal class SearchKeeper : ViewModel() {
+    private var room: SearchRoom? = null
+    private var agent: AgentId? = null
+    private var reading: Job? = null
+
+    fun room(agent: AgentId, make: () -> SearchRoom): SearchRoom {
+        room?.let { if (this.agent == agent) return it else forget(it) }
+        return make().also { room = it; this.agent = agent }
+    }
+    /** Once for each room. */
+    fun begin() { if (reading == null) read() }
+    fun read() {
+        val room = room ?: return
+        reading?.cancel()
+        reading = viewModelScope.launch {
+            launch { room.readTalk() }
+            launch { room.readTerminal() }
+        }
+    }
+    /** The end of an older page takes nothing from a newer one. */
+    fun forget(old: SearchRoom) {
+        if (old !== room) return
+        reading?.cancel()
+        reading = null
+        room = null
+        agent = null
+    }
+}
+
+@Composable
+internal fun SearchPage(agent: AgentId, close: () -> Unit, make: () -> SearchRoom) {
+    val activity = LocalActivity.current as ComponentActivity
+    val keeper = remember(activity) { ViewModelProvider(activity)[SearchKeeper::class.java] }
+    val room = remember(keeper, agent) { keeper.room(agent, make) }
+    // Behind a locked phone nothing of hers stays in the memory.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (!activity.isChangingConfigurations) close() }
+    DisposableEffect(keeper, room) {
+        keeper.begin()
+        onDispose { if (!activity.isChangingConfigurations) keeper.forget(room) }
+    }
+    LaunchedEffect(room, room.query) {
+        delay(PAUSE_MS)
+        room.search()
+    }
+    BackHandler { if (room.opened != null) room.open(null) else close() }
+    // Only where the dark bar lies under them: a page that keeps the edge of the glass for itself has its own colours there.
+    var isAtTheEdge by remember { mutableStateOf(false) }
+    if (isAtTheEdge) LightSigns()
+    Column(Modifier.testTag("search").onGloballyPositioned { isAtTheEdge = it.positionInWindow().y <= 0f }.fillMaxSize().background(Ink.paper), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().background(Ink.bar).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = WIDEST)) {
+                Bar(close)
+                Head(room)
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)), contentAlignment = Alignment.Center) {
+            Content(room, keeper::read)
+        }
+    }
+}
+
+private const val PAUSE_MS = 150L
+private val WIDEST = 720.dp
+
+/** The clock and the battery of the phone stand on the dark bar. The page before gets its own back. */
+@Composable
+private fun LightSigns() {
+    val window = LocalActivity.current?.window ?: return
+    DisposableEffect(window) {
+        val signs = WindowCompat.getInsetsController(window, window.decorView)
+        val (top, bottom) = signs.isAppearanceLightStatusBars to signs.isAppearanceLightNavigationBars
+        signs.isAppearanceLightStatusBars = false
+        signs.isAppearanceLightNavigationBars = false
+        onDispose {
+            signs.isAppearanceLightStatusBars = top
+            signs.isAppearanceLightNavigationBars = bottom
+        }
+    }
+}
+
+@Composable
+private fun Bar(close: () -> Unit) = Box(Modifier.fillMaxWidth().heightIn(56.dp), contentAlignment = Alignment.Center) {
+    IconButton(R.drawable.ic_back, stringResource(R.string.back), Modifier.align(Alignment.CenterStart).padding(start = 4.dp), close)
+    Text(stringResource(R.string.search), Modifier.padding(horizontal = 56.dp).semantics { heading() }, Ink.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+}
+
+@Composable
+private fun IconButton(@DrawableRes sign: Int, words: String, modifier: Modifier = Modifier, press: () -> Unit) =
+    Box(modifier.size(48.dp).clickable(role = Role.Button, onClick = press).semantics { contentDescription = words }, contentAlignment = Alignment.Center) {
+        Icon(painterResource(sign), null, Modifier.size(20.dp), Ink.text)
+    }
+
+// The field, the two sides, and what is to be known about the lines.
+
+@Composable
+private fun Head(room: SearchRoom) = Column(Modifier.fillMaxWidth().padding(12.dp, 0.dp, 12.dp, 8.dp), Arrangement.spacedBy(8.dp)) {
+    Field(room)
+    if (room.hasTerminal) Sides(room)
+    if (room.opened != null) {
+        Row(Modifier.testTag("back").clickable(role = Role.Button) { room.open(null) }.heightIn(48.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_back), null, Modifier.size(16.dp), Ink.cursor)
+            Text(stringResource(R.string.all_places), color = Ink.cursor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+    } else {
+        for (note in notes(room)) Text(note, Modifier.testTag("note"), Ink.text.copy(alpha = 0.8f), fontSize = 13.sp, lineHeight = 18.sp)
+    }
+}
+
+@Composable
+private fun notes(room: SearchRoom): List<String> {
+    val old = room.lines(room.side)
+    val count = room.count(room.side)
+    return listOfNotNull(
+        if (old != null && room.query.isNotBlank()) pluralStringResource(R.plurals.lines_found, count, count) else null,
+        when {
+            room.side == Side.TALK && room.goesOn -> stringResource(R.string.reading_earlier_messages)
+            old?.isScreenOnly == true -> stringResource(R.string.this_program_keeps_its_older_lines)
+            old?.hasMore == true -> stringResource(R.string.only_the_newest_part_is_searched)
+            else -> null
+        },
+        if (old?.hasCutMessages == true) stringResource(R.string.some_long_messages_are_searched_only) else null,
+    )
+}
+
+@Composable
+private fun Field(room: SearchRoom) {
+    val focus = LocalFocusManager.current
+    val typing = remember { FocusRequester() }
+    LaunchedEffect(room) { if (room.opened == null) typing.requestFocus() }
+    val name = stringResource(R.string.search)
+    Row(Modifier.fillMaxWidth().background(Ink.key, RoundedCornerShape(12.dp)).heightIn(48.dp).padding(start = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Icon(painterResource(R.drawable.ic_search), null, Modifier.size(18.dp), Ink.text.copy(alpha = 0.7f))
+        BasicTextField(
+            room.query, room::type, Modifier.testTag("field").weight(1f).focusRequester(typing).semantics { contentDescription = name },
+            textStyle = TextStyle(Ink.text, 17.sp), singleLine = true, cursorBrush = SolidColor(Ink.cursor),
+            // What is looked for is a word of a program as often as one of a language.
+            keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+        ) { letters ->
+            Box(Modifier.heightIn(48.dp), contentAlignment = Alignment.CenterStart) {
+                if (room.query.isEmpty()) Text(name, color = Ink.text.copy(alpha = 0.6f), fontSize = 17.sp)
+                letters()
+            }
+        }
+        if (room.query.isNotEmpty()) IconButton(R.drawable.ic_clear, stringResource(R.string.clear_the_search)) { room.type("") }
+    }
+}
+
+@Composable
+private fun Sides(room: SearchRoom) = Row(Modifier.fillMaxWidth().selectableGroup().background(Ink.key, RoundedCornerShape(12.dp)).padding(3.dp)) {
+    for (side in Side.entries) {
+        val isShown = room.side == side
+        val word = stringResource(if (side == Side.TALK) R.string.talk else R.string.terminal)
+        Box(
+            Modifier.testTag(side.name).weight(1f).clip(RoundedCornerShape(9.dp)).background(if (isShown) Ink.paper else Ink.key)
+                .selectable(isShown, role = Role.Tab) { room.show(side) }.heightIn(48.dp).padding(8.dp, 4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(if (room.query.isBlank() || room.lines(side) == null) word else "$word · ${room.count(side)}",
+                color = if (isShown) Ink.cursor else Ink.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+// The lines.
+
+@Composable
+private fun Content(room: SearchRoom, again: () -> Unit) {
+    // Whoever comes back from a place finds the list where it was. Other letters begin at the top.
+    val list = remember(room, room.query, room.side) { LazyListState() }
+    when (val phase = room.phase(room.side)) {
+        Phase.Reading -> Note(R.string.reading_the_talk_and_the_terminal) { CircularProgressIndicator(Modifier.size(24.dp).clearAndSetSemantics {}, Ink.cursor, 2.dp) }
+        is Phase.There -> if (room.opened != null || room.query.isBlank()) Whole(room, phase.old) else Results(room, phase.old, list)
+        Phase.None -> Note(R.string.there_is_no_record_of_this)
+        Phase.Ended -> Note(R.string.this_agent_has_ended)
+        Phase.Broken -> Note(R.string.computer_does_not_answer) {
+            Box(Modifier.testTag("again").clickable(role = Role.Button, onClick = again).heightIn(48.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                Text(stringResource(R.string.try_again), color = Ink.cursor, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+/** In large letters it may need more than the room above the keyboard. */
+@Composable
+private fun Note(words: Int, more: @Composable () -> Unit = {}) =
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+        Text(stringResource(words), Modifier.testTag("said"), Ink.text, fontSize = 16.sp, textAlign = TextAlign.Center)
+        more()
+    }
+
+@Composable
+private fun Results(room: SearchRoom, old: OldLines, list: LazyListState) {
+    HidesTheKeyboard(list)
+    val focus = LocalFocusManager.current
+    val hint = stringResource(R.string.shows_this_place_in_the_whole)
+    // The lines can be newer than the places for a moment.
+    val places = room.places(room.side).filter { it.around.last <= old.lines.lastIndex }
+    LazyColumn(Modifier.testTag("places").fillMaxSize(), list, PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        // Counted from the end, a place keeps its name when earlier messages come before it.
+        items(places.size, { old.lines.size - places[it].found.first() }) { index ->
+            val place = places[index]
+            Column(
+                Modifier.testTag("place").widthIn(max = WIDEST).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Ink.bar)
+                    .clickable(onClickLabel = hint, role = Role.Button) { focus.clearFocus(); room.open(place) }.heightIn(48.dp).padding(10.dp),
+                Arrangement.spacedBy(2.dp),
+            ) {
+                for (line in place.around) Line(old.lines[line], room.query, line in place.found)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Whole(room: SearchRoom, old: OldLines) {
+    val opened = room.opened
+    // Another place begins there, and not where the last one was read. Counted from the end, as above.
+    key(room.side, opened?.let { old.lines.size - it.found.first() }) {
+        val list = remember { LazyListState(if (opened == null) maxOf(0, old.lines.lastIndex) else maxOf(0, opened.found.first() - ABOVE)) }
+        HidesTheKeyboard(list)
+        SelectionContainer {
+            LazyColumn(Modifier.testTag("whole").fillMaxSize(), list, PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                items(old.lines.size, { old.lines.size - it }) { index -> Line(old.lines[index], room.query, opened != null && index in opened.found, Modifier.widthIn(max = WIDEST)) }
+            }
+        }
+    }
+}
+
+/** So many lines stand over a place that was opened. */
+private const val ABOVE = 5
+
+@Composable
+private fun HidesTheKeyboard(list: LazyListState) {
+    val focus = LocalFocusManager.current
+    LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) focus.clearFocus() }
+}
+
+@Composable
+private fun Line(text: String, query: String, isFound: Boolean, modifier: Modifier = Modifier) {
+    val words = remember(text, query, isFound) {
+        buildAnnotatedString {
+            append(text.ifEmpty { " " })
+            if (isFound) for (range in OldLines.ranges(query, text)) addStyle(SpanStyle(Ink.paper, background = Ink.cursor), range.first, range.last + 1)
+        }
+    }
+    Text(words, modifier.testTag(if (isFound) "found" else "line").fillMaxWidth(), if (isFound) Ink.text else Ink.text.copy(alpha = 0.75f), fontSize = 13.sp, lineHeight = 18.sp, fontFamily = FontFamily.Monospace)
+}

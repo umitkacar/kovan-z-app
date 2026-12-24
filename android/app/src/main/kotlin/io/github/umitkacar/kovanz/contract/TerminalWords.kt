@@ -6,8 +6,9 @@ import org.json.JSONObject
 
 /** What the computer says beside the bytes of a terminal. */
 sealed interface TerminalWord {
-    /** The first word, with the size of her pane. [fits]: the computer can give her window the size of the phone here. */
-    data class Open(val columns: Int, val rows: Int, val fits: Boolean) : TerminalWord
+    /** The first word, with the size of her pane. [fits]: the computer can give her window the size of the phone here.
+     *  [isShell]: a plain shell, in which programs come and go. Only the computer ends such a terminal. */
+    data class Open(val columns: Int, val rows: Int, val fits: Boolean, val isShell: Boolean = false) : TerminalWord
     /** Her pane has another size now. */
     data class Pane(val columns: Int, val rows: Int) : TerminalWord
     /** The picture of now is complete after so many bytes, counted from the start. */
@@ -26,7 +27,7 @@ sealed interface TerminalWord {
             val word = try { JSONObject(text) } catch (e: JSONException) { return null }
             fun size(name: String) = word.number(name)?.takeIf { it in 1..1000 }?.toInt()
             return when (word.text("t")) {
-                "open" -> Open(size("columns") ?: return null, size("rows") ?: return null, word.isTrue("fits"))
+                "open" -> Open(size("columns") ?: return null, size("rows") ?: return null, word.isTrue("fits"), word.isTrue("shell"))
                 "pane" -> Pane(size("columns") ?: return null, size("rows") ?: return null)
                 "present" -> Present(word.number("bytes")?.takeIf { it >= 0 } ?: return null)
                 "fitted" -> when (word.opt("on")) {

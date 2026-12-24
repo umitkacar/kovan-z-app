@@ -41,7 +41,7 @@ public final class TalkRoom: ObservableObject {
     }
 
     public enum Failure: Equatable, Sendable {
-        case ended, changed, badText, clock, noFile
+        case ended, changed, badText, clock, noFile, unsigned
         /// The phone could not note that it was about to send. Without that note a restart would forget it.
         case notKept
     }
@@ -351,6 +351,7 @@ public final class TalkRoom: ObservableObject {
         // The computer says these two before it looks the message up. About an earlier try they say nothing: that one may
         // have been typed, and only its answer was lost.
         case .clock: fate = wasTried ? .unsure : .failed(.clock)
+        case .unsigned: fate = wasTried ? .unsure : .failed(.unsigned)
         case .takenOff:
             if wasTried { fate = .unsure } else { wait(.unknown) }
         case .noFile: fate = .failed(.noFile)

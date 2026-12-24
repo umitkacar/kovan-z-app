@@ -104,6 +104,58 @@ struct SampleBar: View {
     }
 }
 
+/// With the largest letters a sign beside the words takes a fifth of each line, and long words break in two. Then it stands above them.
+struct RoomyLabelStyle: LabelStyle {
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    func makeBody(configuration: Configuration) -> some View {
+        if textSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 6) { configuration.icon; configuration.title }
+        } else {
+            Label(configuration)
+        }
+    }
+}
+
+/// The same for a name and what is said about it: two narrow columns are no reading.
+struct RoomyContentStyle: LabeledContentStyle {
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    func makeBody(configuration: Configuration) -> some View {
+        if textSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) { configuration.label; configuration.content }.accessibilityElement(children: .combine)
+        } else {
+            LabeledContent(configuration)
+        }
+    }
+}
+
+/// Back to the newest words. With the largest letters only its sign, in the corner: across the page it would lie over Allow and Deny.
+struct LatestButton: View {
+    let go: () -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        let isLarge = textSize.isAccessibilitySize
+        Button(action: go) {
+            Group {
+                if isLarge { Image(systemName: "arrow.down").accessibilityLabel(Text("Latest")) } else { Label("Latest", systemImage: "arrow.down") }
+            }
+            .font(.subheadline.weight(.semibold))
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .foregroundStyle(Theme.background)
+            .padding(.horizontal, isLarge ? 10 : 16)
+            .frame(minWidth: 44, minHeight: 44)
+            .background(Theme.textPrimary, in: Capsule())
+            .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, alignment: isLarge ? .trailing : .center)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 12)
+    }
+}
+
 func clean(_ text: String?) -> String { Display.clean(text ?? "") }
 
 extension View {

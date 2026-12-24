@@ -69,9 +69,9 @@ final class LockScreenAnswerTests: XCTestCase {
         XCTAssertEqual(lost, .unsure, "each try has left, and no word came back")
         calls = await line.calls
         XCTAssertEqual([calls.count, Set(calls.map(\.id)).count], [3, 1], "one answer, asked for three times")
-        for refusal in [AnswerResult.questionChanged, .answeredThere, .agentEnded, .changed, .notPossible, .clock] {
+        for refusal in [AnswerResult.questionChanged, .answeredThere, .agentEnded, .changed, .notPossible, .clock, .unsigned] {
             let (first, _) = await give(.allow, try alert(), refusal), (after, _) = await give(.allow, try alert(), .noAnswer, refusal)
-            XCTAssertEqual(first, [.notPossible, .clock].contains(refusal) ? .notPossible : .changed, "\(refusal)")
+            XCTAssertEqual(first, [.notPossible, .clock, .unsigned].contains(refusal) ? .notPossible : .changed, "\(refusal)")
             XCTAssertEqual(after, .unsure, "the first try may have counted: \(refusal)")
         }
         let (doubt, _) = await give(.allow, try alert(), .uncertain)

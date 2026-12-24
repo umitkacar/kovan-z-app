@@ -30,11 +30,11 @@ import androidx.compose.ui.unit.sp
 
 /** The hive so many seconds after it was opened: the queen's place, who waits, and a cell for every agent. */
 @Composable
-fun HiveScreen(hive: SampleHive, seconds: Long) {
+fun HiveScreen(hive: SampleHive, seconds: Long, modifier: Modifier = Modifier, answers: List<SampleAnswer> = emptyList()) {
     val colors = LocalPalette.current
     val language = stringResource(R.string.language)
-    val agents = hive.at(seconds)
-    Box(Modifier.fillMaxSize().background(colors.background), contentAlignment = Alignment.TopCenter) {
+    val agents = hive.at(seconds, answers)
+    Box(modifier.fillMaxSize().background(colors.background), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing).widthIn(max = 560.dp).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),

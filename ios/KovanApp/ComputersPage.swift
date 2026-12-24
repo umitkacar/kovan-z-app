@@ -9,14 +9,19 @@ extension EnvironmentValues {
 /// Whose agent this is, on her page and on every card. Nothing with one computer.
 struct ComputerLine: View {
     @Environment(\.computerName) private var name
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         if let name {
-            Label { Text("Computer: \(name)") } icon: { Image(systemName: "desktopcomputer") }
+            let isLarge = textSize.isAccessibilitySize
+            // With the largest letters the word in front would cost the name its place, and the name is what counts.
+            Label { if isLarge { Text(verbatim: name) } else { Text("Computer: \(name)") } } icon: { Image(systemName: "desktopcomputer") }
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Theme.textSecondary)
-                .lineLimit(1)
+                .lineLimit(isLarge ? 2 : 1)
                 .truncationMode(.middle)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2) // it stands above a page that needs the room
+                .accessibilityLabel(Text("Computer: \(name)"))
         }
     }
 }

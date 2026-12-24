@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="file_send_again">Yeniden gönder: %s</string>
+    <string name="file_remove">Kaldır: %s</string>
+    <string name="file_the_agent_reads_it">Ajan bu dosyayı okur. Yalnızca nereden geldiğini bildiğiniz dosyaları gönderin.</string>
+    <string name="file_on_its_way">Bilgisayara gidiyor</string>
+    <string name="file_on_the_computer">Bilgisayarda</string>
+    <string name="file_too_large">Bu dosya çok büyük.</string>
+    <string name="file_too_large_at_most">Bu dosya çok büyük. En çok %s gönderilebilir.</string>
+    <string name="file_wrong_kind">Bilgisayar yalnızca fotoğraf, PDF ve metin alır.</string>
+    <string name="file_no_room">Bilgisayarda bunun için yer yok.</string>
+    <string name="file_clocks">Telefonun ve bilgisayarın saatleri birbirinden çok farklı.</string>
+    <string name="file_busy">Başka bir dosya gidiyor. Biraz sonra yeniden deneyin.</string>
+    <string name="file_not_whole">Dosya eksik ulaştı. Yeniden deneyin.</string>
+    <string name="file_has_place">Fotoğrafta çekildiği yer kalmış; bu yüzden gönderilmedi.</string>
+    <string name="file_not_taken">Bilgisayar kabul etmedi.</string>
+    <string name="file_photo">Fotoğraf</string>
+    <string name="file_pdf">PDF</string>
+    <string name="file_text">Metin dosyası</string>
+    <string name="file_any">Dosya</string>
+    <string name="file_cannot_be_read">Bu dosya okunamıyor</string>
+    <string name="file_may_be_too_large">Çok büyük olabilir ya da henüz telefona inmemiştir.</string>
+    <plurals name="files_left_out">
+        <item quantity="one">%1$d dosya alınmadı. Bir mesajla en çok %2$d dosya gidebilir.</item>
+        <item quantity="other">%1$d dosya alınmadı. Bir mesajla en çok %2$d dosya gidebilir.</item>
+    </plurals>
+</resources>

@@ -381,6 +381,7 @@ struct NewTaskView: View {
         case .failed(.noClaude): String(localized: "Claude Code was not found on the computer, so no agent was started. Install it there, or start kovan-app from a terminal that knows it.")
         case .failed(.badText): String(localized: "The computer cannot take this text.")
         case .failed(.tooMany): String(localized: "Too many tasks are open. Take some back, or wait until some are finished.")
+        case .failed(.unsigned): String(localized: "The phone could not sign, so nothing was sent. Unlock it and try again. If it stays so, unpair in Settings and pair again.")
         case .failed(.clock): String(localized: "The clocks of the phone and the computer are too far apart.")
         case .failed: String(localized: "The computer does not allow it from this phone.")
         }

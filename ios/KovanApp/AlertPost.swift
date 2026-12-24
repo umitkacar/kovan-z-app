@@ -113,23 +113,31 @@ final class AlertPost: NSObject, AlertPhone {
     }
 }
 
+/// Both with the handler, not in their 'async' form: that one gives iOS its word back from a thread of its own, and UIKit ends an app
+/// that does so. A tap on an alert that started the app was enough (seen on a phone, 24 December 2026).
 extension AlertPost: UNUserNotificationCenterDelegate {
     /// The app is open: the hive shows by itself who waits. Only a trial is shown, since the person looks out for it.
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                            withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
         let sealed = notification.request.content.userInfo["kovan"] as? [String: Any]
-        guard sealed != nil else { return [.banner, .sound] }
+        guard sealed != nil else { return done([.banner, .sound]) }
         let alert = (sealed?["k"] as? String).flatMap(AlertPost.keys.owner(of:)).flatMap { HiveAlert.open(sealed, with: $0.key) }
-        return alert?.kind == .hello ? [.banner, .sound] : []
+        done(alert?.kind == .hello ? [.banner, .sound] : [])
     }
 
-    /// iOS keeps the app awake until this returns.
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        nonisolated(unsafe) let sealed = response.notification.request.content.userInfo["kovan"] as? [String: Any]
-        // On the alert itself and not on a button of it.
-        if response.actionIdentifier == UNNotificationDefaultActionIdentifier, let visit = AlertVisit(sealed, keys: AlertPost.keys) {
-            return await MainActor.run { self.visit = visit }
+    /// iOS keeps the app awake until 'done' is called.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler done: @escaping () -> Void) {
+        nonisolated(unsafe) let sealed = response.notification.request.content.userInfo["kovan"] as? [String: Any], done = done
+        let action = response.actionIdentifier
+        Task { @MainActor in
+            defer { done() }
+            // On the alert itself and not on a button of it.
+            if action == UNNotificationDefaultActionIdentifier {
+                if let its = AlertVisit(sealed, keys: AlertPost.keys) { visit = its }
+            } else if let tap = LockScreenAnswer.Tap(rawValue: action) {
+                await give(tap, to: sealed)
+            }
         }
-        guard let tap = LockScreenAnswer.Tap(rawValue: response.actionIdentifier) else { return }
-        await give(tap, to: sealed)
     }
 }

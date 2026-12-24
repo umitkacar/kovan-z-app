@@ -29,6 +29,8 @@ struct WorkLine: View {
     let work: TalkWork
     @State private var open = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var textSize
+    private var isLarge: Bool { textSize.isAccessibilitySize }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -42,17 +44,20 @@ struct WorkLine: View {
             if open {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(Array(work.steps.enumerated()), id: \.offset) { _, step in
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        (isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))) {
+                            if step.refused {
+                                Image(systemName: "nosign").foregroundStyle(Theme.textSecondary).accessibilityLabel(Text("Denied, not run", comment: "One step of an agent that somebody said No to"))
+                            }
                             Text(verbatim: clean(step.tool)).fontWeight(.semibold)
-                                .foregroundStyle(step.ok == false ? Theme.danger : Theme.textPrimary)
-                            Text(verbatim: clean(step.title)).foregroundStyle(Theme.textSecondary).lineLimit(3)
+                                .foregroundStyle(step.refused ? Theme.textSecondary : step.ok == false ? Theme.danger : Theme.textPrimary)
+                            Text(verbatim: clean(step.title)).foregroundStyle(Theme.textSecondary).lineLimit(isLarge ? 8 : 3)
                         }
                         .font(.system(.footnote, design: .monospaced))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityElement(children: .combine)
                     }
                 }
-                .padding(.leading, 46)
+                .padding(.leading, isLarge ? 16 : 46)
                 .padding(.trailing, 16)
                 .padding(.bottom, 14)
                 .transition(.opacity)
@@ -62,12 +67,18 @@ struct WorkLine: View {
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.cellStroke.opacity(0.6)))
     }
 
+    private var sign: some View {
+        if work.failed > 0 { return Image(systemName: "exclamationmark").foregroundStyle(Theme.danger) }
+        if work.refused > 0 { return Image(systemName: "nosign").foregroundStyle(Theme.textSecondary) }
+        return Image(systemName: "checkmark").foregroundStyle(Theme.color(.leaf))
+    }
+
     private var line: some View {
         HStack(spacing: 12) {
-            Image(systemName: work.failed > 0 ? "exclamationmark" : "checkmark")
+            sign
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(work.failed > 0 ? Theme.danger : Theme.color(.leaf))
-                .frame(width: 18)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1) // the words need the room
+                .frame(minWidth: 18)
                 .accessibilityHidden(true)
             Text(verbatim: work.summary)
                 .font(.subheadline)
@@ -78,6 +89,7 @@ struct WorkLine: View {
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.textSecondary)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     .rotationEffect(.degrees(open ? 90 : 0))
                     .accessibilityHidden(true)
             }
@@ -100,6 +112,7 @@ private extension TalkWork {
         if work.ran > 0 { parts.append(String(localized: "\(work.ran) commands run", comment: "What an agent did, in one line")) }
         if work.other > 0 { parts.append(String(localized: "\(work.other) other steps", comment: "What an agent did, in one line")) }
         if work.failed > 0 { parts.append(String(localized: "\(work.failed) failed", comment: "Steps. What an agent did, in one line")) }
+        if work.refused > 0 { parts.append(String(localized: "\(work.refused) denied, not run", comment: "Steps that somebody said No to, in one line")) }
         return parts.isEmpty ? String(localized: "At work", comment: "An agent's work without numbers yet") : parts.joined(separator: " · ")
     }
 }
@@ -119,6 +132,7 @@ struct NowLine: View {
             switch stopping.phase {
             case .unsure: word(Text("It is not certain that she stopped. Look at the terminal."))
             case .failed(.clock): word(Text("The clocks of the phone and the computer are too far apart. Nothing was sent."), toTerminal: false)
+            case .failed(.unsigned): word(Text("The phone could not sign, so nothing was sent. Unlock it and try again. If it stays so, unpair in Settings and pair again."), toTerminal: false)
             case .failed(.late): word(Text("Too late to be sure, so nothing was pressed. Try again."), toTerminal: false)
             case .goesOn: word(Text("She works on, so nothing was stopped. Try again."))
             case .failed(.notPossible): word(Text("She can only be stopped in the terminal now."))
@@ -333,6 +347,7 @@ struct OutgoingWords: View {
         case .failed(.badText): return String(localized: "Nothing was sent. The text is too long or holds signs that cannot be typed.")
         case .failed(.noFile): return String(localized: "Nothing was sent. The file is not on the computer any more. Add it again.")
         case .failed(.notKept): return String(localized: "Nothing was sent. The phone could not save the message first.")
+        case .failed(.unsigned): return String(localized: "The phone could not sign, so nothing was sent. Unlock it and try again. If it stays so, unpair in Settings and pair again.")
         case .failed(.clock): return String(localized: "Nothing was sent. The clocks of the phone and the computer are too far apart.")
         }
     }

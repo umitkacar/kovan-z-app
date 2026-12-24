@@ -60,6 +60,8 @@ struct AgentPage: View {
                 if let now = hers?.reach { ending.show(now.moment, asked: asked) }
             }
             .onChange(of: side) { Sounds.shared.touch() }
+            // Whoever had her page before them has seen her end. The list takes it over when it stands there again.
+            .onDisappear { if let hers, target.computer == model.computer { model.hasSeen([hers]) } }
             .task {
                 Sounds.shared.buzz(target.pane, pane?.state ?? .unknown)
                 Sounds.shared.endSong()

@@ -1,0 +1,128 @@
+package io.github.umitkacar.kovanz.link
+
+import io.github.umitkacar.kovanz.agents.AgentWay
+import io.github.umitkacar.kovanz.agents.BeginResult
+import io.github.umitkacar.kovanz.agents.CloseResult
+import io.github.umitkacar.kovanz.agents.FoldersRead
+import io.github.umitkacar.kovanz.contract.AgentId
+import io.github.umitkacar.kovanz.contract.Call
+import io.github.umitkacar.kovanz.contract.FileLimits
+import io.github.umitkacar.kovanz.contract.NoSignature
+import io.github.umitkacar.kovanz.contract.NotTheContract
+import io.github.umitkacar.kovanz.contract.Project
+import io.github.umitkacar.kovanz.contract.Refusal
+import io.github.umitkacar.kovanz.contract.Reply
+import io.github.umitkacar.kovanz.contract.TalkPage
+import io.github.umitkacar.kovanz.contract.Task
+import io.github.umitkacar.kovanz.search.LinesRead
+import io.github.umitkacar.kovanz.search.LinesWay
+import io.github.umitkacar.kovanz.talk.AnswerResult
+import io.github.umitkacar.kovanz.talk.AnswerWay
+import io.github.umitkacar.kovanz.talk.FileWay
+import io.github.umitkacar.kovanz.talk.LimitsRead
+import io.github.umitkacar.kovanz.talk.PutResult
+import io.github.umitkacar.kovanz.talk.SayResult
+import io.github.umitkacar.kovanz.talk.StopResult
+import io.github.umitkacar.kovanz.talk.StopWay
+import io.github.umitkacar.kovanz.talk.TalkRead
+import io.github.umitkacar.kovanz.talk.TalkWay
+import io.github.umitkacar.kovanz.tasks.GiveResult
+import io.github.umitkacar.kovanz.tasks.RemoveResult
+import io.github.umitkacar.kovanz.tasks.TaskWay
+import io.github.umitkacar.kovanz.tasks.TasksRead
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+
+/**
+ * What the pages ask the paired computer for (ComputerSource of the iPhone app). [ask] signs one call and sends it.
+ * Whatever is not certain counts as no answer, never as a no: the same id may be sent again, a new one may not. Only the
+ * end of the page is thrown, and by [answer] also a signature that the phone did not give.
+ */
+class ComputerWays(private val ask: suspend (Call) -> Reply) : TalkWay, FileWay, AnswerWay, StopWay, TaskWay, LinesWay, AgentWay {
+    /** [notSent]: the call never left the phone, or nobody but a stranger was there and heard nothing. [lost]: nobody knows. */
+    private suspend fun <T> said(call: Call, notSent: T, lost: T, read: (Reply) -> T): T = try { read(ask(call)) }
+    catch (e: CancellationException) { throw e }
+    catch (_: NoSignature) { notSent }
+    catch (e: NoAnswer) { if (e.why == NoAnswer.Why.LINE) lost else notSent }
+    catch (_: Exception) { lost }
+
+    override suspend fun latest(agent: AgentId) = talk(Call.talk(agent))
+    override suspend fun newer(agent: AgentId, cursor: String) = talk(Call.talkAfter(agent, cursor))
+    override suspend fun older(agent: AgentId, item: String) = talk(Call.talkBefore(agent, item))
+
+    private suspend fun talk(call: Call): TalkRead = said(call, TalkRead.Lost, TalkRead.Lost) { reply ->
+        when (reply.refusal?.kind) {
+            null -> TalkRead.Page(TalkPage.of(reply))
+            Refusal.Kind.CHANGED -> TalkRead.Changed
+            // What was read of her stays on the page.
+            Refusal.Kind.NO_TALK, Refusal.Kind.AGENT_ENDED, Refusal.Kind.NOT_FOUND -> TalkRead.NoTalk
+            else -> TalkRead.Lost
+        }
+    }
+
+    override suspend fun say(text: String, agent: AgentId, id: UUID, files: List<UUID>): SayResult =
+        said(Call.say(agent, id.toString(), text, files.map(UUID::toString)), SayResult.NotSent, SayResult.NoAnswer, SayResult::of)
+
+    override suspend fun limits(): LimitsRead = said(Call.fileLimits(), LimitsRead.Lost, LimitsRead.Lost) { reply ->
+        when (reply.refusal?.kind) {
+            null -> try { LimitsRead.Takes(FileLimits.of(reply)) } catch (_: NotTheContract) { LimitsRead.TakesNone }
+            Refusal.Kind.NOT_FOUND -> LimitsRead.TakesNone
+            else -> LimitsRead.Lost
+        }
+    }
+
+    override suspend fun put(bytes: ByteArray, name: String, id: UUID): PutResult =
+        said(Call.file(id.toString(), name, bytes), PutResult.NoAnswer, PutResult.NoAnswer) { PutResult.of(it, id) }
+
+    override suspend fun forget(id: UUID) = said(Call.forgetFile(id.toString()), Unit, Unit) {}
+
+    override suspend fun stop(turn: String, agent: AgentId, id: UUID): StopResult =
+        said(Call.stop(agent, id.toString(), turn), StopResult.NOT_SENT, StopResult.NO_ANSWER, StopResult::of)
+
+    override suspend fun lines(agent: AgentId): LinesRead = said(Call.lines(agent), LinesRead.Lost, LinesRead.Lost, LinesRead::of)
+
+    override suspend fun folders(): FoldersRead = said(Call.projects(), FoldersRead.Lost, FoldersRead.Lost) { reply ->
+        when (reply.refusal?.kind) {
+            null -> FoldersRead.Page(Project.all(reply))
+            Refusal.Kind.NOT_FOUND -> FoldersRead.OldHost
+            else -> FoldersRead.Lost
+        }
+    }
+    override suspend fun begin(project: String, id: UUID): BeginResult = said(Call.begin(id.toString(), project), BeginResult.NoAnswer, BeginResult.NoAnswer, BeginResult::of)
+    override suspend fun close(agent: AgentId, seen: String, id: UUID): CloseResult =
+        said(Call.close(agent, id.toString(), seen), CloseResult.NO_ANSWER, CloseResult.NO_ANSWER, CloseResult::of)
+
+    override suspend fun read(): TasksRead {
+        val projects = said(Call.projects(), TasksRead.Lost, TasksRead.Lost) { part(it) { reply -> TasksRead.Page(emptyList(), Project.all(reply)) } }
+        if (projects !is TasksRead.Page) return projects
+        return said(Call.tasks(), TasksRead.Lost, TasksRead.Lost) { part(it) { reply -> TasksRead.Page(Task.all(reply), projects.projects) } }
+    }
+    private fun part(reply: Reply, read: (Reply) -> TasksRead): TasksRead = when (reply.refusal?.kind) {
+        null -> read(reply)
+        Refusal.Kind.NOT_FOUND -> TasksRead.OldHost
+        else -> TasksRead.Lost
+    }
+
+    override suspend fun give(text: String, project: String, id: UUID): GiveResult = said(Call.give(id.toString(), project, text), GiveResult.NoAnswer, GiveResult.NoAnswer, GiveResult::of)
+    override suspend fun drop(task: String): RemoveResult = said(Call.drop(task), RemoveResult.NO_ANSWER, RemoveResult.NO_ANSWER, RemoveResult::of)
+    override suspend fun forget(task: String): RemoveResult = said(Call.forget(task), RemoveResult.NO_ANSWER, RemoveResult.NO_ANSWER, RemoveResult::of)
+
+    /** Without a signature nothing went out: the card gives the choice back, and the person reads why. */
+    override suspend fun answer(n: Int, hash: String, agent: AgentId, id: UUID): AnswerResult = try { answered(ask(Call.answer(agent, id.toString(), hash, n))) }
+    catch (e: CancellationException) { throw e }
+    catch (e: NoSignature) { throw e }
+    catch (_: Exception) { AnswerResult.NO_ANSWER }
+
+    internal companion object {
+        fun answered(reply: Reply): AnswerResult = when (reply.refusal?.kind) {
+            null -> if (reply.isSent) AnswerResult.SENT else AnswerResult.UNCERTAIN
+            Refusal.Kind.QUESTION_CHANGED -> if (reply.refusal.by == Refusal.By.DESK) AnswerResult.ANSWERED_THERE else AnswerResult.QUESTION_CHANGED
+            Refusal.Kind.AGENT_ENDED -> AnswerResult.AGENT_ENDED
+            Refusal.Kind.CHANGED -> AnswerResult.CHANGED
+            Refusal.Kind.CLOCK -> AnswerResult.CLOCK
+            Refusal.Kind.NOT_READY -> if (reply.refusal.why == Refusal.Why.LATE) AnswerResult.LATE else AnswerResult.NOT_POSSIBLE
+            Refusal.Kind.REFUSED, Refusal.Kind.BAD_REQUEST, Refusal.Kind.NOT_FOUND, Refusal.Kind.UNAUTHORIZED -> AnswerResult.NOT_POSSIBLE
+            else -> AnswerResult.NO_ANSWER
+        }
+    }
+}

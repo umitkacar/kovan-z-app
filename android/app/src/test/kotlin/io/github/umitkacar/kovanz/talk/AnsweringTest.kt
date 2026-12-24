@@ -1,0 +1,270 @@
+package io.github.umitkacar.kovanz.talk
+
+import io.github.umitkacar.kovanz.contract.AgentId
+import io.github.umitkacar.kovanz.contract.NoSignature
+import io.github.umitkacar.kovanz.contract.Question
+import io.github.umitkacar.kovanz.contract.Question.Choice
+import io.github.umitkacar.kovanz.contract.Question.Role
+import io.github.umitkacar.kovanz.talk.Answering.Phase
+import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** The rules of an answer, case by case as AnsweringTests of the iPhone app at 1459d723. */
+@RunWith(RobolectricTestRunner::class)
+class AnsweringTest {
+    private data class Asked(val n: Int, val hash: String, val id: UUID)
+
+    /** A computer whose answers are written down before. It remembers what it was asked. */
+    private class Computer(vararg results: AnswerResult) : AnswerWay {
+        private val results = results.toMutableList()
+        val asked = mutableListOf<Asked>()
+        var meanwhile: () -> Unit = {}
+        override suspend fun answer(n: Int, hash: String, agent: AgentId, id: UUID): AnswerResult {
+            asked += Asked(n, hash, id)
+            meanwhile()
+            return results.removeFirstOrNull() ?: AnswerResult.NO_ANSWER
+        }
+    }
+
+    private var now = 5_000L
+    private val her = AgentId("1.2.3", "70.99")
+    private val yesAndNo = listOf(Choice(1, "Yes", Role.ALLOW), Choice(2, "No", Role.DENY))
+    private fun question(hash: String = "a", title: String = "?", detail: String? = null, command: String? = null, isCut: Boolean = false, isAltered: Boolean = false, isAnswerable: Boolean = true, choices: List<Choice> = yesAndNo) =
+        Question(hash, title, detail, command, isCut, isAltered, isAnswerable, choices)
+    private fun answering(first: Question = question()) = Answering({ now }, pauseMs = 1).also { it.show(first, her); now += Answering.SETTLING_MS }
+
+    @Test fun oneTapIsOneAnswer() = runBlocking {
+        val computer = Computer(AnswerResult.SENT)
+        val answering = answering()
+        assertTrue(answering.answer(1, "a", computer))
+        assertEquals(Phase.Sent(1), answering.phase)
+        assertFalse("the word has been given", answering.answer(2, "a", computer))
+        assertEquals(listOf(1), computer.asked.map { it.n })
+    }
+
+    @Test fun twoTapsAtOnceAreOneAnswer() = runBlocking {
+        val word = CompletableDeferred<AnswerResult>()
+        val asked = mutableListOf<Int>()
+        val slow = AnswerWay { n, _, _, _ -> asked += n; word.await() }
+        val answering = answering()
+        val first = launch { answering.answer(1, "a", slow) }
+        yield()
+        assertEquals(Phase.Sending(1), answering.phase)
+        assertFalse(answering.answer(2, "a", slow))
+        word.complete(AnswerResult.SENT)
+        first.join()
+        assertEquals(listOf(1), asked)
+        assertEquals(Phase.Sent(1), answering.phase)
+    }
+
+    @Test fun aThumbOnItsWayDoesNotMeetTheNextQuestion() = runBlocking {
+        val computer = Computer(AnswerResult.SENT)
+        val answering = answering()
+        answering.show(question("b"), her)
+        assertFalse(answering.answer(1, "a", computer))
+        now += Answering.SETTLING_MS - 1
+        assertFalse("too soon", answering.answer(1, "b", computer))
+        now += 1
+        assertFalse("a yes to the question before is no yes to this one", answering.answer(1, "a", computer))
+        assertTrue(answering.answer(1, "b", computer))
+        assertEquals(listOf("b"), computer.asked.map { it.hash })
+    }
+
+    @Test fun theSameQuestionAgainKeepsWhatWasDone() = runBlocking {
+        val answering = answering()
+        answering.answer(1, "a", Computer(AnswerResult.SENT))
+        answering.show(question(title = "?!"), her)
+        assertEquals("a reading that is a moment old still has it", Phase.Sent(1), answering.phase)
+        answering.show(null, her)
+        assertEquals(Phase.Ready, answering.phase)
+        assertNull(answering.question)
+    }
+
+    @Test fun theSameWordsOfAnotherAgentAreAnotherQuestion() = runBlocking {
+        val answering = answering()
+        answering.show(question(), AgentId("other", "1.1"))
+        assertFalse(answering.answer(1, "a", Computer(AnswerResult.SENT)))
+    }
+
+    @Test fun aLostWordIsAskedForAgainWithTheSameId() = runBlocking {
+        val computer = Computer(AnswerResult.NO_ANSWER, AnswerResult.NO_ANSWER, AnswerResult.SENT)
+        val answering = answering()
+        answering.answer(1, "a", computer)
+        assertEquals(Phase.Sent(1), answering.phase)
+        assertEquals(3 to 1, computer.asked.size to computer.asked.map { it.id }.toSet().size)
+    }
+
+    @Test fun whatNobodyKnowsIsNotCalledSent() = runBlocking {
+        for ((computer, calls) in listOf(Computer(AnswerResult.UNCERTAIN) to 1, Computer() to Answering.TRIES)) {
+            val answering = answering()
+            answering.answer(1, "a", computer)
+            assertEquals(Phase.Unsure, answering.phase)
+            assertFalse("never a second try by itself or by the thumb", answering.answer(1, "a", computer))
+            assertEquals(calls, computer.asked.size)
+        }
+    }
+
+    @Test fun aRefusalAfterALostWordIsStillADoubt() = runBlocking {
+        for (refusal in listOf(AnswerResult.CLOCK, AnswerResult.LATE, AnswerResult.NOT_POSSIBLE)) {
+            val computer = Computer(AnswerResult.NO_ANSWER, refusal, refusal)
+            val answering = answering()
+            answering.answer(1, "a", computer)
+            assertEquals("$refusal: the first word may have arrived", Phase.Unsure, answering.phase)
+            assertFalse("$refusal: a second tap would be a second answer", answering.answer(1, "a", computer))
+            assertEquals("$refusal", 3 to 1, computer.asked.size to computer.asked.map { it.id }.toSet().size)
+        }
+    }
+
+    @Test fun afterARefusalTheComputerMayStillSayThatItArrived() = runBlocking {
+        val answering = answering()
+        answering.answer(1, "a", Computer(AnswerResult.NO_ANSWER, AnswerResult.CLOCK, AnswerResult.SENT))
+        assertEquals(Phase.Sent(1), answering.phase)
+    }
+
+    @Test fun anAnswerThatCameTooLateMayGoAgain() = runBlocking {
+        val computer = Computer(AnswerResult.LATE, AnswerResult.SENT)
+        val answering = answering()
+        answering.answer(1, "a", computer)
+        assertEquals(Phase.Failed(AnswerResult.LATE), answering.phase)
+        assertTrue(answering.answer(1, "a", computer))
+        assertEquals(Phase.Sent(1), answering.phase)
+    }
+
+    /** An older computer says "another question" for an answer that came too late. The same one stands there still. */
+    @Test fun theSameQuestionThatStandsThereCanBeAnswered() = runBlocking {
+        val computer = Computer(AnswerResult.QUESTION_CHANGED, AnswerResult.SENT)
+        val answering = answering()
+        answering.answer(1, "a", computer)
+        val said = now
+        now += 3_000
+        for (began in listOf(said, null)) answering.show(question(), her, beganMs = began)
+        answering.show(question(), her, isCertain = false, beganMs = now)
+        assertEquals("an old reading, or one of a broken line, knows nothing", Phase.Failed(AnswerResult.QUESTION_CHANGED), answering.phase)
+        answering.show(question(), her, beganMs = now)
+        assertEquals(Phase.Failed(AnswerResult.LATE), answering.phase)
+        assertFalse("the choices came back under the thumb", answering.answer(1, "a", computer))
+        now += Answering.SETTLING_MS
+        assertTrue(answering.answer(1, "a", computer))
+        now += 3_000
+        answering.show(question(), her, beganMs = now)
+        assertEquals("her screen may lag behind the answer, and a second yes is never offered", Phase.Sent(1), answering.phase)
+    }
+
+    @Test fun aBrokenLineDoesNotForgetAnAnswerOnItsWay() = runBlocking {
+        val computer = Computer()
+        val answering = answering()
+        computer.meanwhile = { answering.show(null, her, isCertain = false) }
+        answering.answer(1, "a", computer)
+        assertEquals("the person reads that nobody knows", Phase.Unsure, answering.phase)
+        assertEquals("a", answering.underway?.hash)
+        answering.show(question(), her) // the line is back, and the question still stands
+        assertEquals(Phase.Unsure, answering.phase)
+        answering.show(null, her) // a good reading: it is gone
+        assertEquals(Phase.Ready, answering.phase)
+        assertNull(answering.underway)
+    }
+
+    @Test fun aBrokenLineTakesTheButtonsAway() = runBlocking {
+        val computer = Computer(AnswerResult.CLOCK)
+        val answering = answering()
+        assertNull("nothing has left the phone", answering.underway)
+        answering.answer(1, "a", computer)
+        assertEquals(Phase.Failed(AnswerResult.CLOCK), answering.phase) // here the person may try again, so buttons stand there
+        assertNull(answering.underway)
+        answering.show(null, her, isCertain = false)
+        assertFalse(answering.answer(1, "a", computer))
+    }
+
+    @Test fun aNoSaysWhyAndOnlyTheClockMayBeTriedAgain() = runBlocking {
+        for (why in listOf(AnswerResult.QUESTION_CHANGED, AnswerResult.ANSWERED_THERE, AnswerResult.AGENT_ENDED, AnswerResult.CHANGED, AnswerResult.NOT_POSSIBLE)) {
+            val computer = Computer(why, AnswerResult.SENT)
+            val answering = answering()
+            answering.answer(1, "a", computer)
+            assertEquals(Phase.Failed(why), answering.phase)
+            assertFalse(answering.answer(1, "a", computer))
+        }
+        val computer = Computer(AnswerResult.CLOCK, AnswerResult.SENT)
+        val answering = answering()
+        answering.answer(1, "a", computer)
+        answering.answer(1, "a", computer)
+        assertEquals(Phase.Sent(1), answering.phase)
+    }
+
+    @Test fun aResultForTheQuestionBeforeSaysNothingAboutThisOne() = runBlocking {
+        val computer = Computer(AnswerResult.SENT)
+        val answering = answering()
+        computer.meanwhile = { answering.show(question("b"), her) }
+        answering.answer(1, "a", computer)
+        assertEquals("b", answering.question?.hash)
+        assertEquals(Phase.Ready, answering.phase)
+    }
+
+    /** Only here: on Android whoever waits for the word can be ended, for example with the screen. */
+    @Test fun whoeverStopsWaitingDoesNotKnowWhetherItArrived() = runBlocking {
+        val answering = answering()
+        val waiting = launch { answering.answer(1, "a") { _, _, _, _ -> CompletableDeferred<AnswerResult>().await() } }
+        yield()
+        waiting.cancelAndJoin()
+        assertEquals(Phase.Unsure, answering.phase)
+        assertFalse(answering.answer(1, "a", Computer(AnswerResult.SENT)))
+    }
+
+    /** Only here too: the key of this phone can say no before anything is sent. */
+    @Test fun withoutASignatureNothingWentAndTheReasonIsHeard() = runBlocking {
+        val answering = answering()
+        assertThrows(NoSignature::class.java) { runBlocking { answering.answer(1, "a") { _, _, _, _ -> throw NoSignature(NoSignature.Why.NOT_RELEASED) } } }
+        assertEquals("the person may try again", Phase.Ready, answering.phase)
+        var calls = 0
+        assertThrows(NoSignature::class.java) { runBlocking { answering.answer(1, "a") { _, _, _, _ -> if (calls++ == 0) AnswerResult.NO_ANSWER else throw NoSignature(NoSignature.Why.AWAY) } } }
+        assertEquals("the first try may have arrived", Phase.Unsure, answering.phase)
+    }
+
+    @Test fun aChoiceThatTheQuestionDoesNotHave() = runBlocking { assertFalse(answering().answer(3, "a", Computer(AnswerResult.SENT))) }
+
+    @Test fun toWhatCannotBeReadThereIsOnlyANo() = runBlocking {
+        val choices = listOf(Choice(1, "Yes", Role.ALLOW), Choice(2, "Always", Role.ALWAYS), Choice(3, "Something new", Role.OTHER), Choice(4, "No", Role.DENY))
+        val bad = listOf(
+            question(command = "ls", isCut = true, choices = choices), question(command = "ls", isAltered = true, choices = choices),
+            question(title = "?\u202E", command = "ls", choices = choices), question(detail = "a\u200Bb", choices = choices),
+        )
+        for (one in bad) for (n in 1..4) {
+            val computer = Computer(AnswerResult.SENT)
+            assertEquals("$n", n == 4, answering(one).answer(n, "a", computer))
+            assertEquals(if (n == 4) 1 else 0, computer.asked.size)
+        }
+        assertEquals("and no word at all to a computer that takes none", emptyList<Choice>(), question(isAnswerable = false, choices = choices).open)
+        assertFalse(question(choices = listOf(Choice(1, "Yes\u200B", Role.ALLOW))).canBeAllowed)
+        assertEquals(choices, question(command = "ls", choices = choices).open)
+    }
+
+    @Test fun oneYesAndOneNoAreThePlainForm() {
+        fun isPlain(vararg roles: Role) = question(choices = roles.mapIndexed { i, role -> Choice(i + 1, "words $i", role) }).isPlainPermission
+        assertTrue(isPlain(Role.ALLOW, Role.DENY))
+        assertTrue(isPlain(Role.ALLOW, Role.ALWAYS, Role.DENY))
+        assertFalse("a second yes would not be shown", isPlain(Role.ALLOW, Role.ALLOW, Role.DENY))
+        assertFalse(isPlain(Role.ALLOW, Role.DENY, Role.DENY))
+        assertFalse(isPlain(Role.ALLOW, Role.ALWAYS, Role.ALWAYS, Role.DENY))
+        assertFalse(isPlain(Role.ALLOW, Role.DENY, Role.OTHER))
+        assertFalse(isPlain(Role.ALLOW, Role.ALWAYS))
+        assertFalse(isPlain(Role.ALWAYS, Role.DENY))
+    }
+
+    @Test fun aCommandWithHiddenSignsCannotBeAllowed() {
+        fun ask(command: String?) = question(command = command, choices = emptyList()).canBeAllowed
+        for (fine in listOf(null, "swift test", "for f in *; do\n\techo \$f\ndone", "echo 'İzmir 👩‍💻'")) assertTrue(fine.toString(), ask(fine))
+        assertFalse("the end of it is not on the glass", question(command = "ls", isCut = true, choices = emptyList()).canBeAllowed)
+        for (hidden in listOf("ls\u202Egpj.exe", "ls\u200Bx", "ls\rrm x", "ls\u001B[8m; rm x", "ls\uDB40\uDC41")) assertFalse(hidden, ask(hidden))
+    }
+}

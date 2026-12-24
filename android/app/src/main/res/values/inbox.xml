@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="inbox">Inbox</string>
+    <string name="tab_inbox">Inbox</string>
+    <string name="news">News</string>
+    <string name="needs_review">needs review</string>
+    <string name="nothing_needs_you">Nothing needs you.</string>
+    <string name="the_queen_brings_her">When an agent has a question, the queen brings her here.</string>
+    <string name="handoff">Handoff %1$s → %2$s</string>
+    <string name="items_may_be_missing">Some items may be missing.</string>
+    <string name="state_waiting">waiting</string>
+    <string name="state_pending">pending</string>
+    <string name="state_accepted">accepted</string>
+    <string name="state_expired">expired</string>
+    <string name="state_orphaned">orphaned</string>
+    <string name="state_unsent_input">unsent input</string>
+    <string name="state_turn_failed">turn failed</string>
+</resources>

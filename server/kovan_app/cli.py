@@ -25,7 +25,7 @@ import time
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
-from . import alerts, ask, files, given, machines, say, tls
+from . import alerts, ask, files, given, machines, of_a_session, say, tls
 from .doors import Doors, OneServer, is_home
 from .http import address_is_here, check_bind_address, lan_address, make_handler, more_files, open_desk, tailnet_address
 from .kovan import Kovan, KovanError
@@ -89,6 +89,8 @@ def fit_name(endpoint: dict) -> str:
 
 
 def cmd_serve(args, state: Path) -> int:
+    for name in of_a_session.leave_behind():
+        print(f"kovan-app: a name of a session that is not known here: {name}. It stays for the agents that a phone starts", flush=True)
     try:
         hosts = named_hosts(args.host)
         if not hosts:

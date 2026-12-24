@@ -131,7 +131,7 @@ import XCTest
         await desk.set(isGone: true)
         await room.give("cut the hedge", in: "p")
         XCTAssertEqual(room.giving, .unsure)
-        for refusal in [GiveResult.clock, .notAllowed] {
+        for refusal in [GiveResult.clock, .notAllowed, .unsigned] {
             await desk.refuse(refusal)
             await room.give("cut the hedge", in: "p")
             XCTAssertEqual(room.giving, .unsure, "it may have been made before")

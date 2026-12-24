@@ -5,22 +5,31 @@ struct ProjectRow: View {
     let project: Project
     let isChosen: Bool
     let choose: () -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
+        let isLarge = textSize.isAccessibilitySize
         Button(action: choose) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: project.name).font(.system(.body, design: .rounded).weight(.semibold)).foregroundStyle(Theme.textPrimary)
-                    Text(verbatim: project.place).font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(1).truncationMode(.middle)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: project.name).font(.system(.body, design: .rounded).weight(.semibold)).foregroundStyle(Theme.textPrimary)
+                        Text(verbatim: project.place).font(.caption).foregroundStyle(Theme.textSecondary).lineLimit(isLarge ? nil : 1).truncationMode(.middle)
+                    }
+                    Spacer(minLength: isLarge ? 0 : nil)
+                    if !isLarge { signs }
                 }
-                Spacer()
-                if project.asks == false { Image(systemName: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.warning).accessibilityHidden(true) }
-                if isChosen { Image(systemName: "checkmark").foregroundStyle(Theme.color(.honey)).fontWeight(.bold) }
+                if isLarge { HStack { signs } }
             }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isChosen ? .isSelected : [])
+    }
+
+    @ViewBuilder private var signs: some View {
+        if project.asks == false { Image(systemName: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.warning).accessibilityHidden(true) }
+        if isChosen { Image(systemName: "checkmark").foregroundStyle(Theme.color(.honey)).fontWeight(.bold) }
     }
 }
 
@@ -123,6 +132,7 @@ struct NewAgentView: View {
         case .failed(.noClaude): String(localized: "Claude Code was not found on the computer, so no agent was started. Install it there, or start kovan-app from a terminal that knows it.")
         case .failed(.noProject): String(localized: "This folder is not there any more.")
         case .failed(.tooMany): String(localized: "Too many agents that were started from here are running. Close one first.")
+        case .failed(.unsigned): String(localized: "The phone could not sign, so nothing was sent. Unlock it and try again. If it stays so, unpair in Settings and pair again.")
         case .failed(.clock): String(localized: "The clocks of the phone and the computer are too far apart.")
         case .failed(.late): String(localized: "Too late to be sure, so nobody was started. Try again.")
         case .failed(.oldHost): String(localized: "The computer needs a newer kovan-app for this.")
@@ -287,6 +297,7 @@ struct EndCard: View {
         case .changed: Text("She does not stand there any more. Nothing was closed.")
         case .uncertain: Text("She was asked to end and still runs. Look at her terminal.")
         case .noAnswer: Text("It is not certain that she was closed. Look at the hive.")
+        case .unsigned: Text("The phone could not sign, so nothing was sent. Unlock it and try again. If it stays so, unpair in Settings and pair again.")
         case .clock: Text("The clocks of the phone and the computer are too far apart. Nothing was sent.")
         default: Text("Nothing was closed. The computer does not allow it here.")
         }

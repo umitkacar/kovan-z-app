@@ -281,7 +281,8 @@ public actor SampleSource: AgentSource {
         return Pane(id: id, name: agent.name, window: agent.name, agent: program, state: state,
                     attention: state == .blocked, task: task,
                     reach: AgentReach(agent: AgentID(pin: Self.pin(agent), process: Self.process), talk: agent.hasTalk,
-                                      question: question(of: agent, at: moment), turn: turn(of: agent, at: moment), moment: word(of: agent, at: moment), closes: Self.closes(agent), folder: script.projects.first { agent.name.hasPrefix($0.name) }?.place))
+                                      question: question(of: agent, at: moment), turn: turn(of: agent, at: moment), moment: word(of: agent, at: moment), closes: Self.closes(agent), folder: script.projects.first { agent.name.hasPrefix($0.name) }?.place,
+                                      doneMS: state == .done ? items(of: agent, at: moment).last.map { Int64($0.at.timeIntervalSince1970 * 1000) } : nil))
     }
 
     private func items(of agent: SampleScript.Agent, at moment: Date) -> [TalkItem] {

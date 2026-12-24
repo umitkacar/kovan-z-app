@@ -4,6 +4,8 @@
 
 Hive-Z, the phone app for KOVAN, talks to your own computer and to nobody else. There is no account, no advertising, no tracking and no analytics. We, the makers, receive nothing from the app.
 
+This page speaks of the iPhone app. An Android app is being built; there is no package yet, and it will have its own part here before there is one.
+
 **What goes to your computer.** When you pair, the phone sends its name, so that you can recognise it. After that it asks your computer for your sessions, terminals and talks with the agents. If you allowed this phone to type, it sends what you type to them. The connection is encrypted, and the phone accepts only the certificate it saw when you paired.
 
 **What stays on the phone.** The pairing is in the phone's Keychain; it is not copied to iCloud or to another device. A phone that may type has its own key in the Secure Enclave, the part of the phone that never gives a key out. The app also remembers what you chose in it, such as layout, look, sounds and language. It keeps the message you are still writing, with the names of the files beside it but not the files, and the place up to which you have read, so that all of it is there after a restart; these are readable only while the phone is unlocked and are not in backups. What your agents wrote and the terminal text are shown and not saved. When you search in them, older lines come to the phone too; they stay in its memory and are gone when you close the page. What you look for never leaves the phone. When you have an answer read aloud, a voice of the phone itself reads it, on the phone.
@@ -41,6 +43,8 @@ Last changed: 23 December 2026.
 # Gizlilik
 
 KOVAN'ın telefon uygulaması Kovan-Z yalnızca kendi bilgisayarınızla konuşur. Hesap, reklam, izleme ve kullanım ölçümü yoktur. Uygulamayı yapanlara, yani bize, uygulamadan hiçbir şey gelmez.
+
+Bu sayfa iPhone uygulamasını anlatır. Android uygulaması yapılıyor; henüz bir kurulum paketi yok. Paket çıkmadan önce burada kendi bölümü olacak.
 
 **Bilgisayarınıza gidenler.** Eşleştirme sırasında telefon, onu tanıyabilmeniz için adını gönderir. Sonra bilgisayarınızdan oturumlarınızı, terminallerinizi ve ajanlarla konuşmalarınızı ister. Bu telefona yazma izni verdiyseniz, yazdıklarınızı ajanlara gönderir. Bağlantı şifrelidir; telefon yalnızca eşleştirme sırasında gördüğü sertifikayı kabul eder.
 

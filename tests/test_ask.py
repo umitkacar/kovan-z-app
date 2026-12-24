@@ -1,6 +1,8 @@
 """Questions of Claude Code and the answers to them. The hook is the real one, started by a stand-in in a real pane that does
 what Claude Code does: the first answer counts, and whoever loses is told. The number of answers is counted on both sides."""
 
+import contextlib
+import io
 import json
 import os
 import shlex
@@ -90,7 +92,7 @@ import json, os, select, signal, subprocess, sys, termios, time, tty
 command, script, gap = json.loads(sys.argv[1]), json.loads(sys.argv[2]), float(sys.argv[3])
 tty.setraw(0)
 def log(*what): open("log", "a").write(json.dumps(what) + "\n")
-for event in script:
+for turn, event in enumerate(script):
     os.write(1, b"\x1b[H\x1b[2J Do you want to proceed?\r\n 1. Yes\r\n 2. No\r\nREADY")
     hook = subprocess.Popen(command, shell=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     hook.stdin.write(json.dumps({"hook_event_name": "PermissionRequest", **event}).encode()); hook.stdin.close()
@@ -98,6 +100,7 @@ for event in script:
         ready = select.select([0, hook.stdout] if hook else [0], [], [])[0]
         if 0 in ready:
             key = os.read(0, 100).decode()
+            if "a" <= key[0] <= "x" and ord(key[0]) - ord("a") != turn: continue   # meant for another question: it was late
             log("desk", key[0])
             if hook: time.sleep(0.1); hook.send_signal(signal.SIGTERM); hook.wait()   # as late as Claude Code does it
             break
@@ -207,10 +210,11 @@ class Asking(test_terminal.Live):
         """Whoever was second begins earlier the next time, so the two stay close together on a busy computer as well."""
         rounds, results, other, later = 24, [], None, 0.1
         who = self.agent(*[bash(f"n{n}") for n in range(rounds)], gap=0.5)
-        for _ in range(rounds):
+        for turn in range(rounds):
             other, got, id = self.question(other=other)["hash"], [], str(uuid.uuid4())
             tap = threading.Thread(target=lambda h=other, got=got, id=id: got.append(self.answer(who, h, 2, id)))
-            begin = [tap.start, lambda: self.tmux("send-keys", "-t", "work", "y")]
+            # A letter for each question. On a busy computer a key can come after the next question has, and must not answer that one.
+            begin = [tap.start, lambda key=chr(ord("a") + turn): self.tmux("send-keys", "-t", "work", key)]
             for step in begin if later >= 0 else begin[::-1]:
                 step()
                 time.sleep(abs(later) if step is begin[later < 0] else 0)
@@ -224,6 +228,38 @@ class Asking(test_terminal.Live):
         self.assertEqual([t == "hook" for t in took], [r == self.SENT for r in results], list(zip(took, results, strict=True)))
         self.assertEqual([r for r in results if r not in (self.SENT, self.changed("desk"))], [])
         self.assertTrue(3 <= took.count("hook") <= rounds - 3, took)
+
+    def test_the_door_stays_open_when_a_thread_or_a_file_is_missing(self):
+        real, left = threading.Thread, [2]
+
+        class Scarce(real):
+            def start(self):
+                if getattr(self, "_target", None) == desk._wait and left[0]:
+                    left[0] -= 1
+                    raise RuntimeError("can't start new thread")
+                super().start()
+        desk = self.server.desk
+        ask.threading.Thread = Scarce
+        self.addCleanup(setattr, ask.threading, "Thread", real)
+        with contextlib.redirect_stderr(io.StringIO()) as said:
+            who = self.agent(bash("x"))
+            q = self.question(wait=15)
+        self.assertEqual((left[0], said.getvalue().count("could not be taken in")), (0, 2))
+        self.assertEqual(self.answer(who, q["hash"], 2), self.SENT)
+
+    def test_a_closed_door_leaves_nobody_behind_it(self):
+        """On Linux such a thread took a line of the next desk now and then, and that question was seen by nobody."""
+        for _ in range(3):
+            folder = self.tmp / uuid.uuid4().hex[:8]
+            folder.mkdir()
+            desk = ask.Desk(folder, lambda: 0)
+            before = set(threading.enumerate())
+            desk.open()
+            its, = [t for t in set(threading.enumerate()) - before if t.name == "kovan-app-questions"]
+            time.sleep(0.1)   # it sits in accept() now
+            desk.close()
+            its.join(2)
+            self.assertFalse(its.is_alive())
 
     def test_the_same_id_twice_at_once(self):
         who = self.agent(bash("x"))

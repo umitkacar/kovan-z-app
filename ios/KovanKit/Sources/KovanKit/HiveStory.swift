@@ -47,6 +47,17 @@ public struct HiveStory: Equatable, Sendable {
         /// Sessions that could not be read: whether agents are in them nobody can say.
         public var unread = 0
         public init() {}
+
+        public enum Part: Equatable, Sendable { case waiting(Int), working(Int), resting(Int), done(Int), unclear(Int), down(Int), unread(Int) }
+
+        /// Who is there, in the order in which it is said. Empty: nobody, and every session could be read.
+        /// `outOfReach`: the headline speaks of the computer then, so whoever waits for the person is said here, and first.
+        public func parts(outOfReach: Bool) -> [Part] {
+            let busy = [(outOfReach ? waiting : 0, Part.waiting(waiting)), (working, .working(working)), (resting, .resting(resting)), (done, .done(done))]
+            let others = [(unclear, Part.unclear(unclear)), (down, .down(down)), (unread, .unread(unread))]
+            let first = busy.filter { $0.0 > 0 }.map(\.1)
+            return first.isEmpty ? others.filter { $0.0 > 0 }.map(\.1) : first
+        }
     }
 
     /// Something the person may feel: at most one for each reading, the most important one.
@@ -88,6 +99,8 @@ public struct HiveStory: Equatable, Sendable {
     public static let pause: TimeInterval = 15
 
     private var lastReading: Date?
+    /// The computer has answered at least once: what is told may be old, but it is known.
+    public var hasReading: Bool { lastReading != nil }
     /// The last known state of every agent, also of one whose state cannot be read right now.
     private var known: [String: Worker] = [:]
     private var states: [String: PaneState] = [:]

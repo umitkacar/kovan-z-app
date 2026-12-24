@@ -31,6 +31,8 @@ public struct ConnectionReport: Equatable, Sendable {
         case stranger
         /// It answers, but not to this.
         case failed
+        /// The phone's own key did not sign, so no call has left the phone. The computer has no part in it.
+        case unsigned
         /// It is there at one address at least, and its answer to a real call does not arrive.
         case stuck
         case silent
@@ -38,7 +40,7 @@ public struct ConnectionReport: Equatable, Sendable {
 
     /// What a person can do something about, the first thing first.
     public enum Trouble: Equatable, Sendable {
-        case silent, stuck, stranger, clock, oldHost, failed
+        case unsigned, silent, stuck, stranger, clock, oldHost, failed
         /// Small answers arrive and large ones do not: somewhere on this way large packets are lost.
         case cut
         case kovanOff, kovanOld, noClaude, noQuestions
@@ -65,6 +67,7 @@ public struct ConnectionReport: Equatable, Sendable {
 
     public var troubles: [Trouble] {
         switch word {
+        case .unsigned: return [.unsigned]
         case .silent: return [.silent]
         case .stuck: return [.stuck]
         case .stranger: return [.stranger]
@@ -116,7 +119,7 @@ extension ComputerSource {
         if agents == nil, answer != nil { agents = try? await call("v2/agents") }
         let (round, used) = await (heard, ways.current)
         let ways = round.map { ConnectionReport.Way($0.0, answers: $0.1, isUsed: answer != nil && $0.0 == used) }
-        let word: ConnectionReport.Word = answer.map(Self.checked) ?? (round.contains(where: \.1) ? .stuck : .silent)
+        let word: ConnectionReport.Word = answer.map(Self.checked) ?? (!canSign ? .unsigned : round.contains(where: \.1) ? .stuck : .silent)
         return ConnectionReport(ways: ways, word: word, large: answer == nil ? nil : agents.map { $0.body.count > ConnectionReport.packet ? true : nil } ?? false)
     }
 
@@ -128,7 +131,7 @@ extension ComputerSource {
             let checks = ComputerCheck.Subject.allCases.map { subject in
                 ComputerCheck(subject, said.data.checks.first { $0.id == subject.rawValue }.flatMap { ComputerCheck.State(rawValue: $0.state) } ?? .unknown)
             }
-            return .checks(checks, kovan: said.data.kovan_version.map { Display.seen(String($0.prefix(80))) })
+            return .checks(checks, kovan: said.data.kovan_version.map { Display.seen(String($0.prefix(120))) })
         case (404, _): return .oldHost
         case (401, "clock"): return .clock
         case (401, "unauthorized"): return .stranger

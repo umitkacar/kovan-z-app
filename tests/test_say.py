@@ -597,6 +597,14 @@ class ClaudeCode(test_terminal.Live):
         self.assertEqual(post("/v2/answer", hash=q["hash"], n=2), (200, {"version": 2, "result": "sent"}))
         self.until("idle")
         self.assertIn("No, answered on the phone.", self.tmux("capture-pane", "-p", "-t", "work"))
+
+        def refused():
+            path, _ = talk.record(who[1], self.tmp)
+            return [(w["ran"], w["refused"]) for i in talk.page(path, "s")["items"] if (w := i.get("work"))]
+        end = time.monotonic() + 10   # her note can be faster than her record
+        while refused() != [(0, 1)] and time.monotonic() < end:
+            time.sleep(0.1)
+        self.assertEqual(refused(), [(0, 1)], "the talk says that something ran after a No")
         q = question()
         self.tmux("send-keys", "-t", "work", "Escape")
         time.sleep(0.5)

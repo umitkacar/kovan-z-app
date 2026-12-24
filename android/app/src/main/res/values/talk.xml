@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="take_back">Take back</string>
+    <string name="back_to_the_field">Back to the text field</string>
+    <string name="goes_after_the_question">Goes when her question is answered</string>
+    <string name="waits_for_a_draft">Waits: somebody is writing at the computer</string>
+    <string name="waits_for_a_reader">Waits: somebody is looking back at the computer</string>
+    <string name="goes_when_ready">Goes when she is ready</string>
+    <string name="on_its_way">On its way</string>
+    <string name="may_have_arrived">Not sure yet whether it arrived</string>
+    <string name="look_before_sending_again">It may have arrived. Look at the terminal before you send it again.</string>
+    <string name="not_sent_ended">Nothing was sent. This agent has ended.</string>
+    <string name="not_sent_changed">Nothing was sent. Something else runs there now.</string>
+    <string name="not_sent_bad_text">Nothing was sent. The text is too long or holds signs that cannot be typed.</string>
+    <string name="not_sent_no_file">Nothing was sent. The file is not on the computer any more. Add it again.</string>
+    <string name="not_sent_not_kept">Nothing was sent. The phone could not save the message first.</string>
+    <string name="not_sent_clock">Nothing was sent. The clocks of the phone and the computer are too far apart.</string>
+    <string name="photos">Photos</string>
+    <string name="pdf_or_text">PDF or text</string>
+    <string name="add_a_file">Add a photo or a file</string>
+    <string name="write_with_the_file">Write one sentence to go with it</string>
+    <string name="write_to_her">Write to her</string>
+    <string name="send">Send</string>
+    <string name="read_after_the_end">This agent has ended. You can still read.</string>
+    <string name="read_only_split">Reading only: her window is split, and keys could reach another pane.</string>
+    <string name="read_only_managed">Reading only: this computer lets nobody type from outside.</string>
+    <string name="read_only_old_core">Reading only: KOVAN on the computer is too old.</string>
+    <string name="read_only_not_certain">Reading only: it is not certain which program runs there.</string>
+    <string name="write_the_first_words">Write the first words.</string>
+    <string name="text_not_saved">Your text could not be saved. It is only on this screen.</string>
+    <string name="she_waits_for_you">She waits for your answer.</string>
+    <string name="file_is_gone">Not there any more</string>
+    <string name="stop">Stop</string>
+    <string name="stopping">Stopping…</string>
+    <string name="stop_hint">Interrupts what she does now. You can write to her after it.</string>
+    <string name="stop_is_uncertain">It is not certain that she stopped. Look at the terminal.</string>
+    <string name="stop_only_there">She can only be stopped in the terminal now.</string>
+    <string name="stop_not_sent">Nothing was sent. She works on. Try again.</string>
+    <string name="your_message_to_her">Your message to her</string>
+</resources>

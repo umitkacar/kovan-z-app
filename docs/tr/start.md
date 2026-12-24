@@ -123,6 +123,12 @@ Ajanın sayfasında üstteki menüyü açıp **Bu klasördeki değişiklikler**'
 
 Bilmeniz gereken üç şey var. Git neyin değiştiğini bilir, kimin değiştirdiğini bilmez; değişikliklerin hepsi bu ajandan olmayabilir. Ajanın commit ettikleri listede görünmez. `.env` gibi çoğu zaman gizli bilgi taşıyan dosyaların yalnızca adı görünür, satırları görünmez; onlara bilgisayarda bakın. Bu sayfa, Git ile tutulan bir klasörde çalışan Claude Code içindir.
 
+## Hangi ajanların işi bitti?
+
+**Gelen** sekmesinde en üstte sizi bekleyenler, altında **Haberler** başlığıyla işi bitenler durur. Sayfasını açtığınız ajan Haberler'den kalkar. İsterseniz satırını sola kaydırıp **Gördüm** düğmesine, ya da başlığın yanındaki **Hepsini gördüm** düğmesine dokunun. Yeni bir iş bitirdiğinde, uygulama o sırada kapalı olsa bile, yeniden görünür. Sizi bekleyen ajan, siz yanıtlayana kadar listede kalır.
+
+Bu, Claude Code ve Codex için çalışır; başka bir ajan yeniden çalışmaya başlayana kadar Haberler'de kalır. Neyi gördüğünüzü her telefon kendisi aklında tutar.
+
 ## Evde ve dışarıda
 
 Evde telefon, bilgisayarınızla kendi Wi-Fi ağınız üzerinden doğrudan konuşur. Dışarıda, size özel bir ağ olan [Tailscale](https://tailscale.com) üzerinden bağlanır: telefonda da bilgisayarda da açık kalsın. Kovan-Z birinden ötekine kendisi geçer, bir kez eşleştirmeniz yeter. İki yol için sunucuyu iki adresle başlatın; ikincisini `tailscale ip -4` gösterir:
@@ -188,4 +194,4 @@ Birinci bilgisayardan çıkardığınız telefon, siz onu orada da çıkarana ka
 
 Başka bir şey mi oldu? Her iletinin yanıtı [Sorun giderme](troubleshooting.md) sayfasında.
 
-Sonrası: sunucuyu açık tutmak, [Mac'te](../run-on-mac.md) ya da [Linux'ta](../run-on-linux.md) · [eşleştirme sizi nasıl korur](../pairing.md) (İngilizce) · [gizlilik](../privacy.md#gizlilik)
+Sonrası: sunucuyu açık tutmak, [Mac'te](run-on-mac.md) ya da [Linux'ta](run-on-linux.md) · [eşleştirme sizi nasıl korur](pairing.md) · [gizlilik](../privacy.md#gizlilik)

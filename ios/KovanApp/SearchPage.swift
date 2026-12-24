@@ -138,7 +138,7 @@ struct SearchPage: View {
                     .textInputAutocapitalization(.never)
                     .submitLabel(.search)
                 if !query.isEmpty {
-                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44).contentShape(.rect) }
+                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").dynamicTypeSize(...DynamicTypeSize.accessibility1).frame(width: 44, height: 44).contentShape(.rect) }
                         .foregroundStyle(Ink.text.opacity(0.7))
                         .accessibilityLabel("Clear the search")
                 }

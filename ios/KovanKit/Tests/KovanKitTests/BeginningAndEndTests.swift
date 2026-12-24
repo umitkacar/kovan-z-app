@@ -106,7 +106,7 @@ final class BeginningAndEndTests: XCTestCase {
     func testALostAnswerNeverStartsTwo() async {
         let desk = Desk(), page = Beginning(desk, pause: .zero)
         await page.look(last: nil)
-        await desk.say([BeginResult.noAnswer, .noAnswer, .noAnswer, .notAllowed, .clock, .began(her)])
+        await desk.say([BeginResult.noAnswer, .noAnswer, .unsigned, .notAllowed, .clock, .began(her)])
         await page.start()
         XCTAssertEqual(page.phase, .unsure)
         await page.start()
@@ -306,7 +306,7 @@ final class BeginningAndEndTests: XCTestCase {
     }
 
     func testNobodyEndsHerASecondTimeByForce() async {
-        for word in [CloseResult.uncertain, .draft, .scrolled, .unclear, .changed, .clock, .notPossible] {
+        for word in [CloseResult.uncertain, .draft, .scrolled, .unclear, .changed, .clock, .notPossible, .unsigned] {
             let desk = Desk(), card = card()
             await desk.say([word])
             await card.end(her.id, from: desk)

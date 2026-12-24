@@ -142,7 +142,7 @@ public final class TaskRoom: ObservableObject {
         for attempt in 1...Self.tries {
             result = await source.give(text, in: project, id: id, files: ids)
             // Both are said before the computer looks the task up. About a try whose answer was lost they say nothing.
-            if draft?.isDoubtful == true, result == .clock || result == .notAllowed { result = .noAnswer }
+            if draft?.isDoubtful == true, [.clock, .notAllowed, .unsigned].contains(result) { result = .noAnswer }
             if result == .noAnswer {
                 draft?.isDoubtful = true
                 perhapsGiven.formUnion(ids)

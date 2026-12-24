@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The page of the live terminal, out of the iPhone app's catalog (android/tools/texts.py page TerminalScreen). -->
+<resources>
+    <string name="watching_split">Yalnız izleme. Bilgisayardaki penceresinde birden çok panel var.</string>
+    <string name="watching_managed">Yalnız izleme. Bu KOVAN\'ın sahibi kimsenin yazmasına izin vermiyor.</string>
+    <string name="watching_old_core">Yalnız izleme. Yazmak için bilgisayardaki KOVAN yenilenmeli.</string>
+    <string name="watching_only">Yalnız izleme</string>
+    <string name="open_again">Yeniden aç</string>
+    <string name="terminal_ok">Tamam</string>
+    <string name="opening_her_terminal">Terminali açılıyor…</string>
+    <string name="line_broke_again">Bağlantı koptu. Yeniden bağlanılıyor…</string>
+    <string name="keys_not_sent">Görüntü eskiydi. Son yazdıklarınız gönderilmedi.</string>
+    <string name="fit_changed">Penceresine bilgisayarda başka bir boyut verildi. O boyut kalıyor.</string>
+    <string name="fit_split">Penceresinde birden çok panel var, boyutu değişmiyor.</string>
+    <string name="fit_refused">Bilgisayar, penceresinin boyutunu değiştirmedi.</string>
+    <string name="line_is_broken">Bağlantı koptu.</string>
+    <string name="her_last_picture">Bu ajan kapandı. Gördüğünüz, son ekranı.</string>
+    <string name="its_last_picture">Bu terminal kapandı. Gördüğünüz, son ekranı.</string>
+    <string name="window_has_changed">Bilgisayardaki penceresi değişti. Kovandan yeniden açın.</string>
+    <string name="phone_taken_off">Bilgisayar bu telefonu listesinden çıkardı.</string>
+    <string name="terminal_needs_newer">Canlı terminal için bilgisayarda daha yeni bir KOVAN gerekiyor.</string>
+    <string name="key_too_late">Tuşunuz geç kaldı ve yazılmadı.</string>
+    <string name="terminal_closed">Bilgisayar bu terminali kapattı.</string>
+    <string name="fit_back">Pencereye eski boyutunu geri ver</string>
+    <string name="fit_to_phone">Telefona sığdır</string>
+    <string name="fit_question">Penceresi bu telefona sığdırılsın mı?</string>
+    <string name="fit_explained">Siz bakarken bilgisayardaki penceresi de daralır, çıktığınızda eski boyutuna döner. Oradaki geçmişinde bazı satırlar iki kez görünür.</string>
+    <string name="key_escape">Escape tuşu</string>
+    <string name="key_tab">Tab tuşu</string>
+    <string name="key_back_tab">Shift ve tab</string>
+    <string name="key_one">Bir</string>
+    <string name="key_two">İki</string>
+    <string name="key_three">Üç</string>
+    <string name="key_up">Yukarı ok</string>
+    <string name="key_down">Aşağı ok</string>
+    <string name="key_left">Sol ok</string>
+    <string name="key_right">Sağ ok</string>
+    <string name="key_enter">Enter tuşu</string>
+    <string name="close_the_keyboard">Klavyeyi kapat</string>
+    <string name="open_the_keyboard">Klavyeyi aç</string>
+    <string name="key_control">Control tuşu</string>
+    <string name="control_locked">kilitli</string>
+    <string name="control_once">sonraki tuş için</string>
+    <string name="control_off">kapalı</string>
+    <!-- Only on Android: its engine says when it does not know something. -->
+    <string name="screen_not_certain">Bu ekran kesin olarak gösterilemiyor (%s).</string>
+    <string name="picture_of_the_terminal">Terminalin görüntüsü</string>
+</resources>

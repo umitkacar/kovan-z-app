@@ -14,6 +14,8 @@ public enum AnswerResult: Equatable, Sendable {
     case late
     /// Nothing was sent: this question cannot be answered from here.
     case notPossible
+    /// Nothing has left the phone: its own key did not sign. It does so again when the phone has been unlocked.
+    case unsigned
     /// The line broke before the word came. The same id may be asked again: it counts only once.
     case noAnswer
     /// The computer itself does not know. The person looks at the terminal.
@@ -90,7 +92,7 @@ public final class Answering: ObservableObject {
         for attempt in 1...Self.tries {
             result = await source.answer(n, to: hash, of: agent, id: id)
             // These are about this try alone. About a try whose answer was lost they say nothing.
-            if attempt > 1, [.clock, .late, .notPossible].contains(result) { result = .noAnswer }
+            if attempt > 1, [.clock, .late, .notPossible, .unsigned].contains(result) { result = .noAnswer }
             guard result == .noAnswer, attempt < Self.tries else { break }
             try? await Task.sleep(for: pause)
         }
@@ -106,5 +108,5 @@ public final class Answering: ObservableObject {
     }
 
     /// After a "no" that sent nothing, to a question that still stands there, the person may try again.
-    public var isFree: Bool { phase == .failed(.clock) || phase == .failed(.late) }
+    public var isFree: Bool { [.failed(.clock), .failed(.late), .failed(.unsigned)].contains(phase) }
 }

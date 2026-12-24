@@ -136,7 +136,7 @@ final class AnsweringTests: XCTestCase {
     }
 
     func testAClockAfterALostWordIsStillADoubt() async {
-        let computer = Computer([.noAnswer, .clock, .clock]), answering = answering()
+        let computer = Computer([.noAnswer, .clock, .unsigned]), answering = answering()
         await answering.answer(1, to: "a", from: computer)
         XCTAssertEqual(answering.phase, .unsure, "the first word may have arrived")
     }

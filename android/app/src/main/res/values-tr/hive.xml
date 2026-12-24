@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hive_out_of_reach">Kovana ulaşılamıyor</string>
+    <string name="hive_is_empty">Kovan boş</string>
+    <string name="last_reading_was">Son okuma: %s</string>
+    <string name="no_reading_yet">Henüz okuma yok</string>
+    <string name="no_agents_to_show">Gösterilecek ajan yok</string>
+    <string name="hive_is_quiet">Kovan sessiz</string>
+    <!-- Follows: Last reading: -->
+    <string name="no_agents">ajan yok</string>
+    <string name="count_down">%d kapalı</string>
+    <plurals name="agents_unclear">
+        <item quantity="one">Durumu bilinmeyen %d ajan</item>
+        <item quantity="other">Durumu bilinmeyen %d ajan</item>
+    </plurals>
+    <plurals name="sessions_unread">
+        <item quantity="one">Okunamayan %d oturum</item>
+        <item quantity="other">Okunamayan %d oturum</item>
+    </plurals>
+    <string name="choose_an_agent">Bir ajan seçin</string>
+    <string name="her_terminal_and_your_talk">Terminali ve onunla sohbetiniz burada açılır.</string>
+</resources>

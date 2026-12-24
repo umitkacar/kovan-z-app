@@ -51,6 +51,16 @@ data class Reach(
     val screen: List<String>,
     /** The turn in which she works now, to name it in a stop. Null: there is nothing to stop. */
     val turn: String? = null,
+    /** The pane itself. It is known also when its program is not certain. */
+    val pin: String? = agent?.pin,
+    /** She can be ended from here. */
+    val closes: Boolean = false,
+    /** A word for what she does and since when. The phone gives it back and does not read it. */
+    val moment: String? = null,
+    /** A program that she has started runs behind her, also while she rests. */
+    val runsBehind: Boolean = false,
+    /** Where she works. */
+    val folder: String? = null,
 ) {
     /** Keys can go to her terminal. A message needs more: see [asks]. */
     val canType: Boolean get() = refusal == null && agent != null
@@ -65,6 +75,8 @@ data class Reach(
         (reach.present("question") as? JSONObject)?.let { try { Question(it) } catch (e: NotTheContract) { null } },
         (reach.present("screen") as? JSONArray)?.let { lines -> (0 until lines.length()).mapNotNull { lines.opt(it) as? String } }.orEmpty(),
         reach.text("turn")?.takeIf { it.isNotEmpty() },
+        reach.text("pin")?.takeIf { it.isNotEmpty() },
+        reach.isTrue("closes"), reach.text("moment")?.takeIf { it.isNotEmpty() }, reach.isTrue("background"), reach.text("folder")?.takeIf { it.isNotEmpty() },
     )
 }
 

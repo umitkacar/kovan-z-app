@@ -1,0 +1,184 @@
+package io.github.umitkacar.kovanz.link
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.umitkacar.kovanz.LocalPalette
+import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.joy.Page
+import io.github.umitkacar.kovanz.joy.Section
+
+/** The name of the open computer, where there are several. Null with one: then nobody has to be told. */
+val LocalComputerName = compositionLocalOf<String?> { null }
+
+/** Whose agent this is, on her page and on every card. Nothing with one computer. */
+@Composable
+internal fun ComputerLine(modifier: Modifier = Modifier) {
+    val name = LocalComputerName.current ?: return
+    Text(stringResource(R.string.computer_named, name), modifier.testTag("whose"), LocalPalette.current.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+}
+
+/** The name over the hive, and the way to another one. [somebodyWaits]: a dot without words; who and what stands only in that hive. */
+@Composable
+internal fun ComputerTitle(name: String, somebodyWaits: Boolean, change: () -> Unit) {
+    val colors = LocalPalette.current
+    val named = stringResource(R.string.computer_named, name)
+    val waits = stringResource(R.string.agent_waits_elsewhere)
+    val leads = stringResource(R.string.shows_your_computers)
+    Row(
+        Modifier.testTag("computer").clickable(onClick = change).clearAndSetSemantics {
+            contentDescription = named; heading(); role = Role.Button; if (somebodyWaits) stateDescription = waits; onClick(leads) { change(); true }
+        }.heightIn(48.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+    ) {
+        Text(name, Modifier.weight(1f, fill = false), colors.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+        Icon(painterResource(R.drawable.ic_down), null, Modifier.size(14.dp), colors.textSecondary)
+        if (somebodyWaits) Box(Modifier.testTag("waits").size(10.dp).background(colors.coral, CircleShape))
+    }
+}
+
+/** All computers of this phone (ComputersPage of the iPhone app). One is open; a tap opens another, and with it another hive. [glances]: what is known of each now. */
+@Composable
+internal fun ComputersPage(
+    all: List<PairedComputer>, names: Map<String, String>, open: String?, glances: Map<String, Glance>, look: suspend () -> Unit,
+    goTo: (String) -> Unit, rename: (String, String) -> Unit, unpair: (PairedComputer) -> Unit, pairAnother: () -> Unit, close: () -> Unit,
+) = Page(R.string.computers, close) {
+    val colors = LocalPalette.current
+    var renaming by rememberSaveable { mutableStateOf<String?>(null) }
+    var leaving by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { look() }
+    fun title(one: PairedComputer) = names[one.id] ?: shownName(one.name, one.addresses.first())
+    Section(null, null) {
+        for (one in all) if (one.id == renaming) Naming(title(one), { renaming = null }) { rename(one.id, it); renaming = null }
+        else OneComputer(title(one), one, one.id == open, glances[one.id], { goTo(one.id) }, { renaming = one.id }) { leaving = one.id }
+    }
+    val hasRoom = all.size < Computers.MOST
+    Section(null, if (hasRoom) null else R.string.eight_are_the_most) {
+        Row(Modifier.testTag("another").fillMaxWidth().clickable(hasRoom, role = Role.Button, onClick = pairAnother).heightIn(56.dp).padding(16.dp, 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            val tone = if (hasRoom) colors.honey else colors.textSecondary
+            Icon(painterResource(R.drawable.ic_plus), null, Modifier.size(20.dp), tone)
+            Text(stringResource(R.string.pair_another_computer), color = tone, fontSize = 17.sp)
+        }
+    }
+    all.firstOrNull { it.id == leaving }?.let { one -> Leaving(title(one), all.size > 1, { leaving = null }) { leaving = null; unpair(one) } }
+}
+
+@Composable
+private fun OneComputer(title: String, one: PairedComputer, isOpen: Boolean, glance: Glance?, open: () -> Unit, rename: () -> Unit, unpair: () -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    val colors = LocalPalette.current
+    Row(
+        Modifier.testTag("one").weight(1f).clickable(role = Role.Button, onClick = open).semantics(mergeDescendants = true) { selected = isOpen }.heightIn(64.dp).padding(start = 16.dp, top = 12.dp, bottom = 12.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(20.dp)) { if (isOpen) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp), colors.accent) }
+        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+            Text(title, color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            // Nothing while nobody knows.
+            when (glance) {
+                is Glance.Answers -> if (glance.waiting > 0) Text(pluralStringResource(R.plurals.agents_wait, glance.waiting, glance.waiting), color = colors.coral, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    else Text(stringResource(R.string.it_answers) + " · " + stringResource(R.string.nobody_waits), color = colors.textSecondary, fontSize = 15.sp)
+                Glance.Silent -> Text(stringResource(R.string.it_does_not_answer), color = colors.textSecondary, fontSize = 15.sp)
+                Glance.Unclear, null -> Unit
+            }
+            // Two of the same name have it in the name already.
+            val address = one.addresses.first().toString()
+            if (address !in title) Text(address, color = colors.textSecondary, fontSize = 13.sp)
+        }
+    }
+    Box {
+        var isMore by remember { mutableStateOf(false) }
+        val words = title + " · " + stringResource(R.string.more)
+        Box(Modifier.testTag("more").size(48.dp).clickable(role = Role.Button) { isMore = true }.semantics { contentDescription = words }, Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_more), null, Modifier.size(20.dp), colors.textPrimary)
+        }
+        DropdownMenu(isMore, { isMore = false }, containerColor = colors.cellLight) {
+            DropdownMenuItem({ Text(stringResource(R.string.name_on_this_phone), color = colors.textPrimary, fontSize = 17.sp) }, { isMore = false; rename() })
+            DropdownMenuItem({ Text(stringResource(R.string.unpair), color = colors.danger, fontSize = 17.sp) }, { isMore = false; unpair() })
+        }
+    }
+}
+
+/** In the place of its row. An empty name takes the own one back. */
+@Composable
+private fun Naming(now: String, close: () -> Unit, name: (String) -> Unit) = Column(Modifier.testTag("naming").fillMaxWidth().padding(16.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
+    val colors = LocalPalette.current
+    var text by rememberSaveable { mutableStateOf(now) }
+    val words = stringResource(R.string.name_on_this_phone)
+    BackHandler(onBack = close)
+    Text(words, Modifier.clearAndSetSemantics {}, colors.textSecondary, fontSize = 15.sp)
+    BasicTextField(
+        text, { text = it }, Modifier.testTag("name").fillMaxWidth().background(colors.cellFill, RoundedCornerShape(12.dp)).heightIn(48.dp).padding(12.dp).semantics { contentDescription = words },
+        textStyle = TextStyle(colors.textPrimary, 17.sp), singleLine = true, cursorBrush = SolidColor(colors.accent),
+        keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { name(text) }),
+    )
+    Row(Modifier.align(Alignment.End)) {
+        TextButton(close) { Text(stringResource(R.string.cancel), color = colors.textSecondary) }
+        TextButton({ name(text) }) { Text(stringResource(R.string.ok), color = colors.honey) }
+    }
+}
+
+/** Which one, what goes and what stays. */
+@Composable
+private fun Leaving(name: String, hasOthers: Boolean, close: () -> Unit, unpair: () -> Unit) {
+    val colors = LocalPalette.current
+    AlertDialog(
+        onDismissRequest = close, title = { Text(stringResource(R.string.unpair_from, name), fontSize = 20.sp) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(if (hasOthers) R.string.others_stay_paired else R.string.unsent_messages_go_too), fontSize = 15.sp)
+                Text(stringResource(R.string.cut_off_there_too), fontSize = 13.sp)
+            }
+        },
+        confirmButton = { TextButton(unpair) { Text(stringResource(R.string.unpair), color = colors.danger) } }, dismissButton = { TextButton(close) { Text(stringResource(R.string.cancel), color = colors.textSecondary) } },
+        containerColor = colors.background, titleContentColor = colors.textPrimary, textContentColor = colors.textSecondary,
+    )
+}

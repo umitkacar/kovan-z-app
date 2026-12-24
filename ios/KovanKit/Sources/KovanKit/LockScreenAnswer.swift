@@ -79,7 +79,7 @@ public enum LockScreenAnswer {
             case .noAnswer: isDoubtful = true
             // After a lost answer a refusal says nothing about the first try.
             case .questionChanged, .answeredThere, .agentEnded, .changed: return isDoubtful ? .unsure : .changed
-            case .notPossible, .clock: return isDoubtful ? .unsure : .notPossible
+            case .notPossible, .clock, .unsigned: return isDoubtful ? .unsure : .notPossible
             case .late: break // the same id once more, signed anew
             }
             if attempt < tries { try? await Task.sleep(for: pause) }

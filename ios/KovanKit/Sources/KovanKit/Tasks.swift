@@ -120,6 +120,8 @@ public enum GiveResult: Equatable, Sendable {
     case given(HiveTask)
     /// Nothing was started.
     case noProject, badText, tooMany, notAllowed, clock
+    /// Nothing has left the phone: its own key did not sign. It does so again when the phone has been unlocked.
+    case unsigned
     /// The computer has not got all of its files any more.
     case noFile
     /// Claude Code is not found there.

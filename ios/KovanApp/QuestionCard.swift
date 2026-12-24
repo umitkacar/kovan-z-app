@@ -193,6 +193,7 @@ struct QuestionCard: View {
         case .questionChanged, .changed: return Text("The question has changed. Nothing was sent.")
         case .late: return Text("Too late to be sure, so nothing was sent. Try again.")
         case .agentEnded: return Text("She has ended. Nothing was sent.")
+        case .unsigned: return Text("The phone could not sign, so nothing was sent. Unlock it and try again. If it stays so, unpair in Settings and pair again.")
         case .clock: return Text("The clocks of the phone and the computer are too far apart. Nothing was sent.")
         default: return Text("This question can only be answered in the terminal.")
         }

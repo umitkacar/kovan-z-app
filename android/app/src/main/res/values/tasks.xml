@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The pages of the tasks, out of the iPhone app's catalog (android/tools/texts.py page TasksView). -->
+<resources>
+    <string name="the_computer_is_not_ready_for">The computer is not ready for tasks</string>
+    <string name="it_needs_a_newer_kovan_app">It needs a newer kovan-app. Then a task can be given from here.</string>
+    <string name="tasks">Tasks</string>
+    <string name="new_task">New task</string>
+    <string name="not_now">Not now</string>
+    <string name="ok">OK</string>
+    <string name="nothing_to_do">Nothing to do</string>
+    <string name="write_one_sentence_choose_a_project">Write one sentence, choose a project, and an agent begins.</string>
+    <string name="the_computer_keeps_the_text_of">The computer keeps the text of your tasks.</string>
+    <string name="she_has_begun_already">She has begun already.</string>
+    <string name="the_computer_does_not_allow_it">The computer does not allow it from this phone.</string>
+    <string name="the_computer_did_not_answer_look">The computer did not answer. Look again in a moment.</string>
+    <string name="waiting_for_you">Waiting for you</string>
+    <string name="next_in_line">Next in line</string>
+    <string name="finished">Finished</string>
+    <string name="task_waiting">in line</string>
+    <string name="she_works_on_something_else_this">She works on something else. This comes next.</string>
+    <string name="somebody_is_writing_at_the_computer">Somebody is writing at the computer. It begins when that is sent.</string>
+    <string name="a_new_agent_is_starting">A new agent is starting.</string>
+    <string name="claude_code_asks_at_the_computer">Claude Code asks at the computer whether it can trust this folder.</string>
+    <string name="the_agents_for_tasks_are_all">The agents for tasks are all busy. This one waits for a free place.</string>
+    <string name="she_ended_before_the_task_was">She ended before the task was over. Look at the computer.</string>
+    <string name="it_waited_for_a_day_so">It waited for a day, so nobody began it. Give it anew if you still want it.</string>
+    <string name="nobody_knows_whether_she_got_it">Nobody knows whether she got it. Look at the computer before you give it anew.</string>
+    <string name="the_computer_did_not_allow_it">The computer did not allow it any more when its turn came.</string>
+    <string name="look_at_the_computer_this_phone">Look at the computer: this phone does not know the reason.</string>
+    <string name="take_it_back">Take it back</string>
+    <string name="delete">Delete</string>
+    <string name="the_task">The task</string>
+    <string name="her_answer">Her answer</string>
+    <string name="only_the_beginning_the_whole_answer">Only the beginning. The whole answer is in her talk.</string>
+    <string name="answer_her">Answer her</string>
+    <string name="open_her_page">Open her page</string>
+    <string name="task">Task</string>
+    <string name="delete_this_task">Delete this task?</string>
+    <string name="its_text_and_her_answer_go">Its text and her answer go from the list on the computer. Her work stays.</string>
+    <string name="what_shall_be_done">What shall be done?</string>
+    <string name="project">Project</string>
+    <string name="a_claude_code_of_its_own">A Claude Code of its own does it there. The sessions that you opened yourself are left alone.</string>
+    <string name="in_this_project_agents_work_without">In this project agents work without asking you first.</string>
+    <string name="the_computer_cannot_tell_whether_agents">The computer cannot tell whether agents ask you first in this project.</string>
+    <string name="send_the_task_again">Send again</string>
+    <string name="give_the_task">Give the task</string>
+    <string name="the_computer_did_not_answer_sending">The computer did not answer. Sending again is safe: it is one task only.</string>
+    <string name="this_folder_is_not_there_any">This folder is not there any more.</string>
+    <string name="the_computer_cannot_take_this_text">The computer cannot take this text.</string>
+    <string name="too_many_tasks_are_open_take">Too many tasks are open. Take some back, or wait until some are finished.</string>
+</resources>

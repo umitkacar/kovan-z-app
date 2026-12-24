@@ -9,6 +9,8 @@ public enum BeginResult: Equatable, Sendable {
     case noProject, tooMany, notAllowed, clock
     /// Nothing was started: the tap was more than two seconds old when it arrived.
     case late
+    /// Nothing has left the phone: its own key did not sign. It does so again when the phone has been unlocked.
+    case unsigned
     /// Nothing was started: the program on the computer is older than this.
     case oldHost
     /// Nothing was started: Claude Code is not found there.
@@ -34,6 +36,8 @@ public enum CloseResult: Equatable, Sendable {
     case draft
     /// Nothing was done: somebody looks back in her terminal, or the computer cannot tell what she does.
     case scrolled, unclear
+    /// Nothing has left the phone: its own key did not sign. It does so again when the phone has been unlocked.
+    case unsigned
     /// Nothing was done: the clocks are too far apart; it does not go from here now.
     case clock, notPossible
     /// Nothing was done: the tap was more than two seconds old when it arrived.
@@ -123,7 +127,7 @@ public final class Beginning: ObservableObject {
             kovanFailed = result == .kovanFailed
             if kovanFailed { result = .noAnswer }
             // These are about this try alone. About a try whose answer was lost they say nothing.
-            if draft?.isDoubtful == true, [.clock, .late, .notAllowed].contains(result) { result = .noAnswer }
+            if draft?.isDoubtful == true, [.clock, .late, .notAllowed, .unsigned].contains(result) { result = .noAnswer }
             if result == .noAnswer { draft?.isDoubtful = true }
             // She runs, and the computer could not name her yet. The same id names her.
             if result == .began(nil) { runs = true }
@@ -198,7 +202,7 @@ public final class Ending: ObservableObject {
         for attempt in 1...Self.tries {
             result = await source.close(agent, seen: seen, id: id)
             // As above: a refusal at the door says nothing about the try before.
-            if attempt > 1, [.clock, .late, .notPossible].contains(result) { result = .noAnswer }
+            if attempt > 1, [.clock, .late, .notPossible, .unsigned].contains(result) { result = .noAnswer }
             guard result == .noAnswer, attempt < Self.tries else { break }
             try? await Task.sleep(for: pause)
         }

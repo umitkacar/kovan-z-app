@@ -30,7 +30,14 @@ data class Task(
     /** Why it waits (up to [FULL]), or why nobody knows what became of it. */
     enum class Why { BUSY, DRAFT, STARTING, TRUST, FULL, ENDED, LATE, UNCERTAIN, REFUSED, OTHER }
 
-    data class Agent(val name: String, val id: AgentId?)
+    data class Agent(val name: String, val id: AgentId?) {
+        companion object {
+            /** The answer to a new agent. Null: she runs, and the computer cannot name her yet. */
+            fun begun(reply: Reply): Agent? = reply.good().let { body ->
+                if (body.present("agent") == null) null else body.needObject("agent").let { Agent(it.needText("name"), AgentId(it.needText("pin"), it.needText("process"))) }
+            }
+        }
+    }
 
     /** Nobody has begun it. */
     val canBeDropped: Boolean get() = state == State.WAITING

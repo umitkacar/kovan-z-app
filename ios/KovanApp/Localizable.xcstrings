@@ -163,6 +163,17 @@
         }
       }
     },
+    "%lld denied, not run" : {
+      "comment" : "Steps that somebody said No to, in one line",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld adım reddedildi, çalışmadı"
+          }
+        }
+      }
+    },
     "%lld failed" : {
       "comment" : "Steps. What an agent did, in one line",
       "localizations" : {
@@ -484,6 +495,27 @@
         }
       }
     },
+    "Denied, not run" : {
+      "comment" : "One step of an agent that somebody said No to",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reddedildi, çalışmadı"
+          }
+        }
+      }
+    },
+    "This phone could not sign with its key, so nothing was sent. Unlock the phone and check again. If it stays so, unpair and pair again." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu telefon anahtarıyla imza atamadı, bu yüzden hiçbir şey gönderilmedi. Telefonun kilidini açıp yeniden kontrol edin. Böyle kalırsa eşleştirmeyi kaldırıp yeniden eşleştirin."
+          }
+        }
+      }
+    },
     "alert.needs_you" : {
       "comment" : "An alert whose words are hidden or cannot be opened. The computer names this key.",
       "localizations" : {
@@ -528,6 +560,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bütün yerler"
+          }
+        }
+      }
+    },
+    "All seen" : {
+      "comment" : "Button beside the head News: all agents of this list that are done go away from it",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hepsini gördüm"
           }
         }
       }
@@ -1711,6 +1754,16 @@
         }
       }
     },
+    "Hive-Z carries the work of others. These are their names and their terms, in their own words." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kovan-Z başkalarının emeğini de taşıyor. Adları ve koşulları, kendi sözleriyle burada."
+          }
+        }
+      }
+    },
     "Hive-Z changes from one to the other by itself. You pair only once." : {
       "localizations" : {
         "tr" : {
@@ -2776,6 +2829,16 @@
         }
       }
     },
+    "Open source licences" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Açık kaynak lisansları"
+          }
+        }
+      }
+    },
     "Open the hive" : {
       "localizations" : {
         "tr" : {
@@ -3188,6 +3251,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kim çalışıyor, kim bitirdi, kim sizi bekliyor: bir bakışta görün."
+          }
+        }
+      }
+    },
+    "Seen" : {
+      "comment" : "On a row of the news: the person has seen that this agent is done, and the row goes away",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gördüm"
           }
         }
       }
@@ -4413,7 +4487,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Telefon eşleme bilgisini henüz vermiyor. Kovan-Z her saniye yeniden soruyor."
+            "value" : "Telefon eşleştirme bilgisini henüz vermiyor. Kovan-Z her saniye yeniden soruyor."
           }
         }
       }
@@ -7416,6 +7490,27 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "sertifika %@ …"
+          }
+        }
+      }
+    },
+    "no agents" : {
+      "comment" : "Follows: Last reading:",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ajan yok"
+          }
+        }
+      }
+    },
+    "The phone could not sign, so nothing was sent. Unlock it and try again. If it stays so, unpair in Settings and pair again." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefon imzalayamadı, bu yüzden hiçbir şey gönderilmedi. Kilidini açıp yeniden deneyin. Böyle kalırsa Ayarlar'da eşleştirmeyi kaldırıp yeniden eşleştirin."
           }
         }
       }

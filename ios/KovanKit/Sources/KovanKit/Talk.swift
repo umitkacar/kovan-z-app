@@ -80,28 +80,40 @@ public struct TalkWork: Equatable, Sendable, Decodable {
         public let title: String
         /// Nil: still running, or she did not say.
         public let ok: Bool?
+        /// Somebody said No before it began, so it never ran.
+        public let refused: Bool
 
-        public init(tool: String, title: String, ok: Bool? = nil) {
-            self.tool = tool
-            self.title = title
-            self.ok = ok
+        public init(tool: String, title: String, ok: Bool? = nil, refused: Bool = false) {
+            (self.tool, self.title, self.ok, self.refused) = (tool, title, ok, refused)
+        }
+
+        enum CodingKeys: String, CodingKey { case tool, title, ok, refused }
+
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            (tool, title) = (try c.decode(String.self, forKey: .tool), try c.decode(String.self, forKey: .title))
+            ok = try c.decodeIfPresent(Bool.self, forKey: .ok)
+            refused = (try? c.decodeIfPresent(Bool.self, forKey: .refused)) ?? false
         }
     }
 
-    public let read: Int, edited: Int, ran: Int, other: Int, failed: Int
+    /// `failed` are those that ran and ended badly, `refused` those that never ran: in no other number, and not among the failed ones.
+    public let read: Int, edited: Int, ran: Int, other: Int, failed: Int, refused: Int
     public let steps: [Step]
 
-    public init(read: Int = 0, edited: Int = 0, ran: Int = 0, other: Int = 0, failed: Int = 0, steps: [Step] = []) {
-        (self.read, self.edited, self.ran, self.other, self.failed) = (read, edited, ran, other, failed)
+    public init(read: Int = 0, edited: Int = 0, ran: Int = 0, other: Int = 0, failed: Int = 0, refused: Int = 0, steps: [Step] = []) {
+        (self.read, self.edited, self.ran, self.other, self.failed, self.refused) = (read, edited, ran, other, failed, refused)
         self.steps = steps
     }
 
-    enum CodingKeys: String, CodingKey { case read, edited, ran, other, failed, steps }
+    enum CodingKeys: String, CodingKey { case read, edited, ran, other, failed, refused, steps }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         func count(_ key: CodingKeys) -> Int { max(0, (try? c.decodeIfPresent(Int.self, forKey: key)) ?? 0) }
-        (read, edited, ran, other, failed) = (count(.read), count(.edited), count(.ran), count(.other), count(.failed))
+        (read, edited, ran, other) = (count(.read), count(.edited), count(.ran), count(.other))
+        // The computer counts a refused step among the failed ones too, for a phone that knows only those.
+        (failed, refused) = (max(0, count(.failed) - count(.refused)), count(.refused))
         steps = (try? c.decodeIfPresent([Step].self, forKey: .steps)) ?? []
     }
 }
@@ -177,6 +189,8 @@ public enum SayResult: Equatable, Sendable {
     case badText
     /// This try typed nothing: the clocks of the phone and the computer are too far apart.
     case clock
+    /// Nothing has left the phone: its own key did not sign. It does so again when the phone has been unlocked.
+    case unsigned
     /// This try typed nothing: the computer does not know this phone (any more).
     case takenOff
     /// Nothing was typed: a file that belongs to it is not on the computer any more.

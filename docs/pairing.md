@@ -7,7 +7,7 @@ Hive-Z, the phone app for KOVAN (Kovan-Z in Turkish), shows your KOVAN sessions,
 ## Before you start
 
 - KOVAN is installed and has a session running on the computer, for example `kovan start --detach main`, which uses KOVAN's server named `kovan`.
-- A clone of this repository, for example in `~/kovan-app`. The commands below run its launcher with the full path; there is no installed `kovan-app` command.
+- The small server of this repository, with the word `kovan-app` as [Start](start.md#1-get-the-small-server) sets it up.
 - Python 3.11 or later, built with OpenSSL (for example from Homebrew). macOS `/usr/bin/python3` is not enough, and the launcher says so.
 - Best: the computer and the phone are both on your Tailscale network. Without Tailscale, both must be on the same private network, and you start the server with `--host` and the computer's LAN address.
 
@@ -16,7 +16,7 @@ Hive-Z, the phone app for KOVAN (Kovan-Z in Turkish), shows your KOVAN sessions,
 1. **On the computer, start the server** and leave it running:
 
    ```sh
-   /opt/homebrew/bin/python3 ~/kovan-app/server/kovan-app serve -L kovan
+   kovan-app serve -L kovan
    ```
 
    It prints the address it serves and the certificate's SHA-256 fingerprint. `-L NAME` or `-S PATH` chooses which KOVAN server the phone may read; use the one that lists your sessions (`kovan -L kovan inbox --all --json` shows them). Without `-L` or `-S` the server reads tmux's default server, and the phone pairs but shows no sessions.
@@ -24,7 +24,7 @@ Hive-Z, the phone app for KOVAN (Kovan-Z in Turkish), shows your KOVAN sessions,
 2. **In a second terminal, show a pairing code:**
 
    ```sh
-   /opt/homebrew/bin/python3 ~/kovan-app/server/kovan-app pair
+   kovan-app pair
    ```
 
    A QR code appears. It is valid once, for 5 minutes. It needs a window of about 61 by 32 characters; if it does not fit, enlarge the window or use `pair --png FILE` and open the image (keep it private). `pair` does not check that the server answers: the window from step 1 must still be open.
@@ -51,8 +51,8 @@ What nothing stops: a first computer in wrong hands can name a computer of its o
 ## Managing phones
 
 ```sh
-/opt/homebrew/bin/python3 ~/kovan-app/server/kovan-app devices            # paired phones: id, name, when paired, last seen
-/opt/homebrew/bin/python3 ~/kovan-app/server/kovan-app revoke DEVICE_ID   # that phone loses access at once
+kovan-app devices            # paired phones: id, name, when paired, last seen
+kovan-app revoke DEVICE_ID   # that phone loses access at once
 ```
 
 On the phone, Settings, then Unpair, forgets the computer and deletes what the phone needs to reach it.
@@ -71,7 +71,9 @@ On the phone, Settings, then Unpair, forgets the computer and deletes what the p
 
 ## What is kept where
 
-- **The computer** keeps its certificate key and a list of paired phones in its state folder (mode 0700). For each phone it stores only a hash of the token.
-- **The phone** keeps its token in the iOS Keychain (readable only while unlocked, this device only, never synced). Screen data stays in memory only, and the app blurs its screen in the app switcher. One exception: the Flow screen remembers the last chosen project name in the app's preferences; unpairing does not clear it.
+- **The computer** keeps its certificate key and a list of paired phones in a folder that only you can read. For each phone it holds what is needed to recognise it: a fingerprint of its access word, or the public half of its key.
+- **The phone** keeps the pairing in its Keychain, for this phone alone. A phone that may type has a key of its own in the Secure Enclave, which never gives a key out. The message that you are still writing is kept, too; what your agents wrote is not.
+
+All of it, word by word: [Privacy](privacy.md).
 
 The API behind the app is described in [contract.md](contract.md).

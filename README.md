@@ -20,6 +20,8 @@
 
 **Your agents, one hive, in your pocket.** Hive-Z is the phone app for [KOVAN](https://github.com/umitkacar/kovan-z). In Turkish its name is Kovan-Z.
 
+An Android app is being built. There is no package yet.
+
 [Türkçe](README.tr.md) · [Start in ten minutes](docs/start.md) · [Something does not work](docs/troubleshooting.md)
 
 <p align="center">

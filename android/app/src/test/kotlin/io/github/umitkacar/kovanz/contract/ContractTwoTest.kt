@@ -151,6 +151,7 @@ class ContractTwoTest {
         assertEquals(Reply.Paired("0123456789abcdef", "my-mac"), reply("pair-paired").paired)
         assertCall("pair-paired", Call.poll("A".repeat(43), claim.secret))
         assertThrows(NotTheContract::class.java) { reply("pair-claim") { it.put("confirm_code", "48291") }.claim }
+        for (secret in listOf("", "C".repeat(42), "C".repeat(44), "C".repeat(42) + "=")) assertThrows(secret, NotTheContract::class.java) { reply("pair-claim") { it.put("claim", secret) }.claim }
     }
 
     /** It goes into a header of every call. */
@@ -182,7 +183,7 @@ class ContractTwoTest {
         assertEquals(listOf("0 work", "0 work", "0 work"), session.panes.map { it.window })
         assertEquals(listOf("", "", ""), session.panes.map { it.task })
         val (works, asks, shell) = session.panes.map { it.reach!! }
-        assertEquals(Reach(agent, hasTalk = true, refusal = null, asks = false, question = null, screen = emptyList(), turn = "1797801012345"), works)
+        assertEquals(Reach(agent, hasTalk = true, refusal = null, asks = false, question = null, screen = emptyList(), turn = "1797801012345", closes = true, moment = "9f86d081884c7d65", folder = "~/work/garden"), works)
         assertEquals("nothing to stop", listOf(null, null), listOf(asks.turn, shell.turn))
         assertTrue(works.canType && asks.canType && asks.asks)
         assertEquals(
@@ -260,6 +261,44 @@ class ContractTwoTest {
         assertThrows(NotTheContract::class.java) { reply("stop") { it.remove("result") }.isStopped }
         assertFalse("a stop is no message", reply("stop").isSent)
         assertFalse("and a message is no stop", reply("say").isStopped)
+    }
+
+    @Test fun aNewAgent() {
+        assertCall("agent-new", Call.begin("3C1D2E4F-5A6B-4C7D-8E9F-0123456789AB", "3f2a9c1e5b7d4860"))
+        assertEquals(Task.Agent("kovan-garden", AgentId("4242.1797800000.7.7.9.4301", "4301.1797801050000000")), Task.Agent.begun(reply("agent-new")))
+        assertNull("she runs, and nobody can name her yet", Task.Agent.begun(reply("agent-new") { it.put("agent", JSONObject.NULL) }))
+        for (odd in listOf("name", "pin", "process")) assertThrows(odd, NotTheContract::class.java) { Task.Agent.begun(reply("agent-new") { it.getJSONObject("agent").remove(odd) }) }
+        assertThrows(NotTheContract::class.java) { Task.Agent.begun(reply("agent-new") { it.put("agent", "her") }) }
+    }
+
+    @Test fun herEnd() {
+        val her = AgentId("4242.1797800000.7.7.9.4301", "4301.1797801050000000")
+        assertCall("agent-close", Call.close(her, "3C1D2E4F-5A6B-4C7D-8E9F-0123456789AB", "9f86d081884c7d65"))
+        assertEquals(listOf(true, false), vector("agent-close").getJSONArray("result").texts().map { result -> reply("agent-close") { it.put("result", result) }.isClosed })
+        assertThrows(NotTheContract::class.java) { reply("agent-close") { it.remove("result") }.isClosed }
+    }
+
+    /** What stands beside her about an end: only the plain word says yes, and what cannot be read offers nothing. */
+    @Test fun whetherSheCanBeEnded() {
+        fun works(change: (JSONObject) -> Unit) = Session.all(reply("agents") { change(it.getJSONObject("data").getJSONArray("sessions").getJSONObject(0).getJSONArray("panes").getJSONObject(0).getJSONObject("reach")) }).single().panes[0].reach!!
+        assertEquals(true to false, works {}.run { closes to runsBehind })
+        assertTrue(works { it.put("background", true) }.runsBehind)
+        for (odd in listOf("true", 1, JSONObject.NULL)) assertFalse("$odd", works { it.put("closes", odd) }.closes)
+        for (odd in listOf("", 7, JSONObject.NULL)) assertNull("$odd", works { it.put("moment", odd) }.moment)
+        assertNull(works { it.remove("folder") }.folder)
+    }
+
+    @Test fun theCheckOfTheConnection() {
+        assertCall("check", Call.check(), JSONObject("""{"method":"GET","path":"/v2/check"}"""))
+        val all = ComputerCheck.Subject.entries
+        assertEquals(all.map { ComputerCheck(it, ComputerCheck.State.OK) } to "kovan 0.9.0-alpha.5", reply("check").let { ComputerCheck.all(it) to ComputerCheck.kovan(it) })
+        val strange = reply("check") { it.getJSONObject("data").put("checks", JSONArray("""[{"id":"kovan","state":"splendid"},{"id":"moon","state":"ok"},{"id":"claude"}]""")).put("kovan_version", "a\u202Eb\nc") }
+        assertEquals("what was left out is not known either", all.map { ComputerCheck(it, ComputerCheck.State.UNKNOWN) }, ComputerCheck.all(strange))
+        assertEquals("a b c", ComputerCheck.kovan(strange))
+        val whole = "kovan 0.9.0-alpha.5 (${"0".repeat(40)}, build 2026.12.23-2)"
+        assertEquals("the last sign counts for whoever helps", whole, ComputerCheck.kovan(reply("check") { it.getJSONObject("data").put("kovan_version", whole) }))
+        assertNull(ComputerCheck.kovan(reply("check") { it.getJSONObject("data").put("kovan_version", JSONObject.NULL) }))
+        assertThrows(NotTheContract::class.java) { ComputerCheck.all(reply("check") { it.getJSONObject("data").remove("checks") }) }
     }
 
     // ---- projects and tasks
@@ -444,6 +483,10 @@ class ContractTwoTest {
         val file = vector("terminal")
         assertCall("terminal", Call.terminal(agent))
         assertEquals(file.getJSONObject("with_size").getString("query"), Call.terminal(agent, 60, 30).query)
+        val shell = AgentId(agent.pin, "4250.1797800000500000")
+        assertEquals(file.getJSONObject("shell_again").getString("query"), Call.terminal(shell, asShell = true).query)
+        assertEquals("columns=60&pin=${agent.pin}&process=${agent.process}&rows=30&shell=1", Call.terminal(agent, 60, 30, asShell = true).query)
+        assertEquals(TerminalWord.Open(200, 50, fits = true, isShell = true), TerminalWord.read(file.getJSONObject("shell_open").toString()))
         val said = file.getJSONArray("host_to_phone").let { all -> (0 until all.length()).map { TerminalWord.read(all.getJSONObject(it).toString()) } }
         assertEquals(
             listOf(TerminalWord.Open(200, 50, fits = true), TerminalWord.Pane(180, 50), TerminalWord.Present(20480),
@@ -483,11 +526,13 @@ class ContractTwoTest {
         assertTrue(PhoneWord.keys(ByteArray(0), 7).isEmpty())
     }
 
-    /** A new file of the contract fails here until this app reads it. */
+    /** A new file of the contract fails here until this app reads it, or until it is named among those that it reads later. */
     @Test fun noFileOfTheContractIsLeftOut() {
-        val read = refusals.keys + setOf("agent-close", "agent-new", "agents", "alert", "alerts", "answer", "change", "changes", "check", "commands", "file", "file-limits", "given", "happened", "introduce", "lines", "machines", "no-change", "no-claude", "no-repository", "not-introduced", "pair-claim", "pair-paired", "projects", "say", "say-files", "signature", "stop", "talk", "talk-files", "task-drop", "task-files", "task-new", "tasks", "terminal", "too-slow")
-        assertEquals(folder.listFiles()!!.map { it.nameWithoutExtension }.toSet(), read)
-        assertEquals(57, read.size)
+        val read = refusals.keys + setOf("agent-close", "agent-new", "agents", "alert", "alerts", "answer", "check", "file", "file-limits", "lines", "pair-claim", "pair-paired", "projects", "say", "say-files", "signature", "stop", "talk", "talk-files", "task-drop", "task-files", "task-new", "tasks", "terminal")
+        val later = setOf("change", "changes", "commands", "given", "happened", "introduce", "machines", "no-change", "no-claude", "no-repository", "not-introduced", "too-slow")
+        assertEquals(emptySet<String>(), read intersect later)
+        assertEquals(folder.listFiles()!!.map { it.nameWithoutExtension }.toSet(), read + later)
+        assertEquals(45 to 12, read.size to later.size)
     }
 
     private companion object {

@@ -228,6 +228,11 @@ exec "{real}" "$@"
         self.host.kovan = Kovan(program(self.tmp / "older", '#!/bin/sh\necho \'{"version":1,"panes":[],"own_view":["--own-window","--sight"]}\'\n'))
         self.assertEqual(self.check()[0]["kovan"], "old")
 
+    def test_a_version_with_its_commit_and_its_day_is_whole(self):
+        whole = f"kovan 0.9.0-alpha.5 ({'0123456789' * 4}, build 2026.12.23-1)"
+        self.host.kovan = Kovan(program(self.tmp / "long", f'#!/bin/sh\necho "{whole}"\n'), socket=self.sock)
+        self.assertEqual((len(whole), self.check()[1]), (82, whole))
+
     def test_the_version_is_a_word_of_another_program(self):
         self.host.kovan = Kovan(program(self.tmp / "loud", "#!/bin/sh\nprintf 'kovan \\342\\200\\2561\\033[31m\\n%0200d\\n' 7\n"))
         version = self.check()[1]

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="read_aloud">Sesli oku</string>
+    <string name="stop_reading">Okumayı durdur</string>
+    <string name="code_is_on_the_screen">Kod ekranda.</string>
+    <string name="no_voice_without_the_net">Bu telefonda bu dil için ağ olmadan çalışan bir ses yok. Telefonun konuşma ayarlarından ekleyebilirsiniz.</string>
+    <string name="who_reads_aloud">Yanıtları kim seslendiriyor?</string>
+    <string name="the_speech_app_reads">Telefonunuzun konuşma uygulaması. Yanıt ona verilir; Kovan-Z yalnızca ağ gerektirmeyen sesleri kullanır.</string>
+    <string name="cannot_read_now">Telefon şu anda sesli okuyamıyor.</string>
+</resources>

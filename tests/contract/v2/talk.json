@@ -5,6 +5,24 @@
  "next": {
   "query": "after=c-3&pin=4242.1797800000.0.0.0.4250&process=4260.1797800100000000"
  },
+ "refused": {
+  "work": {
+   "edited": 0,
+   "failed": 1,
+   "other": 0,
+   "ran": 0,
+   "read": 0,
+   "refused": 1,
+   "steps": [
+    {
+     "ok": false,
+     "refused": true,
+     "title": "Remove the old build",
+     "tool": "Bash"
+    }
+   ]
+  }
+ },
  "reply": {
   "body": {
    "captured_ms": 1797801049282,
@@ -16,6 +34,7 @@
      "other": 0,
      "ran": 1,
      "read": 0,
+     "refused": 0,
      "steps": [
       {
        "ok": null,
@@ -52,6 +71,7 @@
        "other": 0,
        "ran": 1,
        "read": 12,
+       "refused": 0,
        "steps": [
         {
          "ok": true,

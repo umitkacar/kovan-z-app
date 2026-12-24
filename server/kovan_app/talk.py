@@ -50,21 +50,14 @@ class Work:
     at_ms: int
     place: int
     steps: list[dict] = field(default_factory=list)
+    kinds: list[tuple[str, str]] = field(default_factory=list)   # of each step: read, edited, ran or other, and the file
     calls: dict[str, dict] = field(default_factory=dict)
-    files: dict[str, set] = field(default_factory=lambda: {"read": set(), "edited": set()})
-    ran: int = 0
-    other: int = 0
 
     def add(self, call: dict) -> None:
         tool, given = str(call.get("name", "")), call.get("input")
         given = given if isinstance(given, dict) else {}
         path = next((v for k in ("file_path", "notebook_path") if isinstance(v := given.get(k), str)), "")
-        if tool == "Read" or tool in EDITS:
-            self.files["read" if tool == "Read" else "edited"].add(path)
-        elif tool == "Bash":
-            self.ran += 1
-        else:
-            self.other += 1
+        self.kinds.append(("read" if tool == "Read" else "edited" if tool in EDITS else "ran" if tool == "Bash" else "other", path))
         said = next((v for k in ("description", "command", "pattern", "query", "url") if isinstance(v := given.get(k), str) and v), "")
         title = clean(os.path.basename(path) or said.strip().split("\n")[0])[:TITLE_MAX]
         step = {"tool": clean(tool)[:TITLE_MAX], "title": title, "ok": None}
@@ -72,8 +65,12 @@ class Work:
         self.calls[str(call.get("id"))] = step
 
     def told(self) -> dict:
-        return {"read": len(self.files["read"]), "edited": len(self.files["edited"]), "ran": self.ran, "other": self.other,
-                "failed": sum(s["ok"] is False for s in self.steps), "steps": self.steps[-STEPS_MAX:]}
+        # What somebody said No to has read, changed and run nothing.
+        done = [kind for kind, step in zip(self.kinds, self.steps, strict=True) if not step.get("refused")]
+        files = {name: len({path for kind, path in done if kind == name}) for name in ("read", "edited")}
+        count = {name: sum(kind == name for kind, _ in done) for name in ("ran", "other")}
+        return {**files, **count, "failed": sum(s["ok"] is False for s in self.steps), "refused": len(self.steps) - len(done),
+                "steps": self.steps[-STEPS_MAX:]}
 
 
 def clean(text: str) -> str:
@@ -252,6 +249,8 @@ def told(rows, start: int) -> tuple[list[dict], Work | None, int]:
                 # An answer that comes behind other words changes nothing that was given.
                 if work and (step := work.calls.get(str(what.get("tool_use_id")))):
                     step["ok"] = what.get("is_error") is not True
+                    if not step["ok"] and len(said) == 1 and never_ran(row):
+                        step["refused"] = True
                 continue
             if work:
                 items.append(item(work))
@@ -267,6 +266,17 @@ def told(rows, start: int) -> tuple[list[dict], Work | None, int]:
                         new["cut"] = True
                     items.append(new)
     return items, work, work.place if work else end
+
+
+BEFORE_IT_RAN = {"permission-rule", "automode-blocked", "automode-unavailable"}
+
+
+def never_ran(row: dict) -> bool:
+    """A person, a rule or a hook said No before the step began. Claude Code marks it; an older one does not, and then it is a step
+    that failed. The same mark stands at steps that were cancelled or broken off, and those may have run: only the kinds that are
+    known to come before a step count without her word for it, and what is new tomorrow does not."""
+    kind, before = row.get("toolDenialKind"), row.get("toolDenialBeforeRun")
+    return isinstance(kind, str) and kind != "" and (before is True or before is None and kind in BEFORE_IT_RAN)
 
 
 def parts(row: dict):

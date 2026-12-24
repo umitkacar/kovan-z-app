@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="file_send_again">Send %s again</string>
+    <string name="file_remove">Remove %s</string>
+    <string name="file_the_agent_reads_it">The agent reads this file. Send only files whose origin you know.</string>
+    <string name="file_on_its_way">On its way to the computer</string>
+    <string name="file_on_the_computer">On the computer</string>
+    <string name="file_too_large">This file is too large.</string>
+    <string name="file_too_large_at_most">This file is too large. At most %s can be sent.</string>
+    <string name="file_wrong_kind">The computer takes photos, PDF and text only.</string>
+    <string name="file_no_room">The computer has no room for it.</string>
+    <string name="file_clocks">The clocks of the phone and the computer are too far apart.</string>
+    <string name="file_busy">Another file is on its way. Try again in a moment.</string>
+    <string name="file_not_whole">The file did not arrive whole. Try again.</string>
+    <string name="file_has_place">The photo still held its place, so it was not sent.</string>
+    <string name="file_not_taken">The computer did not take it.</string>
+    <string name="file_photo">Photo</string>
+    <string name="file_pdf">PDF</string>
+    <string name="file_text">Text file</string>
+    <string name="file_any">File</string>
+    <string name="file_cannot_be_read">This file cannot be read</string>
+    <string name="file_may_be_too_large">It may be too large, or not on the phone yet.</string>
+    <plurals name="files_left_out">
+        <item quantity="one">%1$d file was left out. At most %2$d go with one message.</item>
+        <item quantity="other">%1$d files were left out. At most %2$d go with one message.</item>
+    </plurals>
+</resources>

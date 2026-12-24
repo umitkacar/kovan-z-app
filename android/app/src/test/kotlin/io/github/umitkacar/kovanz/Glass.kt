@@ -1,0 +1,36 @@
+package io.github.umitkacar.kovanz
+
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.TextLayoutResult
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+
+/** All that can be pressed on the glass has room for a finger. What the edge of a list cuts is left out: it comes in whole. */
+internal fun ComposeTestRule.allCanBeHit() {
+    val finger = 48 * density.density - 0.5f
+    val nodes = onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { it.boundsInRoot.height >= it.size.height - 0.5f && it.boundsInRoot.width >= it.size.width - 0.5f }
+    assertTrue("something can be pressed", nodes.isNotEmpty())
+    assertEquals(emptyList<String>(), nodes.filter { it.touchBoundsInRoot.run { width < finger || height < finger } }.map { "${it.touchBoundsInRoot} ${it.config}" })
+}
+
+/** How these words stand on the glass. */
+private fun ComposeTestRule.layoutOf(node: SemanticsNodeInteraction): TextLayoutResult {
+    val out = mutableListOf<TextLayoutResult>()
+    val read = node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!
+    runOnUiThread { read(out) }
+    return out.single()
+}
+
+/** Every letter of [words] is there, in at most so many lines, and nothing is cut off. */
+internal fun ComposeTestRule.isWhole(words: String, lines: Int = 1) {
+    val layout = layoutOf(onNodeWithText(words, useUnmergedTree = true))
+    // Not hasVisualOverflow: a short word is drawn as wide as it is and laid out as wide as it may be, and that counts there as cut off.
+    val isCut = layout.didOverflowHeight || (0 until layout.lineCount).any { layout.isLineEllipsized(it) || layout.getLineRight(it) - layout.getLineLeft(it) > layout.size.width + 1 }
+    assertFalse("$words: cut off, ${layout.size} for ${layout.lineCount} lines", isCut)
+    assertTrue("$words: ${layout.lineCount} lines", layout.lineCount <= lines)
+}

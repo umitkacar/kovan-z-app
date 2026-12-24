@@ -39,19 +39,7 @@ struct PreviewScreen: View {
             }
             .overlay(alignment: .bottom) {
                 if !following, preview != nil {
-                    Button {
-                        withAnimation(.spring(response: 0.45, dampingFraction: 0.78)) { proxy.scrollTo("end", anchor: .bottom) }
-                    } label: {
-                        Label("Latest", systemImage: "arrow.down")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Theme.background)
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: 44)
-                            .background(Theme.textPrimary, in: Capsule())
-                            .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.bottom, 12)
+                    LatestButton { withAnimation(.spring(response: 0.45, dampingFraction: 0.78)) { proxy.scrollTo("end", anchor: .bottom) } }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }

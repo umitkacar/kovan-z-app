@@ -34,6 +34,21 @@ class SampleHiveTest {
         assertEquals(0, states(150).values.count { it == AgentState.WORKING })
     }
 
+    @Test fun anAnswerIsWorkedOnForThreeSecondsAndHasItsEnd() {
+        for ((n, state, task) in listOf(Triple(1, AgentState.DONE, "Pull request open"), Triple(2, AgentState.DONE, "Pull request open"), Triple(3, AgentState.STANDBY, "Waiting for your word"))) {
+            val answers = listOf(SampleAnswer("release-notes", n, atSeconds = 40))
+            fun she(seconds: Long) = hive.at(seconds, answers).single { it.name == "release-notes" }
+            assertEquals("before it", hive.at(39), hive.at(39, answers))
+            assertEquals(listOf(AgentState.WORKING, AgentState.WORKING, state), listOf(40L, 42L, 43L).map { she(it).state })
+            assertNull("the question is over", she(40).question)
+            assertEquals(task, she(43).task["en"])
+            assertEquals("the others go on", hive.at(43).filter { it.name != "release-notes" }, hive.at(43, answers).filter { it.name != "release-notes" })
+            assertEquals("the screen wakes up for it", listOf(43L, 75L), listOf(40L, 43L).map { hive.nextChangeAfter(it, answers) })
+        }
+        val none = listOf(SampleAnswer("release-notes", 9, 0), SampleAnswer("nobody", 1, 0))
+        assertEquals("no such choice, no such agent", hive.at(10) to 25L, hive.at(10, none) to hive.nextChangeAfter(10, none))
+    }
+
     @Test fun aTextWithoutItsTurkishIsNotRead() {
         val broken = text.replaceFirst("\"tr\"", "\"xx\"")
         assertThrows(JSONException::class.java) { SampleHive.read(broken) }

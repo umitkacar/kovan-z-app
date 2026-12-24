@@ -59,11 +59,16 @@ public struct AgentReach: Equatable, Sendable, Decodable {
     /// Where she works, as a person writes it: "~/work/garden".
     public let folder: String?
 
+    /// When she had her last word, by the computer's clock, while she is done. Another number is another end. Nil: she is not done,
+    /// or the computer cannot say it.
+    public let doneMS: Int64?
+
     /// Keys can go to her terminal. A message needs more: see `asks`.
     public var canType: Bool { refusal == nil && !agent.pin.isEmpty && !(agent.process ?? "").isEmpty }
 
     public init(agent: AgentID, talk: Bool, refusal: Refusal? = nil, asks: Bool = false, question: Question? = nil, screen: [String] = [],
-                turn: String? = nil, moment: String? = nil, closes: Bool = false, background: Bool = false, folder: String? = nil) {
+                turn: String? = nil, moment: String? = nil, closes: Bool = false, background: Bool = false, folder: String? = nil,
+                doneMS: Int64? = nil) {
         self.agent = agent
         self.talk = talk
         self.refusal = refusal
@@ -75,9 +80,13 @@ public struct AgentReach: Equatable, Sendable, Decodable {
         self.closes = closes && moment != nil
         self.background = background
         self.folder = folder
+        self.doneMS = doneMS
     }
 
-    enum CodingKeys: String, CodingKey { case pin, process, talk, refusal, question, screen, turn, closes, background, moment, folder }
+    enum CodingKeys: String, CodingKey {
+        case pin, process, talk, refusal, question, screen, turn, closes, background, moment, folder
+        case doneMS = "done_ms"
+    }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -96,6 +105,7 @@ public struct AgentReach: Equatable, Sendable, Decodable {
         closes = (try? c.decodeIfPresent(Bool.self, forKey: .closes)) == true && moment != nil
         background = (try? c.decodeIfPresent(Bool.self, forKey: .background)) == true
         folder = ((try? c.decodeIfPresent(String.self, forKey: .folder)) ?? nil).map(Display.clean).flatMap { $0.isEmpty ? nil : $0 }
+        doneMS = (try? c.decodeIfPresent(Int64.self, forKey: .doneMS)) ?? nil
     }
 }
 

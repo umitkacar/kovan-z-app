@@ -2,6 +2,7 @@
 line, as a host must. The `pin` in the query chooses what it does. argv: cert key port-file public-key.pem fingerprint"""
 import base64, hashlib, json, os, socket, ssl, struct, subprocess, sys, tempfile, threading, time, urllib.parse
 cert, key, port_file, public_pem, fingerprint = sys.argv[1:6]
+device = (sys.argv[6:] + ["phone-1"])[0]   # an Android phone is called by 16 signs
 
 def frame(op, data):
     n = len(data)
@@ -15,14 +16,16 @@ def signed(line, head):
     with tempfile.NamedTemporaryFile(delete=False) as f: f.write(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))
     good = subprocess.run(["/usr/bin/openssl", "dgst", "-sha256", "-verify", public_pem, "-signature", f.name], input=text.encode(), capture_output=True).returncode == 0
     os.unlink(f.name)
-    return good and head["kovan-device"] == "phone-1" and len(head["kovan-nonce"]) == 22
+    return good and head["kovan-device"] == device and len(head["kovan-nonce"]) == 22
 
 def serve(c):
     r = c.makefile("rb"); line = r.readline().decode().strip(); head = {}
     while (l := r.readline().decode().strip()): k, _, v = l.partition(":"); head[k.lower()] = v.strip()
     q = dict(urllib.parse.parse_qsl(line.split(" ")[1].partition("?")[2])); do = q["pin"]
+    if do == "hangs-up": c.sendall(b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"); return   # without a word about it, as the host
     if not signed(line, head) or do == "stranger":
         c.sendall(b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"); return
+    if do == "old": c.sendall(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"); return
     accept = base64.b64encode(hashlib.sha1((head["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
     c.sendall(f"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n".encode())
     say = lambda **w: c.sendall(frame(1, json.dumps(w).encode()))
@@ -39,6 +42,7 @@ def serve(c):
         say(t="end", why="agent_ended"); r.read(1); return
     if do == "shell":
         say(t="open", columns=80, rows=24, fits=True, shell=True); say(t="open", shell=False); say(t="end", why="agent_ended"); r.read(1); return
+    if do == "stall": time.sleep(4)   # nothing is read, so the phone gets rid of nothing
     if do == "sizes":
         say(t="pane", columns=200, rows=50); c.sendall(frame(2, b"wide")); say(t="pane", columns=0, rows=50); say(t="pane", columns=80); say(t="pane", columns=90, rows=20); say(t="end", why="agent_ended"); r.read(1); return
     c.sendall(frame(2, json.dumps(q, sort_keys=True).encode()))

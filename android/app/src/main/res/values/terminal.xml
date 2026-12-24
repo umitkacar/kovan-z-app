@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The page of the live terminal, out of the iPhone app's catalog (android/tools/texts.py page TerminalScreen). -->
+<resources>
+    <string name="watching_split">Watching only. Her window on the computer has more than one pane.</string>
+    <string name="watching_managed">Watching only. The owner of this KOVAN allows nobody to type.</string>
+    <string name="watching_old_core">Watching only. Typing needs a newer KOVAN on the computer.</string>
+    <string name="watching_only">Watching only</string>
+    <string name="open_again">Open again</string>
+    <string name="terminal_ok">OK</string>
+    <string name="opening_her_terminal">Opening her terminal…</string>
+    <string name="line_broke_again">The line broke. Connecting again…</string>
+    <string name="keys_not_sent">The picture was old. Your last keys were not sent.</string>
+    <string name="fit_changed">Her window was given another size on the computer. That one stays.</string>
+    <string name="fit_split">Her window has more than one pane and keeps its size.</string>
+    <string name="fit_refused">The computer did not change the size of her window.</string>
+    <string name="line_is_broken">The line is broken.</string>
+    <string name="her_last_picture">She has ended. This is her last picture.</string>
+    <string name="its_last_picture">This terminal has ended. This is its last picture.</string>
+    <string name="window_has_changed">Her window on the computer has changed. Open her again from the hive.</string>
+    <string name="phone_taken_off">The computer has taken this phone off its list.</string>
+    <string name="terminal_needs_newer">The live terminal needs a newer KOVAN on the computer.</string>
+    <string name="key_too_late">Your key came too late and was not typed.</string>
+    <string name="terminal_closed">The computer has closed this terminal.</string>
+    <string name="fit_back">Give her window its old size back</string>
+    <string name="fit_to_phone">Fit to phone</string>
+    <string name="fit_question">Fit her window to this phone?</string>
+    <string name="fit_explained">Her window on the computer gets narrow too while you look, and gets its old size back when you leave. In her history there, some lines stand twice afterwards.</string>
+    <string name="key_escape">Escape</string>
+    <string name="key_tab">Tab</string>
+    <string name="key_back_tab">Shift and tab</string>
+    <string name="key_one">One</string>
+    <string name="key_two">Two</string>
+    <string name="key_three">Three</string>
+    <string name="key_up">Up</string>
+    <string name="key_down">Down</string>
+    <string name="key_left">Left</string>
+    <string name="key_right">Right</string>
+    <string name="key_enter">Enter</string>
+    <string name="close_the_keyboard">Close the keyboard</string>
+    <string name="open_the_keyboard">Open the keyboard</string>
+    <string name="key_control">Control</string>
+    <string name="control_locked">locked</string>
+    <string name="control_once">for the next key</string>
+    <string name="control_off">off</string>
+    <!-- Only on Android: its engine says when it does not know something. -->
+    <string name="screen_not_certain">This screen cannot be shown for certain (%s).</string>
+    <string name="picture_of_the_terminal">The picture of the terminal</string>
+</resources>

@@ -1,0 +1,174 @@
+package io.github.umitkacar.kovanz.joy
+
+import android.app.Application
+import android.os.Build
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import io.github.umitkacar.kovanz.MainActivity
+import io.github.umitkacar.kovanz.contract.Keys
+import io.github.umitkacar.kovanz.link.Address
+import io.github.umitkacar.kovanz.link.AppModel
+import io.github.umitkacar.kovanz.link.PairedComputer
+import io.github.umitkacar.kovanz.link.Computers
+import io.github.umitkacar.kovanz.link.SoftKeys
+import io.github.umitkacar.kovanz.settings.AppLanguage
+import io.github.umitkacar.kovanz.settings.Appearance
+import io.github.umitkacar.kovanz.settings.Chosen
+import io.github.umitkacar.kovanz.settings.LanguageStore
+import io.github.umitkacar.kovanz.settings.SettingsStore
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The real activity and all its pages. The computer is one that never answers: here only the door counts. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "en-rUS")
+class WholeAppBehindTheDoorTest {
+    init { Joy.opening = { OpeningRun.Kind.NONE } }
+    @get:Rule val screen = createEmptyComposeRule()
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+    private val soft = SoftKeys()
+    /** How often the app reached for its key: before each call to the computer. */
+    @Volatile private var reached = 0
+    private val keys = object : Keys by soft { override fun open(name: String) = soft.open(name).also { reached++ } }
+    private val asked = mutableListOf<(Boolean) -> Unit>()
+    private lateinit var shown: ActivityScenario<MainActivity>
+
+    @Before fun aPersonWhoWantsTheDoor() {
+        SettingsStore(app).chosen = Chosen(hasDoor = true)
+        MainActivity.models = viewModelFactory { initializer { AppModel(app, keys) } }
+        MainActivity.owner = { object : Owner {
+            override val asksOnAPageOfItsOwn = false
+            override fun ask(answer: (Boolean) -> Unit) { asked += answer }
+        } }
+    }
+    @After fun close() { shown.close(); MainActivity.models = null; MainActivity.owner = ::PhoneOwner }
+
+    private fun paired() = Computers(app).write(PairedComputer(listOf(Address("127.0.0.1", 1)), "ab".repeat(32), "0123456789abcdef", "home", soft.make()))
+    private fun open() { shown = ActivityScenario.launch(MainActivity::class.java) }
+    private fun waitsFor(text: String) = screen.waitUntil(20_000) { screen.waitForIdle(); screen.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    private fun answer(isOwner: Boolean) { shown.onActivity { asked.last()(isOwner) }; screen.waitForIdle() }
+
+    @Test fun nothingIsShownAndNobodyIsAskedBeforeTheOwnerIsThere() {
+        paired()
+        open()
+        waitsFor("The hive is closed")
+        screen.onNodeWithText("home").assertDoesNotExist()
+        answer(false)
+        screen.onNodeWithText("home").assertDoesNotExist()
+        assertEquals("no call to the computer from behind the door", 0, reached)
+        screen.onNodeWithText("Open the hive").performClick()
+        answer(true)
+        waitsFor("home")
+        screen.waitUntil(20_000) { screen.waitForIdle(); reached > 0 }
+    }
+
+    @Test fun aTurnKeepsItOpenAndLeavingClosesIt() {
+        paired()
+        open()
+        waitsFor("The hive is closed")
+        answer(true)
+        waitsFor("home")
+        shown.recreate()
+        waitsFor("home")
+        assertEquals("a turn of the phone asks nobody", 1, asked.size)
+        shown.moveToState(Lifecycle.State.CREATED)
+        shown.moveToState(Lifecycle.State.RESUMED)
+        waitsFor("The hive is closed")
+        screen.onNodeWithText("home").assertDoesNotExist()
+        assertEquals(2, asked.size)
+    }
+
+    /** What is chosen in Settings holds at once and stays; and the door goes only with its owner, in the whole app too. */
+    @Test fun theSettingsOfTheWholeApp() {
+        paired()
+        open()
+        waitsFor("The hive is closed")
+        answer(true)
+        waitsFor("home")
+        screen.onNodeWithText("Settings").performClick()
+        waitsFor("Connection details")
+        screen.onNodeWithText("Night").performScrollTo().performClick()
+        assertEquals(Appearance.NIGHT, SettingsStore(app).chosen.appearance)
+        screen.waitForIdle()
+        shown.onActivity { assertFalse("light signs on the dark ground", WindowCompat.getInsetsController(it.window, it.window.decorView).isAppearanceLightStatusBars) }
+        screen.onNodeWithText("Ask who it is when Hive-Z opens").performScrollTo().performClick()
+        answer(false)
+        assertTrue(SettingsStore(app).chosen.hasDoor)
+        screen.onNodeWithText("Ask who it is when Hive-Z opens").performScrollTo().performClick()
+        answer(true)
+        assertFalse(SettingsStore(app).chosen.hasDoor)
+        shown.moveToState(Lifecycle.State.CREATED)
+        shown.moveToState(Lifecycle.State.RESUMED)
+        waitsFor("Settings")
+        screen.onNodeWithText("The hive is closed").assertDoesNotExist()
+    }
+
+    /** Before Android 13 the app lays its own language over the page, and the person stays where the choice was made. */
+    @Test @Config(sdk = [Build.VERSION_CODES.S]) fun anotherLanguageHoldsAtOnceOnAnOlderPhone() {
+        SettingsStore(app).chosen = Chosen()
+        paired()
+        open()
+        waitsFor("home")
+        screen.onNodeWithText("Settings").performClick()
+        waitsFor("Connection details")
+        screen.onNodeWithText("Türkçe").performScrollTo().performClick()
+        waitsFor("Bağlantı ayrıntıları")
+        shown.recreate()
+        waitsFor("Bağlantı ayrıntıları")
+        screen.onNodeWithText("Connection details").assertDoesNotExist()
+        assertEquals(AppLanguage.TURKISH, LanguageStore(app).language)
+    }
+
+    /** On a quick phone the stores answer while the model is still being made. */
+    @Test fun theStoresMayAnswerAtOnce() {
+        paired()
+        open()
+        waitsFor("The hive is closed")
+        repeat(200) { shown.onActivity { AppModel(app, keys) } }
+        screen.waitForIdle()
+        screen.onNodeWithText("The hive is closed").assertExists()
+    }
+
+    /** The opening lies over everything, once: what is under it can be neither read nor touched, and a turn does not bring it back. */
+    @Test fun theOpeningIsSeenOnceAndHidesWhatIsUnderIt() {
+        Joy.opening = { OpeningRun.Kind.STILL }
+        screen.mainClock.autoAdvance = false
+        open()
+        screen.waitUntil(20_000) { screen.mainClock.advanceTimeByFrame(); screen.onAllNodesWithContentDescription("Hive-Z").fetchSemanticsNodes().isNotEmpty() }
+        screen.onNodeWithText("Pair with your computer").assertDoesNotExist()
+        screen.mainClock.autoAdvance = true
+        waitsFor("Pair with your computer")
+        screen.onNodeWithContentDescription("Hive-Z").assertDoesNotExist()
+        shown.recreate()
+        waitsFor("Pair with your computer")
+        screen.onNodeWithContentDescription("Hive-Z").assertDoesNotExist()
+    }
+
+    @Test fun aPhoneWithoutAComputerHasNoDoor() {
+        open()
+        waitsFor("Pair with your computer")
+        screen.onNodeWithText("The hive is closed").assertDoesNotExist()
+        assertTrue("nobody is asked", asked.isEmpty())
+    }
+}

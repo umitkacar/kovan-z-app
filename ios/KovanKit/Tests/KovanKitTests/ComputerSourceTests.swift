@@ -72,6 +72,22 @@ final class ComputerSourceTests: XCTestCase {
         XCTAssertEqual(nobody?.ways.map(\.isUsed), [false])
     }
 
+    /// A key that gives no signature is a trouble of the phone. The computer, which answers, is not blamed for it.
+    func testAKeyThatDoesNotSignIsNoSilentComputer() async throws {
+        struct Locked: Error {}
+        let computer = try computer(), key = PhoneKey(self.key)
+        func check(_ key: PhoneKey) async throws -> ConnectionReport {
+            let report = await ComputerSource(first: Address(host: "127.0.0.1", port: computer.port), fingerprint: computer.fp, device: "phone-1", key: key).checkConnection()
+            return try XCTUnwrap(report)
+        }
+        let locked = try await check(PhoneKey(publicKey: key.publicKey) { _ in throw Locked() })
+        XCTAssertEqual(locked.troubles, [.unsigned])
+        XCTAssertEqual(locked.ways.map(\.answers), [true], "it is there")
+        XCTAssertEqual(locked.ways.map(\.isUsed), [false])
+        let open = try await check(key)
+        XCTAssertFalse(open.troubles.contains(.unsigned))
+    }
+
     /// The computer is there, and yet nothing comes, or only what is small. Neither is a computer that sleeps.
     func testAnAnswerThatDoesNotComeThroughHasItsOwnWord() async throws {
         let mute = try await source(try computer("mute"), patience: 1).checkConnection()
@@ -220,6 +236,45 @@ final class ComputerSourceTests: XCTestCase {
         XCTAssertEqual(other, .not(.noWay))
         let none = try await self.source(try computer("old")).machines()
         XCTAssertEqual(none, [], "an older computer brings nobody")
+    }
+
+    /// It read as a message that perhaps arrived, and nothing had left the phone.
+    func testWhatThePhoneDidNotSignHasNeverLeftIt() async throws {
+        struct Locked: Error {}
+        let server = try computer()
+        let locked = ComputerSource(first: Address(host: "127.0.0.1", port: server.port), fingerprint: server.fp, device: "phone-1",
+                                    key: PhoneKey(publicKey: key.publicKey.x963Representation) { _ in throw Locked() })
+        let her = agent(), id = UUID()
+        let said = await locked.say("x", to: her, id: id), answered = await locked.answer(1, to: "ab", of: her, id: id), stopped = await locked.stop("t", of: her, id: id)
+        XCTAssertEqual(said, .unsigned)
+        XCTAssertEqual(answered, .unsigned)
+        XCTAssertEqual(stopped, .unsigned)
+        let given = await locked.give("x", in: "p", id: id), begun = await locked.begin(in: "p", id: id), closed = await locked.close(her, seen: "w", id: id)
+        XCTAssertEqual(given, .unsigned)
+        XCTAssertEqual(begun, .unsigned)
+        XCTAssertEqual(closed, .unsigned)
+        let sent = await (try source(server)).say("not-ready question", to: her, id: id)
+        XCTAssertEqual(sent, .notReady(.question), "a phone that signs gets the word of the computer")
+    }
+
+    /// Found by a reader: the one sentence that invites a person to send again must not stand where the words may have arrived.
+    func testACopyThatIsNotSignedAgainStaysADoubt() async throws {
+        struct Locked: Error {}
+        final class Once: @unchecked Sendable {
+            private let lock = NSLock()
+            private var signed = 0
+            func next() -> Bool { lock.withLock { signed += 1; return signed == 1 } }
+        }
+        for (mode, wanted) in [("restarted", SayResult.noAnswer), ("skew", .unsigned)] {
+            let server = try computer(mode), once = Once(), key = key
+            let source = ComputerSource(first: Address(host: "127.0.0.1", port: server.port), fingerprint: server.fp, device: "phone-1",
+                                        key: PhoneKey(publicKey: key.publicKey.x963Representation) { data in
+                                            guard once.next() else { throw Locked() }
+                                            return try key.signature(for: data).derRepresentation
+                                        })
+            let said = await source.say("x", to: agent(), id: UUID())
+            XCTAssertEqual(said, wanted, mode)
+        }
     }
 
     func testEachWordAboutAStartAndAnEndKeepsItsMeaning() {

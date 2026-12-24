@@ -76,9 +76,9 @@ def pairs(catalog) -> dict[str, dict[str, str]]:
 
 
 def only_here(test: str) -> set[str]:
-    """The names that TextsTest lets Android say in its own words."""
+    """The names that TextsTest lets Android say in its own words. A form of a plural stands there as name.form."""
     found = re.search(r"onlyHere = setOf\(([^)]*)\)", test)
-    return {"language", *re.findall(r'"(\w+)"', found[1] if found else "")}
+    return {"language", *re.findall(r'"(\w+)(?:\.\w+)?"', found[1] if found else "")}
 
 
 def differs(catalog):

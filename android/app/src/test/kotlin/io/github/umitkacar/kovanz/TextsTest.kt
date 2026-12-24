@@ -18,6 +18,9 @@ class TextsTest {
     private val turkish = texts("values-tr")
     private val iPhone = iPhoneTexts(File(System.getProperty("kovanz.texts")!!).readText())
 
+    /** What the iPhone app has no words for: its camera, its key store and its two pairings are others, and it can hold several computers. */
+    private val onlyHere = setOf("language", "screen_not_certain", "this_phone_can_write_now", "pair_command", "pair_step_scan", "pairing_replaces", "items_may_be_missing", "waits_for_network", "key_lost", "needs_screen_lock", "unlock_once", "could_not_sign", "computer_too_old", "could_not_unpair", "only_a_sample", "every_set_says_the_same", "finger_face_or_screen_lock", "no_lock_no_door", "when_the_bees_dance", "another_app_draws_over", "stop_not_sent", "does_my_keyboard_learn", "keyboard_is_asked", "i_cannot_take_a_screenshot", "no_screenshots_while_paired", "files_left_out.one", "files_left_out.other", "code_is_on_the_screen", "no_voice_without_the_net", "who_reads_aloud", "the_speech_app_reads", "cannot_read_now")
+
     /** Name, or name and plural form, to text, of every file in the folder; as written there, before Android can fall back to English. */
     private fun texts(folder: String): Map<String, String> {
         val files = main.resolve("res/$folder").listFiles { file -> file.extension == "xml" }!!
@@ -25,7 +28,8 @@ class TextsTest {
         fun children(of: Element) = (0 until of.childNodes.length).map { of.childNodes.item(it) }.filterIsInstance<Element>()
         return roots.flatMap(::children).flatMap { entry ->
             when (entry.tagName) {
-                "string" -> listOf(entry.getAttribute("name") to entry.textContent)
+                // Android wants a sign before an apostrophe; a person never sees it.
+                "string" -> listOf(entry.getAttribute("name") to entry.textContent.replace("\\'", "'"))
                 "plurals" -> children(entry).map { "${entry.getAttribute("name")}.${it.getAttribute("quantity")}" to it.textContent }
                 "style", "color" -> emptyList()
                 else -> error("${entry.tagName} is not known here")
@@ -62,7 +66,7 @@ class TextsTest {
         (en.entries + tr.entries).filter { it.value.isBlank() }.forEach { add("empty: ${it.key}") }
         for (name in en.keys intersect tr.keys) {
             if (arguments(en.getValue(name)) != arguments(tr.getValue(name))) add("other arguments: $name")
-            if (name != "language" && en.getValue(name) to tr.getValue(name) !in iPhone) add("not the words of the iPhone app: $name")
+            if (name !in onlyHere && en.getValue(name) to tr.getValue(name) !in iPhone) add("not the words of the iPhone app: $name")
         }
     }
 
@@ -88,13 +92,15 @@ class TextsTest {
 
     /** A sentence in the code cannot be translated. Two words in a row are a text for a person, and so is one that is drawn; those of a crash are not. */
     @Test fun noSentenceStandsInTheCode() {
+        // KOVAN's own words for a state (Words of the iPhone app): compared, and shown only as a text of ours.
+        val ofKovan = setOf("needs you", "turn failed", "unsent input")
         val literal = Regex(""""((?:[^"\\]|\\.)*)"""")
         val sentence = Regex("""\p{L}{2,} +\p{L}{2,}""")
         val sources = main.resolve("kotlin").walk().filter { it.extension == "kt" }.toList()
         assertTrue(sources.size > 5)
         val found = sources.flatMap { file ->
             file.readLines().filterNot { "error(" in it || "check(" in it }.flatMap { line -> literal.findAll(line).map { it.groupValues[1] } }
-                .filter(sentence::containsMatchIn).map { "${file.name}: $it" }
+                .filter { it !in ofKovan && sentence.containsMatchIn(it) }.map { "${file.name}: $it" }
         }
         assertEquals(emptyList<String>(), found)
         val drawn = Regex("""\b(Text|Word)\(\s*(\w+ = )?"\p{L}|contentDescription = "\p{L}""")

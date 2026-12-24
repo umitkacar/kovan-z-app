@@ -122,6 +122,12 @@ On the page of an agent, open the menu at the top and tap **Changes in this fold
 
 Three things to know. Git knows what has changed and not who did it, so not every change must be from this agent. What the agent has committed already is not in the list. And files that often hold a secret, such as `.env`, are named without their lines: look at them at the computer. This works for Claude Code in a folder that is kept with Git.
 
+## Which agents have finished
+
+The **Inbox** shows first who waits for you, and below, under **News**, who is done. An agent that you have opened leaves the news. You can also swipe her row to the left and tap **Seen**, or tap **All seen** beside the head. She comes back when she has finished something new, also when the app was closed meanwhile. Whoever waits for you stays until you have answered.
+
+This works for Claude Code and Codex; another agent stays in the news until she works again. Each phone remembers by itself what you have seen there.
+
 ## At home and outside
 
 At home the phone talks to your computer directly, over your Wi-Fi. Outside it goes through [Tailscale](https://tailscale.com), your own private network: keep it on, on the phone and on the computer. Hive-Z changes from one to the other by itself, and you pair only once. For both ways, start the server with both addresses; `tailscale ip -4` shows the second one:

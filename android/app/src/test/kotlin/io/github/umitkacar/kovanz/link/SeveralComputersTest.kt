@@ -1,0 +1,277 @@
+package io.github.umitkacar.kovanz.link
+
+import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import android.os.Looper
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import io.github.umitkacar.kovanz.MainActivity
+import io.github.umitkacar.kovanz.contract.AgentId
+import io.github.umitkacar.kovanz.contract.Keys
+import io.github.umitkacar.kovanz.contract.NoSignature
+import io.github.umitkacar.kovanz.contract.PhoneKey
+import io.github.umitkacar.kovanz.hive.HiveReading
+import io.github.umitkacar.kovanz.joy.Joy
+import io.github.umitkacar.kovanz.joy.OpeningRun
+import io.github.umitkacar.kovanz.settings.SettingsStore
+import io.github.umitkacar.kovanz.talk.TalkMemory
+import java.time.Duration
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The whole app with two real computers of the same name: one at a time, and nothing of one touches the other. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "en-rUS-w400dp-h900dp")
+class SeveralComputersTest {
+    @get:Rule(order = 0) val first = TestHost()
+    @get:Rule(order = 1) val second = TestHost()
+    @get:Rule(order = 2) val screen = createEmptyComposeRule()
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+    private val keys = SoftKeys()
+    /** As in the key store of a phone: a key that was opened before signs no more when it is gone. */
+    private val phoneKeys = object : Keys by keys {
+        override fun forget(name: String) { keys.forget(name); onGone.getAndSet(null)?.invoke() }
+        override fun open(name: String): PhoneKey {
+            val key = keys.open(name)
+            return object : PhoneKey by key { override fun sign(text: ByteArray) = if (name in keys.pairs) key.sign(text).also { calls += String(text).lines().let { it[1] to it[3] } } else throw NoSignature(NoSignature.Why.LOST) }
+        }
+    }
+    /** Runs once, when the next key is gone and nobody has heard of it yet. */
+    private val onGone = AtomicReference<(() -> Unit)?>()
+    /** Every call that was signed: for which certificate, and its path. */
+    private val calls = CopyOnWriteArrayList<Pair<String, String>>()
+    init { Joy.opening = { OpeningRun.Kind.NONE }; SettingsStore(app).wasOffered = true }
+    private var shown: ActivityScenario<MainActivity>? = null
+    @After fun close() { shown?.close(); MainActivity.models = null }
+
+    private val TestHost.id get() = fingerprint.lowercase()
+    private fun model(): AppModel { var model: AppModel? = null; shown!!.onActivity { model = ViewModelProvider(it)[AppModel::class.java] }; return model!! }
+    private fun waitsUntil(isTrue: () -> Boolean) = screen.waitUntil(20_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10)); screen.waitForIdle(); isTrue() }
+    private fun has(text: String) = screen.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+    private fun press(text: String) {
+        waitsUntil { screen.onAllNodesWithText(text).fetchSemanticsNodes().singleOrNull()?.config?.contains(SemanticsProperties.Disabled) == false }
+        screen.onNodeWithText(text).performScrollTo().performClick()
+    }
+    private fun name(host: TestHost) = model().names.getValue(host.id)
+    private fun isOpen(host: TestHost) = model().computer?.id == host.id && model().reading.link == HiveReading.Link.LIVE
+
+    private fun pair(host: TestHost, words: String?) { pairs(host, words); waitsUntil { isOpen(host) } }
+    /** Until the computer has said yes and the phone has it. */
+    private fun pairs(host: TestHost, words: String?) {
+        val link = host.ask("pair").getString("link")
+        if (shown == null) {
+            MainActivity.models = viewModelFactory { initializer { AppModel(app, phoneKeys) } }
+            shown = ActivityScenario.launch(Intent(app, MainActivity::class.java).apply { action = Intent.ACTION_VIEW; data = Uri.parse(link) })
+        } else shown!!.onActivity { model().open(link) }
+        waitsUntil { has("Pair with test-host?") }
+        for (one in listOf(NEW, KNOWN, SAME_NAME)) assertEquals(one, one == words, has(one))
+        press("Pair")
+        waitsUntil { model().pairing?.code != null }
+        assertEquals(model().pairing!!.code, host.ask("ask")["confirm"])
+        host.ask("y")
+        waitsUntil { model().pairing == null && model().computer?.id == host.id }
+    }
+    private fun toTheList() { waitsUntil { screen.onAllNodesWithTag("computer").fetchSemanticsNodes().size == 1 }; screen.onNodeWithTag("computer").performClick(); waitsUntil { has("Pair another computer") } }
+
+    @Test fun oneAtATimeAndEachKeepsItsOwn() {
+        pair(first, null)
+        assertTrue("one alone has no way to others over its hive", screen.onAllNodesWithTag("computer").fetchSemanticsNodes().isEmpty())
+        val memory = Computers(app).memory(first.id)
+        memory.save(TalkMemory.Note(draft = "half a sentence"), "her")
+        shown!!.onActivity { model().choseProject("garden") }
+        // It carries the name of the first one and another certificate: the person is told so.
+        pair(second, SAME_NAME)
+        assertEquals("both keys stay", 2, keys.pairs.size)
+        assertNull("the folder of the other one is none here", model().project)
+        assertTrue(name(first) != name(second) && name(first).startsWith("test-host · 127.0.0.1:"))
+        toTheList()
+        assertEquals(2, screen.onAllNodesWithTag("one").fetchSemanticsNodes().size)
+        waitsUntil { screen.onAllNodesWithText("It answers · nobody waits").fetchSemanticsNodes().size == 2 }
+        screen.onNodeWithText(name(first)).performClick()
+        waitsUntil { isOpen(first) && screen.onAllNodesWithTag("computer").fetchSemanticsNodes().size == 1 }
+        assertEquals(listOf("Computer: ${name(first)}"), screen.onNodeWithTag("computer").fetchSemanticsNode().config[SemanticsProperties.ContentDescription])
+        assertEquals("garden" to "half a sentence", model().project to memory.load("her").draft)
+        assertEquals("it is open at the next start too", first.id, Computers(app).open()!!.id)
+    }
+
+    @Test fun whoIsUnpairedLeavesTheOtherOneAlone() {
+        pair(first, null)
+        pair(second, SAME_NAME)
+        Computers(app).memory(first.id).save(TalkMemory.Note(draft = "half a sentence"), "her")
+        val stays = Computers(app).store(first.id).read()!!.key
+        toTheList()
+        val leaving = name(second)
+        screen.onNodeWithContentDescription("$leaving · More").performClick()
+        screen.onNodeWithText("Unpair").performClick()
+        waitsUntil { has("Unpair from $leaving?") }
+        screen.onNodeWithText("Unpair").performClick()
+        waitsUntil { isOpen(first) }
+        assertEquals(setOf(stays), keys.pairs.keys)
+        assertEquals(listOf(first.id) to "half a sentence", Computers(app).all().map { it.id } to Computers(app).memory(first.id).load("her").draft)
+        assertNull("it was asked for: nothing was lost", model().failure)
+        assertTrue("alone again", screen.onAllNodesWithTag("computer").fetchSemanticsNodes().isEmpty())
+    }
+
+    /** The one whose key is gone is named. The other one opens and is not touched. */
+    @Test fun aLostKeyTakesOneComputerAlone() {
+        pair(first, null)
+        pair(second, SAME_NAME)
+        val lost = name(second)
+        keys.pairs.remove(model().computer!!.key)
+        waitsUntil { model().failure != null }
+        assertTrue(has("Computer: $lost"))
+        press("Dismiss")
+        waitsUntil { isOpen(first) }
+        assertEquals(1, Computers(app).all().size)
+    }
+
+    /** The person takes it off, and a reading finds the key gone before that is done. They know why. */
+    @Test fun whoIsTakenOffByThePersonIsNoLostKey() {
+        pair(first, null)
+        pair(second, SAME_NAME)
+        val goesOn = CountDownLatch(1)
+        onGone.set { goesOn.await(20, TimeUnit.SECONDS) }
+        shown!!.onActivity { model().unpair() }
+        waitsUntil { model().computer?.id == first.id }
+        assertEquals("the unpairing itself still waits, so it was the reading", 1L, goesOn.count)
+        assertNull("they are not told of a lost key", model().failure)
+        goesOn.countDown()
+        repeat(50) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10)); Thread.sleep(5) }
+        assertNull(model().failure)
+        assertEquals(listOf(first.id) to first.id, Computers(app).all().map { it.id } to model().computer!!.id)
+    }
+
+    /** A glance at one that is not open is no reason to throw anything away. */
+    @Test fun aGlanceTakesNobodyOff() {
+        pair(first, null)
+        pair(second, SAME_NAME)
+        keys.pairs.remove(Computers(app).store(first.id).read()!!.key)
+        toTheList()
+        waitsUntil { model().others.glances[first.id] == Glance.Unclear }
+        assertEquals(2, Computers(app).all().size)
+        assertFalse(model().failure != null)
+    }
+
+    @Test fun aKnownOneIsPairedAnewInItsPlace() {
+        pair(first, null)
+        pair(second, SAME_NAME)
+        Computers(app).memory(first.id).save(TalkMemory.Note(draft = "half a sentence"), "her")
+        val before = Computers(app).all().associate { it.id to it.key }
+        pair(first, KNOWN)
+        val after = Computers(app).all().associate { it.id to it.key }
+        assertEquals(before.keys to before[second.id], after.keys to after[second.id])
+        assertTrue(before[first.id] != after[first.id])
+        assertEquals("the old key alone went", after.values.toSet(), keys.pairs.keys)
+        assertEquals("half a sentence", Computers(app).memory(first.id).load("her").draft)
+    }
+
+    /** One of them does not know this phone any more: its page has a way to the others. */
+    @Test fun whoIsOffTheListOfOneGoesToAnother() {
+        pair(first, null)
+        pair(second, SAME_NAME)
+        second.ask("revoke")
+        waitsUntil { model().reading.link == HiveReading.Link.OFF && has("Computers") }
+        press("Computers")
+        waitsUntil { has("Pair another computer") }
+        screen.onNodeWithText(name(first)).performClick()
+        waitsUntil { isOpen(first) }
+        assertEquals("nothing was thrown away", 2, Computers(app).all().size)
+    }
+
+    /** The finger came down while the first one was open. Whatever it began goes there or nowhere, also when it takes until after the change. */
+    @Test fun whatBeganOnOneNeverReachesTheOther() {
+        pair(second, null)
+        pair(first, SAME_NAME)
+        val her = AgentId("4242.1797800000.7.7.9.4301", "4301.1797801050000000")
+        val room = model().room(her)
+        val tasks = model().tasks!!
+        val beginning = model().beginning!!
+        val scope = MainScope()
+        val terminal = model().terminals.open(her, scope, false)
+        suspend fun all() {
+            room.ways.say("a message", her, UUID.randomUUID(), emptyList())
+            room.ways.answer(1, "ab".repeat(32), her, UUID.randomUUID())
+            room.ways.stop("1797801012345", her, UUID.randomUUID())
+            room.ways.begin("3f2a9c1e5b7d4860", UUID.randomUUID())
+            tasks.refresh()
+            beginning.look(null)
+        }
+        val paths = setOf("/v2/say", "/v2/answer", "/v2/stop", "/v2/agents/new", "/v2/tasks", "/v2/projects", "/v2/terminal")
+        fun to(host: TestHost) = calls.filter { it.first == host.id && it.second in paths }.map { it.second }.toSet()
+        terminal.show(true)
+        terminal.again()
+        val before = scope.launch { all() }
+        waitsUntil { before.isCompleted && to(first) == paths }
+        assertEquals("each goes to the open one", emptySet<String>(), to(second))
+        shown!!.onActivity { model().goTo(second.id) }
+        waitsUntil { isOpen(second) }
+        val after = scope.launch { all() }
+        terminal.again()
+        waitsUntil { after.isCompleted }
+        repeat(100) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100)); Thread.sleep(5) }
+        assertEquals("nothing of it goes to the one that is open now", emptySet<String>(), to(second))
+        assertFalse("and what still runs for her ends", room.scope.isActive)
+        assertTrue("her page is another one there", model().room(her) !== room && model().tasks !== tasks && model().beginning !== beginning)
+        scope.cancel()
+    }
+
+    /** The page of the pairing was opened from the list. When the new one is there it has done its work. */
+    @Test fun afterOneMoreTheHiveStands() {
+        pair(first, null)
+        shown!!.onActivity { model().pairAnother() }
+        waitsUntil { has("Pair with your computer") }
+        pairs(second, SAME_NAME)
+        screen.waitForIdle()
+        assertFalse("the page has done its work", has("Pair with your computer"))
+        waitsUntil { isOpen(second) }
+    }
+
+    @Test fun oneMoreFromTheListAndBack() {
+        pair(first, null)
+        pair(second, SAME_NAME)
+        toTheList()
+        press("Pair another computer")
+        waitsUntil { has("Pair with your computer") }
+        press("Cancel")
+        waitsUntil { !has("Pair with your computer") && isOpen(second) }
+    }
+
+    private companion object {
+        const val NEW = "This is a new computer. The others stay paired."
+        const val KNOWN = "This computer is paired already. Its pairing is made anew, and what you have not sent stays."
+        const val SAME_NAME = "A computer of this name shows another certificate. If you have set it up again, pair it anew; the old entry stays until you take it off."
+    }
+}

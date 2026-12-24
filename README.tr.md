@@ -20,6 +20,8 @@
 
 **Ajanlarınız tek kovanda, cebinizde.** Kovan-Z, [KOVAN](https://github.com/umitkacar/kovan-z)'ın telefon uygulamasıdır. İngilizcede adı Hive-Z'dir.
 
+Android uygulaması yapılıyor; henüz bir kurulum paketi yok.
+
 [English](README.md) · [On dakikada başlayın](docs/tr/start.md) · [Bir şey çalışmıyor](docs/tr/troubleshooting.md)
 
 <p align="center">
@@ -95,6 +97,7 @@ Bir arının dansı okuduğu gibi, siz de kovanı tek bakışta okursunuz.
 ## Devamı
 
 - [Başlangıç](docs/tr/start.md) · [Sorun giderme](docs/tr/troubleshooting.md) · [Gizlilik](docs/privacy.md#gizlilik)
-- İngilizce: sunucuyu açık tutmak, [Mac'te](docs/run-on-mac.md) ve [Linux'ta](docs/run-on-linux.md) · [eşleştirme nasıl çalışır](docs/pairing.md) · [geliştiriciler için](docs/develop.md)
+- Sunucuyu açık tutmak: [Mac'te](docs/tr/run-on-mac.md) ve [Linux'ta](docs/tr/run-on-linux.md) · [eşleştirme nasıl çalışır](docs/tr/pairing.md)
+- İngilizce: [geliştiriciler için](docs/develop.md)
 
 Lisans: KOVAN gibi Apache-2.0.

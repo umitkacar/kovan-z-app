@@ -375,7 +375,7 @@ final class TalkRoomTests: XCTestCase {
 
     /// The computer says these two before it looks the message up: about the first try they say nothing.
     func testADoubtStaysADoubtWhenTheComputerRefusesTheSecondTry() async {
-        for refusal in [SayResult.clock, .takenOff] {
+        for refusal in [SayResult.clock, .takenOff, .unsigned] {
             let room = room()
             await her.loseNextAnswers(1)
             room.draft = "once"
@@ -392,7 +392,7 @@ final class TalkRoomTests: XCTestCase {
             await room.look()
         }
         let typed = await her.typed
-        XCTAssertEqual(typed, ["once", "once"], "once for each of the two rooms")
+        XCTAssertEqual(typed, ["once", "once", "once"], "once for each of the two rooms")
     }
 
     func testAFirstTryThatTheComputerDoesNotKnowWaits() async {
@@ -416,7 +416,7 @@ final class TalkRoomTests: XCTestCase {
     }
 
     func testARefusalKeepsTheText() async {
-        for (result, failure) in [(SayResult.agentEnded, TalkRoom.Failure.ended), (.changed, .changed), (.badText, .badText), (.clock, .clock)] {
+        for (result, failure) in [(SayResult.agentEnded, TalkRoom.Failure.ended), (.changed, .changed), (.badText, .badText), (.clock, .clock), (.unsigned, .unsigned)] {
             let room = room()
             await her.refuseNext(result)
             room.draft = "my text"

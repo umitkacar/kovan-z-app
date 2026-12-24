@@ -71,7 +71,7 @@ struct SessionsView: View {
                     Text("No KOVAN sessions on this computer.").foregroundStyle(Theme.textSecondary)
                 }
                 if !model.sessions.isEmpty {
-                    HiveHero(bees: model.story.workers, mood: model.story.mood, tally: model.story.tally) { $0.name }
+                    HiveHero(bees: model.story.workers, mood: model.story.mood, tally: model.story.tally, hasReading: model.story.hasReading) { $0.name }
                 }
                 // Only a live reading may ask: an old question is not one any more.
                 if model.link == .live, let call = model.call, !isOpenBeside(call) {

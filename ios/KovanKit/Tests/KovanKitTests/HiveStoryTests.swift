@@ -177,6 +177,32 @@ final class HiveStoryTests: XCTestCase {
     }
 
     /// Seen on a phone: "The hive is empty", and her cell stood right under it.
+    /// Found by a reader: with the computer silent, the one agent who waits for the person was 'no agents'.
+    func testWhoeverWaitsIsSaidFirstWhenTheComputerIsSilent() throws {
+        func tally(_ states: String...) throws -> HiveStory.Tally {
+            var story = HiveStory()
+            story.read([try reading(states.enumerated().map { ("%\($0.offset)", $0.element) })], at: t0)
+            return story.tally
+        }
+        XCTAssertEqual(try tally("blocked").parts(outOfReach: true), [.waiting(1)])
+        XCTAssertEqual(try tally("working", "blocked", "working").parts(outOfReach: true), [.waiting(1), .working(2)])
+        XCTAssertEqual(try tally("working", "blocked", "working").parts(outOfReach: false), [.working(2)], "the headline says who waits")
+        XCTAssertEqual(try tally("blocked").parts(outOfReach: false), [])
+        XCTAssertEqual(try tally("down", "unknown").parts(outOfReach: true), [.unclear(1), .down(1)])
+        XCTAssertEqual(try tally("idle", "done", "down").parts(outOfReach: true), [.resting(1), .done(1)])
+        XCTAssertEqual(HiveStory.Tally().parts(outOfReach: true), [])
+    }
+
+    func testAnEmptyReadingIsAReading() throws {
+        var story = HiveStory()
+        XCTAssertFalse(story.hasReading)
+        story.read([], at: t0)
+        XCTAssertTrue(story.hasReading)
+        story.lostTheMac()
+        XCTAssertTrue(story.hasReading, "what was read is old then, and not unknown")
+        XCTAssertEqual(story.mood, .asleep)
+    }
+
     func testAnAgentWhoseStateNobodyKnowsIsNotNobody() throws {
         var story = HiveStory()
         story.read([try reading([("%1", "unknown"), ("%2", "down"), ("%3", "-")]), try reading([("%4", "idle")], session: "other")], at: t0)

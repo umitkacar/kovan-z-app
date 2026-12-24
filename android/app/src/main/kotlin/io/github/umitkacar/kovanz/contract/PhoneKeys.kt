@@ -8,6 +8,7 @@ import android.security.keystore.KeyProperties
 import java.math.BigInteger
 import java.security.GeneralSecurityException
 import java.security.InvalidKeyException
+import java.security.Key
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.PrivateKey
@@ -24,29 +25,35 @@ import java.util.UUID
  *
  * No key signs on a locked phone. The key store sees to that, and this app asks the [phone] itself before each signature.
  */
-class PhoneKeys(private val phone: Phone) {
+class PhoneKeys(private val phone: Phone, private val android: Int = Build.VERSION.SDK_INT) : Keys {
     private val store: KeyStore get() = KeyStore.getInstance(STORE).apply { load(null) }
 
     /** Makes a new key and gives its name. */
-    fun make(): String {
+    override fun make(): String {
         if (needsScreenLock() && !phone.hasScreenLock) throw NoSignature(NoSignature.Why.NO_SCREEN_LOCK)
         val name = PREFIX + UUID.randomUUID()
-        try {
-            KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, STORE).run {
-                initialize(spec(name))
-                generateKeyPair()
-            }
-        } catch (e: GeneralSecurityException) { throw NoSignature(NoSignature.Why.FAILED, e) }
+        try { generate(name) } catch (e: GeneralSecurityException) { throw NoSignature(NoSignature.Why.FAILED, e) }
         catch (e: ProviderException) { throw NoSignature(NoSignature.Why.FAILED, e) }
         return name
     }
 
-    /** The key with this name. */
-    fun open(name: String): PhoneKey {
-        val (secret, open) = reading(name) {
-            store.run { getKey(name, null) as? PrivateKey to getCertificate(name)?.publicKey as? ECPublicKey }
+    private fun generate(name: String) {
+        KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, STORE).run {
+            initialize(spec(name))
+            generateKeyPair()
         }
-        if (secret == null || open == null) throw NoSignature(NoSignature.Why.LOST)
+    }
+
+    /** The key with this name. */
+    override fun open(name: String): PhoneKey {
+        // Opened once at each start. An app that was killed in the middle of a trial has left one.
+        if (android < Build.VERSION_CODES.S) synchronized(TRIAL) { runCatching { if (store.containsAlias(TRIAL)) forgetTrial() } }
+        val (secret, open) = reading(name) {
+            look(name) as? PrivateKey to store.getCertificate(name)?.publicKey as? ECPublicKey
+        }
+        if (secret == null) throw NoSignature(NoSignature.Why.LOST)
+        // The key store says "none" of a certificate also when it could not look. The key itself is there, so nothing is lost.
+        if (open == null) throw NoSignature(NoSignature.Why.FAILED)
         return object : PhoneKey {
             override val publicKey = uncompressed(open.w)
             override fun sign(text: ByteArray): ByteArray {
@@ -63,22 +70,43 @@ class PhoneKeys(private val phone: Phone) {
     }
 
     private fun <T> reading(name: String, work: () -> T): T = try { work() }
-    catch (e: GeneralSecurityException) { throw NoSignature(lasting(whyNot(e) { store.containsAlias(name) }), e) }
-    catch (e: ProviderException) { throw NoSignature(lasting(whyNot(e) { store.containsAlias(name) }), e) }
+    catch (e: GeneralSecurityException) { throw NoSignature(lasting(whyNot(e, android) { look(name) != null }), e) }
+    catch (e: ProviderException) { throw NoSignature(lasting(whyNot(e, android) { look(name) != null }), e) }
+
+    /**
+     * The key, or null for one that is gone. Thrown: nobody can say it now. containsAlias is no help, it says no in both cases.
+     * Since Android 12 getKey gives null for a missing one alone. On Android 10 and 11 it asks containsAlias first, so its null says
+     * nothing yet: a key store that can make a new key and find it can look, and is asked once more.
+     */
+    private fun look(name: String): Key? {
+        store.getKey(name, null)?.let { return it }
+        if (android >= Build.VERSION_CODES.S) return null
+        synchronized(TRIAL) {
+            try {
+                generate(TRIAL)
+                if (!store.containsAlias(TRIAL)) throw java.security.KeyStoreException()
+            } finally { forgetTrial() }
+        }
+        return store.getKey(name, null)
+    }
+
+    private fun forgetTrial() = runCatching { store.deleteEntry(TRIAL) }
 
     /** Android 12 to 14 lose the key with the screen lock and say "locked" first. No PIN is left to release it. */
     private fun lasting(why: NoSignature.Why) =
         if (why == NoSignature.Why.NOT_RELEASED && needsScreenLock() && !phone.hasScreenLock) NoSignature.Why.LOST else why
 
     /** For good. A key that is not there is as good as forgotten. */
-    fun forget(name: String) = store.run { if (containsAlias(name)) deleteEntry(name) }
+    override fun forget(name: String) = store.run { if (containsAlias(name)) deleteEntry(name) }
 
     /** Forgets what no pairing names: a pairing that was broken off leaves its key behind. */
-    fun forgetAllBut(names: Set<String>) = store.aliases().toList().filter { it.startsWith(PREFIX) && it !in names }.forEach(::forget)
+    override fun forgetAllBut(names: Set<String>) = store.aliases().toList().filter { it.startsWith(PREFIX) && it !in names }.forEach(::forget)
 
     internal companion object {
         private const val STORE = "AndroidKeyStore"
         private const val PREFIX = "computer-"
+        /** No pairing: it signs nothing, and there is never more than this one. */
+        private const val TRIAL = "trial"
 
         /** It does nothing but sign, and only while the phone is unlocked, on every Android. */
         fun spec(name: String): KeyGenParameterSpec = KeyGenParameterSpec.Builder(name, KeyProperties.PURPOSE_SIGN)
@@ -102,7 +130,7 @@ class PhoneKeys(private val phone: Phone) {
                 }
             }
             if (e !is InvalidKeyException) return NoSignature.Why.FAILED
-            return try { if (isThere()) NoSignature.Why.NOT_RELEASED else NoSignature.Why.LOST } catch (_: GeneralSecurityException) { NoSignature.Why.FAILED }
+            return try { if (isThere()) NoSignature.Why.NOT_RELEASED else NoSignature.Why.LOST } catch (_: GeneralSecurityException) { NoSignature.Why.FAILED } catch (_: ProviderException) { NoSignature.Why.FAILED }
         }
     }
 }

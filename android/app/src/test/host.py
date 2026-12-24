@@ -1,0 +1,190 @@
+"""A computer of its own for the Android tests: the real kovan-app of this checkout, with a KOVAN session made for the test.
+
+    python3 host.py KOVAN        serves on 127.0.0.1, prints one JSON line for each thing that happens
+    in: pair | ask | y | n | devices | revoke | odd WHAT | now | heard | agent | tells WORDS | stop
+
+`pair` prints the link that the QR code would hold; `y` and `n` are the answer of the person at the computer. `odd` opens
+a second door with the same certificate that behaves badly: `moved` sends the phone elsewhere, `older` knows no contract 2,
+`gone` hangs up after it has read the call, `nap` is away for a second after it has taken the claim, `stranger`
+comes back from that with another certificate, `says-xwyn` takes the claim and answers one question after the other:
+x hangs up, w "wait", y yes, n no, l the yes, but only after the word `now`; the last one stays,
+`repeated` has heard every random word before, and `repeated-gone` hangs up for good after it, `clock` calls every time a wrong one, `408` and `503` say "come again in 0 seconds", `mute` never answers. `heard` says how many calls came to it.
+
+`agent` lets a program with the name of Claude Code run in the session, which only sleeps, with the note that she would write
+about herself; `tells` adds words of hers to the record of her talk."""
+import json, os, shutil, ssl, subprocess, sys, tempfile, threading, time, uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[4]
+sys.path[:0] = [str(ROOT / "server")]
+from kovan_app import cli, tls  # noqa: E402
+from kovan_app.screen import core_path  # noqa: E402
+from kovan_app.store import Store  # noqa: E402
+
+
+def say(**what):
+    print("@" + json.dumps(what), flush=True)
+
+
+late = threading.Event()
+
+
+def odd(state, what, heard):
+    class Door(BaseHTTPRequestHandler):
+        def answer(self):
+            asked = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            heard.append(self.path if what != "repeated" else self.headers["Kovan-Nonce"])
+            if what == "repeated":
+                return self.reply(401, {"version": 2, "error": "repeated"})
+            if what == "clock":
+                return self.reply(401, {"version": 2, "error": "clock", "now_ms": 1797800000000})
+            if what == "repeated-gone":   # and then nobody is there any more
+                doors[-1].socket.close()
+                return self.reply(401, {"version": 2, "error": "repeated"})
+            if what in ("nap", "stranger") and b'"claim"' in asked:
+                return self.reply(200, {"version": 2, "device_id": "0123456789abcdef", "server_name": "n" * 70})
+            if what in ("nap", "stranger"):   # nobody comes in from here on, and only then the phone hears "waiting"
+                doors[-1].socket.close()
+                threading.Thread(target=nap, daemon=True).start()
+            waiting = 202, {"version": 2, "status": "waiting", "claim": "C" * 43, "confirm_code": "482913"}
+            if what in ("nap", "stranger"):
+                return self.reply(*waiting)
+            if what.startswith("says-"):
+                now = "w" if b'"claim"' not in asked else says.pop(0) if len(says) > 1 else says[0]
+                if now == "l":
+                    late.wait(30)
+                    now = "y"
+                if now == "x":
+                    return self.connection.close()
+                return self.reply(*{"w": waiting, "n": (403, {"version": 2, "error": "pairing_refused"}),
+                                    "y": (200, {"version": 2, "device_id": "0123456789abcdef", "server_name": "n"})}[now])
+            if what in ("408", "503"):
+                return self.reply(int(what), {"version": 2, "error": "busy"}, ("Retry-After", "0"))
+            if what == "gone":
+                return self.connection.close()
+            if what == "mute":
+                return time.sleep(30)
+            self.reply(302 if what == "moved" else 404, {"version": 1, "error": "not_found"}, ("Location", "/elsewhere"))
+
+        def reply(self, status, body, header=None):
+            body = json.dumps(body).encode()
+            self.send_response(status)
+            if header:
+                self.send_header(*header)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        do_GET = do_POST = answer
+        def log_message(self, *_):
+            pass
+    doors, says = [], list(what.removeprefix("says-"))
+
+    def open_at(port, folder=state):
+        door = ThreadingHTTPServer(("127.0.0.1", port), Door)
+        door.daemon_threads = True
+        door.handle_error = lambda *_: None
+        door.socket = tls.server_context(folder / "cert.pem", folder / "key.pem").wrap_socket(door.socket, server_side=True)
+        threading.Thread(target=door.serve_forever, daemon=True).start()
+        doors.append(door)
+        return door.server_address[1]
+
+    def nap():
+        door = doors.pop()
+        door.shutdown()
+        time.sleep(1)
+        folder = state
+        if what == "stranger":
+            folder = state.parent / "other"
+            folder.mkdir(mode=0o700)
+            tls.ensure_certificate(folder)
+        open_at(door.server_address[1], folder)
+
+    return open_at(0)
+
+
+class Agent:
+    """A stand-in for Claude Code: KOVAN sees her process, and kovan-app reads what she would have written."""
+
+    def __init__(self, home, run):
+        (home / "claude").symlink_to(shutil.which("sleep"))
+        # Without KOVAN's sidebar: beside it this host does not find her pane.
+        for pane in run("list-panes", "-t", "demo", "-F", "#{pane_id} #{@kovan-sidebar}").splitlines():
+            if pane.endswith(" 1"):
+                run("kill-pane", "-t", pane.split()[0])
+        run("respawn-pane", "-k", "-t", "demo", f"exec {home}/claude 600")
+        self.pid = int(run("display-message", "-p", "-t", "demo", "#{pane_pid}"))
+        stat = Path(f"/proc/{self.pid}")
+        end = time.monotonic() + 10
+        while (stat / "comm").read_text().strip() != "claude" and time.monotonic() < end:
+            time.sleep(0.02)
+        session, said, talks = str(uuid.uuid4()), home / ".claude" / "sessions", home / ".claude" / "projects" / "x"
+        said.mkdir(parents=True)
+        talks.mkdir(parents=True)
+        (said / f"{self.pid}.json").write_text(json.dumps(
+            {"pid": self.pid, "sessionId": session, "procStart": (stat / "stat").read_text().rpartition(")")[2].split()[19], "status": "idle"}))
+        self.record = talks / f"{session}.jsonl"
+
+    def tells(self, words):
+        now = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())
+        with open(self.record, "a") as record:
+            record.write(json.dumps({"type": "assistant", "uuid": str(uuid.uuid4()), "timestamp": now, "cwd": "/", "message": {
+                "role": "assistant", "model": "claude", "content": [{"type": "text", "text": words}]}}) + "\n")
+
+
+def main(kovan):
+    home = Path(tempfile.mkdtemp(prefix="kz-", dir="/tmp"))
+    os.chmod(home, 0o700)
+    env = {"HOME": str(home), "PATH": os.environ["PATH"], "TERM": "xterm-256color", "LANG": "C.UTF-8", "SHELL": "/bin/sh"}
+    socket, state, server = str(home / "s"), home / "state", None
+    try:
+        subprocess.run([kovan, "-S", socket, "start", "--detach", "demo"], env=env, check=True, capture_output=True, timeout=30)
+        server = subprocess.Popen([sys.executable, str(ROOT / "server" / "kovan-app"), "--state-dir", str(state), "serve", "--host", "127.0.0.1",
+                                   "--port", "0", "--kovan", kovan, "--name", "test-host", "-S", socket], env=env, stdout=subprocess.PIPE, text=True)
+        for line in server.stdout:
+            if "run `kovan-app pair`" in line:
+                break
+        else:
+            raise SystemExit("the host did not start")
+        store, code, heard = Store(state), None, []
+        endpoint = json.loads((state / "endpoint.json").read_text())
+        say(ready=endpoint["port"], fingerprint=endpoint["fingerprint"])
+        while word := sys.stdin.readline().strip():
+            if word == "pair":
+                code, _ = store.new_code(store.make_code())
+                say(link=cli.pairing_link(endpoint, code))
+            elif word == "ask":   # the person looks at the computer: which six digits stand there?
+                asked = store.pending(code) or {}
+                say(name=asked.get("device_name"), confirm=asked.get("confirm_code"), types=asked.get("types"))
+            elif word in ("y", "n"):
+                say(answered=store.answer(code, word == "y"))
+            elif word == "devices":
+                say(devices=store.devices())
+            elif word == "revoke":
+                say(revoked=[store.revoke(phone["id"]) for phone in store.devices()])
+            elif word.startswith("odd "):
+                heard.clear()
+                late.clear()
+                say(odd=odd(state, word[4:], heard))
+            elif word == "now":
+                late.set()
+                say(now=True)
+            elif word == "agent":
+                agent = Agent(home, lambda *words: subprocess.run([str(core_path(Path(kovan))), "-S", socket, *words], env=env, check=True, capture_output=True, text=True, timeout=30).stdout)
+                say(agent=agent.pid)
+            elif word.startswith("tells "):
+                agent.tells(word[6:])
+                say(told=True)
+            elif word == "heard":
+                say(heard=heard)
+            elif word == "stop":
+                break
+    finally:
+        if server:
+            server.terminate()
+            server.wait(20)
+        subprocess.run([str(core_path(Path(kovan))), "-S", socket, "kill-server"], env=env, capture_output=True, timeout=30)
+        shutil.rmtree(home, ignore_errors=True)
+
+
+main(os.path.realpath(sys.argv[1]))

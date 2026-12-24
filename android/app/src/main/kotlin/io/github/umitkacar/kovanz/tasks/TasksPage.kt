@@ -1,0 +1,411 @@
+package io.github.umitkacar.kovanz.tasks
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import io.github.umitkacar.kovanz.LocalPalette
+import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.contract.Pane
+import io.github.umitkacar.kovanz.contract.Project
+import io.github.umitkacar.kovanz.contract.Session
+import io.github.umitkacar.kovanz.contract.TalkText
+import io.github.umitkacar.kovanz.contract.TalkText.cleanLine
+import io.github.umitkacar.kovanz.contract.Task
+import io.github.umitkacar.kovanz.hasLargeLetters
+import io.github.umitkacar.kovanz.hive.CellBee
+import io.github.umitkacar.kovanz.hive.HiveReading
+import io.github.umitkacar.kovanz.hive.OldReading
+import io.github.umitkacar.kovanz.hive.PaneLook
+import io.github.umitkacar.kovanz.hive.labels
+import io.github.umitkacar.kovanz.link.ComputerLine
+import io.github.umitkacar.kovanz.link.HoneyButton
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * What the hive has to do: a sentence for an agent, in one of the folders of the computer (TasksView of the iPhone app). The list,
+ * a new task and one task are here; [open] leads to the page of an agent.
+ *
+ * The [room] has to outlive a turn of the phone: it holds the id of a task that may have arrived. [last] is the project of the
+ * last task, kept by whoever shows this page.
+ */
+@Composable
+fun TasksPage(
+    room: TaskRoom, reading: HiveReading, /** Whether this phone may write to the computer. */ mayGive: Boolean, last: String?, chose: (String) -> Unit,
+    open: (Session, Pane, String) -> Unit, close: () -> Unit,
+) {
+    var isWriting by rememberSaveable { mutableStateOf(false) }
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
+    // It stays when the person goes back to the list to look something up.
+    var text by rememberSaveable { mutableStateOf("") }
+    var trouble by remember { mutableStateOf<RemoveResult?>(null) }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    // Above the pages: a task that is on its way is not broken off by going back to the list.
+    val scope = rememberCoroutineScope()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(room, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                room.refresh()
+                now = System.currentTimeMillis()
+                delay(EVERY_MS)
+            }
+        }
+    }
+    val remove = { task: Task -> scope.launch { trouble = room.remove(task); if (trouble == null && opened == task.id) opened = null }; Unit }
+    val shown = opened
+    when {
+        isWriting -> NewTask(room, reading, last, text, { text = it }, { isWriting = false }) { project ->
+            chose(project)
+            scope.launch { if (room.give(text, project)) { text = ""; isWriting = false } }
+        }
+        shown != null -> OneTask(room, shown, reading, now, mayGive, remove, open) { opened = null }
+        else -> TaskList(room, reading, now, mayGive && room.phase == TaskRoom.Phase.LIVE && room.projects.isNotEmpty(), mayGive, { isWriting = true }, { opened = it.id }, remove, close)
+    }
+    trouble?.let { why ->
+        val colors = LocalPalette.current
+        AlertDialog(
+            onDismissRequest = { trouble = null }, confirmButton = { Plain(stringResource(R.string.ok)) { trouble = null } },
+            title = { Text(stringResource(R.string.not_now), fontSize = 20.sp) }, text = { Text(stringResource(why.sentence), Modifier.testTag("trouble"), fontSize = 15.sp) },
+            containerColor = colors.background, titleContentColor = colors.textPrimary, textContentColor = colors.textSecondary,
+        )
+    }
+}
+
+private const val EVERY_MS = 3_000L
+private val WIDEST = 560.dp
+
+@Composable
+internal fun Bar(title: String, back: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(56.dp), verticalAlignment = Alignment.CenterVertically) {
+    val words = stringResource(R.string.back)
+    Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = back).semantics { contentDescription = words }, Alignment.Center) {
+        Icon(painterResource(R.drawable.ic_back), null, Modifier.size(20.dp), LocalPalette.current.textPrimary)
+    }
+    Text(title, Modifier.padding(start = 4.dp).semantics { heading() }, LocalPalette.current.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+}
+
+/** Names a computer that does not answer, on each of the pages. */
+@Composable
+private fun Silence(room: TaskRoom, reading: HiveReading) { if (reading.link == HiveReading.Link.UNREACHABLE || room.phase == TaskRoom.Phase.OLD) OldReading(reading.readAtMs) }
+
+@Composable
+private fun Plain(words: String, press: () -> Unit) = Box(Modifier.clickable(role = Role.Button, onClick = press).heightIn(48.dp).padding(horizontal = 12.dp), Alignment.Center) {
+    Text(words, color = LocalPalette.current.honey, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+}
+
+@Composable
+private fun Small(words: String, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE) =
+    Text(words, modifier, LocalPalette.current.textSecondary, fontSize = 15.sp, maxLines = lines, overflow = TextOverflow.Ellipsis)
+
+// The list.
+
+@Composable
+private fun TaskList(
+    room: TaskRoom, reading: HiveReading, now: Long, canGive: Boolean, mayRemove: Boolean, write: () -> Unit, show: (Task) -> Unit, remove: (Task) -> Unit, close: () -> Unit,
+) {
+    BackHandler(onBack = close)
+    val colors = LocalPalette.current
+    Box(Modifier.testTag("tasks").fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.safeDrawing), Alignment.TopCenter) {
+        LazyColumn(Modifier.widthIn(max = WIDEST).fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 16.dp)) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { Bar(stringResource(R.string.tasks), close) }
+                    if (canGive && room.tasks.isNotEmpty()) Box(Modifier.testTag("new")) { Plain(stringResource(R.string.new_task), write) }
+                }
+            }
+            item { Silence(room, reading) }
+            when (room.phase) {
+                TaskRoom.Phase.STARTING -> item { Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp).clearAndSetSemantics {}, colors.accent, 2.dp) } }
+                TaskRoom.Phase.OLD_HOST -> item { Said(R.string.the_computer_is_not_ready_for, R.string.it_needs_a_newer_kovan_app, R.drawable.queen_asleep) }
+                TaskRoom.Phase.LIVE, TaskRoom.Phase.OLD -> {
+                    if (room.tasks.isEmpty()) item {
+                        Said(R.string.nothing_to_do, R.string.write_one_sentence_choose_a_project, R.drawable.queen_still)
+                        if (canGive) Box(Modifier.testTag("new").padding(top = 12.dp)) { HoneyButton(stringResource(R.string.new_task), press = write) }
+                    }
+                    for ((state, tasks) in room.groups) {
+                        item { Text(stringResource(state.head), Modifier.testTag("head").padding(start = 16.dp, top = 20.dp, bottom = 8.dp).semantics { heading() }, colors.of(state.look.tone), fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+                        items(tasks.size, { tasks[it].id }) { i ->
+                            val top = if (i == 0) 26.dp else 0.dp
+                            val bottom = if (i == tasks.lastIndex) 26.dp else 0.dp
+                            Column(Modifier.clip(RoundedCornerShape(top, top, bottom, bottom)).background(colors.cellFill)) {
+                                if (i > 0) Box(Modifier.padding(start = 76.dp, end = 16.dp).fillMaxWidth().heightIn(1.dp).background(colors.cellStroke.copy(alpha = 0.6f)))
+                                TaskRow(tasks[i], room.projectOf(tasks[i]), now, tasks[i].id in room.leaving, mayRemove, { show(tasks[i]) }) { remove(tasks[i]) }
+                            }
+                        }
+                    }
+                    if (room.tasks.isNotEmpty()) item { Text(stringResource(R.string.the_computer_keeps_the_text_of), Modifier.padding(16.dp, 12.dp), colors.textSecondary, fontSize = 13.sp) }
+                }
+            }
+        }
+    }
+}
+
+/** A sentence with a face, where a list would be empty. */
+@Composable
+internal fun Said(title: Int, text: Int, face: Int) = Column(Modifier.testTag("said").fillMaxWidth().padding(vertical = 24.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+    Image(painterResource(face), null, Modifier.size(104.dp))
+    Text(stringResource(title), color = LocalPalette.current.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+    Text(stringResource(text), color = LocalPalette.current.textSecondary, fontSize = 15.sp, textAlign = TextAlign.Center)
+}
+
+/** Who, where and since when. */
+@Composable
+private fun line(task: Task, project: Project?, now: Long, isStateSaid: Boolean): String = listOfNotNull(
+    if (isStateSaid) null else stringResource(task.state.word), task.agent?.let { cleanLine(it.name) }, project?.let { cleanLine(it.name) },
+    duration(now - task.sinceMs, LocalConfiguration.current.locales[0]),
+).filter { it.isNotBlank() }.joinToString(" · ")
+
+@Composable
+private fun TaskRow(task: Task, project: Project?, now: Long, isLeaving: Boolean, mayRemove: Boolean, show: () -> Unit, remove: () -> Unit) {
+    val colors = LocalPalette.current
+    val state = stringResource(task.state.word)
+    var asks by rememberSaveable { mutableStateOf(false) }
+    // Two lines of the largest letters hold three words, and many tasks begin with the same three.
+    val most = if (hasLargeLetters()) 6 else 2
+    val canGo = mayRemove && (task.canBeDropped || task.canBeForgotten)
+    Row(
+        Modifier.testTag("task").fillMaxWidth().alpha(if (isLeaving) 0.45f else 1f)
+            .combinedClickable(!isLeaving, onLongClickLabel = if (canGo) stringResource(task.removal) else null, onLongClick = if (canGo) ({ asks = true }) else null, onClick = show)
+            .padding(16.dp, 14.dp).semantics(mergeDescendants = true) { stateDescription = state },
+        Arrangement.spacedBy(12.dp),
+    ) {
+        CellBee(task.state.look, task.worker)
+        Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+            Text(cleanLine(task.text), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = most, overflow = TextOverflow.Ellipsis)
+            // The head of the group says the state already. Only the one that nobody knows stands among the finished ones.
+            Small(line(task, project, now, isStateSaid = task.state != Task.State.UNKNOWN && task.state != Task.State.OTHER), lines = if (hasLargeLetters()) 3 else 1)
+            val more = task.result?.let { cleanLine(it) } ?: task.reason?.let { stringResource(it) }
+            if (!more.isNullOrBlank()) Small(more, lines = most)
+        }
+    }
+    if (asks) Removal(task, { asks = false }) { asks = false; remove() }
+}
+
+/** Asked once before a task leaves the list. */
+@Composable
+private fun Removal(task: Task, no: () -> Unit, yes: () -> Unit) {
+    val colors = LocalPalette.current
+    AlertDialog(
+        onDismissRequest = no, confirmButton = { Plain(stringResource(task.removal), yes) }, dismissButton = { Plain(stringResource(R.string.cancel), no) },
+        title = { Text(if (task.canBeDropped) cleanLine(task.text) else stringResource(R.string.delete_this_task), fontSize = 20.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) },
+        text = if (task.canBeDropped) null else ({ Text(stringResource(R.string.its_text_and_her_answer_go), fontSize = 15.sp) }),
+        containerColor = colors.background, titleContentColor = colors.textPrimary, textContentColor = colors.textSecondary,
+    )
+}
+
+// One task: the whole sentence, what she answered, and the way to her.
+
+@Composable
+private fun OneTask(room: TaskRoom, id: String, reading: HiveReading, now: Long, mayRemove: Boolean, remove: (Task) -> Unit, open: (Session, Pane, String) -> Unit, back: () -> Unit) {
+    BackHandler(onBack = back)
+    val colors = LocalPalette.current
+    // Stays readable when the task has left the list.
+    var last by remember(id) { mutableStateOf<Task?>(null) }
+    val task = room.tasks.firstOrNull { it.id == id } ?: last
+    LaunchedEffect(task) { last = task }
+    var asks by rememberSaveable(id) { mutableStateOf(false) }
+    Box(Modifier.testTag("one").fillMaxSize().background(colors.background), Alignment.TopCenter) {
+        Column(Modifier.verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing).widthIn(max = WIDEST).padding(16.dp, 0.dp, 16.dp, 16.dp), Arrangement.spacedBy(14.dp)) {
+            Bar(stringResource(R.string.task), back)
+            Silence(room, reading)
+            if (task != null) TaskBody(task, room.projectOf(task), id in room.leaving, reading.sessions, now, mayRemove, open) { if (task.canBeDropped) remove(task) else asks = true }
+        }
+    }
+    if (asks && task != null) Removal(task, { asks = false }) { asks = false; remove(task) }
+}
+
+@Composable
+private fun TaskBody(task: Task, project: Project?, isLeaving: Boolean, sessions: List<Session>, now: Long, mayRemove: Boolean, open: (Session, Pane, String) -> Unit, remove: () -> Unit) {
+    val colors = LocalPalette.current
+    Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        CellBee(task.state.look, task.worker)
+        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(task.state.word), Modifier.testTag("state"), colors.of(task.state.look.tone), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Small(line(task, project, now, isStateSaid = true))
+        }
+    }
+    task.reason?.let { Small(stringResource(it)) }
+    Words(R.string.the_task, task.text)
+    task.result?.takeIf { it.isNotBlank() }?.let { result ->
+        Words(R.string.her_answer, result)
+        if (task.isResultCut) Text(stringResource(R.string.only_the_beginning_the_whole_answer), color = colors.textSecondary, fontSize = 13.sp)
+    }
+    sessions.paneOf(task)?.let { (session, pane) ->
+        HoneyButton(stringResource(if (task.state == Task.State.NEEDS_YOU) R.string.answer_her else R.string.open_her_page)) { open(session, pane, session.labels.getValue(pane.id)) }
+    }
+    if (mayRemove && (task.canBeDropped || task.canBeForgotten)) {
+        Box(Modifier.testTag("remove").fillMaxWidth().alpha(if (isLeaving) 0.45f else 1f).clickable(!isLeaving, role = Role.Button, onClick = remove).heightIn(48.dp), Alignment.Center) {
+            Text(stringResource(task.removal), color = colors.danger, fontSize = 17.sp)
+        }
+    }
+}
+
+@Composable
+private fun Words(head: Int, text: String) = Card {
+    Text(stringResource(head), Modifier.semantics { heading() }, LocalPalette.current.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    SelectionContainer { Text(remember(text) { TalkText.clean(text) }, color = LocalPalette.current.textPrimary, fontSize = 17.sp, lineHeight = 25.sp) }
+}
+
+@Composable
+private fun Card(content: @Composable ColumnScope.() -> Unit) {
+    val colors = LocalPalette.current
+    val shape = RoundedCornerShape(22.dp)
+    Column(Modifier.fillMaxWidth().background(colors.cellFill, shape).border(1.dp, colors.cellStroke.copy(alpha = 0.45f), shape).padding(16.dp), Arrangement.spacedBy(6.dp), content = content)
+}
+
+// One sentence, one project. Who does it, the computer decides.
+
+@Composable
+private fun NewTask(room: TaskRoom, reading: HiveReading, last: String?, text: String, write: (String) -> Unit, back: () -> Unit, give: (String) -> Unit) {
+    BackHandler(onBack = back)
+    val colors = LocalPalette.current
+    val typing = remember { FocusRequester() }
+    // Not again when the phone is turned: the mark never moves by itself.
+    var hasBegun by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!hasBegun || room.chosen == null) room.begin(last)
+        hasBegun = true
+        typing.requestFocus()
+    }
+    val isSending = room.giving == TaskRoom.Giving.Sending
+    // Also the name of the field for the ear: what stands in an empty field is gone with the first letter.
+    val ask = stringResource(R.string.what_shall_be_done)
+    val foot: @Composable () -> Unit = {
+        // Beside the button, so that it is read before the task goes.
+        Column(Modifier.padding(vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
+            val target = room.target
+            target?.let { ProjectWarning(it) }
+            room.giving.sentence?.let { Text(stringResource(it), Modifier.testTag("refusal").fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, colors.danger, fontSize = 15.sp, textAlign = TextAlign.Center) }
+            if (isSending) Box(Modifier.testTag("sending").fillMaxWidth().heightIn(52.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp).clearAndSetSemantics {}, colors.accent, 2.dp) }
+            else Box(Modifier.testTag("give")) {
+                HoneyButton(stringResource(if (room.giving == TaskRoom.Giving.Unsure) R.string.send_the_task_again else R.string.give_the_task), target != null && TaskRoom.canGive(text)) { target?.let { give(it.id) } }
+            }
+        }
+    }
+    // Under such letters it would be a lid over the page: there it comes last on the page itself.
+    val isLast = hasLargeLetters()
+    Box(Modifier.testTag("writing").fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.safeDrawing), Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = WIDEST).padding(horizontal = 16.dp)) {
+            Bar(stringResource(R.string.new_task), back)
+            ComputerLine(Modifier.padding(start = 16.dp, bottom = 8.dp))
+            Silence(room, reading)
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                Card {
+                    BasicTextField(
+                        text, { if (it != text) { write(it); room.forgetRefusal() } }, Modifier.testTag("text").fillMaxWidth().focusRequester(typing).semantics { contentDescription = ask }, enabled = !isSending,
+                        textStyle = TextStyle(colors.textPrimary, 17.sp, lineHeight = 25.sp), minLines = 3, maxLines = 10, cursorBrush = SolidColor(colors.accent),
+                        keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
+                    ) { letters ->
+                        Box {
+                            if (text.isEmpty()) Text(ask, color = colors.textSecondary, fontSize = 17.sp, lineHeight = 25.sp)
+                            letters()
+                        }
+                    }
+                }
+                Text(stringResource(R.string.project), Modifier.padding(start = 16.dp, top = 12.dp).semantics { heading() }, colors.textSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(colors.cellFill).selectableGroup()) {
+                    for (project in room.projects) ProjectRow(project, project.id == room.target?.id, !isSending) { room.choose(project.id) }
+                }
+                Text(stringResource(R.string.a_claude_code_of_its_own), Modifier.padding(16.dp, 4.dp, 16.dp, 16.dp), colors.textSecondary, fontSize = 13.sp)
+                if (isLast) foot()
+            }
+            if (!isLast) foot()
+        }
+    }
+}
+
+/** What a person has to know before an agent works there. Nothing where she asks. */
+@Composable
+internal fun ProjectWarning(project: Project) {
+    if (project.asks == true) return
+    val honey = LocalPalette.current.of(PaneLook.Tone.HONEY)
+    Row(Modifier.testTag("warning").semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Icon(painterResource(R.drawable.ic_failed), null, Modifier.size(18.dp), honey)
+        Text(stringResource(if (project.asks == false) R.string.in_this_project_agents_work_without else R.string.the_computer_cannot_tell_whether_agents), color = honey, fontSize = 15.sp)
+    }
+}
+
+@Composable
+internal fun ProjectRow(project: Project, isChosen: Boolean, isOn: Boolean, choose: () -> Unit) {
+    val colors = LocalPalette.current
+    Row(
+        Modifier.testTag("project").fillMaxWidth().selectable(isChosen, isOn, Role.RadioButton, onClick = choose).heightIn(56.dp).padding(16.dp, 10.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+            Text(cleanLine(project.name), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            project.place?.let { Text(cleanLine(it), color = colors.textSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
+        }
+        if (project.asks == false) Icon(painterResource(R.drawable.ic_failed), null, Modifier.size(16.dp), colors.of(PaneLook.Tone.HONEY))
+        Box(Modifier.size(20.dp)) { if (isChosen) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp), colors.accent) }
+    }
+}

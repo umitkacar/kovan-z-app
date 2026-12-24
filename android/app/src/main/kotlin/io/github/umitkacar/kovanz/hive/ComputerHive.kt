@@ -1,0 +1,308 @@
+package io.github.umitkacar.kovanz.hive
+
+import android.content.Context
+import android.content.res.Configuration
+import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import io.github.umitkacar.kovanz.LocalIsBesideTheHive
+import io.github.umitkacar.kovanz.LocalPalette
+import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.Under
+import io.github.umitkacar.kovanz.agents.EndCard
+import io.github.umitkacar.kovanz.agents.Ending
+import io.github.umitkacar.kovanz.agents.MoreOfHer
+import io.github.umitkacar.kovanz.contract.AgentId
+import io.github.umitkacar.kovanz.contract.NoSignature
+import io.github.umitkacar.kovanz.contract.Pane
+import io.github.umitkacar.kovanz.contract.Reach
+import io.github.umitkacar.kovanz.contract.Session
+import io.github.umitkacar.kovanz.link.ComputerLine
+import io.github.umitkacar.kovanz.link.ComputerTitle
+import io.github.umitkacar.kovanz.isWide
+import io.github.umitkacar.kovanz.search.SearchPage
+import io.github.umitkacar.kovanz.search.SearchRoom
+import io.github.umitkacar.kovanz.talk.AgentPage
+import io.github.umitkacar.kovanz.talk.HerRoom
+import io.github.umitkacar.kovanz.talk.Mouth
+import io.github.umitkacar.kovanz.talk.PhoneMouth
+import io.github.umitkacar.kovanz.talk.TalkReading
+import io.github.umitkacar.kovanz.talk.TalkScreen
+import io.github.umitkacar.kovanz.talk.TerminalSide
+import io.github.umitkacar.kovanz.talk.rememberFileChoice
+import io.github.umitkacar.kovanz.tasks.Said
+import io.github.umitkacar.kovanz.terminal.OpenTerminal
+import io.github.umitkacar.kovanz.terminal.OpenedPane
+import io.github.umitkacar.kovanz.terminal.TerminalPage
+import io.github.umitkacar.kovanz.terminal.Terminals
+import kotlinx.coroutines.launch
+
+/**
+ * The agents of a real computer, as a hive or as a list, who waits for the person, and the page of each agent. [story] and [call] are what the hive makes of
+ * the readings. [room] gives what the app knows about an agent; it lives above
+ * this page. [unsigned] hears why an answer did not leave the phone.
+ */
+@Composable
+fun ComputerHive(
+    reading: HiveReading, story: HiveStory, /** Null: nobody waits for the person. */ call: HiveCall?, title: String?, room: (AgentId) -> HerRoom, unsigned: (NoSignature) -> Unit, /** Her words are read aloud now, or no longer: the hive is quiet meanwhile. */ isReading: (Boolean) -> Unit, modifier: Modifier = Modifier, /** The person goes to an agent. */ enters: (Pane) -> Unit = {}, /** The person turned from one of these pages to another. */ turned: () -> Unit = {},
+    /** The live terminals. Null: the talk alone. */ terminals: Terminals? = null,
+    /** The page of the tasks. It gets the ways to an agent and back to the list. Null: a computer without tasks. */ tasks: (@Composable (open: (Session, Pane, String) -> Unit, close: () -> Unit) -> Unit)? = null,
+    /** The page for a new agent. It gets the way to her and back to the list. Null: this phone starts nobody. */ begins: (@Composable (open: (Session, Pane) -> Unit, close: () -> Unit) -> Unit)? = null,
+    /** The page of the computers; the name over the hive leads to it. Null: there is one alone. */ computers: (@Composable (close: () -> Unit) -> Unit)? = null, /** On one that is not open. */ somebodyWaits: Boolean = false,
+    /** The pages of the settings. */ settings: (@Composable (close: () -> Unit) -> Unit)? = null, mouth: (Context) -> Mouth = ::PhoneMouth,
+    /** Reads now and returns when that is done. Null: nobody can pull. */ refresh: (suspend () -> Unit)? = null,
+) {
+    var showsTasks by rememberSaveable { mutableStateOf(false) }
+    var showsSettings by rememberSaveable { mutableStateOf(false) }
+    var showsBeginning by rememberSaveable { mutableStateOf(false) }
+    var showsComputers by rememberSaveable { mutableStateOf(false) }
+    var showsInbox by rememberSaveable { mutableStateOf(false) }
+    val kept = LocalContext.current.let { remember(it) { LookStore(it) } }
+    var look by remember { mutableStateOf(kept.look) }
+    var unfolds by rememberSaveable { mutableStateOf<String?>(null) }
+    fun turn(to: Look, session: Session? = null) { unfolds = session?.id; if (to != look) turned(); look = to; kept.look = to }
+    var openedSession by rememberSaveable { mutableStateOf<String?>(null) }
+    var openedPane by rememberSaveable { mutableStateOf<String?>(null) }
+    var openedName by rememberSaveable { mutableStateOf("") }
+    /** It decides the words, not the rights. */
+    var isAgent by rememberSaveable { mutableStateOf(true) }
+    /** The computer says that this is the terminal of a plain shell. */
+    var isShell by rememberSaveable { mutableStateOf(false) }
+    // The first program that was certain here, pin and process. Nobody else ever takes its place on this page.
+    var opened by rememberSaveable(stateSaver = listSaver<AgentId?, String>({ it?.run { listOf(pin, process) }.orEmpty() }, { it.takeIf { it.size == 2 }?.let { (pin, process) -> AgentId(pin, process) } })) { mutableStateOf(null) }
+    fun open(session: Session, pane: Pane) {
+        // Beside the hive she can be tapped again. Another program in her pane is somebody else.
+        if (openedSession == session.id && openedPane == pane.id && opened == pane.reach?.agent) return
+        openedSession = session.id
+        openedPane = pane.id
+        openedName = session.labels.getValue(pane.id)
+        isAgent = pane.isAgent
+        isShell = false
+        opened = pane.reach?.agent
+        enters(pane)
+    }
+    val screens = rememberSaveableStateHolder()
+    // Whoever opens her once more begins at her terminal.
+    fun close() { openedSession = null; openedPane = null; opened = null; screens.removeState("her") }
+    val session = reading.sessions.firstOrNull { it.id == openedSession }
+    val pane = session?.panes?.firstOrNull { it.id == openedPane }
+    val certain = pane?.reach?.agent
+    LaunchedEffect(openedPane, certain) { if (openedPane != null && opened == null && certain != null) { opened = certain; isAgent = pane.isAgent; isShell = false } }
+    // The page belongs to the program that was opened. In a plain shell programs come and go, and the head stays with its pane.
+    val place = opened?.let { OpenedPane(it, pane, isShell) }
+    val hers = if (opened == null) pane else place?.hers
+    val shown = if (opened == null) pane else place?.shown
+    val isWide = isWide()
+    // These four take a wide glass whole, as the other tabs of the iPad do. Her page is there again after them.
+    val isElsewhere = showsTasks && tasks != null || showsBeginning && begins != null || showsComputers && computers != null || showsSettings && settings != null
+    // After a new start nothing is read yet: then nobody can say that she is not there.
+    val showsHer = openedPane != null && reading.readAtMs != null
+    val beside = openedSession?.let { session -> openedPane?.let { session to it } }?.takeIf { isWide }
+    // Her question stands on her own page already, and one question has one place to answer it. Another program in her pane is not on that page.
+    val answersBeside = beside?.takeIf { showsHer && (opened == null || hers != null) }
+    // The same two places on every glass, so that whoever turns a tablet finds her page as it was.
+    Row(modifier.fillMaxSize()) {
+        if (isWide || !showsHer) Box(if (isWide && !isElsewhere) Modifier.testTag("left").width(if (LocalConfiguration.current.screenWidthDp < 840) 340.dp else 390.dp).fillMaxHeight() else Modifier.weight(1f).fillMaxHeight()) {
+            if (showsTasks && tasks != null) {
+                screens.SaveableStateProvider("tasks") { tasks({ chosenSession, chosen, _ -> if (isWide) showsTasks = false; open(chosenSession, chosen) }) { showsTasks = false } }
+            } else if (showsBeginning && begins != null) {
+                begins({ chosenSession, chosen -> showsBeginning = false; open(chosenSession, chosen) }) { showsBeginning = false }
+            } else if (showsComputers && computers != null) {
+                computers { showsComputers = false }
+            } else if (showsSettings && settings != null) {
+                settings { showsSettings = false }
+            } else {
+                if (showsInbox) BackHandler { showsInbox = false }
+                screens.SaveableStateProvider(if (showsInbox) "inbox" else "agents") {
+                    Column(Modifier.fillMaxSize().background(LocalPalette.current.background), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Row(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 4.dp)) {
+                            if (!showsInbox) LookSwitch(look) { turn(it) }
+                            // With large letters the two stand below each other.
+                            FlowRow(Modifier.weight(1f), Arrangement.End) {
+                                if (begins != null && reading.link == HiveReading.Link.LIVE) Begins { showsBeginning = true }
+                                if (tasks != null) Leads(R.string.tasks) { showsTasks = true }
+                            }
+                        }
+                        if (computers != null && title != null) Box(Modifier.widthIn(max = 560.dp).fillMaxWidth()) { ComputerTitle(title, somebodyWaits) { showsComputers = true } }
+                        val head = title.takeIf { computers == null }
+                        Pulled(refresh, Modifier.weight(1f).fillMaxWidth()) {
+                            val below = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).widthIn(max = 560.dp)
+                            if (showsInbox) InboxPage(reading, below, beside) { chosenSession, chosen -> open(chosenSession, chosen) }
+                            else when (look) {
+                                Look.HIVE -> HivePage(reading, story, call?.takeIf { it.session to it.pane != answersBeside }?.let { asking(it, reading, room, unsigned, ::open) }, below, title = head, others = { turn(Look.LIST, it) }) { chosenSession, chosen, _ -> open(chosenSession, chosen) }
+                                Look.LIST -> AgentList(reading, below, title = head, unfolds = unfolds, beside = beside) { chosenSession, chosen, _ -> open(chosenSession, chosen) }
+                            }
+                            // Until the first answer: the page is never empty without a word.
+                            if (reading.link == HiveReading.Link.STARTING && reading.sessions.isEmpty())
+                                Text(stringResource(R.string.connecting), Modifier.align(Alignment.Center), color = LocalPalette.current.textSecondary, fontSize = 17.sp)
+                        }
+                        fun go(toInbox: Boolean) { if (toInbox != showsInbox) turned(); showsInbox = toInbox }
+                        Places(showsInbox, reading.inbox?.waiting ?: 0, Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)), { go(false) }, { go(true) }, if (settings == null) null else ({ showsSettings = true }))
+                    }
+                }
+            }
+        }
+        if (if (isWide) !isElsewhere else showsHer) Box(Modifier.testTag("right").weight(1f).fillMaxHeight().background(LocalPalette.current.background)) {
+            if (showsHer) CompositionLocalProvider(LocalIsBesideTheHive provides isWide) { screens.SaveableStateProvider("her") {
+                val name = shown?.let { session?.labels?.get(it.id) } ?: openedName
+                val silent: (@Composable () -> Unit)? = if (reading.link == HiveReading.Link.UNREACHABLE) ({ OldReading(reading.readAtMs, helps = false) }) else null
+                val her = opened
+                // Only by the person's own tap, and only from a reading of now: an old one does not know who is there.
+                val another: (() -> Unit)? = if (pane == null || certain == null || certain == her || reading.link != HiveReading.Link.LIVE) null else ({ opened = certain; isAgent = pane.isAgent; isShell = false; enters(pane) })
+                // No program was certain here yet, so there is nobody to write to.
+                if (her == null) AgentPage(name, shown, TalkReading().withoutTalk(), whileAsked = R.string.only_in_the_terminal, silent = silent, seen = {}, older = {}, close = ::close)
+                else key(her) { HerPage(name, session?.name.orEmpty(), shown, hers, reading.beganMs, place?.terminal, isAgent, terminals, isShell, { isShell = true }, remember { room(her) }, unsigned, isReading, mouth, silent, ::close, another) }
+            } } else if (openedPane == null) Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), Alignment.Center) { Said(R.string.choose_an_agent, R.string.her_terminal_and_your_talk, R.drawable.queen_still) }
+        }
+    }
+}
+
+/** The call at the head of the hive. Null when the computer does not answer: an old question is not one any more. */
+private fun asking(call: HiveCall, reading: HiveReading, room: (AgentId) -> HerRoom, unsigned: (NoSignature) -> Unit, open: (Session, Pane) -> Unit): (@Composable () -> Unit)? {
+    if (reading.link != HiveReading.Link.LIVE) return null
+    val session = reading.sessions.firstOrNull { it.id == call.session } ?: return null
+    val pane = session.panes.firstOrNull { it.id == call.pane } ?: return null
+    return { key(call.session, call.pane, call.agent) { Calling(call, remember { call.agent?.let(room) }, reading.beganMs, unsigned) { open(session, pane) } } }
+}
+
+/** Whoever pulls down what is in it does not wait for the next reading. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Pulled(refresh: (suspend () -> Unit)?, modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
+    if (refresh == null) return Box(modifier, Alignment.TopCenter, content = content)
+    val colors = LocalPalette.current
+    val scope = rememberCoroutineScope()
+    val state = rememberPullToRefreshState()
+    var isReading by remember { mutableStateOf(false) }
+    PullToRefreshBox(
+        isReading, { scope.launch { isReading = true; try { refresh() } finally { isReading = false } } }, modifier, state, Alignment.TopCenter,
+        indicator = { PullToRefreshDefaults.Indicator(state, isReading, Modifier.align(Alignment.TopCenter), containerColor = colors.cellFill, color = colors.honey) }, content = content,
+    )
+}
+
+/** A word at the head of the list that leads to another page. */
+@Composable
+private fun Leads(@StringRes words: Int, open: () -> Unit) = Box(Modifier.clickable(role = Role.Button, onClick = open).heightIn(48.dp).padding(horizontal = 12.dp), Alignment.Center) {
+    Text(stringResource(words), color = LocalPalette.current.honey, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+}
+
+@Composable
+private fun Begins(open: () -> Unit) {
+    val words = stringResource(R.string.new_agent)
+    Box(Modifier.testTag("begins").size(48.dp).clickable(role = Role.Button, onClick = open).semantics { contentDescription = words }, Alignment.Center) {
+        Icon(painterResource(R.drawable.ic_plus), null, Modifier.size(22.dp), LocalPalette.current.honey)
+    }
+}
+
+/** Her terminal first, the talk with her one tap beside, and the ways to choose a photo or a document for it. */
+@Composable
+private fun HerPage(name: String, /** Her session. */ place: String, shown: Pane?, hers: Pane?, /** When the reading was asked for. */ beganMs: Long?, /** Who may type in the terminal. */ reach: Reach?, isAgent: Boolean, terminals: Terminals?, isShell: Boolean, saysShell: () -> Unit, room: HerRoom, unsigned: (NoSignature) -> Unit, isReading: (Boolean) -> Unit, mouth: (Context) -> Mouth, silent: (@Composable () -> Unit)?, close: () -> Unit, /** To the program that is in her place now. Null: nobody else is. */ another: (() -> Unit)?) {
+    val talk = room.talk
+    LifecycleResumeEffect(room) { room.isShown = true; onPauseOrDispose { room.isShown = false } }
+    val ending = room.ending
+    var closes by rememberSaveable { mutableStateOf(false) }
+    val moment = hers?.reach?.moment
+    // In a doubt nobody can say that she is still there.
+    LaunchedEffect(ending, hers == null, moment, beganMs) { if (hers != null) ending.show(moment, beganMs.takeIf { hers.reach?.agent != null }) }
+    val choice = rememberFileChoice(
+        talk.placesLeft,
+        // The page of the system closes the door, so what was chosen comes in before this page is there again. Its work must not end with the page.
+        scope = room.scope, ready = room::placesForFiles,
+        take = talk::attach, unread = { room.isUnread = true }, leftOut = { count -> room.leftOut = count to (talk.limits?.withWords ?: 0) },
+    )
+    var searches by rememberSaveable { mutableStateOf(false) }
+    var showsTerminal by rememberSaveable { mutableStateOf(terminals != null) }
+    val terminal = terminals?.let {
+        TerminalSide(showsTerminal, { isWanted -> showsTerminal = isWanted; it.turned() }) {
+            var live by remember { mutableStateOf<OpenTerminal?>(null) }
+            LaunchedEffect(live?.isShell) { if (live?.isShell == true) saysShell() }
+            TerminalPage(reach, isAgent, it.habits, { it.open(talk.agent, room.scope, isShell).also { made -> live = made } }, clicked = it.clicked, another = another)
+        }
+    }
+    // A phone on its side is low: there the terminal needs every row.
+    val hasRoom = isWide() || LocalConfiguration.current.orientation != Configuration.ORIENTATION_LANDSCAPE
+    Column(Modifier.fillMaxSize()) { if (hasRoom) ComputerLine(Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 16.dp)); Box(Modifier.weight(1f)) {
+        // Her page stays under the search: a message that is on its way still goes. Nobody hears or touches it there.
+        Under(searches) {
+            TalkScreen(name, shown, hers, talk, room.answering, room.ways, unsigned, isReading, choice, room.stopping, room.ways, beganMs, silent, if (terminal == null) null else ({ terminal.show(true) }), { searches = true }, terminal, mouth, answers = room.scope,
+                more = if (!isAgent || moment == null || hers.reach.closes != true) null else ({ MoreOfHer { ending.ask(moment); closes = true } }), close = close)
+        }
+        if (searches) Box(Modifier.pointerInput(Unit) {}) { SearchPage(talk.agent, name, room.ways, room.ways, if (showsTerminal) SearchRoom.Side.TERMINAL else SearchRoom.Side.TALK) { searches = false } }
+    } }
+    if (closes) EndCard(ending, name, place, hers, { room.scope.launch { ending.end(talk.agent, room.ways) } }, terminal?.let { { ending.keep(); closes = false; it.show(true) } }) {
+        closes = false
+        if (ending.phase == Ending.Phase.Over) close() else ending.keep()
+    }
+    val leftOut = room.leftOut
+    if (room.isUnread) Word(stringResource(R.string.file_cannot_be_read), stringResource(R.string.file_may_be_too_large)) { room.isUnread = false }
+    else if (leftOut != null) Word(null, pluralStringResource(R.plurals.files_left_out, leftOut.first, leftOut.first, leftOut.second)) { room.leftOut = null }
+}
+
+/** One word about a file that did not come along. It goes when the person has read it. */
+@Composable
+private fun Word(title: String?, words: String, close: () -> Unit) {
+    val colors = LocalPalette.current
+    AlertDialog(
+        onDismissRequest = close, confirmButton = { TextButton(close) { Text(stringResource(R.string.ok), color = colors.honey) } },
+        title = title?.let { { Text(it, fontSize = 20.sp) } }, text = { Text(words, fontSize = 15.sp) },
+        containerColor = colors.background, titleContentColor = colors.textPrimary, textContentColor = colors.textSecondary,
+    )
+}

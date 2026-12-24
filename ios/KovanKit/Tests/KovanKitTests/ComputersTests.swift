@@ -81,6 +81,7 @@ final class ComputersTests: XCTestCase {
             XCTAssertTrue(phone.memory(of: one.computer).save(.init(draft: one.name), for: "the same pin 7.1"))
             for kind in Computers.Folder.allCases { defaults.set("3f2a9c1e5b7d4860", forKey: kind.key(one.computer)) }
             SeenMark(cursor: one.name, at: Date(timeIntervalSince1970: 1)).save(for: one.computer, in: defaults)
+            SeenEnds().save(for: one.computer, in: defaults)
         }
         XCTAssertEqual(try phone.memory(of: a.computer).load("the same pin 7.1").draft, "Studio", "the same agent id on both, and two drafts")
         phone.choose(a.computer)
@@ -96,6 +97,8 @@ final class ComputersTests: XCTestCase {
             XCTAssertNotNil(defaults.string(forKey: kind.key(b.computer)))
         }
         XCTAssertNil(SeenMark.load(of: a.computer, from: defaults))
+        XCTAssertNil(defaults.data(forKey: SeenEnds.key(a.computer)))
+        XCTAssertNotNil(defaults.data(forKey: SeenEnds.key(b.computer)))
         XCTAssertEqual(SeenMark.load(of: b.computer, from: defaults)?.cursor, "Laptop")
     }
 

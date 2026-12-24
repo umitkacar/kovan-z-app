@@ -13,6 +13,14 @@ interface PhoneKey {
     fun sign(text: ByteArray): ByteArray
 }
 
+/** The keys of this phone, by name. Each of these throws [NoSignature] when the phone cannot do it. */
+interface Keys {
+    fun make(): String
+    fun open(name: String): PhoneKey
+    fun forget(name: String)
+    fun forgetAllBut(names: Set<String>)
+}
+
 /**
  * Signs every call of contract version 2 (docs/contract-v2.md). The signature covers which computer, what, when and with
  * which body, so a copied call works neither elsewhere nor later nor twice.
@@ -26,10 +34,7 @@ class RequestSigner(
     private val now: () -> Long = System::currentTimeMillis,
     private val word: () -> ByteArray = { ByteArray(16).also(SecureRandom()::nextBytes) },
 ) {
-    init {
-        require(FINGERPRINT.matches(fingerprint)) { "not a fingerprint" }
-        require(device == null || Reply.DEVICE.matches(device)) { "device" }
-    }
+    init { check(device, fingerprint) }
 
     /** The headers for this very call. Each call needs its own: the computer takes a random word only once. */
     fun headers(call: Call): Map<String, String> {
@@ -47,6 +52,12 @@ class RequestSigner(
 
     companion object {
         private val FINGERPRINT = Regex("[0-9a-f]{64}")
+
+        /** Both stand in every signed call. */
+        fun check(device: String?, fingerprint: String) {
+            require(FINGERPRINT.matches(fingerprint)) { "not a fingerprint" }
+            require(device == null || Reply.DEVICE.matches(device)) { "device" }
+        }
 
         /** Eight lines, a line end between two and none at the end. Path and query stand as they go over the wire. */
         fun text(fingerprint: String, call: Call, time: String, word: String): String =

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The connection check: the words of the iPhone app. What stands between two ` is typed at the computer. -->
+<resources>
+    <string name="connection_check">Bağlantı kontrolü</string>
+    <string name="does_something_not_work">Bir şey çalışmıyor mu? Her yola ve bilgisayara bakar.</string>
+    <string name="everything_is_there">Telefonun ihtiyaç duyduğu her şey hazır.</string>
+    <string name="way_in_use">kullanılıyor</string>
+    <string name="way_answers">yanıt veriyor</string>
+    <string name="no_answer_from_here">buradan yanıt yok</string>
+    <string name="ways_to_the_computer">Bilgisayara giden yollar</string>
+    <string name="at_home_the_wifi_answers">Evde Wi-Fi yanıt verir, dışarıda yalnızca Tailscale.</string>
+    <string name="kovan_answers">KOVAN yanıt veriyor.</string>
+    <string name="claude_is_found">Claude Code bulundu. Oturum açılmış mı, bilgisayar bilemez.</string>
+    <string name="questions_come">İzin ver ve Reddet telefona geliyor. Ayardan önce başlayan oturumlar bunu kullanmaz.</string>
+    <string name="version">Sürüm</string>
+    <string name="check_again">Yeniden kontrol et</string>
+    <string name="in_order">Yolunda</string>
+    <string name="look_at_this">Buna bakın</string>
+    <string name="check_silent">Bilgisayar yanıt vermiyor. Nedeni bunlardan biri:</string>
+    <string name="check_sleeps">Uyuyor ya da kapalı.</string>
+    <string name="check_no_serve">`kovan-app serve` penceresi kapalı.</string>
+    <string name="check_no_tailscale">Evden uzaktaysanız: Tailscale telefonda ya da bilgisayarda kapalı.</string>
+    <string name="check_other_network">Telefon başka bir ağda.</string>
+    <string name="check_stuck">Bilgisayara ulaşılıyor, ama yanıtı gelmiyor. Tailscale\'i ya da Wi-Fi\'ı kapatıp açın veya yeniden deneyin.</string>
+    <string name="check_cut">Kısa yanıtlar geliyor, uzunlar gelmiyor. Ya bilgisayar çok meşgul ya da bu yoldaki ağ onları kaybediyor. Biraz bekleyin, sonra başka bir ağ deneyin.</string>
+    <string name="check_stranger">Bilgisayar şu anda bu telefonu tanımıyor. Böyle kalırsa telefonu yeniden eşleştirin.</string>
+    <string name="check_clock">Telefonun ve bilgisayarın saatleri birbirinden çok farklı. İkisinde de saati otomatik ayara alın.</string>
+    <string name="check_failed">Bilgisayar yanıt veriyor, ama bu soruya değil. Biraz sonra yeniden deneyin.</string>
+    <string name="check_kovan_off">KOVAN yanıt vermiyor. Bilgisayarda şunu yazın: `kovan doctor`</string>
+    <string name="check_kovan_old">KOVAN, telefonda terminal için çok eski. Yenisini kurun.</string>
+    <string name="check_no_claude">Claude Code bulunamadı; bu yüzden buradan ajan başlatılamaz.</string>
+    <string name="check_no_questions">İzin ver ve Reddet telefona gelmiyor. Bilgisayarda şunu yazın: `kovan-app hook --print claude`</string>
+    <string name="check_tailscale_not_here">Tailscale bilgisayarda açık, ama bu telefona yanıt vermiyor. Dışarıda ona ihtiyacınız olur: telefonda açık mı, aynı hesapla mı?</string>
+    <string name="check_tailscale_gone">Tailscale bilgisayarda kapalı. Böyle kalırsa telefon bilgisayarı dışarıdan bulamaz.</string>
+    <string name="check_wifi_gone">Bilgisayarın Wi-Fi\'daki adresi şu an yok. Ağa bağlı mı?</string>
+    <string name="check_kovan_unknown">Bilgisayar, KOVAN\'ın durumunu bilemiyor.</string>
+    <string name="check_claude_unknown">Bilgisayar, Claude Code\'un kurulu olup olmadığını bilemiyor.</string>
+    <string name="check_questions_unknown">İzin ver ve Reddet telefona geliyor mu, bilgisayar bilemiyor. Claude Code\'un ayarlarının hepsini okuyamadı.</string>
+    <string name="check_ways_unknown">Bilgisayar, yollarının durumunu bilemiyor.</string>
+</resources>

@@ -7,6 +7,7 @@ struct HiveHero: View {
     let bees: [HiveStory.Worker]
     let mood: HiveStory.Mood
     let tally: HiveStory.Tally
+    let hasReading: Bool
     /// The name a person sees for a worker: the same name has the same bee on every screen.
     let name: (HiveStory.Worker) -> String
 
@@ -69,22 +70,26 @@ struct HiveHero: View {
     }
 
     var detail: String {
-        let parts = [(tally.working, String(localized: "\(tally.working) working", comment: "How many agents work now")),
-                     (tally.resting, String(localized: "\(tally.resting) standby", comment: "How many agents are ready for new work")),
-                     (tally.done, String(localized: "\(tally.done) done", comment: "How many agents have finished"))]
-            .filter { $0.0 > 0 }.map(\.1)
-        if !parts.isEmpty {
-            let counts = parts.joined(separator: " · ")
-            // While the Mac does not answer these are old numbers, and the line says so.
-            return mood == .asleep ? String(localized: "Last reading: \(counts)", comment: "The argument is a list like 3 working · 1 standby") : counts
+        // While the computer does not answer these are old words, and the line says so.
+        guard mood == .asleep else { return known ?? (mood == .calling ? String(localized: "Nobody else is at work") : String(localized: "No agents to show")) }
+        guard hasReading else { return String(localized: "No reading yet") }
+        return String(localized: "Last reading: \(known ?? String(localized: "no agents", comment: "Follows: Last reading:"))", comment: "The argument is a list like 3 working · 1 standby")
+    }
+
+    /// Who is there, in numbers. Nil: nobody.
+    private var known: String? {
+        let words = tally.parts(outOfReach: mood == .asleep).map { part in
+            switch part {
+            case .waiting(let n): String(localized: "\(n) agents need you")
+            case .working(let n): String(localized: "\(n) working", comment: "How many agents work now")
+            case .resting(let n): String(localized: "\(n) standby", comment: "How many agents are ready for new work")
+            case .done(let n): String(localized: "\(n) done", comment: "How many agents have finished")
+            case .unclear(let n): String(localized: "\(n) agents whose state is not known")
+            case .down(let n): String(localized: "\(n) down", comment: "How many agents are not running")
+            case .unread(let n): String(localized: "\(n) sessions that could not be read")
+            }
         }
-        let others = [(tally.unclear, String(localized: "\(tally.unclear) agents whose state is not known")),
-                      (tally.down, String(localized: "\(tally.down) down", comment: "How many agents are not running")),
-                      (tally.unread, String(localized: "\(tally.unread) sessions that could not be read"))]
-            .filter { $0.0 > 0 }.map(\.1)
-        if !others.isEmpty { return others.joined(separator: " · ") }
-        if mood == .asleep { return String(localized: "No reading yet") }
-        return mood == .calling ? String(localized: "Nobody else is at work") : String(localized: "No agents to show")
+        return words.isEmpty ? nil : words.joined(separator: " · ")
     }
 }
 

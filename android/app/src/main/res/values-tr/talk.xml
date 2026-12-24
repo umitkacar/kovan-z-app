@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="take_back">Geri al</string>
+    <string name="back_to_the_field">Metin alanına geri al</string>
+    <string name="goes_after_the_question">Sorusu yanıtlanınca gidecek</string>
+    <string name="waits_for_a_draft">Bekliyor: bilgisayarda biri yazıyor</string>
+    <string name="waits_for_a_reader">Bekliyor: bilgisayarda biri eski satırlara bakıyor</string>
+    <string name="goes_when_ready">Hazır olunca gidecek</string>
+    <string name="on_its_way">Yolda</string>
+    <string name="may_have_arrived">Ulaşıp ulaşmadığı henüz belli değil</string>
+    <string name="look_before_sending_again">Ulaşmış olabilir. Yeniden göndermeden önce terminale bakın.</string>
+    <string name="not_sent_ended">Hiçbir şey gönderilmedi. Bu ajan kapandı.</string>
+    <string name="not_sent_changed">Hiçbir şey gönderilmedi. Orada artık başka bir program çalışıyor.</string>
+    <string name="not_sent_bad_text">Hiçbir şey gönderilmedi. Metin çok uzun ya da yazılamayan işaretler içeriyor.</string>
+    <string name="not_sent_no_file">Hiçbir şey gönderilmedi. Dosya artık bilgisayarda değil. Yeniden ekleyin.</string>
+    <string name="not_sent_not_kept">Hiçbir şey gönderilmedi. Telefon önce mesajı kaydedemedi.</string>
+    <string name="not_sent_clock">Hiçbir şey gönderilmedi. Telefonun ve bilgisayarın saatleri birbirini tutmuyor.</string>
+    <string name="photos">Fotoğraflar</string>
+    <string name="pdf_or_text">PDF ya da metin</string>
+    <string name="add_a_file">Fotoğraf ya da dosya ekle</string>
+    <string name="write_with_the_file">Yanına bir cümle yazın</string>
+    <string name="write_to_her">Mesajınızı yazın</string>
+    <string name="send">Gönder</string>
+    <string name="read_after_the_end">Bu ajan kapandı. Sohbeti yine de okuyabilirsiniz.</string>
+    <string name="read_only_split">Yalnız okuma: penceresi bölünmüş, yazdıklarınız başka bir panele gidebilir.</string>
+    <string name="read_only_managed">Yalnız okuma: bu bilgisayar dışarıdan yazmaya izin vermiyor.</string>
+    <string name="read_only_old_core">Yalnız okuma: bilgisayardaki KOVAN çok eski.</string>
+    <string name="read_only_not_certain">Yalnız okuma: orada hangi programın çalıştığı kesin değil.</string>
+    <string name="write_the_first_words">İlk sözü siz yazın.</string>
+    <string name="text_not_saved">Metniniz kaydedilemedi. Yalnız bu ekranda duruyor.</string>
+    <string name="she_waits_for_you">Yanıtınızı bekliyor.</string>
+    <string name="file_is_gone">Artık yok</string>
+    <string name="stop">Durdur</string>
+    <string name="stopping">Durduruluyor…</string>
+    <string name="stop_hint">Şu an yaptığı işi keser. Ardından ona yazabilirsiniz.</string>
+    <string name="stop_is_uncertain">Durduğu kesin değil. Terminale bakın.</string>
+    <string name="stop_only_there">Şu anda yalnız terminalden durdurulabilir.</string>
+    <string name="stop_not_sent">Hiçbir şey gönderilmedi. Ajan çalışmayı sürdürüyor. Yeniden deneyin.</string>
+    <string name="your_message_to_her">Ona mesajınız</string>
+</resources>

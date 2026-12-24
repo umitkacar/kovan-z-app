@@ -99,7 +99,7 @@ final class StoppingTests: XCTestCase {
     }
 
     func testAClockAfterALostWordIsStillADoubt() async {
-        for refusal in [StopResult.clock, .notPossible] {
+        for refusal in [StopResult.clock, .notPossible, .unsigned] {
             let computer = Computer([.noAnswer, refusal, refusal]), stopping = stopping()
             await stopping.stop(her, from: computer)
             XCTAssertEqual(stopping.phase, .unsure, "the first key may have been pressed")

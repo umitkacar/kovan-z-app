@@ -5,6 +5,7 @@ import SwiftUI
 struct IntroducePage: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
     @StateObject private var room: IntroductionRoom
     /// As the owner of the open computer calls it, and how the open one is called here.
     let name: String, from: String
@@ -24,6 +25,7 @@ struct IntroducePage: View {
                 VStack(alignment: .leading, spacing: 16) { content }
                     .foregroundStyle(Theme.textPrimary)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .labelStyle(RoomyLabelStyle())
                     .waxCard()
                     .padding(20)
                     .readableColumn()
@@ -59,10 +61,12 @@ struct IntroducePage: View {
     }
 
     private var way: some View {
-        HStack(spacing: 10) {
-            Text(verbatim: from).lineLimit(2)
-            Image(systemName: "arrow.right").foregroundStyle(Theme.color(.honey))
-            Text(verbatim: there).lineLimit(2)
+        // Side by side two names have three letters each, and it is the names that the person has to know.
+        let isLarge = textSize.isAccessibilitySize
+        return (isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))) {
+            Text(verbatim: from).lineLimit(isLarge ? nil : 2)
+            Image(systemName: isLarge ? "arrow.down" : "arrow.right").foregroundStyle(Theme.color(.honey))
+            Text(verbatim: there).lineLimit(isLarge ? nil : 2)
         }
         .font(.system(.title3, design: .rounded).weight(.bold))
         .accessibilityElement(children: .ignore)

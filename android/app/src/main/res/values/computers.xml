@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="computers">Computers</string>
+    <string name="computer_named">Computer: %s</string>
+    <string name="agent_waits_elsewhere">An agent waits on another computer.</string>
+    <string name="shows_your_computers">Shows your computers</string>
+    <string name="pair_another_computer">Pair another computer</string>
+    <string name="eight_are_the_most">Eight computers are the most. Take one off first.</string>
+    <plurals name="agents_wait">
+        <item quantity="one">%d agent waits</item>
+        <item quantity="other">%d agents wait</item>
+    </plurals>
+    <string name="it_answers">It answers</string>
+    <string name="nobody_waits">nobody waits</string>
+    <string name="it_does_not_answer">It does not answer</string>
+    <string name="name_on_this_phone">Name on this phone</string>
+    <string name="unpair_from">Unpair from %s?</string>
+    <string name="others_stay_paired">Your unsent messages for it go as well. The others stay paired.</string>
+    <string name="new_computer_beside">This is a new computer. The others stay paired.</string>
+    <string name="known_computer_anew">This computer is paired already. Its pairing is made anew, and what you have not sent stays.</string>
+    <string name="known_name_new_certificate">A computer of this name shows another certificate. If you have set it up again, pair it anew; the old entry stays until you take it off.</string>
+</resources>

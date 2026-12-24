@@ -45,5 +45,17 @@ class Extension(unittest.TestCase):
         self.assertEqual((run.returncode, errors), (0, []), "name the file that is missing in ios/project.yml under KovanAlert, then run xcodegen")
 
 
+class Delegate(unittest.TestCase):
+    def test_ios_gets_its_word_back_by_the_handler(self):
+        """The 'async' form of these methods ends on a thread of its own, and UIKit ends an app that says 'done' from there: a tap on
+        an alert crashed it on a phone, and neither the compiler nor a test of the kit says a word about it."""
+        its = "\n".join(file.read_text() for file in sorted((IOS / "KovanApp").rglob("*.swift")))
+        heads = re.findall(r"func userNotificationCenter\((.*?)\{\n", its, re.S)
+        self.assertEqual(len(heads), 2, "willPresent and didReceive")
+        for head in heads:
+            self.assertIn("withCompletionHandler done: @escaping", head)
+            self.assertNotIn(" async", head)
+
+
 if __name__ == "__main__":
     unittest.main()

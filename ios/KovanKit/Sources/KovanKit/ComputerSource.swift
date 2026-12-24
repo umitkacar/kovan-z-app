@@ -8,6 +8,11 @@ public struct ComputerSource: AgentSource {
     /// A file over a slow line takes longer than a word.
     private let carrier: KovanClient
     private let signer: RequestSigner
+    /// Whether the key of this phone gives a signature now. A locked phone, or a key that is gone, gives none.
+    var canSign: Bool {
+        var nothing = URLRequest(url: URL(string: "https://127.0.0.1/v2/check")!) // signed and never sent
+        return (try? signer.sign(&nothing)) != nil
+    }
     private let clock: Clock
 
     /// How far the computer's clock is ahead of the phone's. A phone whose clock is wrong still signs a time the
@@ -115,7 +120,7 @@ public struct ComputerSource: AgentSource {
         var message: [String: Any] = ["id": id.uuidString, "pin": agent.pin, "process": process, "text": text]
         if !files.isEmpty { message["files"] = files.map(\.uuidString) }
         guard let body = try? JSONSerialization.data(withJSONObject: message, options: [.sortedKeys, .withoutEscapingSlashes]),
-              let answer = try? await call("v2/say", body: body) else { return .noAnswer }
+              let answer = await told("v2/say", body) else { return .noAnswer }
         return Self.result(answer)
     }
 
@@ -123,6 +128,7 @@ public struct ComputerSource: AgentSource {
     /// the same id again is safe, a new one is not.
     static func result(_ answer: Answer) -> SayResult {
         switch (answer.status, answer.refusal?.error) {
+        case (Self.unsigned, _): return .unsigned
         case (200, _):
             guard let said = try? JSONDecoder().decode(Said.self, from: answer.body), said.version == 2 else { return .noAnswer }
             return said.result == "sent" ? .sent : .uncertain
@@ -147,13 +153,14 @@ public struct ComputerSource: AgentSource {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         guard let body = try? encoder.encode(Choice(hash: hash, id: id.uuidString, n: n, pin: agent.pin, process: process)),
-              let answer = try? await call("v2/answer", body: body) else { return .noAnswer }
+              let answer = await told("v2/answer", body) else { return .noAnswer }
         return Self.answered(answer)
     }
 
     /// As with `result`: whatever this app does not understand is `.noAnswer`, never "nothing was sent".
     static func answered(_ answer: Answer) -> AnswerResult {
         switch (answer.status, answer.refusal?.error) {
+        case (Self.unsigned, _): return .unsigned
         case (200, _):
             guard let said = try? JSONDecoder().decode(Said.self, from: answer.body), said.version == 2 else { return .noAnswer }
             return said.result == "sent" ? .sent : .uncertain
@@ -294,13 +301,14 @@ public struct ComputerSource: AgentSource {
 
     public func give(_ text: String, in project: String, id: UUID, files: [UUID]) async -> GiveResult {
         guard let body = Self.body(NewTask(id: id.uuidString, project: project, text: text, files: files.map(\.uuidString))),
-              let answer = try? await call("v2/tasks", body: body) else { return .noAnswer }
+              let answer = await told("v2/tasks", body) else { return .noAnswer }
         return Self.given(answer)
     }
 
     /// As with `result`: whatever this app does not understand is `.noAnswer`, never "nothing was started".
     static func given(_ answer: Answer) -> GiveResult {
         switch (answer.status, answer.refusal?.error) {
+        case (Self.unsigned, _): return .unsigned
         case (200, _):
             guard let given = try? JSONDecoder().decode(Given.self, from: answer.body), given.version == 2 else { return .noAnswer }
             return .given(given.task)
@@ -411,13 +419,14 @@ public struct ComputerSource: AgentSource {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         guard let body = try? encoder.encode(Stop(id: id.uuidString, pin: agent.pin, process: process, turn: turn)),
-              let answer = try? await call("v2/stop", body: body) else { return .noAnswer }
+              let answer = await told("v2/stop", body) else { return .noAnswer }
         return Self.stopped(answer)
     }
 
     /// As with `result`: whatever this app does not understand is `.noAnswer`, never "nothing was pressed".
     static func stopped(_ answer: Answer) -> StopResult {
         switch (answer.status, answer.refusal?.error) {
+        case (Self.unsigned, _): return .unsigned
         case (200, _):
             guard let said = try? JSONDecoder().decode(Said.self, from: answer.body), said.version == 2 else { return .noAnswer }
             return said.result == "stopped" ? .stopped : .uncertain
@@ -442,12 +451,13 @@ public struct ComputerSource: AgentSource {
 
     public func begin(in project: String, id: UUID) async -> BeginResult {
         guard let body = Self.body(["id": id.uuidString, "project": project]),
-              let answer = try? await call("v2/agents/new", body: body) else { return .noAnswer }
+              let answer = await told("v2/agents/new", body) else { return .noAnswer }
         return Self.began(answer)
     }
 
     static func began(_ answer: Answer) -> BeginResult {
         switch (answer.status, answer.refusal?.error) {
+        case (Self.unsigned, _): return .unsigned
         case (200, _):
             guard let began = try? JSONDecoder().decode(Began.self, from: answer.body), began.version == 2 else { return .noAnswer }
             return .began(began.agent)
@@ -471,13 +481,14 @@ public struct ComputerSource: AgentSource {
     public func close(_ agent: AgentID, seen: String, id: UUID) async -> CloseResult {
         guard let process = agent.process else { return .notPossible }
         guard let body = Self.body(Close(id: id.uuidString, pin: agent.pin, process: process, moment: seen)),
-              let answer = try? await call("v2/agents/close", body: body) else { return .noAnswer }
+              let answer = await told("v2/agents/close", body) else { return .noAnswer }
         return Self.closed(answer)
     }
 
     /// As with `result`: whatever this app does not understand is `.noAnswer`, never "nothing was done".
     static func closed(_ answer: Answer) -> CloseResult {
         switch (answer.status, answer.refusal?.error) {
+        case (Self.unsigned, _): return .unsigned
         case (200, _):
             guard let said = try? JSONDecoder().decode(Said.self, from: answer.body), said.version == 2 else { return .noAnswer }
             return said.result == "closed" ? .closed : .uncertain
@@ -594,26 +605,40 @@ public struct ComputerSource: AgentSource {
     func call(_ path: String, query: [URLQueryItem] = [], body: Data? = nil, load: Load = .word) async throws -> Answer {
         let answer = try await reached(path, query, body, load)
         guard answer.status == 401, let refusal = answer.refusal else { return answer }
-        // Both mean that the call was not carried out. A new signature is all it needs, and one is enough.
+        // A new signature is all it needs, and one is enough.
         switch refusal.error {
         case "clock":
             guard let ms = refusal.nowMS, ms.isFinite, ms > 0 else { return answer }
             clock.set(computer: Date(timeIntervalSince1970: ms / 1000))
-        case "repeated": break
+            return try await reached(path, query, body, load)
+        case "repeated":
+            // Signed before the computer started: then nothing was done. Or a copy of a call that has arrived already, and that one may
+            // have been carried out. Nobody can tell from here, so a second one that is not signed is no "nothing was sent".
+            do { return try await reached(path, query, body, load) } catch is Unsigned { throw KovanError.unreachable("not signed again") }
         default: return answer
         }
-        return try await reached(path, query, body, load)
     }
 
     /// Over the way that is used now, and once more when that is dead and another one is found. A second call does no
     /// harm: a reading changes nothing, and a message or an answer carries an id that counts only once.
+    /// The phone's own key did not sign.
+    struct Unsigned: Error {}
+    /// No status of HTTP: such a call has never left the phone.
+    static let unsigned = 0
+
+    /// Something that a person sends. Nil: nobody knows whether it arrived. An unsigned one has certainly not.
+    private func told(_ path: String, _ body: Data) async -> Answer? {
+        do { return try await call(path, body: body) } catch is Unsigned { return Answer(status: Self.unsigned, body: Data()) } catch { return nil }
+    }
+
     private func reached(_ path: String, _ query: [URLQueryItem], _ body: Data?, _ load: Load) async throws -> Answer {
         let address = await ways.current
         do {
             return try await onWay(address, path, query, body, load)
         } catch let error as KovanError {
             guard error.isAboutTheLine, let next = await ways.find(), next != address else { throw error }
-            return try await once(next, path, query, body, load)
+            // The first one has left the phone and may have arrived. That a second one was not signed says nothing about it.
+            do { return try await once(next, path, query, body, load) } catch is Unsigned { throw error }
         }
     }
 
@@ -657,7 +682,7 @@ public struct ComputerSource: AgentSource {
             request.setValue(load == .file ? "application/octet-stream" : "application/json", forHTTPHeaderField: "Content-Type")
             if load == .file { request.setValue("", forHTTPHeaderField: RequestSigner.bodyHeader) } // filled in when it is signed
         }
-        try signer.sign(&request)
+        do { try signer.sign(&request) } catch { throw Unsigned() }
         let (status, data) = try await (load == .word ? client : carrier).answer(to: request)
         return Answer(status: status, body: data)
     }

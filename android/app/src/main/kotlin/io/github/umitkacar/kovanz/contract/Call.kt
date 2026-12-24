@@ -23,11 +23,13 @@ class Call private constructor(val method: String, val path: String, val query: 
         fun talkAfter(agent: AgentId, cursor: String) = get("/v2/talk", "after" to cursor, *agent.pairs())
         fun talkBefore(agent: AgentId, item: String) = get("/v2/talk", "before" to item, *agent.pairs())
 
-        /** In the size of the pane, so nothing on the computer moves. */
-        fun terminal(agent: AgentId) = get("/v2/terminal", *agent.pairs())
-        fun terminal(agent: AgentId, columns: Int, rows: Int) = get(
-            "/v2/terminal", "columns" to columns.coerceIn(20, 500).toString(), *agent.pairs(), "rows" to rows.coerceIn(5, 300).toString(),
+        /** In the size of the pane, so nothing on the computer moves. [asShell]: the computer said that this is a plain shell
+         *  ([TerminalWord.Open.isShell]). It opens it again then, whoever stands in front now. */
+        fun terminal(agent: AgentId, asShell: Boolean = false) = get("/v2/terminal", *agent.pairs(), *shell(asShell))
+        fun terminal(agent: AgentId, columns: Int, rows: Int, asShell: Boolean = false) = get(
+            "/v2/terminal", "columns" to columns.coerceIn(20, 500).toString(), *agent.pairs(), "rows" to rows.coerceIn(5, 300).toString(), *shell(asShell),
         )
+        private fun shell(isOne: Boolean) = if (isOne) arrayOf("shell" to "1") else emptyArray()
 
         /** What stood in her terminal. An older computer does not know the call. */
         fun lines(agent: AgentId) = get("/v2/lines", *agent.pairs())
@@ -54,6 +56,16 @@ class Call private constructor(val method: String, val path: String, val query: 
         /** One Esc for the [turn] that the person saw, and for no later one. The same [id] presses nothing a second time. */
         fun stop(agent: AgentId, id: String, turn: String) =
             post("/v2/stop", "id" to id, "pin" to agent.pin, "process" to agent.process, "turn" to turn)
+
+        /** Claude Code starts in the folder of this [project]. The same [id] never starts a second one. */
+        fun begin(id: String, project: String) = post("/v2/agents/new", "id" to id, "project" to project)
+
+        /** Her program is asked to end. [moment] is the [Reach.moment] that the person saw. The same [id] counts only once. */
+        fun close(agent: AgentId, id: String, moment: String) =
+            post("/v2/agents/close", "id" to id, "moment" to moment, "pin" to agent.pin, "process" to agent.process)
+
+        /** What the computer can say about itself. Only when the person asks. An older one does not know the call. */
+        fun check() = get("/v2/check")
 
         fun projects() = get("/v2/projects")
         fun tasks(project: String? = null) = if (project == null) get("/v2/tasks") else get("/v2/tasks", "project" to project)

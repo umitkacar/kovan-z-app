@@ -132,18 +132,29 @@ class Desk:
 
     def close(self) -> None:
         if self.door:
-            self.door.close()
-            self.door = None
+            door, self.door = self.door, None
+            # Closing alone does not wake the thread that accepts. It could sit at the next door that gets the same number, take one
+            # line of a hook there and lose it.
+            with contextlib.suppress(OSError):
+                door.shutdown(socket.SHUT_RDWR)
+            door.close()
             with contextlib.suppress(FileNotFoundError):
                 self.path.unlink()
 
     def _accept(self) -> None:
         while door := self.door:
+            line = None
             try:
                 line, _ = door.accept()
-            except OSError:
-                return
-            threading.Thread(target=self._wait, args=(line,), daemon=True).start()
+                threading.Thread(target=self._wait, args=(line,), daemon=True).start()
+            except (OSError, RuntimeError) as error:
+                if door.fileno() < 0 or self.door is not door:
+                    return
+                # Too many files, no more threads: that passes. If nobody accepted any more, every later question would wait unseen.
+                if line:
+                    line.close()
+                print(f"kovan-app: a question could not be taken in, its hook comes again: {error}", file=sys.stderr, flush=True)
+                time.sleep(0.2)
 
     def _wait(self, line: socket.socket) -> None:
         question = None

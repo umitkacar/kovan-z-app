@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The page of the search, out of the iPhone app's catalog (android/tools/texts.py page SearchPage). -->
+<resources>
+    <string name="search">Search</string>
+    <string name="you">You</string>
+    <string name="clear_the_search">Clear the search</string>
+    <string name="talk">Talk</string>
+    <string name="terminal">Terminal</string>
+    <string name="all_places">All places</string>
+    <plurals name="lines_found">
+        <item quantity="one">%d line found</item>
+        <item quantity="other">%d lines found</item>
+    </plurals>
+    <string name="reading_earlier_messages">Reading earlier messages…</string>
+    <string name="this_program_keeps_its_older_lines">This program keeps its older lines to itself. Look in the talk.</string>
+    <string name="only_the_newest_part_is_searched">Only the newest part is searched. The rest is on the computer.</string>
+    <string name="some_long_messages_are_searched_only">Some long messages are searched only in their beginning.</string>
+    <string name="reading_the_talk_and_the_terminal">Reading the talk and the terminal</string>
+    <string name="there_is_no_record_of_this">There is no record of this talk.</string>
+    <string name="this_agent_has_ended">This agent has ended.</string>
+    <string name="try_again">Try again</string>
+    <string name="shows_this_place_in_the_whole">Shows this place in the whole text</string>
+</resources>

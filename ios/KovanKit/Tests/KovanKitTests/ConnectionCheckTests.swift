@@ -23,6 +23,15 @@ final class ConnectionCheckTests: XCTestCase {
         .checks(ComputerCheck.Subject.allCases.map { ComputerCheck($0, $0 == subject ? state : .ok) }, kovan: nil)
     }
 
+    /// Cut at eighty signs, a version with its commit and its day had lost its end.
+    func testAVersionWithItsCommitAndItsDayIsWhole() throws {
+        let whole = "kovan 0.9.0-alpha.5 (" + String(repeating: "0123456789", count: 4) + ", build 2026.12.23-1)"
+        XCTAssertEqual(whole.count, 82)
+        let word = try JSONSerialization.data(withJSONObject: ["version": 2, "captured_ms": 1, "data": ["checks": [Any](), "kovan_version": whole]])
+        guard case .checks(_, let kovan) = ComputerSource.checked(.init(status: 200, body: word)) else { return XCTFail("no checks") }
+        XCTAssertEqual(kovan, whole)
+    }
+
     func testTheExamplesOfTheContract() throws {
         XCTAssertEqual(report(try example("reply")).troubles, [])
         XCTAssertEqual(report(try example("trouble"), heard: [home]).troubles, [.kovanOld, .noQuestions, .gone(.tailscale)])
@@ -46,7 +55,7 @@ final class ConnectionCheckTests: XCTestCase {
         XCTAssertEqual(try word(401, ["version": 2, "error": "unauthorized"]), .stranger)
         XCTAssertEqual(try word(503, ["version": 2, "error": "busy"]), .failed)
         XCTAssertEqual(try word(200, ["version": 1, "data": ["checks": []]]), .failed)
-        for (word, trouble) in [(ConnectionReport.Word.silent, ConnectionReport.Trouble.silent), (.stranger, .stranger), (.clock, .clock), (.oldHost, .oldHost), (.failed, .failed), (.stuck, .stuck)] {
+        for (word, trouble) in [(ConnectionReport.Word.silent, ConnectionReport.Trouble.silent), (.stranger, .stranger), (.clock, .clock), (.oldHost, .oldHost), (.failed, .failed), (.stuck, .stuck), (.unsigned, .unsigned)] {
             XCTAssertEqual(report(word, heard: []).troubles, [trouble])
         }
     }

@@ -3,13 +3,16 @@ import SwiftUI
 
 struct InboxView: View {
     @EnvironmentObject var model: AppModel
+    /// The ends without which the list was drawn. It changes only while the list is before the person: a row that goes away
+    /// under an open page could take that page with it, and the file that is being read on top of it.
+    @State private var seen = SeenEnds()
 
     var body: some View {
         List {
             Section { LinkBanner() }.listRowBackground(Color.clear).listRowInsets(EdgeInsets())
             Group {
                 if let inbox = model.inbox {
-                    let calls = inbox.items.filter(\.isWaiting), news = inbox.items.filter { !$0.isWaiting }
+                    let calls = inbox.items.filter(\.isWaiting), news = inbox.news(in: model.sessions, seen: seen)
                     if inbox.notice == .incomplete {
                         Label("Some items may be missing. Pull to refresh.", systemImage: "exclamationmark.triangle")
                             .foregroundStyle(Theme.warning)
@@ -28,7 +31,23 @@ struct InboxView: View {
                         }
                     }
                     if !news.isEmpty {
-                        Section { rows(news) } header: { head(Text("News", comment: "Head over the agents that are done, have ended or hold a draft: good to know, and nobody waits"), .leaf) }
+                        let ends = news.compactMap { $0.pane(in: model.sessions) }.filter(SeenEnds.canMark)
+                        Section { rows(news) } header: {
+                            HStack(alignment: .firstTextBaseline) {
+                                head(Text("News", comment: "Head over the agents that are done, have ended or hold a draft: good to know, and nobody waits"), .leaf)
+                                Spacer()
+                                if !ends.isEmpty {
+                                    Button { see(ends) } label: {
+                                        Text("All seen", comment: "Button beside the head News: all agents of this list that are done go away from it")
+                                            .font(.subheadline.weight(.semibold))
+                                            .frame(minHeight: 44)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .foregroundStyle(Theme.accent)
+                                }
+                            }
+                        }
                     }
                     Section {
                         ForEach(inbox.errors.indices, id: \.self) { index in
@@ -51,6 +70,13 @@ struct InboxView: View {
             }
         }
         .refreshable { await model.refresh() }
+        .onAppear { seen = model.seenEnds }
+        .onChange(of: model.computer) { seen = model.seenEnds }
+    }
+
+    private func see(_ panes: [Pane]) {
+        model.hasSeen(panes)
+        withAnimation { seen = model.seenEnds }
     }
 
     /// Good news with a face: nobody stands still because of the person.
@@ -82,6 +108,14 @@ struct InboxView: View {
                 NavigationLink {
                     AgentPage(target: HiveTarget(computer: model.computer, session: item.session, pane: item.id, title: paneName(item)))
                 } label: { row(item) }
+                .swipeActions(edge: .trailing) {
+                    if let pane = item.pane(in: model.sessions), !item.isWaiting, SeenEnds.canMark(pane) {
+                        Button { see([pane]) } label: {
+                            Label(String(localized: "Seen", comment: "On a row of the news: the person has seen that this agent is done, and the row goes away"), systemImage: "checkmark")
+                        }
+                        .tint(Theme.accent)
+                    }
+                }
             } else {
                 row(item)
             }
@@ -89,7 +123,7 @@ struct InboxView: View {
     }
 
     @ViewBuilder private func row(_ item: InboxItem) -> some View {
-        let since = item.ageMS.map(ageText)
+        let since = (item.ageMS ?? model.inbox?.sinceDone(item, in: model.sessions)).map(ageText)
         if item.kind == "pane" {
             let name = paneName(item)
             AgentRow(look: item.look, kind: kind(item, name), name: name, word: item.state,

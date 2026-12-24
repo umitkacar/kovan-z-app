@@ -17,8 +17,8 @@ ROOT = Path(__file__).resolve().parents[2]
 BEES = ROOT / "ios" / "KovanApp" / "Bees.xcassets"
 OUT = ROOT / "android" / "app" / "src" / "main" / "res" / "drawable-nodpi"
 WORKERS = ("scout", "rover", "builder", "veteran")
-PICTURES = [f"{w}-{pose}" for w in WORKERS for pose in ("still", "call-still", "rest")] + [
-    "queen-still", "hive-back", "hive-front", "flower-daisy", "flower-violet", "load"]
+PICTURES = [f"{w}-{pose}" for w in WORKERS for pose in ("still", "call-still", "rest", "0", "1", "2", "3", "blink", "call-0", "call-1", "call-2", "call-3", "call-blink")] + [
+    "queen-still", "queen-asleep", "queen-0", "queen-1", "queen-2", "queen-3", "queen-blink", "gate", "hive-back", "hive-front", "flower-daisy", "flower-violet", "load"]
 
 # The icon is drawn in the units of render-icon.swift, where 1024 is the whole picture. Of the 108 dp of a layer a
 # launcher shows the middle 72 at most, in a shape of its own: the scene is a little smaller, so that a circle keeps

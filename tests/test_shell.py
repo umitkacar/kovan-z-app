@@ -61,10 +61,15 @@ class Shell(test_terminal.Live):
         self.assertIsNone(line.end())
         return line
 
-    def shows(self, line, text, seconds=5):
+    def shows(self, line, text, seconds=20):
+        """A busy computer shows a long line after more than five seconds, whole. Then this says late, and is not red."""
+        began = time.monotonic()
         line.read(lambda its: text in its.picture or its.end(), seconds)
+        took = time.monotonic() - began
         self.assertIsNone(line.end(), line.picture[-300:])
-        self.assertIn(text, line.picture)
+        self.assertIn(text, line.picture, f"not there after {took:.1f} s")
+        if took > 5:
+            print(f"late, after {took:.1f} s: {text!r}", file=sys.stderr, flush=True)
 
     def ends(self, line, seconds=6):
         line.read(lambda its: its.end(), seconds)

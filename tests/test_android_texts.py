@@ -40,6 +40,13 @@ class AndroidTexts(unittest.TestCase):
         self.assertGreater(len(tool.texts("values")), 10)
         self.assertEqual([], list(tool.differs(self.catalog)), "a text of the iPhone has changed: python3 android/tools/texts.py fix")
 
+    def test_a_name_stands_once_in_each_language(self):
+        """Two files with one name build no app, and only the build of Android would say so."""
+        for where in ("values", "values-tr", "values-night"):
+            names = [(e.tag, e.get("name")) for f in sorted((self.res / where).glob("*.xml")) for e in ET.parse(f).getroot()]
+            self.assertTrue(names)
+            self.assertEqual([], sorted({n for n in names if names.count(n) > 1}), where)
+
     def test_it_ends_with_1_when_something_differs(self):
         self.assertEqual(0, self.said()[0])
         self.copied(">Kovan<", ">Eski kovan<")
@@ -72,6 +79,7 @@ class AndroidTexts(unittest.TestCase):
     def test_android_says_some_things_in_its_own_words(self):
         self.assertEqual({"language"}, tool.only_here("class TextsTest"))
         self.assertEqual({"language", "key_lost", "unlock_once"}, tool.only_here('val onlyHere = setOf("language", "key_lost",\n "unlock_once")'))
+        self.assertEqual({"language", "files"}, tool.only_here('onlyHere = setOf("files.one", "files.other")'))
 
     def test_arguments_and_signs(self):
         self.assertEqual("%d working", tool.android("%lld working"))

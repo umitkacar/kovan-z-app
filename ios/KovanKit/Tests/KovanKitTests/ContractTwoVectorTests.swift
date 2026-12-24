@@ -17,6 +17,20 @@ final class ContractTwoVectorTests: XCTestCase {
         return try XCTUnwrap((reply["body"] as? [String: Any])?["data"] as? [String: Any])
     }
 
+    func testWhatWasRefusedHasNotRun() throws {
+        let part = try XCTUnwrap(Self.vector("talk")["refused"] as? [String: Any])
+        let work = try JSONDecoder().decode(TalkWork.self, from: JSONSerialization.data(withJSONObject: XCTUnwrap(part["work"])))
+        XCTAssertEqual(work, TalkWork(refused: 1, steps: [.init(tool: "Bash", title: "Remove the old build", ok: false, refused: true)]), "the computer counts it as failed for an older phone")
+    }
+
+    func testAnOlderComputerSaysOnlyFailed() throws {
+        func work(_ text: String) throws -> TalkWork { try JSONDecoder().decode(TalkWork.self, from: Data(text.utf8)) }
+        let old = try work(#"{"ran":2,"failed":1,"steps":[{"tool":"Bash","title":"swift test","ok":false}]}"#)
+        XCTAssertEqual(old, TalkWork(ran: 2, failed: 1, steps: [.init(tool: "Bash", title: "swift test", ok: false)]))
+        XCTAssertEqual(try work(#"{"ran":3,"failed":3,"refused":1}"#), TalkWork(ran: 3, failed: 2, refused: 1))
+        XCTAssertEqual(try work(#"{"failed":1,"refused":2}"#), TalkWork(refused: 2), "never less than none")
+    }
+
     func testAgentsWithTheirReach() throws {
         let all = try data("agents")
         let groups = try JSONDecoder().decode([SessionGroup].self, from: JSONSerialization.data(withJSONObject: all["sessions"]!))

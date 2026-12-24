@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A new agent, and the end of one: the words of the iPhone app. -->
+<resources>
+    <string name="not_yet">Not yet</string>
+    <string name="needs_newer_kovan_app">The computer needs a newer kovan-app for this.</string>
+    <string name="her_page_opens">Her page opens when she is there.</string>
+    <string name="new_agent">New agent</string>
+    <string name="close">Close</string>
+    <string name="no_folder_here_yet">No agent has worked in a folder here yet. Start the first one at the computer.</string>
+    <string name="in_which_project">In which project?</string>
+    <string name="claude_code_starts_there">Claude Code starts there, with your own settings.</string>
+    <string name="start_all_the_same">Start all the same</string>
+    <string name="start">Start</string>
+    <string name="not_certain_that_she_started">It is not certain that she started. Look at the hive before you try again.</string>
+    <string name="too_many_agents_run">Too many agents that were started from here are running. Close one first.</string>
+    <string name="too_late_nobody_started">Too late to be sure, so nobody was started. Try again.</string>
+    <string name="close_her">Close %s?</string>
+    <string name="closing">Closing…</string>
+    <string name="she_has_moved_on">She has begun something else. Look once more.</string>
+    <string name="too_late_nothing_closed">Too late to be sure, so nothing was closed. Look once more.</string>
+    <string name="closed_talk_stays">Closed. Her talk is still at the computer.</string>
+    <string name="ends_in_the_middle">She is at work. It ends in the middle.</string>
+    <string name="question_goes_with_her">She waits for your answer. Her question goes with her.</string>
+    <string name="she_rests_now">She rests now.</string>
+    <string name="program_ends_with_her">A program that she runs in the background ends with her.</string>
+    <string name="her_talk_stays">Her talk stays. At the computer, claude --resume takes it up again.</string>
+    <string name="look_again">Look again</string>
+    <string name="keep_her">Keep her</string>
+    <string name="close_draft">Somebody has begun to write to her at the computer. Nothing was closed.</string>
+    <string name="close_scrolled">Somebody is looking back in her terminal at the computer. Nothing was closed.</string>
+    <string name="close_unclear">The computer cannot read her at the moment. Nothing was closed. Try again soon.</string>
+    <string name="close_changed">She does not stand there any more. Nothing was closed.</string>
+    <string name="close_uncertain">She was asked to end and still runs. Look at her terminal.</string>
+    <string name="close_no_answer">It is not certain that she was closed. Look at the hive.</string>
+    <string name="close_not_possible">Nothing was closed. The computer does not allow it here.</string>
+    <string name="close_this_agent">Close this agent</string>
+    <string name="more">More</string>
+</resources>

@@ -10,7 +10,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PAIRS = (("README.md", "README.tr.md"), ("docs/start.md", "docs/tr/start.md"),
-         ("docs/troubleshooting.md", "docs/tr/troubleshooting.md"))
+         ("docs/troubleshooting.md", "docs/tr/troubleshooting.md"), ("docs/pairing.md", "docs/tr/pairing.md"),
+         ("docs/run-on-mac.md", "docs/tr/run-on-mac.md"), ("docs/run-on-linux.md", "docs/tr/run-on-linux.md"))
 # Messages of the shell, not ours.
 NOT_OURS = {"command not found: kovan-app"}
 

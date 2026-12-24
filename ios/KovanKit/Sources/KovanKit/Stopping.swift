@@ -13,6 +13,8 @@ public enum StopResult: Equatable, Sendable {
     case late
     /// Nothing was pressed: the clocks of the phone and the computer are too far apart.
     case clock
+    /// Nothing has left the phone: its own key did not sign. It does so again when the phone has been unlocked.
+    case unsigned
     /// Nothing was pressed: it does not go from here now.
     case notPossible
     /// The line broke before the word came. The same id may be sent again: it counts only once.
@@ -68,7 +70,7 @@ public final class Stopping: ObservableObject {
     private func again(_ phase: Phase) { (self.phase, since) = (phase, now()) }
 
     /// There is something to stop, and it is certain that nothing was pressed, or that it did not help.
-    public var isPossible: Bool { turn != nil && [.ready, .failed(.clock), .failed(.late), .goesOn].contains(phase) }
+    public var isPossible: Bool { turn != nil && [.ready, .failed(.clock), .failed(.late), .failed(.unsigned), .goesOn].contains(phase) }
 
     /// False: nothing was done.
     @discardableResult
@@ -80,7 +82,7 @@ public final class Stopping: ObservableObject {
         for attempt in 1...Self.tries {
             result = await source.stop(turn, of: agent, id: id)
             // These are about this try alone. About a try whose answer was lost they say nothing.
-            if attempt > 1, [.clock, .late, .notPossible].contains(result) { result = .noAnswer }
+            if attempt > 1, [.clock, .late, .notPossible, .unsigned].contains(result) { result = .noAnswer }
             guard result == .noAnswer, attempt < Self.tries else { break }
             try? await Task.sleep(for: pause)
         }

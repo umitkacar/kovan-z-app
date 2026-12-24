@@ -1,8 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- To the computer the phone is paired with, and to nobody else. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Whether the phone has changed from the Wi-Fi to the mobile net: then the app looks for the other way to the same computer. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Whether the owner of the phone is there, when the person has given the app a door. The app gets a yes or a no, never a finger or a face. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- To keep the windows of other apps away while a question stands on the screen. It lets the app see nothing. -->
+    <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
+
+    <!-- The speech app of the phone, which reads an answer aloud when the person asks for it. Without this the app would not see one. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/nothing_leaves"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:localeConfig="@xml/languages"
@@ -10,10 +27,18 @@
         android:theme="@style/Hive">
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- The link in the pairing code, when the phone's camera has read it. The app asks before it does anything. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="kovan" android:host="pair" />
             </intent-filter>
         </activity>
     </application>

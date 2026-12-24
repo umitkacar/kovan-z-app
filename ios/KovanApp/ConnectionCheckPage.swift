@@ -66,6 +66,7 @@ struct ConnectionCheckPage: View {
             }
             .waxRows()
         }
+        .labeledContentStyle(RoomyContentStyle())
         .hiveGround()
         .navigationTitle("Connection check")
         .navigationBarTitleDisplayMode(.inline)
@@ -82,9 +83,10 @@ struct ConnectionCheckPage: View {
 private struct CheckRow<Words: View>: View {
     let isGood: Bool
     @ViewBuilder let words: Words
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        (textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))) {
             Image(systemName: isGood ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                 .foregroundStyle(Theme.color(isGood ? .leaf : .coral))
                 .accessibilityLabel(isGood ? Text("In order") : Text("Look at this"))
@@ -103,6 +105,7 @@ private extension ConnectionReport.Trouble {
             Text("The window with `kovan-app serve` is closed.")
             Text("Away from home: Tailscale is off, on the phone or on the computer.")
             Text("The phone is on another network.")
+        case .unsigned: Text("This phone could not sign with its key, so nothing was sent. Unlock the phone and check again. If it stays so, unpair and pair again.")
         case .stuck: Text("The computer is reached, but its answer does not come through. Switch Tailscale or Wi-Fi off and on, or try again.")
         case .cut: Text("Small answers come through, large ones do not. Either the computer is very busy, or the network on this way loses them. Wait a moment, then try another network.")
         case .stranger: Text("The computer does not know this phone at the moment. If it stays so, pair the phone again.")

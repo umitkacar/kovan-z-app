@@ -186,6 +186,7 @@ private struct FitButton: View {
         } label: {
             Image(systemName: live.isFitted ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left")
                 .font(.callout.weight(.bold))
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge) // the circle does not grow
                 .foregroundStyle(live.isFitted ? Ink.paper : Ink.text)
                 .frame(width: 36, height: 36)
                 .background((live.isFitted ? Ink.cursor : Ink.key).opacity(0.92), in: .circle)

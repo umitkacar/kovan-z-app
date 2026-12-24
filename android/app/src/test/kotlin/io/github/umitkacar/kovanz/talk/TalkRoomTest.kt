@@ -1,0 +1,539 @@
+package io.github.umitkacar.kovanz.talk
+
+import io.github.umitkacar.kovanz.contract.AgentId
+import io.github.umitkacar.kovanz.contract.Pane.State
+import io.github.umitkacar.kovanz.contract.Reach
+import io.github.umitkacar.kovanz.contract.Refusal.Why
+import io.github.umitkacar.kovanz.contract.Reply
+import io.github.umitkacar.kovanz.contract.TalkItem
+import io.github.umitkacar.kovanz.contract.TalkItem.Who
+import io.github.umitkacar.kovanz.contract.TalkPage
+import io.github.umitkacar.kovanz.contract.Work
+import io.github.umitkacar.kovanz.talk.TalkRoom.Failure
+import io.github.umitkacar.kovanz.talk.TalkRoom.Fate
+import io.github.umitkacar.kovanz.talk.TalkRoom.Gate
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** The talk with one agent, case by case as TalkRoomTests of the iPhone app at 38a59a30. The files: AttachingTest. */
+@RunWith(RobolectricTestRunner::class)
+class TalkRoomTest {
+    /** One agent on a computer that keeps the rules of the contract: it types an id only once and remembers what became of it. */
+    private class OneAgent : TalkWay {
+        val typed = mutableListOf<String>()
+        var asked = 0
+        private val results = mutableMapOf<UUID, SayResult>()
+        private var items = listOf<TalkItem>()
+        private var record = "r1"
+        val next = mutableListOf<SayResult>()
+        /** Said before the message is looked up, as the computer does it with a signature that it does not take. */
+        val refusals = mutableListOf<SayResult>()
+        var loseAnswers = 0
+        var trouble: TalkRead? = null
+        var pageSize = 100
+        var doing: Work? = null
+        var saysChanged = true
+        /** Holds the next message on its way. */
+        var hold: CompletableDeferred<Unit>? = null
+
+        fun add(text: String, who: Who = Who.AGENT, said: UUID? = null) { items = items + TalkItem("$record-${items.size}", 0, who, text, false, null, said) }
+        fun newRecord(name: String) { record = name; items = emptyList() }
+        private fun page(some: List<TalkItem>, more: Boolean = false) = TalkRead.Page(TalkPage(record, "$record:${items.size}", some, more, doing))
+
+        override suspend fun latest(agent: AgentId): TalkRead { yield(); return trouble ?: page(items.takeLast(pageSize), items.size > pageSize) }
+        override suspend fun newer(agent: AgentId, cursor: String): TalkRead {
+            yield()
+            trouble?.let { return it }
+            val (of, count) = cursor.split(":")
+            if (of != record) return if (saysChanged) TalkRead.Changed else page(items)
+            return page(items.drop(count.toInt()))
+        }
+        override suspend fun older(agent: AgentId, item: String): TalkRead {
+            val before = items.takeWhile { it.id != item }
+            return page(before.takeLast(pageSize), before.size > pageSize)
+        }
+        override suspend fun say(text: String, agent: AgentId, id: UUID, files: List<UUID>): SayResult {
+            asked += 1
+            yield()
+            refusals.removeFirstOrNull()?.let { return it }
+            if (id !in results) {
+                next.removeFirstOrNull()?.let { return it }
+                typed += text
+                results[id] = SayResult.Sent
+            }
+            hold?.await()
+            if (loseAnswers > 0) { loseAnswers -= 1; return SayResult.NoAnswer }
+            return results.getValue(id)
+        }
+    }
+
+    @get:Rule val place = TemporaryFolder()
+    private val folder get() = File(place.root, "talk")
+    private val her = OneAgent()
+    private val agent = AgentId("1.2.3", "70.99")
+    private fun reach(refusal: Why? = null, asks: Boolean = false, agent: AgentId? = this.agent) = Reach(agent, true, refusal, asks, null, emptyList())
+    private fun room(state: State = State.IDLE) = TalkRoom(agent, her, TalkMemory(folder), { 5_000L }).also { it.update(reach(), state) }
+    private fun ids(room: TalkRoom) = room.reading.items.map { it.id }
+
+    // Writing
+
+    @Test fun aMessageGoesToAReadyAgentAndDisappearsWhenItIsInTheTalk() = runBlocking {
+        val room = room()
+        room.look()
+        room.draft = "  Şu işi bitir, İzmir'i de ekle \n"
+        room.send()
+        assertEquals(Fate.Sent, room.fate)
+        assertEquals("", room.draft)
+        her.add("Şu işi bitir, İzmir'i de ekle", Who.ME, room.outgoing!!.id)
+        room.look()
+        assertNull(room.outgoing)
+        assertNull(room.fate)
+        assertEquals(listOf("Şu işi bitir, İzmir'i de ekle"), her.typed)
+    }
+
+    @Test fun whileSheWorksTheMessageWaitsAndThenGoesOnce() = runBlocking {
+        val room = room(State.WORKING)
+        room.draft = "later"
+        room.send()
+        assertEquals(Fate.Waiting(Why.WORKING), room.fate)
+        room.look()
+        assertEquals("nothing is even tried while she works", 0, her.asked)
+        room.update(reach(), State.IDLE)
+        room.look()
+        assertEquals(Fate.Sent, room.fate)
+        room.look()
+        assertEquals(1, her.asked)
+    }
+
+    @Test fun aQuestionClosesTheFieldAndHoldsAWaitingMessage() = runBlocking {
+        val room = room(State.WORKING)
+        room.draft = "please wait, do not publish yet"
+        room.send()
+        for ((reach, state) in listOf(reach(asks = true) to State.IDLE, reach() to State.BLOCKED)) {
+            room.update(reach, state)
+            assertEquals(Gate.Question, room.gate)
+            room.look()
+            assertEquals(Fate.Waiting(Why.QUESTION), room.fate)
+            room.draft = "more"
+            assertFalse(room.canSend)
+        }
+        assertEquals(0, her.asked)
+    }
+
+    @Test fun theComputerCanSayNotNowAndNothingIsLost() = runBlocking {
+        val room = room()
+        her.next += SayResult.NotReady(Why.DRAFT)
+        room.draft = "hello"
+        room.send()
+        assertEquals(Fate.Waiting(Why.DRAFT), room.fate)
+        assertTrue(room.canTakeBack)
+        room.look()
+        assertEquals(Fate.Sent, room.fate)
+        assertEquals(listOf("hello"), her.typed)
+    }
+
+    @Test fun aLostAnswerIsAskedForAgainAndNeverTypedTwice() = runBlocking {
+        val room = room()
+        her.loseAnswers = 3
+        room.draft = "once"
+        room.send()
+        assertEquals(Fate.Unsure, room.fate)
+        assertFalse("it may have arrived", room.canTakeBack)
+        repeat(3) { room.look() }
+        assertEquals(Fate.Sent, room.fate)
+        assertEquals(listOf("once"), her.typed)
+        assertEquals(4, her.asked)
+    }
+
+    /** The computer says these two before it looks the message up: about the first try they say nothing. */
+    @Test fun aDoubtStaysADoubtWhenTheComputerRefusesTheSecondTry() = runBlocking {
+        for (refusal in listOf(SayResult.Clock, SayResult.TakenOff)) {
+            val room = room()
+            her.loseAnswers = 1
+            room.draft = "once"
+            room.send()
+            assertEquals(Fate.Unsure, room.fate)
+            her.refusals += refusal
+            room.look()
+            assertEquals("$refusal", Fate.Unsure, room.fate)
+            assertFalse("it was typed: a second send would type it twice", room.canTakeBack)
+            assertEquals("over a restart as well", Fate.Uncertain, room().fate)
+            room.look()
+            assertEquals(Fate.Sent, room.fate)
+            her.add("once", Who.ME, room.outgoing!!.id)
+            room.look()
+        }
+        assertEquals("once for each of the two rooms", listOf("once", "once"), her.typed)
+    }
+
+    @Test fun aFirstTryOfAPhoneThatIsNotKnownWaits() = runBlocking {
+        val room = room()
+        her.next += SayResult.TakenOff
+        room.draft = "hello"
+        room.send()
+        assertEquals(Fate.Waiting(Why.UNKNOWN), room.fate)
+        assertEquals("nothing was typed, so it is a draft after a restart", "hello", room().draft)
+    }
+
+    @Test fun afterEnoughTriesThePersonLooks() = runBlocking {
+        val room = room()
+        her.loseAnswers = 1000
+        room.draft = "x"
+        room.send()
+        repeat(TalkRoom.PATIENCE + 5) { room.look() }
+        assertEquals(Fate.Uncertain, room.fate)
+        assertEquals(TalkRoom.PATIENCE + 1, her.asked)
+    }
+
+    @Test fun aRefusalKeepsTheText() = runBlocking {
+        val refusals = listOf(SayResult.AgentEnded to Failure.ENDED, SayResult.Changed to Failure.CHANGED, SayResult.BadText to Failure.BAD_TEXT, SayResult.Clock to Failure.CLOCK)
+        for ((result, failure) in refusals) {
+            val room = room()
+            her.next += result
+            room.draft = "my text"
+            room.send()
+            assertEquals(Fate.Failed(failure), room.fate)
+            room.look()
+            assertEquals("no second try by itself", Fate.Failed(failure), room.fate)
+            room.draft = "and more"
+            room.takeBack()
+            assertEquals("my text\nand more", room.draft)
+            assertNull(room.outgoing)
+            room.draft = ""
+            room.save()
+        }
+        assertEquals(emptyList<String>(), her.typed)
+    }
+
+    @Test fun aRoomThatKnowsNothingYetIsClosed() = runBlocking {
+        val room = TalkRoom(agent, her, TalkMemory(folder))
+        room.draft = "too early"
+        assertFalse(room.canSend)
+        room.send()
+        assertEquals(0, her.asked)
+        assertEquals("too early", room.draft)
+    }
+
+    @Test fun aMessageThatCannotBeNotedIsNotSent() = runBlocking {
+        val room = room()
+        room.look()
+        folder.deleteRecursively()
+        folder.writeText("") // a file stands where the folder should be: nothing can be saved
+        room.draft = "typed, and forgotten after a restart"
+        room.send()
+        assertEquals(Fate.Failed(Failure.NOT_KEPT), room.fate)
+        assertTrue(room.isNotSaved)
+        room.look()
+        assertEquals(0, her.asked)
+        assertTrue(folder.delete())
+        room.takeBack()
+        assertEquals("typed, and forgotten after a restart", room.draft)
+        room.send()
+        assertEquals(Fate.Sent, room.fate)
+        assertEquals(1, her.asked)
+        assertFalse(room.isNotSaved)
+    }
+
+    @Test fun whenSheIsGoneNothingIsSent() = runBlocking {
+        val room = room(State.WORKING)
+        room.draft = "too late"
+        room.send()
+        room.update(null, null)
+        assertEquals(Gate.Ended, room.gate)
+        room.look()
+        assertEquals(Fate.Failed(Failure.ENDED), room.fate)
+        room.update(reach(refusal = Why.SPLIT), State.IDLE)
+        assertEquals(Gate.ReadOnly(Why.SPLIT), room.gate)
+        room.update(reach(agent = null), State.IDLE)
+        assertEquals(Gate.ReadOnly(Why.NO_PROCESS), room.gate)
+        assertEquals(0, her.asked)
+    }
+
+    // What only Android has: a call that did not leave the phone is known as such, and a page can go in the middle of one.
+
+    @Test fun aCallThatNeverLeftThePhoneWaitsLikeANewOne() = runBlocking {
+        val room = room()
+        her.next += SayResult.NotSent
+        room.draft = "in the lift"
+        room.send()
+        assertEquals(Fate.Waiting(Why.UNKNOWN), room.fate)
+        assertTrue("nothing has gone out", room.canTakeBack)
+        val afterARestart = room()
+        assertEquals("it comes back as a draft and not as a doubt", "in the lift", afterARestart.draft)
+        assertNull(afterARestart.outgoing)
+        room.look()
+        assertEquals(Fate.Sent, room.fate)
+        assertEquals(listOf("in the lift"), her.typed)
+    }
+
+    @Test fun aLostAnswerStaysADoubtWhileThePhoneHasNoNetwork() = runBlocking {
+        val room = room()
+        her.loseAnswers = 1
+        room.draft = "once"
+        room.send()
+        assertEquals(Fate.Unsure, room.fate)
+        val way = object : TalkWay by her { override suspend fun say(text: String, agent: AgentId, id: UUID, files: List<UUID>): SayResult = SayResult.NotSent }
+        val offline = TalkRoom(agent, way, TalkMemory(folder))
+        assertEquals("over a restart as well", Fate.Uncertain, offline.fate)
+        her.hold = null
+        room.look()
+        assertEquals(Fate.Sent, room.fate)
+        assertEquals(listOf("once"), her.typed)
+    }
+
+    @Test fun noNetworkDoesNotUseUpThePatience() = runBlocking {
+        val answers = ArrayDeque(listOf<SayResult>(SayResult.NoAnswer) + List(50) { SayResult.NotSent } + SayResult.Sent)
+        val way = object : TalkWay by her { override suspend fun say(text: String, agent: AgentId, id: UUID, files: List<UUID>) = answers.removeFirst() }
+        val room = TalkRoom(agent, way, TalkMemory(folder)).also { it.update(reach(), State.IDLE) }
+        room.draft = "a long tunnel"
+        room.send()
+        repeat(50) { room.look(); assertEquals(Fate.Unsure, room.fate) }
+        room.look()
+        assertEquals(Fate.Sent, room.fate)
+    }
+
+    @Test fun aPageThatGoesInTheMiddleOfASendLeavesADoubtAndNoLie() = runBlocking {
+        val room = room()
+        room.look()
+        her.hold = CompletableDeferred()
+        room.draft = "on its way"
+        val page = launch { room.send() }
+        while (her.asked == 0) yield()
+        yield()
+        assertEquals(Fate.Sending, room.fate)
+        page.cancelAndJoin()
+        assertEquals(Fate.Unsure, room.fate)
+        her.hold = null
+        room.look() // the page is back
+        assertEquals(Fate.Sent, room.fate)
+        assertEquals("typed once", listOf("on its way"), her.typed)
+    }
+
+    // After a restart
+
+    @Test fun theDraftIsThereAfterARestart() {
+        val first = room()
+        first.draft = "half a sen"
+        first.save()
+        assertEquals("half a sen", room().draft)
+    }
+
+    @Test fun aMessageThatNeverLeftComesBackAsADraft() = runBlocking {
+        val first = room(State.WORKING)
+        first.draft = "yesterday"
+        first.send()
+        val second = room()
+        assertEquals("yesterday", second.draft)
+        assertNull(second.outgoing)
+        second.look()
+        assertEquals("it does not go by itself on another day", 0, her.asked)
+    }
+
+    @Test fun aMessageWithAnOpenFateIsNotSentAgainAfterARestart() = runBlocking {
+        val first = room()
+        her.loseAnswers = 1
+        first.draft = "once"
+        first.send()
+        assertEquals(Fate.Unsure, first.fate)
+        val second = room()
+        assertEquals(Fate.Uncertain, second.fate)
+        second.look()
+        assertEquals(1, her.asked)
+        her.add("once", Who.ME, second.outgoing!!.id)
+        second.look()
+        assertNull("the talk shows that it arrived", second.outgoing)
+        assertNull(room().outgoing)
+    }
+
+    @Test fun anotherRunHasItsOwnDraft() {
+        val first = room()
+        first.draft = "for her"
+        first.save()
+        assertEquals("", TalkRoom(AgentId("1.2.3", "71.5"), her, TalkMemory(folder)).draft)
+    }
+
+    @Test fun aNoteThatCannotBeReadLosesNothing() = runBlocking {
+        val first = room()
+        first.draft = "first"
+        first.save()
+        val file = folder.listFiles()!!.single()
+        file.setReadable(false)
+        assumeFalse("this user may read everything", file.canRead())
+        val second = room()
+        second.draft = "second"
+        second.look()
+        file.setReadable(true)
+        second.look()
+        assertEquals("first\nsecond", second.draft)
+        assertEquals("first\nsecond", room().draft)
+    }
+
+    /** Loaded when the note could not be read, and saved before the next look: the open message must survive. */
+    @Test fun aSaveRightAfterItCanBeReadKeepsTheOldNote() = runBlocking {
+        val first = room()
+        her.loseAnswers = 1
+        first.draft = "on its way"
+        first.send()
+        val file = folder.listFiles()!!.single()
+        file.setReadable(false)
+        assumeFalse("this user may read everything", file.canRead())
+        val second = room()
+        second.draft = "second"
+        assertFalse("an older message may stand in the note", second.canSend)
+        file.setReadable(true)
+        second.save()
+        val third = room()
+        assertNotNull(third.outgoing)
+        assertEquals(first.outgoing?.id, third.outgoing?.id)
+        assertEquals(Fate.Uncertain, third.fate)
+        assertEquals("second", third.draft)
+    }
+
+    // Reading
+
+    @Test fun whatGoesOnIsShownOnlyWhenItIsCertain() = runBlocking {
+        val work = Work(0, 0, 1, 0, 0, listOf(Work.Step("Bash", "swift build", null)))
+        her.add("one")
+        her.doing = work
+        val room = room(State.WORKING)
+        assertNull("nothing was read yet", room.activity)
+        room.look()
+        assertEquals(TalkReading.Activity.Doing(work), room.activity)
+        her.doing = null
+        room.look()
+        assertEquals(TalkReading.Activity.Thinking, room.activity)
+        her.doing = work
+        room.look()
+        room.update(reach(), State.IDLE) // stopped in the middle: the record still ends with it
+        assertNull(room.activity)
+        room.update(reach(asks = true), State.WORKING)
+        assertNull("she waits for an answer", room.activity)
+        room.update(null, null)
+        assertNull(room.activity)
+        room.update(reach(), State.WORKING)
+        her.trouble = TalkRead.Lost
+        room.look()
+        assertNull("an old reading is not now", room.activity)
+    }
+
+    @Test fun itOpensAtTheFirstThingIHaveNotRead() = runBlocking {
+        her.add("one")
+        val first = room()
+        first.look()
+        assertNull("a first visit has no mark", first.reading.firstUnread)
+        first.seen("r1-0")
+        first.save()
+        her.add("mine", Who.ME)
+        her.add("two")
+        her.add("three")
+        val second = room()
+        second.look()
+        assertEquals("my own words are not news to me", "r1-2", second.reading.firstUnread)
+        second.seen("r1-3")
+        second.seen("r1-1")
+        second.save()
+        her.add("four")
+        second.look()
+        assertEquals("the mark keeps its place while the talk is open", "r1-2", second.reading.firstUnread)
+        val third = room()
+        third.look()
+        assertEquals("scrolling back does not make read things new", "r1-4", third.reading.firstUnread)
+    }
+
+    @Test fun twoTalksAreNeverJoined() = runBlocking {
+        her.add("old")
+        val room = room()
+        room.look()
+        room.seen("r1-0")
+        her.newRecord("r2")
+        her.add("new")
+        room.look()
+        assertEquals(listOf("r2-0"), ids(room))
+        assertNull(room.reading.firstUnread)
+        her.saysChanged = false // a page of another record, without the word
+        her.newRecord("r3")
+        her.add("newest")
+        room.look()
+        assertEquals(listOf("r3-0"), ids(room))
+    }
+
+    @Test fun olderItemsComeBeforeWithoutRepeats() = runBlocking {
+        her.pageSize = 2
+        for (text in listOf("1", "2", "3", "4", "5")) her.add(text)
+        val room = room()
+        room.look()
+        assertEquals(listOf("r1-3", "r1-4"), ids(room))
+        assertTrue(room.reading.hasMore)
+        room.readOlder()
+        room.readOlder()
+        assertEquals(listOf("r1-0", "r1-1", "r1-2", "r1-3", "r1-4"), ids(room))
+        assertFalse(room.reading.hasMore)
+    }
+
+    @Test fun aBrokenLineKeepsWhatWasReadWithItsTime() = runBlocking {
+        her.add("one")
+        val room = room()
+        room.look()
+        her.trouble = TalkRead.Lost
+        room.look()
+        assertEquals(TalkReading.Phase.LOST, room.reading.phase)
+        assertEquals(1, room.reading.items.size)
+        assertEquals(5_000L, room.reading.readAtMs)
+        her.trouble = null
+        room.look()
+        assertEquals(TalkReading.Phase.READY, room.reading.phase)
+        her.trouble = TalkRead.NoTalk
+        room.look()
+        assertEquals(TalkReading.Phase.NO_TALK, room.reading.phase)
+    }
+
+    @Test fun twoLooksNeverRunAtOnceAndASendWaitsForThem() = runBlocking {
+        val room = room()
+        room.draft = "one"
+        val all = listOf(launch { room.look() }, launch { room.look() }, launch { room.send() })
+        all.forEach { it.join() }
+        room.look()
+        assertEquals(listOf("one"), her.typed)
+        assertEquals(Fate.Sent, room.fate)
+    }
+
+    // The words of the contract
+
+    @Test fun everyAnswerToAMessageHasItsMeaning() {
+        fun result(name: String, change: (JSONObject) -> Unit = {}): SayResult {
+            val reply = JSONObject(File(System.getProperty("kovanz.contract")!!, "$name.json").readText()).getJSONObject("reply")
+            return SayResult.of(Reply.read(reply.getInt("status"), reply.getJSONObject("body").also(change).toString().toByteArray()))
+        }
+        assertEquals(SayResult.Sent, result("say"))
+        assertEquals("the computer stopped between the id and the key", SayResult.Uncertain, result("say") { it.put("result", "unknown") })
+        assertEquals(SayResult.AgentEnded, result("agent-ended"))
+        assertEquals(SayResult.Changed, result("changed"))
+        assertEquals(SayResult.NotReady(Why.WORKING), result("not-ready") { it.put("why", "working") })
+        assertEquals("a reason of tomorrow", SayResult.NotReady(Why.UNKNOWN), result("not-ready") { it.put("why", "sleeping") })
+        assertEquals(SayResult.NotReady(Why.UNKNOWN), result("refused"))
+        assertEquals(SayResult.BadText, result("bad-text"))
+        assertEquals(SayResult.Clock, result("clock"))
+        assertEquals(SayResult.NoFile, result("no-file"))
+        assertEquals(SayResult.TakenOff, result("unauthorized"))
+        assertEquals(SayResult.NoAnswer, result("busy"))
+        assertEquals(SayResult.NoAnswer, result("kovan-failed"))
+        assertEquals("an answer that nobody can read", SayResult.NoAnswer, result("say") { it.remove("result") })
+    }
+}

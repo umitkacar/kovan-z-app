@@ -140,7 +140,8 @@ struct TalkScreen: View {
         } message: { Text("You can add one in the settings of the phone.") }
         .modifier(EarTrouble(trouble: $ear.trouble))
         .sheet(isPresented: $showsCommands) { CommandsPage(commands: commands, choose: write) }
-        .task(id: room.gate == .open) { if room.gate == .open, commands.isEmpty { await readCommands() } }
+        // An agent who has just begun knows her commands only behind her first turn, so an empty list is asked for again with each word.
+        .task(id: room.gate == .open ? room.entries.count : nil) { if room.gate == .open, commands.isEmpty { await readCommands() } }
         .onDisappear {
             room.save()
             voice.stop()
@@ -221,17 +222,7 @@ struct TalkScreen: View {
         }
         .overlay(alignment: .bottom) {
             if !following, placed {
-                Button { move(proxy) } label: {
-                    Label("Latest", systemImage: "arrow.down")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.background)
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 44)
-                        .background(Theme.textPrimary, in: Capsule())
-                        .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
-                }
-                .buttonStyle(.plain)
-                .padding(.bottom, 12)
+                LatestButton { move(proxy) }
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }

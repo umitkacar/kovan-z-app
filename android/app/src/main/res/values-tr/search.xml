@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The page of the search, out of the iPhone app's catalog (android/tools/texts.py page SearchPage). -->
+<resources>
+    <string name="search">Ara</string>
+    <string name="you">Siz</string>
+    <string name="clear_the_search">Aramayı temizle</string>
+    <string name="talk">Sohbet</string>
+    <string name="terminal">Terminal</string>
+    <string name="all_places">Bütün yerler</string>
+    <plurals name="lines_found">
+        <item quantity="one">%d satır bulundu</item>
+        <item quantity="other">%d satır bulundu</item>
+    </plurals>
+    <string name="reading_earlier_messages">Önceki mesajlar okunuyor…</string>
+    <string name="this_program_keeps_its_older_lines">Bu program eski satırlarını terminalde bırakmıyor. Sohbette arayın.</string>
+    <string name="only_the_newest_part_is_searched">Yalnızca en yeni bölüm aranıyor. Gerisi bilgisayarda.</string>
+    <string name="some_long_messages_are_searched_only">Bazı uzun mesajların yalnızca başı aranıyor.</string>
+    <string name="reading_the_talk_and_the_terminal">Sohbet ve terminal okunuyor</string>
+    <string name="there_is_no_record_of_this">Bu sohbetin kaydı yok.</string>
+    <string name="this_agent_has_ended">Bu ajan kapandı.</string>
+    <string name="try_again">Yeniden dene</string>
+    <string name="shows_this_place_in_the_whole">Bu yeri bütün metnin içinde gösterir</string>
+</resources>

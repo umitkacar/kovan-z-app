@@ -151,7 +151,11 @@ class Given(test_tasks.Given):
         task = self.order([id], agent=self.worker(status="busy"))[1]["task"]["id"]
         self.assertEqual(self.forget(id), WAITS)
         self.assertEqual(self.ends("drop", task)[1]["result"], "dropped")
-        self.assertEqual((self.forget(id)[1]["result"], self.here()), ("forgotten", []))
+        # A look whether the agent rests holds the files for its moment, and it may be on its way when the task is dropped.
+        end = time.monotonic() + 10
+        while (answer := self.forget(id)) == WAITS and time.monotonic() < end:
+            time.sleep(0.1)
+        self.assertEqual((answer, self.here()), ((200, {"version": 2, "result": "forgotten"}), []))
 
 
 class WithClaudeCode(test_say.ClaudeCode):

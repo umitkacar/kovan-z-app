@@ -13,12 +13,23 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import io.github.umitkacar.kovanz.hive.PaneLook
 
 /** The colours of the iPhone app (ios/KovanApp/Theme.swift). Words keep at least 4.5:1 on cellFill and background. */
 class Palette(
     val accent: Color, val background: Color, val cellFill: Color, val cellLight: Color, val cellStroke: Color,
     val textPrimary: Color, val textSecondary: Color, val honey: Color, val coral: Color, val leaf: Color, val wax: Color,
+    private val dim: Color, private val gray: Color, val danger: Color,
 ) {
+    fun of(tone: PaneLook.Tone) = when (tone) {
+        PaneLook.Tone.HONEY -> honey
+        PaneLook.Tone.CORAL -> coral
+        PaneLook.Tone.LEAF -> leaf
+        PaneLook.Tone.WAX -> wax
+        PaneLook.Tone.DIM -> dim
+        PaneLook.Tone.GRAY -> gray
+    }
+
     fun of(state: AgentState) = when (state) {
         AgentState.WORKING -> honey
         AgentState.NEEDS_YOU -> coral
@@ -31,18 +42,21 @@ private val day = Palette(
     accent = Color(0xFFC77D00), background = Color(0xFFFBF6EC), cellFill = Color(0xFFF3E3C4), cellLight = Color(0xFFFFF6E0),
     cellStroke = Color(0xFFC5A36B), textPrimary = Color(0xFF2C2113), textSecondary = Color(0xFF6B573C),
     honey = Color(0xFF8A5200), coral = Color(0xFFB03A1E), leaf = Color(0xFF2F6B33), wax = Color(0xFF6B573C),
+    dim = Color(0xFF5E5B55), gray = Color(0xFF5A5853), danger = Color(0xFF9C1F4A),
 )
 private val night = Palette(
     accent = Color(0xFFF5A623), background = Color(0xFF15110A), cellFill = Color(0xFF2B2112), cellLight = Color(0xFF4A3818),
     cellStroke = Color(0xFF765827), textPrimary = Color(0xFFFFF2DA), textSecondary = Color(0xFFCBB997),
     honey = Color(0xFFFFC247), coral = Color(0xFFFF7A59), leaf = Color(0xFF6FBF73), wax = Color(0xFFCBB997),
+    dim = Color(0xFF8F8B84), gray = Color(0xFF98958F), danger = Color(0xFFF48FB1),
 )
 
 val LocalPalette = staticCompositionLocalOf { day }
 
+/** [isNight]: the phone's own choice, unless the person chose otherwise in Settings. */
 @Composable
-fun HiveTheme(content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalPalette provides if (isSystemInDarkTheme()) night else day, content = content)
+fun HiveTheme(isNight: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalPalette provides if (isNight) night else day, content = content)
 }
 
 /** Pointy-top hexagon with rounded corners. */

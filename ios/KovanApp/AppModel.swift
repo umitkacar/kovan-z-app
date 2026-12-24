@@ -32,6 +32,8 @@ final class AppModel: ObservableObject {
     /// When the reading behind `sessions` left the phone. Only one that was asked for after a word can contradict it.
     @Published private(set) var readingAsked = Date.distantPast
     @Published private(set) var inbox: InboxReport?
+    /// The ends that the person has seen on this computer. They are no news any more.
+    @Published private(set) var seenEnds = SeenEnds()
     @Published private(set) var link: Link = .starting {
         didSet { if case .unreachable = link { story.lostTheMac() } }
     }
@@ -106,6 +108,7 @@ final class AppModel: ObservableObject {
         answering.show(nil, of: nil)
         client = pairing.flatMap { $0.canType ? nil : KovanClient(pairing: $0) }
         source = pairing.flatMap(Self.source(of:))
+        seenEnds = pairing.map { SeenEnds.load(of: $0.computer) } ?? SeenEnds()
         alerts = pairing.flatMap { pairing in source.flatMap { alertSwitch(of: pairing, by: $0) } }
         if let pairing { switches[pairing.computer] = alerts }
         if pairing != nil, source == nil {
@@ -156,6 +159,12 @@ final class AppModel: ObservableObject {
             }
         }
         return nil
+    }
+
+    /// The person has seen that they are done: by the page of one, or by a word in the list. The sample hive forgets it.
+    func hasSeen(_ panes: [Pane]) {
+        guard !DoorWindow.shared.isClosed, seenEnds.mark(panes, among: sessions), let pairing, !isSample else { return }
+        seenEnds.save(for: pairing.computer)
     }
 
     /// Whose hive this is. Every page names it, so that none of one computer is filled by another.

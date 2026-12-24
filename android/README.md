@@ -1,6 +1,6 @@
 # Hive-Z for Android (Kovan-Z in Turkish)
 
-The Android app, in Kotlin and Compose. Today it shows the sample hive: seven agents, the question one of them asks, and the comb. It does not connect to a computer yet.
+The Android app, in Kotlin and Compose. It is being built, and there is no package of it yet. Without a computer it shows the sample hive. Paired with one, it shows the agents of that computer; the person answers their questions, writes to them, uses their terminals and gives tasks.
 
 ## Build and test
 
@@ -23,7 +23,7 @@ Run it with the phone open and with the phone locked by a PIN: some tests need t
 
 ## The contract with the computer
 
-`contract/` in the sources has the calls, answers and words of [contract version 2](../docs/contract-v2.md). `ContractTwoTest` reads every file of [tests/contract/v2](../tests/contract/v2) and fails when a new one comes. `PhoneKeys` keeps one key for each computer in the phone's key store. No key signs on a locked phone, on any Android; `NoSignature` says what stood in the way. Nothing of this is on a screen yet.
+`contract/` in the sources has the calls, answers and words of [contract version 2](../docs/contract-v2.md). `ContractTwoTest` reads every file of [tests/contract/v2](../tests/contract/v2) and fails when a new one comes. `PhoneKeys` keeps one key for each computer in the phone's key store. No key signs on a locked phone, on any Android; `NoSignature` says what stood in the way.
 
 ## Texts
 
@@ -41,4 +41,4 @@ Run it with the phone open and with the phone locked by a PIN: some tests need t
 
 ## What it does not do yet
 
-No pairing, no list of real agents, no answers, no talk and no terminal. The bees stand still, and a tap on a cell does nothing.
+No camera for the QR code: the link is opened or pasted. No alerts, no changes of files, and no speaking.

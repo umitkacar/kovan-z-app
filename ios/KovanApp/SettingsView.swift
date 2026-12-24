@@ -68,6 +68,7 @@ struct SettingsView: View {
             Section {
                 NavigationLink { HelpView().heardOpening() } label: { Text("Help") }
                 Link("Privacy policy", destination: Self.privacyPolicy)
+                NavigationLink { LicencesPage().heardOpening() } label: { Text("Open source licences") }
             }
             .waxRows()
         }

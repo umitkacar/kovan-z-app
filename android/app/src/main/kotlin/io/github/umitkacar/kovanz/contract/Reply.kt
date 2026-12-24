@@ -16,6 +16,7 @@ data class Refusal(val kind: Kind, val why: Why? = null, val by: By? = null, val
 
     /**
      * Why she takes no message, why nobody can type to her from here, or ([OVER]) that the turn to stop has ended by itself.
+     * [LATE]: the call was too long on its way, and nothing was done.
      * For a file: none of the kinds that a computer takes, a photo that says its [PLACE], or not the bytes that were signed.
      */
     enum class Why { QUESTION, WORKING, DRAFT, SCROLLED, SPLIT, MANAGED, NO_PROCESS, OLD_CORE, TOO_MANY, OVER, LATE, KIND, PLACE, BROKEN, UNKNOWN }
@@ -38,12 +39,15 @@ class Reply private constructor(val status: Int, val body: JSONObject, val refus
     /** True: that turn is over. False: the key went out and nobody saw the end. */
     val isStopped: Boolean get() = good().needText("result") == "stopped"
 
+    /** True: she has ended. False: she was asked to end and still runs. */
+    val isClosed: Boolean get() = good().needText("result") == "closed"
+
     /** A task is gone from the computer's list, taken back or deleted; or a file is. */
     val isRemoved: Boolean get() = good().needText("result") in setOf("dropped", "forgotten")
 
     val claim: Claim get() = good(202).let { body ->
         if (body.needText("status") != "waiting") throw NotTheContract("status")
-        Claim(body.needText("claim"), body.needText("confirm_code").also { if (!CODE.matches(it)) throw NotTheContract("confirm_code") })
+        Claim(body.needText("claim").also { if (!SECRET.matches(it)) throw NotTheContract("claim") }, body.needText("confirm_code").also { if (!CODE.matches(it)) throw NotTheContract("confirm_code") })
     }
 
     /** Null: the person at the computer has not answered yet. */
@@ -57,6 +61,7 @@ class Reply private constructor(val status: Int, val body: JSONObject, val refus
 
     companion object {
         private val CODE = Regex("[0-9]{6}")
+        private val SECRET = Regex("[A-Za-z0-9_-]{43}")
         /** What the computer calls this phone. It goes into a header of every call. */
         internal val DEVICE = Regex("[0-9a-f]{16}")
 

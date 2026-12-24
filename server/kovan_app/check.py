@@ -23,7 +23,7 @@ from .ask import written_out
 from .kovan import VIEW_FLAGS, KovanError
 from .store import default_state_dir
 
-VERSION_MAX = 80
+VERSION_MAX = 120   # one with its commit and its day has 82
 PROFILES = Path("/Library/Managed Preferences")   # what an administrator sends to a Mac
 PROFILE = "com.anthropic.claudecode.plist"
 # Read from a file, but not what a file with settings says.

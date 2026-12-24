@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The connection check: the words of the iPhone app. What stands between two ` is typed at the computer. -->
+<resources>
+    <string name="connection_check">Connection check</string>
+    <string name="does_something_not_work">Something does not work? It looks at each way and at the computer.</string>
+    <string name="everything_is_there">Everything that the phone needs is there.</string>
+    <string name="way_in_use">in use</string>
+    <string name="way_answers">answers</string>
+    <string name="no_answer_from_here">no answer from here</string>
+    <string name="ways_to_the_computer">Ways to the computer</string>
+    <string name="at_home_the_wifi_answers">At home the Wi-Fi answers, outside only Tailscale.</string>
+    <string name="kovan_answers">KOVAN answers.</string>
+    <string name="claude_is_found">Claude Code is found. Whether it is signed in, the computer cannot tell.</string>
+    <string name="questions_come">Allow and Deny come to the phone. Sessions that began before the setting do not use it.</string>
+    <string name="version">Version</string>
+    <string name="check_again">Check again</string>
+    <string name="in_order">In order</string>
+    <string name="look_at_this">Look at this</string>
+    <string name="check_silent">The computer does not answer. One of these is the reason:</string>
+    <string name="check_sleeps">It sleeps or is switched off.</string>
+    <string name="check_no_serve">The window with `kovan-app serve` is closed.</string>
+    <string name="check_no_tailscale">Away from home: Tailscale is off, on the phone or on the computer.</string>
+    <string name="check_other_network">The phone is on another network.</string>
+    <string name="check_stuck">The computer is reached, but its answer does not come through. Switch Tailscale or Wi-Fi off and on, or try again.</string>
+    <string name="check_cut">Small answers come through, large ones do not. Either the computer is very busy, or the network on this way loses them. Wait a moment, then try another network.</string>
+    <string name="check_stranger">The computer does not know this phone at the moment. If it stays so, pair the phone again.</string>
+    <string name="check_clock">The clocks of the phone and the computer are too far apart. Let both set the time by themselves.</string>
+    <string name="check_failed">The computer answers, but not to this question. Try again in a moment.</string>
+    <string name="check_kovan_off">KOVAN does not answer. Type on the computer: `kovan doctor`</string>
+    <string name="check_kovan_old">KOVAN is too old for a terminal on the phone. Install the new one.</string>
+    <string name="check_no_claude">Claude Code is not found, so nothing can be started from here.</string>
+    <string name="check_no_questions">Allow and Deny do not come to the phone. Type on the computer: `kovan-app hook --print claude`</string>
+    <string name="check_tailscale_not_here">Tailscale is open at the computer but does not answer this phone. Outside you need it: is it on in the phone, with the same account?</string>
+    <string name="check_tailscale_gone">Tailscale is off at the computer. Outside, the phone does not find it then.</string>
+    <string name="check_wifi_gone">The computer has lost its address in the Wi-Fi. Is it on the network?</string>
+    <string name="check_kovan_unknown">How KOVAN is, the computer cannot tell.</string>
+    <string name="check_claude_unknown">Whether Claude Code is there, the computer cannot tell.</string>
+    <string name="check_questions_unknown">Whether Allow and Deny come to the phone, the computer cannot tell. It could not read all settings of Claude Code.</string>
+    <string name="check_ways_unknown">How its ways are, the computer cannot tell.</string>
+</resources>

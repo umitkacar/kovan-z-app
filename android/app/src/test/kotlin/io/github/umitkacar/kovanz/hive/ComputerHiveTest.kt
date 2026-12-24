@@ -1,0 +1,1227 @@
+package io.github.umitkacar.kovanz.hive
+
+import android.Manifest
+import android.content.ClipboardManager
+import android.os.Build
+import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.inputmethod.InputMethodManager
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performFirstLinkClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
+import io.github.umitkacar.kovanz.HiveTheme
+import io.github.umitkacar.kovanz.agents.Beginning
+import io.github.umitkacar.kovanz.agents.NewAgentPage
+import io.github.umitkacar.kovanz.allCanBeHit
+import io.github.umitkacar.kovanz.contract.AgentId
+import io.github.umitkacar.kovanz.contract.Call
+import io.github.umitkacar.kovanz.contract.Inbox
+import io.github.umitkacar.kovanz.contract.Pane
+import io.github.umitkacar.kovanz.contract.PhoneWord
+import io.github.umitkacar.kovanz.contract.Project
+import io.github.umitkacar.kovanz.contract.Question
+import io.github.umitkacar.kovanz.contract.Reach
+import io.github.umitkacar.kovanz.contract.Refusal
+import io.github.umitkacar.kovanz.contract.Reply
+import io.github.umitkacar.kovanz.contract.Session
+import io.github.umitkacar.kovanz.contract.TerminalWord
+import io.github.umitkacar.kovanz.isWhole
+import io.github.umitkacar.kovanz.link.ComputerWays
+import io.github.umitkacar.kovanz.link.LineEvent
+import io.github.umitkacar.kovanz.link.LocalComputerName
+import io.github.umitkacar.kovanz.link.TerminalLink
+import io.github.umitkacar.kovanz.talk.HerRoom
+import io.github.umitkacar.kovanz.talk.Mouth
+import io.github.umitkacar.kovanz.talk.SpeechVoice
+import io.github.umitkacar.kovanz.talk.TalkMemory
+import io.github.umitkacar.kovanz.talk.TalkRoom
+import io.github.umitkacar.kovanz.tasks.TaskRoom
+import io.github.umitkacar.kovanz.tasks.TasksPage
+import io.github.umitkacar.kovanz.terminal.LiveTerminal
+import io.github.umitkacar.kovanz.terminal.TerminalHabits
+import io.github.umitkacar.kovanz.terminal.Terminals
+import io.github.umitkacar.kovanz.touch
+import java.io.File
+import java.io.IOException
+import java.time.Duration
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.channels.Channel
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The pages of a paired computer with the answers that stand in the contract, and what each page sends. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "en-rUS-w400dp-h1200dp")
+class ComputerHiveTest {
+    @get:Rule(order = 0) val place = TemporaryFolder()
+    @get:Rule(order = 1) val phone = createAndroidComposeRule<ComponentActivity>()
+    private fun reply(name: String, status: Int? = null): Reply {
+        val reply = JSONObject(File(System.getProperty("kovanz.contract")!!).resolve("$name.json").readText()).getJSONObject("reply")
+        return Reply.read(status ?: reply.getInt("status"), reply.getJSONObject("body").toString().toByteArray())
+    }
+    private val live = HiveReading().read(Session.all(reply("agents")), 1797801049282)
+    private var reading by mutableStateOf(live)
+    private val asked = mutableListOf<Call>()
+    private val written get() = asked.filter { it.method == "POST" }
+    private var answer: (Call) -> Reply = { reply(if (it.path == "/v2/file") "file-limits" else it.path.removePrefix("/v2/")) }
+    /** Until it is done, nothing that was sent is answered. */
+    private var held: CompletableDeferred<Unit>? = null
+    private val rooms = mutableMapOf<AgentId, HerRoom>()
+    private fun room(agent: AgentId) = rooms.getOrPut(agent) {
+        val ways = ComputerWays { call -> asked += call; if (call.method == "POST") held?.await(); answer(call) }
+        HerRoom(TalkRoom(agent, ways, TalkMemory(File(place.root, "talk")), fileWay = ways, pauseMs = 1), ways, MainScope())
+    }
+    private val taskRoom = TaskRoom(ComputerWays { call -> asked += call; answer(call) }, pauseMs = 1)
+    private val first = live.sessions.single().panes.single { it.id == "%0" }.reach!!.agent!!
+
+    /** The line of a terminal in memory: what the computer sends, and what arrives there. */
+    private class Line(val agent: AgentId, val asShell: Boolean) : TerminalLink {
+        override val events = Channel<LineEvent>(Channel.UNLIMITED)
+        val typed = mutableListOf<String>()
+        var isClosed = false
+        override suspend fun type(bytes: ByteArray, pressedAt: Long): Boolean { typed += String(bytes); return !isClosed }
+        override suspend fun say(word: String): Boolean { if (word == PhoneWord.seen(true)) events.trySend(LineEvent.Word(TerminalWord.Present(sent))); return !isClosed }
+        override fun close() { isClosed = true; events.close() }
+        private var sent = 0L
+        fun opens(isShell: Boolean = false, text: String = "hello") {
+            // As KOVAN paints: a row is wiped before anything is written into it.
+            val picture = "\u001b[0m\u001b[2J\u001b[1;1H\u001b[0m\u001b[2K$text\u001b[1;1H\u001b[?25h".toByteArray()
+            events.trySend(LineEvent.Word(TerminalWord.Open(80, 24, fits = false, isShell = isShell)))
+            sent = picture.size.toLong()
+            events.trySend(LineEvent.Bytes(picture))
+        }
+    }
+    private val lines = mutableListOf<Line>()
+    private object Habits : TerminalHabits { override var letters = 12f; override var knowsTheFit = false }
+    private val terminals = Terminals(Habits) { agent, scope, isShell -> LiveTerminal(scope, SystemClock::elapsedRealtime, isShell) { asShell -> Line(agent, asShell).also { lines += it } } }
+    private fun isLive() = phone.onAllNodesWithContentDescription("Enter").fetchSemanticsNodes().singleOrNull()?.config?.contains(SemanticsProperties.Disabled) == false
+
+    private var story by mutableStateOf(HiveStory().read(live.sessions, 1_000))
+    private var call by mutableStateOf(HiveCall.next(null, live.sessions))
+    private var turns = 0
+    private val scope = MainScope()
+    private var pulls = 0
+    /** Whether the hive was told to be quiet, and all that the voice was told. */
+    private val reads = mutableListOf<Boolean>()
+    private val told = mutableListOf<String>()
+    private val mouth = object : Mouth {
+        override fun voices(told: (List<SpeechVoice>) -> Unit) = told(listOf(SpeechVoice("tr", "tr", false, true, 300), SpeechVoice("en", "en", false, true, 300)))
+        override fun say(pieces: List<String>, voice: SpeechVoice, ended: () -> Unit) = true.also { told += pieces }
+        override fun beSilent() { told += "silent" }
+        override fun close() { told += "closed" }
+    }
+
+    /** Only where the phone knows several computers. */
+    private var ownName: String? = null
+    private fun show(first: HiveReading = live, terminals: Terminals? = null, look: Look = Look.LIST, refresh: (suspend () -> Unit)? = null) {
+        reading = first
+        LookStore(phone.activity).look = look
+        phone.setContent { HiveTheme { CompositionLocalProvider(LocalComputerName provides ownName) { ComputerHive(reading, story, call, "test-host", ::room, {}, { reads += it }, mouth = { mouth }, turned = { turns += 1 }, terminals = terminals, refresh = refresh, begins = { open, close -> NewAgentPage(beginning, scope, reading, null, { beganIn += it }, open, close) }, tasks = { open, close -> TasksPage(taskRoom, reading, true, null, {}, open, close) }) } } }
+    }
+    /** The line of a terminal lives in the main thread, which goes on only when somebody lets it: here as fast as the real time. */
+    private fun until(isTrue: () -> Boolean) = phone.waitUntil(20_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10)); phone.waitForIdle(); isTrue() }
+    private fun waitsFor(text: String) = phone.waitUntil(20_000) { phone.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+
+    /** Page, call and program: what the person writes, stops and answers goes to the one whose page it is. */
+    @Test fun aMessageGoesToHerAlone() {
+        show()
+        next { it.copy(state = Pane.State.IDLE, reach = it.reach!!.copy(turn = null)) }
+        phone.onNodeWithText("work %0").performClick()
+        waitsFor("110 test geçti, hata yok.")
+        phone.onNodeWithTag("field").performTextInput("Good morning")
+        phone.onNodeWithContentDescription("Your message to her").assertExists("a name for the ear, also when something is written")
+        phone.onNodeWithTag("send").performClick()
+        phone.waitUntil(20_000) { written.isNotEmpty() }
+        passes()
+        val said = written.single()
+        assertEquals("/v2/say", said.path)
+        val body = JSONObject(String(said.body))
+        assertEquals(listOf("Good morning", first.pin, first.process), listOf(body["text"], body["pin"], body["process"]))
+    }
+
+    @Test fun aStopNamesTheTurnThatStandsThere() {
+        show()
+        phone.onNodeWithText("work %0").performClick()
+        waitsFor("110 test geçti, hata yok.")
+        passes()
+        phone.onNodeWithTag("stop").performClick()
+        phone.waitUntil(20_000) { written.isNotEmpty() }
+        val stop = written.single()
+        assertEquals("/v2/stop", stop.path)
+        val body = JSONObject(String(stop.body))
+        assertEquals(listOf("1797801012345", first.pin, first.process), listOf(body["turn"], body["pin"], body["process"]))
+    }
+
+    /** From the reading of the hive to her page: only one that was asked for after the word shows that she works on. */
+    @Test fun aReadingAfterTheWordBringsTheButtonBack() {
+        val before = answer
+        answer = { if (it.path == "/v2/stop") Reply.read(409, """{"version":2,"error":"not_ready","why":"over"}""".toByteArray()) else before(it) }
+        show()
+        phone.onNodeWithText("work %0").performClick()
+        waitsFor("110 test geçti, hata yok.")
+        passes()
+        phone.onNodeWithTag("stop").performClick()
+        phone.waitUntil(20_000) { written.isNotEmpty() }
+        passes()
+        next(beganMs = 1) { it }
+        passes()
+        phone.onNodeWithTag("stop").assertDoesNotExist()
+        next(beganMs = SystemClock.elapsedRealtime()) { it }
+        waitsFor("She works on, so nothing was stopped. Try again.")
+        phone.onNodeWithTag("stop").assertExists()
+    }
+
+    @Test fun anAnswerNamesTheQuestionThatWasRead() {
+        val reach = live.sessions.single().panes.single { it.id == "%1" }.reach!!
+        show()
+        phone.onNodeWithText("work %1").performClick()
+        waitsFor("Run this command?")
+        assertTrue("a question is no place to write", phone.onAllNodesWithTag("field").fetchSemanticsNodes().isEmpty())
+        passes()
+        assertEquals("nothing goes by itself", emptyList<Call>(), written)
+        phone.onNodeWithText("Allow").performClick()
+        until { written.isNotEmpty() }
+        val said = written.single()
+        assertEquals("/v2/answer", said.path)
+        val body = JSONObject(String(said.body))
+        assertEquals(listOf(1, "5d41402abc4b2a76", reach.agent!!.pin, reach.agent!!.process), listOf(body["n"], body["hash"], body["pin"], body["process"]))
+    }
+
+    @Test fun aSilentComputerIsNamedOnEveryPage() {
+        show(HiveReading())
+        waitsFor("Connecting")
+        phone.runOnIdle { reading = reading.lost() }
+        waitsFor("Computer unreachable")
+        phone.onNodeWithText("Connecting").assertDoesNotExist()
+        phone.runOnIdle { reading = live }
+        phone.onNodeWithText("work %0").performClick()
+        waitsFor("110 test geçti, hata yok.")
+        answer = { throw IOException("no line") }
+        phone.runOnIdle { reading = reading.lost() }
+        phone.waitUntil(20_000) { phone.onAllNodes(androidx.compose.ui.test.hasText("The computer does not answer.", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        phone.onNodeWithText("110 test geçti, hata yok.").assertExists()
+        phone.onNodeWithContentDescription("Back").performClick()
+        waitsFor("Computer unreachable")
+        assertEquals("the agents of the last reading stay", 2, phone.onAllNodesWithTag("agent").fetchSemanticsNodes().size)
+    }
+
+    /** A talk says itself that it is old. Where there is none the page has to say it. */
+    @Test fun aSilentComputerIsNamedWhereThereIsNoTalk() {
+        answer = { reply("no-talk") }
+        show()
+        phone.onNodeWithText("work %1").performClick()
+        waitsFor("swift test")
+        phone.onNodeWithText("Computer unreachable").assertDoesNotExist()
+        phone.runOnIdle { reading = reading.lost() }
+        waitsFor("Computer unreachable")
+        phone.onNodeWithTag("title").assertExists()
+        phone.onNodeWithText("What can I do?").assertDoesNotExist()
+        phone.onNodeWithText("swift test").assertExists()
+        phone.runOnIdle { reading = live }
+        phone.waitForIdle()
+        phone.onNodeWithText("Computer unreachable").assertDoesNotExist()
+        phone.onNodeWithTag("title").assertExists()
+    }
+
+    /** The next reading: work %0 as [change] leaves it, or without it. */
+    private fun next(beganMs: Long? = null, change: (Pane) -> Pane?) = phone.runOnIdle { reading = HiveReading().read(live.sessions.map { s -> s.copy(panes = s.panes.mapNotNull { if (it.id == "%0") change(it) else it }) }, 1797801052282, beganMs) }
+    private fun title(words: String) = phone.waitUntil(20_000) { phone.onAllNodes(hasTestTag("title") and hasText(words)).fetchSemanticsNodes().size == 1 }
+    /** Long enough for three more readings of a talk. */
+    private fun passes() = repeat(20) { phone.mainClock.advanceTimeBy(500); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500)); phone.waitForIdle() }
+
+    @Test fun whoeverIsGoneIsNotThereNowAndCanComeBack() {
+        show()
+        phone.onNodeWithText("work %0").performClick()
+        waitsFor("110 test geçti, hata yok.")
+        phone.onNodeWithTag("field").assertExists()
+        next { null }
+        title("not there now")
+        phone.onNodeWithText("110 test geçti, hata yok.").assertExists()
+        phone.onNodeWithTag("field").assertDoesNotExist()
+        phone.onNodeWithTag("stop").assertDoesNotExist()
+        next { it }
+        passes()
+        phone.onNodeWithText("not there now").assertDoesNotExist()
+        phone.onNodeWithTag("field").assertExists()
+        phone.onNodeWithContentDescription("Back").performClick()
+        waitsFor("test-host")
+    }
+
+    @Test fun anotherProgramInHerPaneDoesNotTakeHerPlace() {
+        val another = live.sessions.single().panes.single { it.id == "%1" }.reach!!.question!!
+        show()
+        phone.onNodeWithText("work %0").performClick()
+        waitsFor("110 test geçti, hata yok.")
+        phone.onNodeWithTag("field").performTextInput("only for her")
+        next { it.copy(state = Pane.State.BLOCKED, reach = it.reach!!.copy(agent = AgentId(first.pin, "9999.1"), asks = true, question = another)) }
+        title("not there now")
+        passes()
+        phone.onNodeWithTag("card").assertDoesNotExist()
+        phone.onNodeWithTag("waiting").assertDoesNotExist()
+        // The other one is ready to hear, and hears nothing.
+        next { it.copy(state = Pane.State.IDLE, reach = it.reach!!.copy(agent = AgentId(first.pin, "9999.1"))) }
+        passes()
+        phone.onNodeWithTag("field").assertDoesNotExist()
+        phone.onNodeWithText("110 test geçti, hata yok.").assertExists()
+        assertEquals("nothing was asked in the name of the other one", emptyList<Call>(), asked.filter { "9999.1" in it.query || "9999.1" in String(it.body) })
+        assertEquals(emptyList<Call>(), written)
+        assertEquals("what was written to her is kept for her", "only for her", room(first).talk.draft)
+    }
+
+    @Test fun aProgramThatIsNotCertainIsADoubtAndNoEnd() {
+        show()
+        phone.onNodeWithText("work %0").performClick()
+        waitsFor("110 test geçti, hata yok.")
+        next { it.copy(reach = it.reach!!.copy(agent = null, hasTalk = false, refusal = Refusal.Why.NO_PROCESS)) }
+        phone.waitForIdle()
+        phone.onNodeWithText("not there now").assertDoesNotExist()
+        phone.onNodeWithText("110 test geçti, hata yok.").assertExists()
+        phone.onNodeWithTag("field").assertDoesNotExist()
+        phone.onNodeWithTag("stop").assertDoesNotExist()
+        // Whoever is certain after the doubt is still measured against her.
+        next { it.copy(reach = it.reach!!.copy(agent = AgentId(first.pin, "9999.1"))) }
+        title("not there now")
+    }
+
+    /** From the list to the tasks and back. */
+    @Test fun theTasksAreReadWhileSomebodyLooks() {
+        show()
+        phone.onNodeWithText("Tasks").performClick()
+        phone.waitUntil(20_000) { asked.map { it.path }.containsAll(listOf("/v2/projects", "/v2/tasks")) }
+        waitsFor("New task")
+        assertEquals("reading alone changes nothing", emptyList<Call>(), written)
+        phone.onNodeWithContentDescription("Back").performClick()
+        waitsFor("test-host")
+        phone.onNodeWithTag("tasks").assertDoesNotExist()
+        asked.clear()
+        passes()
+        assertEquals("nobody looks at the tasks any more", emptyList<Call>(), asked)
+    }
+
+    /** The search lies over her page. What stands under it is neither read out nor touched, and it is still there afterwards. */
+    @Test fun aSearchAsksForHerLinesAndLeavesHerPageAsItWas() {
+        show()
+        phone.onNodeWithText("work %0").performClick()
+        waitsFor("110 test geçti, hata yok.")
+        phone.onNodeWithTag("field").performTextInput("half a word")
+        assertTrue("nobody reads her lines before", asked.none { it.path == "/v2/lines" })
+        phone.onNodeWithTag("searches").performClick()
+        phone.waitUntil(20_000) { asked.any { it.path == "/v2/lines" } }
+        assertTrue(asked.filter { it.path == "/v2/lines" }.all { first.pin in it.query && first.process in it.query })
+        phone.onNodeWithTag("title").assertDoesNotExist()
+        phone.onNodeWithTag("send").assertDoesNotExist()
+        phone.onNodeWithTag("field").performTextInput("Günaydın")
+        waitsFor("Terminal · 1")
+        phone.runOnUiThread { phone.activity.onBackPressedDispatcher.onBackPressed() }
+        waitsFor("110 test geçti, hata yok.")
+        phone.onNodeWithTag("search").assertDoesNotExist()
+        phone.onNodeWithTag("title").assertExists()
+        assertEquals("half a word", room(first).talk.draft)
+        assertEquals("a search changes nothing", emptyList<Call>(), written)
+    }
+
+    /** Her terminal comes first, and the talk is one tap beside. Each key goes to the one whose page it is. */
+    @Test fun herTerminalComesFirstAndTheTalkIsBeside() {
+        show(terminals = terminals)
+        phone.onNodeWithText("work %0").performClick()
+        until { lines.isNotEmpty() }
+        assertEquals(first to false, lines.single().run { agent to asShell })
+        lines.single().opens()
+        until { isLive() }
+        until { asked.any { it.path == "/v2/talk" } }
+        passes()
+        phone.onNodeWithTag("field").assertDoesNotExist()
+        assertEquals("what lies under the terminal was not read by anybody", null, room(first).talk.reading.lastRead)
+        phone.onNodeWithContentDescription("One").performClick()
+        until { lines.single().typed == listOf("1") }
+        phone.onNodeWithText("Talk").performClick()
+        waitsFor("110 test geçti, hata yok.")
+        phone.onNodeWithTag("terminal").assertDoesNotExist()
+        assertTrue("nobody looks at it any more", lines.single().isClosed)
+        until { room(first).talk.reading.lastRead != null }
+        phone.onNodeWithTag("field").performTextInput("half a word")
+        phone.onNodeWithText("Terminal").performClick()
+        until { lines.size == 2 }
+        assertEquals("half a word", room(first).talk.draft)
+        assertEquals("nothing of the talk was sent", emptyList<Call>(), written)
+        phone.onNodeWithContentDescription("Back").performClick()
+        waitsFor("test-host")
+        assertTrue(lines.last().isClosed)
+    }
+
+    /** The question lies under the terminal: neither a finger nor the keys of a keyboard may allow it there. */
+    @Test fun aQuestionUnderTheTerminalCannotBeAnswered() {
+        show(terminals = terminals)
+        phone.onNodeWithText("work %1").performClick()
+        until { lines.isNotEmpty() }
+        passes()
+        phone.onNodeWithText("Allow").assertDoesNotExist()
+        phone.onRoot().performKeyInput { repeat(30) { pressKey(Key.Tab); pressKey(Key.DirectionDown); pressKey(Key.Enter) } }
+        for (y in 1..11) phone.onNodeWithTag("terminal").performTouchInput { click(Offset(centerX, height * y / 12f)) }
+        passes()
+        assertEquals(emptyList<Call>(), written)
+        phone.onNodeWithText("Talk").performClick()
+        phone.onNodeWithTag("allow").assertIsNotEnabled() // nobody has seen it before: it counts a moment later
+        passes()
+        phone.onNodeWithText("Allow").performClick()
+        until { written.isNotEmpty() }
+        assertEquals("/v2/answer", written.single().path)
+    }
+
+    /** Her terminal and the card of her question under it need the same window: it is free only when both have gone. */
+    @Test @Config(sdk = [Build.VERSION_CODES.S]) fun noOtherAppDrawsOverTheTerminalWhenTheCardUnderItGoes() {
+        shadowOf(phone.activity.application).grantPermissions(Manifest.permission.HIDE_OVERLAY_WINDOWS)
+        fun hides() = phone.activity.window.attributes.let { it.javaClass.getField("privateFlags").getInt(it) } and 0x00080000 != 0
+        show(terminals = terminals)
+        assertFalse("a list may be drawn over", hides())
+        phone.onNodeWithText("work %1").performClick()
+        until { lines.isNotEmpty() }
+        assertTrue(hides())
+        phone.onNodeWithText("Talk").performClick()
+        phone.waitForIdle()
+        assertTrue("the terminal has gone, and the card stands there", hides())
+        phone.onNodeWithText("Terminal").performClick()
+        until { lines.size == 2 }
+        phone.runOnIdle {
+            reading = HiveReading().read(live.sessions.map { s -> s.copy(panes = s.panes.map { if (it.id == "%1") it.copy(state = Pane.State.WORKING, reach = it.reach!!.copy(asks = false, question = null)) else it }) }, 1797801052282)
+        }
+        passes()
+        assertTrue("the card has gone, and the terminal takes keys", hides())
+        phone.onNodeWithText("Talk").performClick()
+        phone.waitForIdle()
+        assertFalse("nothing is to be allowed any more", hides())
+    }
+
+    /** `ls` in front is no end of a shell. The page of an agent ends with her. */
+    @Test fun aShellStaysAndAnAgentEnds() {
+        show(terminals = terminals)
+        fun another() = next { it.copy(reach = it.reach!!.copy(agent = AgentId(first.pin, "9999.1"))) }
+        phone.onNodeWithText("work %0").performClick()
+        until { lines.isNotEmpty() }
+        lines.single().opens(isShell = true)
+        until { isLive() }
+        another()
+        passes()
+        assertTrue(!lines.single().isClosed && isLive())
+        phone.onNodeWithContentDescription("Back").performClick()
+        next { it }
+        waitsFor("test-host")
+        phone.onNodeWithText("work %0").performClick()
+        until { lines.size == 2 }
+        lines.last().opens()
+        until { isLive() }
+        another()
+        until { lines.last().isClosed }
+        waitsFor("She has ended. This is her last picture.")
+        assertEquals("nobody else was opened", 2, lines.size)
+    }
+
+    /** Another program stands in her place: only the person's tap turns the page to it, and then all of the page belongs to it. */
+    @Test fun openAgainTurnsToTheOneWhoIsThereNow() {
+        show(terminals = terminals)
+        val other = AgentId(first.pin, "9999.1")
+        phone.onNodeWithText("work %0").performClick()
+        until { lines.isNotEmpty() }
+        lines.single().opens()
+        until { isLive() }
+        next { null }
+        waitsFor("She has ended. This is her last picture.")
+        phone.onNodeWithText("Open again").assertDoesNotExist()
+        next { it.copy(reach = it.reach!!.copy(agent = other)) }
+        waitsFor("Open again")
+        assertEquals("nobody turned the page", 1, lines.size)
+        phone.runOnIdle { reading = reading.lost() }
+        passes()
+        phone.onNodeWithText("Open again").assertDoesNotExist()
+        next { it.copy(reach = it.reach!!.copy(agent = other)) }
+        waitsFor("Open again")
+        phone.onNodeWithText("Open again").performClick()
+        until { lines.size == 2 }
+        assertEquals(other to false, lines.last().run { agent to asShell })
+        assertTrue(lines.first().isClosed)
+        lines.last().opens()
+        until { isLive() }
+        phone.onNodeWithContentDescription("One").performClick()
+        until { lines.last().typed == listOf("1") }
+        assertEquals("nothing went to the one who is gone", emptyList<String>(), lines.first().typed)
+        phone.onNodeWithText("not there now").assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "en-rUS-w800dp-h360dp-land") fun onItsSideTheTerminalGetsTheWholePhone() {
+        show(terminals = terminals)
+        phone.onNodeWithText("work %0").performScrollTo().performClick()
+        until { lines.isNotEmpty() }
+        lines.single().opens()
+        until { isLive() }
+        phone.onNodeWithText("Talk").assertDoesNotExist()
+        phone.onNodeWithTag("title").assertExists()
+        assertTrue(phone.onNodeWithTag("terminal").getUnclippedBoundsInRoot().width > 700.dp)
+        phone.onNodeWithContentDescription("The picture of the terminal").assertExists()
+        phone.onNodeWithContentDescription("Back").performClick()
+        waitsFor("test-host")
+    }
+
+    @Test fun aPhotoWithoutAPlaceIsNamed() {
+        show()
+        phone.onNodeWithText("work %0").performClick()
+        waitsFor("110 test geçti, hata yok.")
+        phone.runOnIdle { room(first).leftOut = 2 to 4 }
+        waitsFor("2 files were left out. At most 4 go with one message.")
+        phone.onNodeWithText("OK").performClick()
+        phone.onNodeWithText("2 files were left out. At most 4 go with one message.").assertDoesNotExist()
+    }
+
+    private fun whose() = phone.onAllNodes(hasTestTag("whose"), useUnmergedTree = true).fetchSemanticsNodes().flatMap { node -> node.config[SemanticsProperties.Text].map { it.text } }
+    /** With several computers nobody answers, closes or begins on the wrong one. */
+    @Test fun eachCardSaysOnWhichComputerSheIs() {
+        ownName = "studio"
+        answer = closing()
+        show(look = Look.HIVE)
+        assertEquals("the question in the hive", listOf("Computer: studio"), whose())
+        phone.onNodeWithContentDescription("New agent").performClick()
+        phone.waitForIdle()
+        assertEquals("a new agent", listOf("Computer: studio"), whose())
+        phone.onNodeWithContentDescription("Back").performClick()
+        cell("work %0").performScrollTo().performClick()
+        phone.waitForIdle()
+        assertEquals("her page", listOf("Computer: studio"), whose())
+        opensTheEnd()
+        assertEquals("and the last question to her", listOf("Computer: studio", "Computer: studio"), whose())
+    }
+
+    @Test fun withOneComputerNobodyIsTold() {
+        show(look = Look.HIVE)
+        assertEquals(emptyList<String>(), whose())
+        cell("work %0").performScrollTo().performClick()
+        phone.waitForIdle()
+        assertEquals(emptyList<String>(), whose())
+    }
+
+    @Test @Config(qualifiers = "en-rUS-w800dp-h360dp-land") fun onItsSideHerPageNeedsTheRowItself() {
+        ownName = "studio"
+        show()
+        phone.onNodeWithText("work %0").performClick()
+        phone.waitForIdle()
+        assertEquals(emptyList<String>(), whose())
+    }
+
+    @Test @Config(qualifiers = "en-rUS-w1280dp-h800dp-land") fun aTabletOnItsSideHasRoomForTheName() {
+        ownName = "studio"
+        show()
+        phone.onNodeWithText("work %0").performClick()
+        phone.waitForIdle()
+        assertEquals("beside the hive, whoever writes sees to which computer", listOf("Computer: studio"), whose())
+    }
+
+    /** On a low glass the cells lie under the question, and what lies there is not drawn yet. */
+    private fun cell(name: String) = (hasTestTag("cell") and hasContentDescription(name, substring = true)).let { phone.onNodeWithTag("hive").performScrollToNode(it); phone.onNode(it) }
+    /** The question stands at the top. Without this nobody could tell "not there" from "not drawn". */
+    private fun toTheTop() { phone.onNodeWithTag("hive").performScrollToIndex(0) }
+
+    /** The page that a new phone opens: the living hive, who calls and what she asks, and a cell for every agent. */
+    @Test fun theHiveSaysWhoWaitsAndTakesTheAnswer() {
+        val her = live.sessions.single().panes.single { it.id == "%1" }.reach!!.agent!!
+        show(look = Look.HIVE)
+        waitsFor("Run this command?")
+        phone.onNodeWithTag("living-hive").assertExists()
+        phone.onNodeWithText("1 agent needs you").assertExists()
+        phone.onNodeWithText("work %1 needs you").assertExists()
+        assertEquals(2, phone.onAllNodesWithTag("cell").fetchSemanticsNodes().size)
+        passes()
+        assertEquals("nothing goes by itself", emptyList<Call>(), written)
+        phone.onNodeWithText("Allow").performScrollTo().performClick()
+        until { written.isNotEmpty() }
+        val said = written.single()
+        assertEquals("/v2/answer", said.path)
+        val body = JSONObject(String(said.body))
+        assertEquals(listOf(1, "5d41402abc4b2a76", her.pin, her.process), listOf(body["n"], body["hash"], body["pin"], body["process"]))
+        until { phone.onAllNodesWithText("Allowed").fetchSemanticsNodes().isNotEmpty() }
+        // One question has one answer: her own page knows of it.
+        cell("work %1").performScrollTo().performClick()
+        until { phone.onAllNodesWithText("Allowed").fetchSemanticsNodes().isNotEmpty() }
+        phone.onNodeWithText("Allow").assertDoesNotExist()
+        passes()
+        assertEquals(1, written.size)
+    }
+
+    private fun middle(tag: String) = phone.onNodeWithTag(tag).getUnclippedBoundsInRoot().let { (it.left + it.right) / 2 }
+
+    /** A tablet on its side: the hive stays, and one question has one place to answer it. */
+    @Test @Config(qualifiers = "en-rUS-w1000dp-h700dp-land") fun onAWideGlassSheStandsBesideTheHive() {
+        show(look = Look.HIVE)
+        waitsFor("Run this command?")
+        phone.onNodeWithText("Choose an agent").assertExists()
+        phone.onNodeWithTag("calling").assertExists()
+        cell("work %1").performScrollTo().performClick()
+        title("work %1")
+        waitsFor("Run this command?")
+        passes()
+        toTheTop()
+        phone.onNodeWithTag("living-hive").assertExists()
+        phone.onNodeWithText("Choose an agent").assertDoesNotExist()
+        phone.onNodeWithTag("calling").assertDoesNotExist()
+        assertTrue("the one card is hers", middle("allow") > 390.dp)
+        phone.onNodeWithContentDescription("Back").assertDoesNotExist()
+        // Another agent takes the place, and the question comes back to the hive.
+        cell("work %0").performScrollTo().performClick()
+        title("work %0")
+        toTheTop()
+        waitsFor("Run this command?")
+        passes()
+        phone.onNodeWithTag("calling").assertExists()
+        assertTrue("the one card is in the hive", middle("allow") < 390.dp)
+        phone.onNodeWithTag("allow").performScrollTo().performClick()
+        until { written.isNotEmpty() }
+        assertEquals("/v2/answer", written.single().path)
+        phone.runOnUiThread { phone.activity.onBackPressedDispatcher.onBackPressed() }
+        waitsFor("Choose an agent")
+        phone.onNodeWithTag("living-hive").assertExists()
+    }
+
+    /** Whoever runs in her pane now is not on her page, so what they ask must still be seen. */
+    @Test @Config(qualifiers = "en-rUS-w1000dp-h700dp-land") fun besideAPageThatHasLostHerTheHiveStillAsks() {
+        val her = live.sessions.single().panes.single { it.id == "%1" }.reach!!
+        show(look = Look.HIVE)
+        cell("work %1").performScrollTo().performClick()
+        title("work %1")
+        waitsFor("Run this command?")
+        phone.runOnIdle {
+            val sessions = live.sessions.map { s -> s.copy(panes = s.panes.map { if (it.id == "%1") it.copy(reach = her.copy(agent = AgentId(her.pin!!, "9999.1"))) else it }) }
+            reading = HiveReading().read(sessions, 1797801052282)
+            call = HiveCall.next(call, sessions)
+        }
+        title("not there now")
+        toTheTop()
+        phone.waitUntil(20_000) { phone.onAllNodesWithTag("calling").fetchSemanticsNodes().isNotEmpty() }
+        // One tap leads to the one who is there now.
+        cell("work %1").performScrollTo().performClick()
+        phone.waitUntil(20_000) { phone.onAllNodesWithText("not there now").fetchSemanticsNodes().isEmpty() }
+        toTheTop()
+        phone.waitUntil(20_000) { phone.onAllNodesWithTag("calling").fetchSemanticsNodes().isEmpty() }
+    }
+
+    /** The tasks take the glass whole. Her page is there again after them, and whoever is opened from a task stands beside the hive. */
+    @Test @Config(qualifiers = "en-rUS-w800dp-h1100dp-port") fun onAWideGlassTheListMarksWhoIsOpenAndTheTasksKeepHerPage() {
+        show()
+        phone.onNodeWithText("work %0").performClick()
+        waitsFor("110 test geçti, hata yok.")
+        phone.onNode(isSelected() and hasTestTag("agent") and hasText("work %0", substring = true)).assertExists()
+        phone.onNodeWithTag("field").performTextInput("half a sentence")
+        phone.onNodeWithText("Tasks").performClick()
+        phone.waitUntil(20_000) { phone.onAllNodesWithTag("task").fetchSemanticsNodes().isNotEmpty() }
+        phone.onNodeWithTag("title").assertDoesNotExist()
+        phone.onNodeWithTag("places").assertDoesNotExist()
+        phone.onNodeWithContentDescription("Back").performClick()
+        waitsFor("test-host")
+        title("work %0")
+        phone.onNodeWithText("half a sentence").assertExists()
+        // Tapped again she stays as she is.
+        phone.onNode(hasTestTag("agent") and hasText("work %0", substring = true)).performClick()
+        passes()
+        phone.onNodeWithText("half a sentence").assertExists()
+        phone.onNode(hasTestTag("agent") and hasText("work %1", substring = true)).performClick()
+        title("work %1")
+        phone.onNodeWithText("Tasks").performClick()
+        phone.waitUntil(20_000) { phone.onAllNodesWithTag("task").fetchSemanticsNodes().isNotEmpty() }
+        phone.onAllNodesWithTag("task")[0].performClick()
+        waitsFor("Answer her")
+        phone.onNodeWithText("Answer her").performScrollTo().performClick()
+        title("work %0")
+        phone.onNodeWithTag("places").assertExists()
+        phone.onNodeWithTag("tasks").assertDoesNotExist()
+    }
+
+    /** Which of the two sides she shows stays with her page while the glass is somebody else's, and goes when the page is closed. */
+    @Test @Config(qualifiers = "en-rUS-w1000dp-h700dp-land") fun onAWideGlassHerSideIsKeptUntilHerPageIsClosed() {
+        show(terminals = terminals)
+        phone.onNodeWithText("work %0").performClick()
+        until { lines.isNotEmpty() }
+        phone.onNodeWithText("Talk").performClick()
+        phone.onNodeWithTag("terminal").assertDoesNotExist()
+        phone.onNodeWithText("Tasks").performClick()
+        phone.waitUntil(20_000) { phone.onAllNodesWithTag("tasks").fetchSemanticsNodes().isNotEmpty() }
+        phone.onNodeWithContentDescription("Back").performClick()
+        title("work %0")
+        phone.onNodeWithTag("terminal").assertDoesNotExist()
+        phone.runOnUiThread { phone.activity.onBackPressedDispatcher.onBackPressed() }
+        waitsFor("Choose an agent")
+        phone.onNode(hasTestTag("agent") and hasText("work %0", substring = true)).performClick()
+        title("work %0")
+        phone.onNodeWithTag("terminal").assertExists()
+    }
+
+    /** The three places stay at the left, and the Inbox marks whose page stands beside it. */
+    @Test @Config(qualifiers = "en-rUS-w1000dp-h700dp-land") fun onAWideGlassTheInboxLeadsToAPageBesideIt() {
+        show(live.copy(inbox = Inbox(listOf(item("%0", "done"), item("%1", "blocked")), emptyList(), true)))
+        phone.onNodeWithText("Inbox").performClick()
+        phone.onNode(hasTestTag("agent") and hasText("work %1")).performClick()
+        title("work %1")
+        phone.onNodeWithTag("inbox").assertExists()
+        phone.onNode(hasTestTag("agent") and isSelected()).assert(hasText("work %1"))
+        assertTrue(phone.onNodeWithTag("places").getUnclippedBoundsInRoot().right <= 390.dp)
+    }
+
+    /** A tablet that shares its glass gets the pages of the phone. */
+    @Test @Config(qualifiers = "en-rUS-w600dp-h900dp-port") fun aNarrowerGlassShowsOnePageAtATime() {
+        show()
+        phone.onNodeWithText("Choose an agent").assertDoesNotExist()
+        phone.onNodeWithText("work %0").performClick()
+        waitsFor("110 test geçti, hata yok.")
+        phone.onNodeWithTag("agent").assertDoesNotExist()
+        phone.onNodeWithContentDescription("Back").assertExists()
+    }
+
+    /** A small phone and the largest letters of Android: one letter to a line, or a button that nobody can reach, and she waits for ever. */
+    @Test @Config(qualifiers = "en-rUS-w320dp-h640dp", fontScale = 2f) fun inTheLargestLettersSheIsAnsweredAndFound() {
+        val her = live.sessions.single().panes.single { it.id == "%1" }.reach!!
+        show(look = Look.HIVE)
+        phone.onNodeWithTag("hive").performScrollToNode(hasTestTag("calling"))
+        waitsFor("Run this command?")
+        passes()
+        for (words in listOf("Deny", "Allow")) phone.isWhole(words)
+        assertTrue("whoever sees one button sees the harmless one", phone.onNodeWithTag("deny").getUnclippedBoundsInRoot().bottom <= phone.onNodeWithTag("allow").getUnclippedBoundsInRoot().top)
+        phone.onNodeWithTag("allow").performScrollTo().assertIsDisplayed()
+        phone.onNodeWithTag("deny").performScrollTo().performClick()
+        until { written.isNotEmpty() }
+        val body = JSONObject(String(written.single().body))
+        assertEquals(listOf(her.question!!.choices.single { it.role == Question.Role.DENY }.n, her.question!!.hash), listOf(body["n"], body["hash"]))
+        // A cell would show three letters of her name.
+        phone.onNodeWithTag("hive").performScrollToNode(hasTestTag("agent") and hasText("work %1", substring = true))
+        phone.onNodeWithTag("comb").assertDoesNotExist()
+        phone.isWhole("work %1", lines = 2)
+        phone.onNode(hasTestTag("agent") and hasText("work %1", substring = true)).performScrollTo().performClick()
+        title("work %1")
+    }
+
+    @Test @Config(qualifiers = "en-rUS-w320dp-h640dp", fontScale = 2f) fun inTheLargestLettersOneIsBegun() {
+        answer = { reply(if (it.path == "/v2/agents/new") "agent-new" else it.path.removePrefix("/v2/")) }
+        show()
+        phone.onNodeWithContentDescription("New agent").performClick()
+        phone.waitUntil(20_000) { phone.onAllNodesWithTag("project").fetchSemanticsNodes().isNotEmpty() }
+        phone.isWhole("Start")
+        // The foot is the last thing of the page and no lid over it.
+        phone.onNodeWithText("Start").performScrollTo().assertIsDisplayed().performClick()
+        waitsFor("A new agent is starting.")
+        assertEquals("/v2/agents/new", written.single().path)
+    }
+
+    @Test fun allThatCanBePressedHasRoomForAFinger() {
+        show(look = Look.HIVE)
+        waitsFor("Run this command?")
+        passes()
+        phone.allCanBeHit()
+        phone.onNodeWithContentDescription("List").performClick()
+        phone.waitForIdle()
+        phone.allCanBeHit()
+        phone.onNodeWithText("work %0").performClick()
+        waitsFor("110 test geçti, hata yok.")
+        passes()
+        phone.allCanBeHit()
+        phone.onNodeWithContentDescription("Back").performClick()
+        waitsFor("test-host")
+        phone.onNodeWithContentDescription("New agent").performClick()
+        phone.waitUntil(20_000) { phone.onAllNodesWithTag("project").fetchSemanticsNodes().isNotEmpty() }
+        phone.allCanBeHit()
+    }
+
+    /** Her own page is open while the answer from the hive is still on its way: no second yes, not even now. */
+    @Test fun anAnswerOnItsWayFromTheHiveLeavesNothingToTapOnHerPage() {
+        held = CompletableDeferred()
+        show(look = Look.HIVE)
+        waitsFor("Run this command?")
+        passes()
+        phone.onNodeWithText("Allow").performScrollTo().performClick()
+        until { written.isNotEmpty() }
+        cell("work %1").performScrollTo().performClick()
+        title("work %1")
+        waitsFor("Run this command?")
+        for (word in listOf("Allow", "Deny")) phone.onNodeWithText(word).assertDoesNotExist()
+        held!!.complete(Unit)
+        until { phone.onAllNodesWithText("Allowed").fetchSemanticsNodes().isNotEmpty() }
+        passes()
+        assertEquals(1, written.size)
+    }
+
+    /** And the other way round: answered on her page, the hive has nothing left to tap. */
+    @Test fun whatIsAnsweredOnHerPageIsAnsweredInTheHive() {
+        held = CompletableDeferred()
+        show(look = Look.HIVE)
+        cell("work %1").performScrollTo().performClick()
+        waitsFor("Run this command?")
+        passes()
+        phone.onNodeWithText("Allow").performClick()
+        until { written.isNotEmpty() }
+        phone.onNodeWithContentDescription("Back").performClick()
+        phone.waitUntil(20_000) { phone.onAllNodesWithTag("calling").fetchSemanticsNodes().isNotEmpty() }
+        phone.onNodeWithText("Run this command?").assertExists()
+        for (word in listOf("Allow", "Deny")) phone.onNodeWithText(word).assertDoesNotExist()
+        held!!.complete(Unit)
+        until { phone.onAllNodesWithText("Allowed").fetchSemanticsNodes().isNotEmpty() }
+        passes()
+        phone.onNodeWithText("Allow").assertDoesNotExist()
+        assertEquals(1, written.size)
+    }
+
+    /** Between the touch and the sending another question comes up: the yes was not meant for that one, and goes to none. */
+    @Test fun aYesNeverReachesTheNextQuestion() {
+        val her = live.sessions.single().panes.single { it.id == "%1" }.reach!!
+        val next = her.question!!.copy(hash = "aaaaaaaaaaaaaaaa", title = "Remove this folder?", command = "rm -r garden")
+        fun asksNext() {
+            val sessions = live.sessions.map { s -> s.copy(panes = s.panes.map { if (it.id == "%1") it.copy(reach = her.copy(question = next)) else it }) }
+            reading = HiveReading().read(sessions, 1797801052282)
+            call = HiveCall.next(call, sessions)
+        }
+        show(look = Look.HIVE)
+        waitsFor("Run this command?")
+        passes()
+        val yes = phone.onNode(hasText("Allow") and hasClickAction()).fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+        phone.runOnUiThread { yes(); rooms.getValue(her.agent!!).answering.show(next, her.agent); asksNext() }
+        waitsFor("Remove this folder?")
+        passes()
+        assertEquals("nothing went out", emptyList<Call>(), written)
+        phone.onNodeWithText("Allowed").assertDoesNotExist()
+        // The new one is answered by itself, and a third that comes while the word is on its way stays open.
+        held = CompletableDeferred()
+        phone.onNodeWithText("Allow").performScrollTo().performClick()
+        until { written.isNotEmpty() }
+        assertEquals("aaaaaaaaaaaaaaaa", JSONObject(String(written.single().body))["hash"])
+        phone.runOnIdle { reading = live; call = HiveCall.next(call, live.sessions) }
+        waitsFor("Run this command?")
+        held!!.complete(Unit)
+        passes()
+        phone.onNodeWithText("Allowed").assertDoesNotExist()
+        phone.onNodeWithText("Allow").assertExists()
+        assertEquals(1, written.size)
+    }
+
+    /** What was asked before the line broke may be answered long since. */
+    @Test fun aSilentComputerAsksNothingInTheHive() {
+        show(look = Look.HIVE)
+        waitsFor("Run this command?")
+        phone.runOnIdle { reading = reading.lost(); story = story.lostTheComputer() }
+        waitsFor("Computer unreachable")
+        phone.onNodeWithTag("calling").assertDoesNotExist()
+        phone.onNodeWithText("The hive is out of reach").assertExists()
+        assertEquals("the agents of the last reading stay", 2, phone.onAllNodesWithTag("cell").fetchSemanticsNodes().size)
+    }
+
+    @Test fun aQuestionThatNobodyCouldReadLeadsToHer() {
+        val unread = live.sessions.map { s -> s.copy(panes = s.panes.map { p -> p.copy(reach = p.reach?.copy(question = null, screen = listOf("Which one?"))) }) }
+        call = HiveCall.next(null, unread)
+        show(HiveReading().read(unread, 1797801049282), look = Look.HIVE)
+        phone.onNodeWithText("Which one?").assertExists()
+        phone.onNodeWithTag("card").assertDoesNotExist()
+        phone.onNodeWithText("Answer").performScrollTo().performClick()
+        title("work %1")
+        assertEquals(emptyList<Call>(), written)
+    }
+
+    @Test fun aCellLeadsToHerAndTheOtherPanesToTheList() {
+        show(look = Look.HIVE)
+        cell("work %0").performScrollTo().performClick()
+        waitsFor("110 test geçti, hata yok.")
+        phone.onNodeWithContentDescription("Back").performClick()
+        phone.waitForIdle()
+        phone.onNodeWithTag("others").performScrollTo().performClick()
+        phone.onNodeWithText("work %2").assertExists()
+        assertEquals("the phone keeps it", Look.LIST, LookStore(phone.activity).look)
+        assertEquals(1, turns)
+        phone.onNodeWithContentDescription("Hive").performClick()
+        phone.onNodeWithTag("living-hive").assertExists()
+        assertEquals(Look.HIVE to 2, LookStore(phone.activity).look to turns)
+    }
+
+    /** On her own page: the button under her newest words, the hive quiet meanwhile, and everything that makes the voice silent. */
+    @Test fun herNewestWordsAreReadAloudUntilSomethingElseIsThere() {
+        show()
+        phone.onNodeWithText("work %0").performClick()
+        waitsFor("110 test geçti, hata yok.")
+        fun starts() {
+            told.clear(); reads.clear()
+            phone.onNodeWithText("Read aloud").performScrollTo().performClick()
+            phone.waitForIdle()
+            assertTrue("$told", told.isNotEmpty() && "silent" !in told)
+            assertEquals(listOf(true), reads)
+            assertEquals("under her words and above the field", 2, phone.onAllNodesWithText("Stop reading").fetchSemanticsNodes().size)
+        }
+        fun isSilent(why: String) { phone.waitForIdle(); assertEquals(why, "silent", told.last { it != "closed" }); assertEquals(why, listOf(true, false), reads) }
+        starts()
+        phone.onNodeWithTag("searches").performClick()
+        isSilent("the search lies over her words")
+        phone.onNodeWithContentDescription("Back").performClick()
+        starts()
+        next { it.copy(state = Pane.State.BLOCKED) }
+        isSilent("she asks")
+        phone.onNodeWithText("Read aloud").assertDoesNotExist()
+        next { it }
+        starts()
+        phone.onNodeWithContentDescription("Back").performClick()
+        isSilent("her page is gone")
+        assertEquals("closed", told.last())
+    }
+
+    /** Her terminal comes to the front while she is read: nobody hears what they no longer see. */
+    private fun opened() = shadowOf(phone.activity).nextStartedActivity?.dataString
+    private fun copied() = phone.activity.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text?.toString()
+    private fun says(words: String): (Call) -> Reply {
+        val before = answer
+        return { call ->
+            if (call.path != "/v2/talk") before(call) else JSONObject(File(System.getProperty("kovanz.contract")!!).resolve("talk.json").readText()).getJSONObject("reply").run {
+                val items = getJSONObject("body").getJSONObject("data").getJSONArray("items")
+                for (i in 0 until items.length()) items.getJSONObject(i).let { if (it.optString("text") == "110 test geçti, hata yok.") it.put("text", words) }
+                Reply.read(200, getJSONObject("body").toString().toByteArray())
+            }
+        }
+    }
+
+    /** An agent writes the words around an address, so the person reads all of it, and whose it is, before anything opens. */
+    @Test fun anAddressInHerWordsAsksBeforeItOpens() {
+        answer = says("Read [the notes](https://example.org/notes?x=1) first.")
+        show()
+        phone.onNodeWithText("work %0").performClick()
+        val words = "Read the notes (https://example.org/notes?x=1) first."
+        waitsFor(words)
+        phone.onNodeWithText(words).performScrollTo().performFirstLinkClick()
+        phone.onNodeWithText("Open example.org?").assertIsDisplayed()
+        phone.onNodeWithTag("address").assertTextEquals("https://example.org/notes?x=1")
+        assertEquals("nothing opens by itself", null, opened())
+        phone.onNodeWithText("Cancel").performClick()
+        phone.onNodeWithTag("address").assertDoesNotExist()
+        assertEquals(null, opened())
+        phone.onNodeWithText(words).performFirstLinkClick()
+        phone.onNodeWithText("Copy the address").performClick()
+        assertEquals("https://example.org/notes?x=1" to null, copied() to opened())
+        phone.onNodeWithText(words).performFirstLinkClick()
+        phone.onNodeWithText("Open in the browser").performClick()
+        assertEquals("https://example.org/notes?x=1", opened())
+        phone.onNodeWithTag("address").assertDoesNotExist()
+        assertEquals("and she hears nothing of it", emptyList<Call>(), written)
+    }
+
+    @Test fun whatIsToBeKnownAboutAPageIsSaid() {
+        answer = says("Look at http://localhost:3000 now")
+        show()
+        phone.onNodeWithText("work %0").performClick()
+        waitsFor("Look at http://localhost:3000 now")
+        phone.onNodeWithText("Look at http://localhost:3000 now").performScrollTo().performFirstLinkClick()
+        phone.onNodeWithText("This page is on the computer, not on the phone.").assertIsDisplayed()
+        phone.onNodeWithText("The way to this page is not encrypted.").assertDoesNotExist()
+    }
+
+    /** A finger on an address asks, and opens no keyboard; beside it the terminal is what it was. */
+    @Test fun anAddressInHerTerminalAsksBeforeItOpens() {
+        show(terminals = terminals)
+        phone.onNodeWithText("work %0").performClick()
+        until { lines.isNotEmpty() }
+        lines.single().opens(text = "http://example.org/a")
+        until { isLive() }
+        passes()
+        val keyboard = shadowOf(phone.activity.getSystemService(InputMethodManager::class.java))
+        // The letters are small, the glass is wide: the first row begins at the upper left.
+        phone.onNodeWithTag("terminal").performTouchInput { click(Offset(60f, 8f)) }
+        until { phone.onAllNodesWithTag("address").fetchSemanticsNodes().size == 1 }
+        phone.onNodeWithTag("address").assertTextEquals("http://example.org/a")
+        phone.onNodeWithText("The way to this page is not encrypted.").assertIsDisplayed()
+        assertFalse("the finger was for the address", keyboard.isSoftInputVisible)
+        assertEquals(null, opened())
+        phone.onNodeWithText("Open in the browser").performClick()
+        assertEquals("http://example.org/a", opened())
+        assertEquals("no key goes to her", emptyList<String>(), lines.single().typed)
+        assertFalse(keyboard.isSoftInputVisible)
+        phone.onNodeWithTag("terminal").performTouchInput { click(Offset(60f, height / 2f)) }
+        passes()
+        phone.onNodeWithTag("address").assertDoesNotExist()
+        assertTrue("beside it a finger opens the keyboard", keyboard.isSoftInputVisible)
+    }
+
+    @Test fun herTerminalMakesTheVoiceSilent() {
+        show(terminals = terminals)
+        phone.onNodeWithText("work %0").performClick()
+        phone.onNodeWithText("Talk").performClick()
+        waitsFor("110 test geçti, hata yok.")
+        phone.onNodeWithText("Read aloud").performScrollTo().performClick()
+        phone.waitForIdle()
+        assertEquals(listOf(true), reads)
+        phone.onNodeWithText("Terminal").performClick()
+        phone.waitForIdle()
+        assertEquals(listOf(true, false), reads)
+        assertEquals("silent", told.last())
+    }
+
+    private fun item(id: String, state: String, kind: String = "pane", name: String? = null, task: String? = null, ageMs: Long? = null, needsReview: Boolean = false, from: String? = null, to: String? = null) =
+        Inbox.Item(kind, state, "demo", id, name, task, ageMs, needsReview, from, to)
+
+    /** Who waits stands before what is good to know; each one leads to her page, and the way back leads here. */
+    @Test fun theInboxSaysWhoWaitsAndLeadsToHer() {
+        val items = listOf(item("%0", "done", task = "the garden", ageMs = 65 * 60_000L, needsReview = false), item("%1", "blocked", ageMs = 180_000), item("%9", "a word of tomorrow", name = "gone"),
+            item("h1", "pending", "handoff", task = "review the path", from = "ada", to = "lin"))
+        show(live.copy(inbox = Inbox(items, emptyList(), true)))
+        phone.onNodeWithTag("number", useUnmergedTree = true).assertExists()
+        phone.onNode(hasContentDescription("Waiting for you: 2"), useUnmergedTree = true).assertExists()
+        phone.onNodeWithText("Inbox").performClick()
+        assertEquals("the touch is heard", 1, turns)
+        for (text in listOf("Waiting for you", "News", "needs you", "3 min", "1 hr, 5 min", "the garden", "a word of tomorrow", "Handoff ada → lin", "pending", "review the path")) phone.onNodeWithText(text, useUnmergedTree = true).assertExists()
+        phone.onNodeWithText("Nothing needs you.").assertDoesNotExist()
+        assertTrue(phone.onNodeWithText("Waiting for you").getUnclippedBoundsInRoot().top < phone.onNodeWithText("News").getUnclippedBoundsInRoot().top)
+        // Nobody of this reading: her name is told, and nothing opens.
+        assertFalse(phone.onNode(hasTestTag("agent") and hasText("gone")).fetchSemanticsNode().config.contains(SemanticsActions.OnClick))
+        phone.onNode(hasTestTag("agent") and hasText("work %1")).performClick()
+        title("work %1")
+        phone.onNodeWithContentDescription("Back").performClick()
+        phone.onNodeWithTag("inbox").assertExists()
+        phone.onNodeWithText("Hive").performClick()
+        phone.onNodeWithTag("inbox").assertDoesNotExist()
+        waitsFor("test-host")
+        assertEquals(2, turns)
+    }
+
+    /** "Nothing needs you" is a promise: only a whole report can give it. */
+    @Test fun anInboxWithAHoleGivesNoAllClear() {
+        show(live.copy(inbox = Inbox(emptyList(), emptyList(), true)))
+        phone.onNodeWithTag("number", useUnmergedTree = true).assertDoesNotExist()
+        phone.onNodeWithText("Inbox").performClick()
+        phone.onNodeWithText("Nothing needs you.", substring = true).assertExists()
+        for (hole in listOf(null, Inbox(emptyList(), listOf("Pending handoffs unavailable."), false))) {
+            phone.runOnIdle { reading = live.copy(inbox = hole) }
+            phone.onNodeWithText("Some items may be missing.").assertExists()
+            phone.onNodeWithText("Nothing needs you.", substring = true).assertDoesNotExist()
+        }
+        phone.onNodeWithText("Pending handoffs unavailable.").assertExists()
+        phone.runOnIdle { reading = reading.lost() }
+        phone.onNodeWithTag("old").assertExists()
+    }
+
+    /** A plain shell: nobody is there to write to. */
+    /** One pull asks once, and a tap is none. */
+    @Test fun aPullAsksForTheHiveOfNow() {
+        val done = CompletableDeferred<Unit>()
+        show(refresh = { pulls += 1; done.await() })
+        phone.onNodeWithText("work %0").performTouchInput { swipeDown(startY = 0f, endY = 900f) }
+        passes()
+        assertEquals(1, pulls)
+        phone.onNodeWithTag("title").assertDoesNotExist()
+        done.complete(Unit)
+        passes()
+        phone.onNodeWithText("work %0").performTouchInput { swipeDown(startY = 0f, endY = 900f) }
+        passes()
+        assertEquals("the next pull asks again", 2, pulls)
+    }
+
+    // A new agent, and the end of one.
+
+    private val beginning = Beginning(ComputerWays { call -> asked += call; if (call.method == "POST") held?.await(); answer(call) }, pauseMs = 1)
+    private val beganIn = mutableListOf<String>()
+    private fun closing(result: Reply = reply("agent-close")): (Call) -> Reply { val before = answer; return { if (it.path == "/v2/agents/close") result else before(it) } }
+    /** Her card is open, and long enough for a finger to count. */
+    private fun opensTheEnd() {
+        phone.onNodeWithTag("more").performClick()
+        phone.onNodeWithText("Close this agent").performClick()
+        passes()
+    }
+
+    @Test fun oneTapStartsHerAndHerPageOpens() {
+        val new = AgentId("4242.1797800000.7.7.9.4301", "4301.1797801050000000")
+        answer = { reply(if (it.path == "/v2/agents/new") "agent-new" else it.path.removePrefix("/v2/")) }
+        show()
+        phone.onNodeWithContentDescription("New agent").performClick()
+        phone.waitUntil(20_000) { phone.onAllNodesWithTag("project").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals("looking starts nobody", emptyList<Call>(), written)
+        phone.onNodeWithText("Start").performClick()
+        waitsFor("A new agent is starting.")
+        val project = Project.all(reply("projects")).first().id
+        val body = JSONObject(String(written.single().body))
+        assertEquals(listOf("/v2/agents/new", project), listOf(written.single().path, body["project"]))
+        assertEquals("the next one begins there", listOf(project), beganIn)
+        // The next reading has her, beside those who were there.
+        phone.runOnIdle { reading = HiveReading().read(live.sessions.map { s -> s.copy(panes = s.panes + Pane("%9", "kovan-garden", "claude", Pane.State.IDLE, null, false, Reach(new, true, null, false, null, emptyList()))) }, 1797801052282) }
+        title("kovan-garden")
+        phone.onNodeWithTag("beginning").assertDoesNotExist()
+        phone.onNodeWithContentDescription("Back").performClick()
+        waitsFor("test-host")
+        phone.onNodeWithTag("beginning").assertDoesNotExist()
+    }
+
+    @Test fun whoeverDoesNotComeIsLeftToTheHive() {
+        answer = { reply(if (it.path == "/v2/agents/new") "agent-new" else it.path.removePrefix("/v2/")) }
+        show()
+        phone.onNodeWithContentDescription("New agent").performClick()
+        phone.waitUntil(20_000) { phone.onAllNodesWithTag("project").fetchSemanticsNodes().isNotEmpty() }
+        phone.onNodeWithText("Start").performClick()
+        waitsFor("A new agent is starting.")
+        passes()
+        passes()
+        phone.onNodeWithTag("beginning").assertDoesNotExist()
+        phone.onNodeWithText("test-host").assertIsDisplayed()
+        assertEquals(1, written.size)
+    }
+
+    @Test fun aSilentComputerStartsNobody() {
+        show(live.lost())
+        phone.onNodeWithContentDescription("New agent").assertDoesNotExist()
+    }
+
+    /** From the reading of the hive to her card and to the computer: she is ended as the person saw her, and then her page goes. */
+    @Test fun sheIsClosedFromHerPageAfterOneQuestion() {
+        answer = closing()
+        show()
+        phone.onNodeWithText("work %0").performClick()
+        opensTheEnd()
+        phone.onNodeWithText("Close work %0?").assertIsDisplayed()
+        phone.onNodeWithText("~/work/garden").assertIsDisplayed()
+        phone.onNodeWithText("She is at work. It ends in the middle.").assertIsDisplayed()
+        phone.onNodeWithText("A program that she runs in the background ends with her.").assertDoesNotExist()
+        assertEquals(emptyList<Call>(), written)
+        phone.onNodeWithTag("close").performClick()
+        waitsFor("Closed. Her talk is still at the computer.")
+        val body = JSONObject(String(written.single().body))
+        assertEquals(listOf("/v2/agents/close", first.pin, first.process, live.sessions.single().panes.first { it.id == "%0" }.reach!!.moment), listOf(written.single().path, body["pin"], body["process"], body["moment"]))
+        next { null }
+        phone.onNodeWithText("OK").performClick()
+        waitsFor("test-host")
+        phone.onNodeWithTag("ending").assertDoesNotExist()
+    }
+
+    @Test fun whoeverKeepsHerSendsNothing() {
+        show()
+        phone.onNodeWithText("work %0").performClick()
+        next { it.copy(reach = it.reach!!.copy(runsBehind = true)) }
+        opensTheEnd()
+        phone.onNodeWithText("A program that she runs in the background ends with her.").assertIsDisplayed()
+        phone.onNodeWithText("Keep her").performClick()
+        phone.onNodeWithTag("ending").assertDoesNotExist()
+        title("work %0")
+        assertEquals(emptyList<Call>(), written)
+    }
+
+    /** What the person saw counts: another moment takes the button away until they have looked again. */
+    @Test fun sheBeginsSomethingElseWhileTheCardIsOpen() {
+        answer = closing()
+        show()
+        phone.onNodeWithText("work %0").performClick()
+        opensTheEnd()
+        next { it.copy(state = Pane.State.IDLE, reach = it.reach!!.copy(moment = "another")) }
+        waitsFor("She has begun something else. Look once more.")
+        phone.onNodeWithTag("close").assertDoesNotExist()
+        phone.onNodeWithText("Look again").performClick()
+        phone.onNodeWithText("She rests now.").assertIsDisplayed()
+        passes()
+        phone.onNodeWithTag("close").performClick()
+        waitsFor("Closed. Her talk is still at the computer.")
+        assertEquals("another", JSONObject(String(written.single().body))["moment"])
+    }
+
+    @Test fun whoeverStillRunsIsShownInHerTerminal() {
+        answer = closing(Reply.read(200, """{"version":2,"result":"unknown"}""".toByteArray()))
+        show(terminals = terminals)
+        phone.onNodeWithText("work %0").performClick()
+        until { lines.isNotEmpty() }
+        phone.onNodeWithText("Talk").performClick()
+        opensTheEnd()
+        phone.onNodeWithTag("close").performClick()
+        waitsFor("She was asked to end and still runs. Look at her terminal.")
+        phone.onNodeWithText("Open the terminal").performClick()
+        phone.onNodeWithTag("ending").assertDoesNotExist()
+        phone.onNodeWithTag("terminal").assertIsDisplayed()
+        assertEquals(1, written.size)
+    }
+
+    /** She was closed, says the computer; a doubt after it is no proof that she runs. A certain reading is. */
+    @Test fun onlyACertainReadingTakesTheEndBack() {
+        answer = closing()
+        show()
+        phone.onNodeWithText("work %0").performClick()
+        opensTheEnd()
+        phone.onNodeWithTag("close").performClick()
+        waitsFor("Closed. Her talk is still at the computer.")
+        val later = SystemClock.elapsedRealtime() + 60_000
+        next(later) { it.copy(reach = it.reach!!.copy(agent = null, moment = null)) }
+        passes()
+        phone.onNodeWithText("Closed. Her talk is still at the computer.").assertIsDisplayed()
+        next(later + 1) { it }
+        waitsFor("She was asked to end and still runs. Look at her terminal.")
+    }
+
+    /** Another app's window can hide who is to be closed. */
+    @Test fun aCoveredCardClosesNobody() {
+        show()
+        phone.onNodeWithText("work %0").performClick()
+        opensTheEnd()
+        phone.touch(phone.onNodeWithTag("close"), MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED)
+        passes()
+        assertEquals(emptyList<Call>(), written)
+        phone.onNodeWithTag("covered").assertExists()
+        phone.touch(phone.onNodeWithTag("close"), 0)
+        phone.waitUntil(20_000) { written.isNotEmpty() }
+    }
+
+    @Test fun whoCannotBeEndedHasNoButtonForIt() {
+        show()
+        phone.onNodeWithText("work %0").performClick()
+        title("work %0")
+        phone.onNodeWithTag("more").assertExists()
+        next { it.copy(reach = it.reach!!.copy(closes = false)) }
+        phone.onNodeWithTag("more").assertDoesNotExist()
+        next { it.copy(reach = it.reach!!.copy(moment = null)) }
+        phone.onNodeWithTag("more").assertDoesNotExist()
+    }
+
+    @Test fun aPageWithoutAProgramSendsNothing() {
+        show()
+        phone.onNodeWithTag("fold").performClick()
+        phone.onNodeWithText("work %2").performClick()
+        passes()
+        phone.onNodeWithTag("title").assertExists()
+        phone.onNodeWithTag("field").assertDoesNotExist()
+        assertEquals(emptyList<Call>(), asked)
+    }
+}

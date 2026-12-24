@@ -18,7 +18,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import ask, changes, commands, say, talk
+from . import ask, changes, commands, ended, say, talk
 from .alike import alikes
 from .fit import Fit
 from .screen import PaneGone, Screen, core_path
@@ -335,6 +335,7 @@ class Kovan:
                 lines = self.preview(session, pane["id"], QUESTION_LINES).get("lines", [])
         return {"pin": pin_text(row["pin"]), "process": process, "refusal": refusal, "talk": has_talk(process), "question": None,
                 "turn": turn_now(process), "screen": lines, **about, "closes": about["closes"] and refusal is None,
+                "done_ms": ended.done_ms(process) if process and pane.get("state") == "done" else None,
                 "columns": size[1], "rows": size[2]}
 
     def panes(self) -> list[dict]:

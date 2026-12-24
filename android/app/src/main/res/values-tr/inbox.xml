@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="inbox">Gelen kutusu</string>
+    <string name="tab_inbox">Gelen</string>
+    <string name="news">Haberler</string>
+    <string name="needs_review">inceleme bekliyor</string>
+    <string name="nothing_needs_you">Sizi bekleyen bir şey yok.</string>
+    <string name="the_queen_brings_her">Bir ajan size soru sorduğunda kraliçe onu buraya getirir.</string>
+    <string name="handoff">Devir: %1$s → %2$s</string>
+    <string name="items_may_be_missing">Bazı öğeler eksik olabilir.</string>
+    <string name="state_waiting">askıda</string>
+    <string name="state_pending">kabul bekliyor</string>
+    <string name="state_accepted">kabul edildi</string>
+    <string name="state_expired">süresi doldu</string>
+    <string name="state_orphaned">sahipsiz</string>
+    <string name="state_unsent_input">gönderilmemiş metin</string>
+    <string name="state_turn_failed">tur başarısız</string>
+</resources>

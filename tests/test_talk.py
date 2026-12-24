@@ -38,8 +38,8 @@ class Record:
     def calls(self, name, id, **given):
         self.she({"type": "tool_use", "id": id, "name": name, "input": given})
 
-    def answer(self, id, error=False):
-        self.line(type="user", message={"content": [{"type": "tool_result", "tool_use_id": id, "content": "out", "is_error": error}]})
+    def answer(self, id, error=False, **more):
+        self.line(type="user", message={"content": [{"type": "tool_result", "tool_use_id": id, "content": "out", "is_error": error}]}, **more)
 
 
 class Talk(unittest.TestCase):
@@ -102,7 +102,7 @@ class Talk(unittest.TestCase):
         self.assertEqual([i["who"] for i in p["items"]], ["me", "agent", "agent", "agent"])
         self.assertEqual(self.words(p)[0], "Testleri çalıştır.\nSonra özetle.")
         self.assertEqual(p["items"][2]["work"], {
-            "read": 1, "edited": 1, "ran": 2, "other": 1, "failed": 1, "steps": [
+            "read": 1, "edited": 1, "ran": 2, "other": 1, "failed": 1, "refused": 0, "steps": [
                 {"tool": "Read", "title": "Hive.swift", "ok": True}, {"tool": "Read", "title": "Hive.swift", "ok": None},
                 {"tool": "Edit", "title": "Bee.swift", "ok": True}, {"tool": "Bash", "title": "Run the tests", "ok": False},
                 {"tool": "Bash", "title": "swift build", "ok": None}, {"tool": "Grep", "title": "needle", "ok": None}]})
@@ -110,6 +110,44 @@ class Talk(unittest.TestCase):
         self.assertEqual(p["items"][0]["at_ms"], 1798012801500)
         self.assertNotIn("secret", json.dumps(p))
         self.assertEqual(self.page(before=p["items"][3]["id"])["items"], p["items"][:3], "the work before a text is complete")
+
+    def test_what_was_refused_has_not_run(self):
+        """The marks as Claude Code 2.1.356 writes them: a No of the phone comes through a hook, one at the computer from the person."""
+        phone = {"toolDenialKind": "permission-rule", "permissionDecision": {"decision": "reject", "source": "hook"}}
+        desk = {"toolDenialKind": "user-rejected", "toolDenialBeforeRun": True, "toolDenialByPerson": True}
+        r = self.r
+        for id, tool, given, mark in (("a", "Bash", {"command": "touch rung"}, phone), ("b", "Edit", {"file_path": "/w/Bee.swift"}, desk),
+                                      ("c", "Bash", {"command": "swift test"}, None), ("d", "Read", {"file_path": "/w/Hive.swift"}, phone),
+                                      ("e", "WebFetch", {"url": "https://example.org"}, desk)):
+            r.calls(tool, id, **given)
+            r.answer(id, error=True, **(mark or {}))
+        r.calls("Edit", "f", file_path="/w/Bee.swift")
+        r.answer("f")
+        work = self.page()["doing"]
+        self.assertEqual({k: v for k, v in work.items() if k != "steps"}, {"read": 0, "edited": 1, "ran": 1, "other": 0, "failed": 5, "refused": 4})
+        self.assertEqual([s.get("refused") for s in work["steps"]], [True, True, None, True, True, None])
+
+    def test_each_kind_that_comes_before_a_step(self):
+        for n, kind in enumerate(("permission-rule", "automode-blocked", "automode-unavailable")):
+            self.r.calls("Bash", str(n), command="make")
+            self.r.answer(str(n), error=True, toolDenialKind=kind)
+        self.r.calls("Bash", "new", command="make")
+        self.r.answer("new", error=True, toolDenialKind="a word of tomorrow", toolDenialBeforeRun=True)
+        work = self.page()["doing"]
+        self.assertEqual((work["ran"], work["failed"], work["refused"]), (0, 4, 4))
+
+    def test_what_is_not_marked_as_refused_has_failed(self):
+        r = self.r
+        marks = ({"toolDenialKind": "user-rejected"}, {"toolDenialKind": "user-rejected", "toolDenialBeforeRun": False},
+                 {"toolDenialKind": "cancelled"}, {"toolDenialKind": "interrupted"}, {"toolDenialKind": "a word of tomorrow"},
+                 {"toolDenialKind": "permission-rule", "toolDenialBeforeRun": False}, {"toolDenialKind": ""}, {"toolDenialKind": 1}, {})
+        for n, mark in enumerate(marks):
+            r.calls("Bash", str(n), command="sleep 9")
+            r.answer(str(n), error=True, **mark)
+        r.calls("Bash", "good", command="true")
+        r.answer("good", toolDenialKind="permission-rule")
+        work = self.page()["doing"]
+        self.assertEqual((work["ran"], work["failed"], work["refused"]), (10, 9, 0))
 
     def test_only_a_person_is_me(self):
         r = self.r

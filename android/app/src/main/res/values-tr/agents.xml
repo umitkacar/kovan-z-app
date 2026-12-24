@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A new agent, and the end of one: the words of the iPhone app. -->
+<resources>
+    <string name="not_yet">Henüz değil</string>
+    <string name="needs_newer_kovan_app">Bunun için bilgisayarda daha yeni bir kovan-app gerekir.</string>
+    <string name="her_page_opens">Hazır olunca sayfası açılır.</string>
+    <string name="new_agent">Yeni ajan</string>
+    <string name="close">Kapat</string>
+    <string name="no_folder_here_yet">Burada henüz hiçbir klasörde ajan çalışmadı. İlkini bilgisayarda başlatın.</string>
+    <string name="in_which_project">Hangi projede?</string>
+    <string name="claude_code_starts_there">Claude Code orada, sizin ayarlarınızla başlar.</string>
+    <string name="start_all_the_same">Yine de başlat</string>
+    <string name="start">Başlat</string>
+    <string name="not_certain_that_she_started">Başladığı kesin değil. Yeniden denemeden önce kovana bakın.</string>
+    <string name="too_many_agents_run">Buradan başlatılan çok fazla ajan çalışıyor. Önce birini kapatın.</string>
+    <string name="too_late_nobody_started">İsteğiniz geç ulaştı; ajan başlatılmadı. Yeniden deneyin.</string>
+    <string name="close_her">%s kapatılsın mı?</string>
+    <string name="closing">Kapatılıyor…</string>
+    <string name="she_has_moved_on">Bu arada başka bir işe başladı. Bir kez daha bakın.</string>
+    <string name="too_late_nothing_closed">İsteğiniz geç ulaştı; hiçbir şey kapatılmadı. Bir kez daha bakın.</string>
+    <string name="closed_talk_stays">Kapatıldı. Sohbeti bilgisayarda duruyor.</string>
+    <string name="ends_in_the_middle">Şu anda çalışıyor. İşi yarıda kalır.</string>
+    <string name="question_goes_with_her">Yanıtınızı bekliyor. Sorusu da onunla birlikte kapanır.</string>
+    <string name="she_rests_now">Şu anda dinleniyor.</string>
+    <string name="program_ends_with_her">Arka planda çalıştırdığı program da onunla birlikte kapanır.</string>
+    <string name="her_talk_stays">Sohbeti silinmez. Bilgisayarda claude --resume ile sürdürülebilir.</string>
+    <string name="look_again">Yeniden bak</string>
+    <string name="keep_her">Açık kalsın</string>
+    <string name="close_draft">Bilgisayarda biri ona yazmaya başlamış. Hiçbir şey kapatılmadı.</string>
+    <string name="close_scrolled">Bilgisayarda biri terminalinde geriye bakıyor. Hiçbir şey kapatılmadı.</string>
+    <string name="close_unclear">Bilgisayar onu şu an okuyamıyor. Hiçbir şey kapatılmadı. Biraz sonra yeniden deneyin.</string>
+    <string name="close_changed">Artık orada değil. Hiçbir şey kapatılmadı.</string>
+    <string name="close_uncertain">Kapanması istendi ama hâlâ çalışıyor. Terminaline bakın.</string>
+    <string name="close_no_answer">Kapatıldığı kesin değil. Kovana bakın.</string>
+    <string name="close_not_possible">Hiçbir şey kapatılmadı. Bilgisayar buna burada izin vermiyor.</string>
+    <string name="close_this_agent">Bu ajanı kapat</string>
+    <string name="more">Daha fazla</string>
+</resources>

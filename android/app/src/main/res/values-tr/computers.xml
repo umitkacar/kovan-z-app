@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="computers">Bilgisayarlar</string>
+    <string name="computer_named">Bilgisayar: %s</string>
+    <string name="agent_waits_elsewhere">Başka bir bilgisayarda bir ajan bekliyor.</string>
+    <string name="shows_your_computers">Bilgisayarlarınızı gösterir</string>
+    <string name="pair_another_computer">Başka bir bilgisayar eşleştir</string>
+    <string name="eight_are_the_most">En çok sekiz bilgisayar eşleştirilebilir. Önce birini kaldırın.</string>
+    <plurals name="agents_wait">
+        <item quantity="one">%d ajan bekliyor</item>
+        <item quantity="other">%d ajan bekliyor</item>
+    </plurals>
+    <string name="it_answers">Yanıt veriyor</string>
+    <string name="nobody_waits">bekleyen yok</string>
+    <string name="it_does_not_answer">Yanıt vermiyor</string>
+    <string name="name_on_this_phone">Bu telefondaki adı</string>
+    <string name="unpair_from">%s ile eşleştirme kaldırılsın mı?</string>
+    <string name="others_stay_paired">Ona göndermediğiniz mesajlar da silinir. Ötekilerin eşleştirmesi kalır.</string>
+    <string name="new_computer_beside">Bu yeni bir bilgisayar. Ötekilerin eşleştirmesi kalır.</string>
+    <string name="known_computer_anew">Bu bilgisayar zaten eşleştirilmiş. Eşleştirmesi yenilenir; göndermedikleriniz kalır.</string>
+    <string name="known_name_new_certificate">Bu adı taşıyan bir bilgisayar başka bir sertifika gösteriyor. Onu yeniden kurduysanız yeniden eşleştirin; eski kayıt siz kaldırana kadar durur.</string>
+</resources>

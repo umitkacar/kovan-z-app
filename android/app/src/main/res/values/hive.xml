@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hive_out_of_reach">The hive is out of reach</string>
+    <string name="hive_is_empty">The hive is empty</string>
+    <string name="last_reading_was">Last reading: %s</string>
+    <string name="no_reading_yet">No reading yet</string>
+    <string name="no_agents_to_show">No agents to show</string>
+    <string name="hive_is_quiet">The hive is quiet</string>
+    <!-- Follows: Last reading: -->
+    <string name="no_agents">no agents</string>
+    <string name="count_down">%d down</string>
+    <plurals name="agents_unclear">
+        <item quantity="one">%d agent whose state is not known</item>
+        <item quantity="other">%d agents whose state is not known</item>
+    </plurals>
+    <plurals name="sessions_unread">
+        <item quantity="one">%d session that could not be read</item>
+        <item quantity="other">%d sessions that could not be read</item>
+    </plurals>
+    <string name="choose_an_agent">Choose an agent</string>
+    <string name="her_terminal_and_your_talk">Her terminal and your talk with her open here.</string>
+</resources>

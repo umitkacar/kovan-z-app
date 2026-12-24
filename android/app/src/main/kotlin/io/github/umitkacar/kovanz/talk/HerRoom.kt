@@ -7,7 +7,9 @@ import androidx.compose.runtime.snapshotFlow
 import io.github.umitkacar.kovanz.agents.Ending
 import io.github.umitkacar.kovanz.link.ComputerWays
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /**
  * All that the app knows and does about one agent beside the readings of the hive. It lives above the door and the pages: what is
@@ -18,13 +20,24 @@ class HerRoom(val talk: TalkRoom, /** What a page of hers asks the computer for.
     val answering = Answering()
     val stopping = Stopping()
     val ending = Ending()
+    val commands = HerCommands(talk.agent, ways)
     /** The file of hers that the person looks at. */
     val shelf = GivenShelf(ways, scope)
 
     /** Her page stands before the person. */
     var isShown by mutableStateOf(false)
 
+    /** The person comes with something for the talk, so it stands before them and not her terminal. */
+    var wantsTalk by mutableStateOf(false)
+
     internal override val basket: FileBasket get() = talk.basket
     override val mostFiles: Int get() = talk.mostFiles
     override suspend fun opens() { snapshotFlow { isOpen() && isShown && talk.knowsPlaces }.first { it } }
+
+    /** What another app handed over, when the person has chosen her. In one step: nobody may send the words without the files. */
+    fun takes(words: String, files: List<ChosenFile>, more: Int) {
+        talk.add(words)
+        wantsTalk = true
+        if (files.isNotEmpty()) scope.launch(start = CoroutineStart.UNDISPATCHED) { bring(files, more) }
+    }
 }

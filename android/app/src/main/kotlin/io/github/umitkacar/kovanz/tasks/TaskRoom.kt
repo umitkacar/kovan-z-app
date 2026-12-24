@@ -4,24 +4,30 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import io.github.umitkacar.kovanz.contract.FileKind
 import io.github.umitkacar.kovanz.contract.FileLimits
 import io.github.umitkacar.kovanz.contract.NotTheContract
 import io.github.umitkacar.kovanz.contract.Project
 import io.github.umitkacar.kovanz.contract.Refusal
 import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.contract.Task
+import io.github.umitkacar.kovanz.link.Notice
+import io.github.umitkacar.kovanz.share.Pasted
+import io.github.umitkacar.kovanz.talk.ChosenFile
 import io.github.umitkacar.kovanz.talk.FileBasket
 import io.github.umitkacar.kovanz.talk.FilePlace
 import io.github.umitkacar.kovanz.talk.FileWay
 import io.github.umitkacar.kovanz.talk.PhotoPress
+import io.github.umitkacar.kovanz.talk.TalkMemory
 import io.github.umitkacar.kovanz.talk.TalkMemory.KeptFile
+import io.github.umitkacar.kovanz.talk.TalkRoom.Companion.joined
 import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /** What became of a new task. */
 sealed interface GiveResult {
@@ -36,6 +42,8 @@ sealed interface GiveResult {
     data object NoClaude : GiveResult
     data object NotAllowed : GiveResult
     data object Clock : GiveResult
+    /** Nothing was sent: the phone could not sign. */
+    data object Unsigned : GiveResult
     /** The line broke before the word came. The same id may be sent again: it makes one task only. */
     data object NoAnswer : GiveResult
 
@@ -58,7 +66,9 @@ sealed interface GiveResult {
 enum class RemoveResult {
     REMOVED,
     /** Too late to take it back, or too early to delete it. */
-    UNDERWAY, NOT_ALLOWED, NO_ANSWER;
+    UNDERWAY, NOT_ALLOWED,
+    /** Nothing was sent: the phone could not sign. */
+    UNSIGNED, NO_ANSWER;
 
     companion object {
         fun of(reply: Reply): RemoveResult = when (reply.refusal?.kind) {
@@ -75,7 +85,10 @@ sealed interface TasksRead {
     data class Page(val tasks: List<Task>, val projects: List<Project>) : TasksRead
     /** The program on the computer is older than tasks. */
     data object OldHost : TasksRead
-    data object Lost : TasksRead
+    /** [fault]: what came in its place. Null: nobody has answered. */
+    data class Lost(val fault: Notice? = null) : TasksRead
+    /** Nobody was asked, and nobody looks. What stands there stays. */
+    data object Unasked : TasksRead
 }
 
 /** The tasks of one computer. Nothing here throws but the end of the page (cancellation), and nothing is tried again by itself. */
@@ -97,8 +110,8 @@ class TaskRoom(
     fileWay: FileWay? = null, press: PhotoPress = PhotoPress { null }, private val pauseMs: Long = 1_000,
     /** For what must not end with a page: a photo that is on its way. Null: nothing lives longer than the page. */
     val scope: CoroutineScope? = null,
-    /** What tells this computer from every other one. */
-    private val computer: String = "",
+    /** Where the task that is being written outlives the app, as a message does. Null: nowhere. */
+    private val memory: TalkMemory? = null,
     /** Whether the door of the app is open. */
     private val isOpen: () -> Boolean = { true },
 ) : FilePlace() {
@@ -106,7 +119,7 @@ class TaskRoom(
         STARTING, LIVE,
         /** The program on the computer knows no tasks yet. */
         OLD_HOST,
-        /** The computer does not answer. What is shown is the last reading. */
+        /** There is no newer reading. What is shown is the last one. */
         OLD,
     }
 
@@ -123,6 +136,12 @@ class TaskRoom(
         private set
     var tasks by mutableStateOf<List<Task>>(emptyList())
         private set
+    /** What came in the place of the last reading. Null: nobody has answered. */
+    var fault by mutableStateOf<Notice?>(null)
+        private set
+    /** When what is shown was read. */
+    var readAtMs by mutableStateOf<Long?>(null)
+        private set
     var projects by mutableStateOf<List<Project>>(emptyList())
         private set
     var giving by mutableStateOf<Giving>(Giving.Ready)
@@ -138,15 +157,25 @@ class TaskRoom(
     private var issued = 0
     private var applied = 0
 
-    private class Draft(val text: String, val project: String, val files: List<UUID>, val id: UUID = UUID.randomUUID()) {
+    private class Draft(val text: String, val project: String, val files: List<KeptFile>, val id: UUID = UUID.randomUUID()) {
         /** A try of it got no answer, so it may have been made. */
         var isDoubtful = false
     }
     /** The task that is being given keeps its id until the computer has spoken, also when the person asks again. */
     private var draft: Draft? = null
 
+    private var written by mutableStateOf("")
+    /** The words of the new task. They stay when the person goes back to the list to look something up, and when the app ends. */
+    var text: String
+        get() = written
+        set(value) { written = value; if (value.isBlank()) pasted = emptyList() }
+    /** The commands in it that came from outside. The person did not type them, so they leave as none. */
+    var pasted by mutableStateOf(emptyList<String>())
+        private set
+    fun hasPasted(commands: List<String>) { if (commands.isNotEmpty()) pasted = pasted + commands }
+
     /** Photos and files that go with the new task. They stay as long as its text does. */
-    internal override val basket = FileBasket(fileWay, press, pauseMs)
+    internal override val basket = FileBasket(fileWay, press, pauseMs) { save() }
     val files: List<FileBasket.Attachment> get() = basket.files
     val limits: FileLimits? get() = basket.limits
     /** Files of a try whose answer was lost. An agent may be reading them, so the computer is not told to throw them away. */
@@ -177,6 +206,8 @@ class TaskRoom(
 
     /** The page for a new task opens: the project of the [last] time, or the one used last. From here on it stands still. */
     fun begin(last: String?) {
+        // What was written for a folder stays with it, and a doubt about it is still one.
+        if (chosen != null && (text.isNotBlank() || files.isNotEmpty())) { if (giving is Giving.Failed) forgetRefusal(); return }
         chosen = (projects.firstOrNull { it.id == last } ?: projects.firstOrNull())?.id
         forgetRefusal()
     }
@@ -193,6 +224,46 @@ class TaskRoom(
     /** How many more go with this task. */
     val placesLeft: Int get() = if (giving != Giving.Sending) maxOf(0, mostFiles - files.size) else 0
 
+    /** The person wants the page for a new task: from the icon, or with something that another app handed over. */
+    var wantsNew by mutableStateOf(false)
+        private set
+    /** The words that come with it. */
+    private var brought by mutableStateOf("")
+
+    /** So many files came with it and have no row yet: beside the task in doubt they would stop its second try. */
+    private var waiting by mutableStateOf(0)
+
+    fun wants() { wantsNew = true }
+
+    /** What another app handed over, when the person has chosen a new task. */
+    fun takes(words: String, files: List<ChosenFile>, more: Int) {
+        brought = joined(brought, words)
+        wants()
+        waiting += files.size
+        save()
+        if (files.isNotEmpty()) checkNotNull(scope).launch(start = CoroutineStart.UNDISPATCHED) {
+            if (!isSettled) settles()
+            waiting -= files.size
+            bring(files, more)
+        }
+    }
+
+    /** False while nobody knows what became of the last one. What another app brings would take that from the glass, and it could be made twice. */
+    private val isSettled: Boolean get() = giving != Giving.Sending && giving != Giving.Unsure
+    /** Words or files from another app wait for that. */
+    val holdsMore: Boolean get() = (brought.isNotEmpty() || waiting > 0) && !isSettled
+    /** Until the task has arrived, or the person has turned to other words. */
+    suspend fun settles() { snapshotFlow { isSettled }.first { it } }
+
+    /** The page is there, and they stand in its field from now on. */
+    fun begins() {
+        if (brought.isNotEmpty()) { text = joined(text, brought); hasPasted(Pasted.commandsIn(brought)); forgetRefusal() }
+        brought = ""
+        wantsNew = false
+    }
+    /** The person left before it could open. What was shared is not forgotten for that. */
+    fun leaves() { if (brought.isEmpty() && waiting == 0) wantsNew = false }
+
     override suspend fun opens() {
         snapshotFlow { isOpen() && isShown && basket.hasSaid && giving != Giving.Sending }.first { it }
         forgetRefusal()
@@ -205,31 +276,52 @@ class TaskRoom(
         basket.detach(id, forgets = id !in perhapsGiven)
     }
 
-    /** Tells this room from one that comes after Android has ended the app. */
-    private val life = UUID.randomUUID().toString()
+    // Remembering
+
+    /** What the note on the disk says. Null: it could not be read, and it is not written over. */
+    private var saved: TalkMemory.Note? = null
+    /** The text on the screen is the only copy. */
+    var isNotSaved by mutableStateOf(false)
+        private set
+
+    init { remember() }
 
     /**
-     * What a page keeps while Android ends the app: the project that the person has marked, the files that the computer has, how many had
-     * not arrived, and the task that may have been made. Without its id the same words would make a second one.
+     * What a new room has to know: the words, the project that the person has marked, the files that the computer has, how many had not
+     * arrived, and the task that may have been made. Without its id the same words would make a second one.
      */
-    val kept: List<String> get() {
+    private val note: TalkMemory.Note get() {
+        // So many the person has not been told of yet, and so many would be lost now.
+        val missing = notArrived + basket.missing + waiting
+        if (text.isBlank() && brought.isEmpty() && basket.arrived.isEmpty() && missing == 0) return TalkMemory.Note()
         val doubt = if (giving == Giving.Sending) draft else draft?.takeIf { it.isDoubtful }
-        val there = basket.arrived
-        val task = if (doubt == null) List(4) { "" } else listOf(doubt.id.toString(), doubt.project, doubt.text, doubt.files.joinToString(","))
-        return listOf(computer, life, chosen.orEmpty(), basket.missing.toString()) + task + there.flatMap { listOf(it.id.toString(), it.name, it.kind.name) }
+        val outgoing = doubt?.let { TalkMemory.Outgoing(it.text, it.id, tried = true, files = it.files, project = it.project) }
+        return TalkMemory.Note(draft = text, outgoing = outgoing, files = basket.arrived, missing = missing, pasted = pasted, project = chosen, next = brought)
     }
 
-    /** The text has come back into a new room, and this was beside it. What belongs to another computer is not at this one. */
-    fun bringBack(kept: List<String>) {
-        // What the person has just chosen can be here before it.
-        if (kept.size < KEPT || kept[0] != computer || kept[1] == life || draft != null || files.any { it.state != FileBasket.Attachment.State.Coming }) return
-        basket.bring(kept.drop(KEPT).chunked(3) { (id, name, kind) -> KeptFile(UUID.fromString(id), name, FileKind.entries.firstOrNull { it.name == kind } ?: FileKind.OTHER) })
-        chosen = kept[2].ifEmpty { null }
-        notArrived = kept[3].toInt()
-        val (id, project, text, its) = kept.subList(4, KEPT)
-        if (id.isEmpty()) return
-        draft = Draft(text, project, its.split(",").filter { it.isNotEmpty() }.map(UUID::fromString), UUID.fromString(id)).also(::doubt)
-        giving = Giving.Unsure
+    private fun remember() {
+        val old = try { memory?.load(NEW) ?: return } catch (_: TalkMemory.Unreadable) { return }
+        saved = old
+        text = joined(old.draft, text)
+        pasted = old.pasted + pasted
+        basket.bring(old.files)
+        chosen = chosen ?: old.project
+        notArrived += old.missing
+        if (old.next.isNotEmpty()) { brought = joined(old.next, brought); wants() }
+        val doubt = old.outgoing ?: return
+        if (draft != null) return
+        draft = Draft(doubt.text, doubt.project.orEmpty(), doubt.files, doubt.id).also(::doubt)
+        // Other words are another task.
+        if (doubt.text == Pasted.leaving(text, pasted)) giving = Giving.Unsure
+    }
+
+    /** Also when the page goes away and when the app leaves the front. */
+    fun save() {
+        val memory = memory ?: return
+        if (saved == null) remember()
+        val note = note
+        if (saved != null && note != saved && memory.save(note, NEW)) saved = note
+        isNotSaved = note != (saved ?: TalkMemory.Note())
     }
 
     /** Everything for the new task is there: words that can be given, and all of its files. */
@@ -242,9 +334,10 @@ class TaskRoom(
         applied = ticket
         when (read) {
             // A list falls when one key stands in it twice.
-            is TasksRead.Page -> { tasks = read.tasks.distinctBy { it.id.lowercase(Locale.ROOT) }; projects = read.projects; phase = Phase.LIVE }
+            is TasksRead.Page -> { tasks = read.tasks.distinctBy { it.id.lowercase(Locale.ROOT) }; projects = read.projects; readAtMs = System.currentTimeMillis(); phase = Phase.LIVE }
             TasksRead.OldHost -> { tasks = emptyList(); projects = emptyList(); phase = Phase.OLD_HOST }
-            TasksRead.Lost -> if (phase != Phase.OLD_HOST) phase = Phase.OLD
+            is TasksRead.Lost -> if (phase != Phase.OLD_HOST) { fault = read.fault; phase = Phase.OLD }
+            TasksRead.Unasked -> Unit
         }
     }
 
@@ -255,14 +348,16 @@ class TaskRoom(
     suspend fun give(text: String, project: String): Boolean {
         if (!canGive(text)) return false
         val ids = files.map { it.id }
-        val task = draft?.takeIf { it.text == text && it.project == project && it.files == ids } ?: Draft(text, project, ids).also { draft = it }
+        val task = draft?.takeIf { it.text == text && it.project == project && it.files.map(KeptFile::id) == ids } ?: Draft(text, project, basket.arrived).also { draft = it }
         giving = Giving.Sending
+        // Before it leaves: whoever ends the app now must not make it twice.
+        save()
         var result: GiveResult = GiveResult.NoAnswer
         try {
             for (attempt in 1..TRIES) {
                 result = way.give(text, project, task.id, ids)
-                // Both are said before the computer looks the task up. About a try whose answer was lost they say nothing.
-                if (task.isDoubtful && (result == GiveResult.Clock || result == GiveResult.NotAllowed)) result = GiveResult.NoAnswer
+                // These are said before the computer looks the task up. About a try whose answer was lost they say nothing.
+                if (task.isDoubtful && (result == GiveResult.Clock || result == GiveResult.NotAllowed || result == GiveResult.Unsigned)) result = GiveResult.NoAnswer
                 if (result == GiveResult.NoAnswer) doubt(task)
                 if (result != GiveResult.NoAnswer || attempt == TRIES) break
                 delay(pauseMs)
@@ -271,7 +366,7 @@ class TaskRoom(
                 is GiveResult.Given -> {
                     isGiven()
                     if (tasks.none { it.id.equals(result.task.id, ignoreCase = true) }) tasks = listOf(result.task) + tasks
-                    return true // at once: whoever shows the page takes the text away before anything can end it, and reads the list then
+                    return true // whoever shows the page reads the list then
                 }
                 GiveResult.NoAnswer -> {
                     // Perhaps only the word was lost. If the task is on the list, it is given.
@@ -288,20 +383,21 @@ class TaskRoom(
             // The page went away while the word was on its way. The draft keeps its id, so sending it again makes no second one.
             if (giving == Giving.Sending) { doubt(task); giving = Giving.Unsure }
             throw e
-        }
+        } finally { save() }
         return false
     }
 
     /** It may have been made. */
     private fun doubt(task: Draft) {
         task.isDoubtful = true
-        perhapsGiven += task.files
+        perhapsGiven += task.files.map { it.id }
     }
 
     private fun isGiven() {
         draft = null
         giving = Giving.Ready
         basket.take()
+        text = ""
     }
 
     /** The person changes the text or leaves: an old refusal is not about the new one. */
@@ -321,8 +417,8 @@ class TaskRoom(
 
     companion object {
         internal const val TRIES = 3
-        /** So many words stand before the files in [kept]. */
-        private const val KEPT = 8
+        /** The name of its note. That of an agent has two lines. */
+        private const val NEW = "new-task"
         /** At most this many letters; the same limit as for a message. */
         const val LONGEST = 4_000
 

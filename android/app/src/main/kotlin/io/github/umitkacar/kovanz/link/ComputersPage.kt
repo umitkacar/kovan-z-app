@@ -127,7 +127,7 @@ internal fun ComputersPage(
     all: List<PairedComputer>, names: Map<String, String>, open: String?, glances: Map<String, Glance>, look: suspend () -> Unit,
     goTo: (String) -> Unit, rename: (String, String) -> Unit, unpair: (PairedComputer) -> Unit, pairAnother: () -> Unit, close: () -> Unit,
     /** To which the open one can bring this phone without a code. */ further: List<String> = emptyList(), lookFurther: suspend () -> Unit = {}, introduce: (String) -> Unit = {},
-) = Page(R.string.computers, close) {
+) = Page(R.string.computers, close, { look(); lookFurther() }) {
     val colors = LocalPalette.current
     var renaming by rememberSaveable { mutableStateOf<String?>(null) }
     var leaving by rememberSaveable { mutableStateOf<String?>(null) }
@@ -172,7 +172,7 @@ private fun OneComputer(title: String, one: PairedComputer, isOpen: Boolean, gla
             // Nothing while nobody knows.
             when (glance) {
                 is Glance.Answers -> if (glance.waiting > 0) Text(pluralStringResource(R.plurals.agents_wait, glance.waiting, glance.waiting), color = colors.coral, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    else Text(stringResource(R.string.it_answers) + " · " + stringResource(R.string.nobody_waits), color = colors.textSecondary, fontSize = 15.sp)
+                    else Text(stringResource(R.string.it_answers) + if (glance.isWhole) " · " + stringResource(R.string.nobody_waits) else "", color = colors.textSecondary, fontSize = 15.sp)
                 Glance.Silent -> Text(stringResource(R.string.it_does_not_answer), color = colors.textSecondary, fontSize = 15.sp)
                 Glance.Unclear, null -> Unit
             }
@@ -188,8 +188,8 @@ private fun OneComputer(title: String, one: PairedComputer, isOpen: Boolean, gla
             Icon(painterResource(R.drawable.ic_more), null, Modifier.size(20.dp), colors.textPrimary)
         }
         DropdownMenu(isMore, { isMore = false }, containerColor = colors.cellLight) {
-            DropdownMenuItem({ Text(stringResource(R.string.name_on_this_phone), color = colors.textPrimary, fontSize = 17.sp) }, { isMore = false; rename() })
-            DropdownMenuItem({ Text(stringResource(R.string.unpair), color = colors.danger, fontSize = 17.sp) }, { isMore = false; unpair() })
+            DropdownMenuItem({ Text(stringResource(R.string.name_on_this_phone), color = colors.textPrimary, fontSize = 17.sp) }, { isMore = false; rename() }, Modifier.semantics { role = Role.Button })
+            DropdownMenuItem({ Text(stringResource(R.string.unpair), color = colors.danger, fontSize = 17.sp) }, { isMore = false; unpair() }, Modifier.semantics { role = Role.Button })
         }
     }
 }

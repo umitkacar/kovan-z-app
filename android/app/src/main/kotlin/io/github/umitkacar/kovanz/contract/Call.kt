@@ -45,15 +45,23 @@ class Call private constructor(val method: String, val path: String, val query: 
         /** What stood in her terminal. An older computer does not know the call. */
         fun lines(agent: AgentId) = get("/v2/lines", *agent.pairs())
 
+        /** What a person can write to her with a "/" in front. An older computer does not know the call. */
+        fun commands(agent: AgentId) = get("/v2/commands", *agent.pairs())
+
         /** What is not committed in the folder in which she works. An older computer does not know the call. */
         fun changes(agent: AgentId) = get("/v2/changes", *agent.pairs())
         /** The lines of one [file], by the id that the list gave it. */
         fun change(agent: AgentId, file: String) = get("/v2/change", *agent.pairs(), "id" to file)
 
-        /** The same [id] never types twice. [files] are ids of files that the computer has already; it takes [FileLimits.withWords] at most. */
-        fun say(agent: AgentId, id: String, text: String, files: List<String> = emptyList()): Call {
-            val words = arrayOf<Pair<String, Any>>("id" to id, "pin" to agent.pin, "process" to agent.process, "text" to text)
-            return if (files.isEmpty()) post("/v2/say", *words) else post("/v2/say", *words, "files" to JSONArray(files))
+        /**
+         * The same [id] never types twice. [files] are ids of files that the computer has already; it takes [FileLimits.withWords] at most.
+         * [now]: also in the middle of her work, only where [Reach.takesNow] says so. An older computer hears what it has always heard.
+         */
+        fun say(agent: AgentId, id: String, text: String, files: List<String> = emptyList(), now: Boolean = false): Call {
+            val words = mutableListOf<Pair<String, Any>>("id" to id, "pin" to agent.pin, "process" to agent.process, "text" to text)
+            if (files.isNotEmpty()) words += "files" to JSONArray(files)
+            if (now) words += "now" to true
+            return post("/v2/say", *words.toTypedArray())
         }
 
         /** What this computer takes. An older one does not know the call. */
@@ -97,12 +105,22 @@ class Call private constructor(val method: String, val path: String, val query: 
         /** What the agents did since the place [after], which the computer gave with an answer before. Null: the last 24 hours. An older one does not know the call. */
         fun happened(after: String? = null) = if (after == null) get("/v2/happened") else get("/v2/happened", "after" to after)
 
+        /** The two lists that the owner names for this phone. An older computer does not know the calls, and one without such a list, or for another phone, says the same. */
+        fun board() = get("/v2/board")
+        /** The newest messages, those behind the place [after], or those before the message [before]. */
+        fun feed(after: String? = null, before: String? = null) = get("/v2/feed", *listOfNotNull(after?.let { "after" to it }, before?.let { "before" to it }).toTypedArray())
+
         /** [key]: the public half of the key that listens. A new one takes the place of the old one. An older host does not know the call. */
         fun listenOn(key: ByteArray) = post("$LISTEN/on", "listen_key" to base64url(key))
         fun listenOff() = post("$LISTEN/off")
 
         /** Whether somebody waits. The answer comes when that is no longer as in [turn], or after a while. Null: the first call. */
         fun listen(turn: String?) = if (turn == null) get(LISTEN) else get(LISTEN, "turn" to turn)
+
+        /** For whom this computer sends alerts on, whichever phone they wake. An older one does not know the call. */
+        fun passes() = get("/v2/pass")
+        /** [row]: the id of one of them. */
+        fun endPassing(row: String) = post("/v2/pass/end", "id" to row)
 
         fun projects() = get("/v2/projects")
         fun tasks(project: String? = null) = if (project == null) get("/v2/tasks") else get("/v2/tasks", "project" to project)

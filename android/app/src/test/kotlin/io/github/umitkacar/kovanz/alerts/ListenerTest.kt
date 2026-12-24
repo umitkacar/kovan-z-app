@@ -1,11 +1,18 @@
 package io.github.umitkacar.kovanz.alerts
 
+import android.app.Application
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.contract.Call
 import io.github.umitkacar.kovanz.contract.Keys
+import io.github.umitkacar.kovanz.contract.PassedOn
 import io.github.umitkacar.kovanz.contract.PhoneKey
 import io.github.umitkacar.kovanz.link.Address
 import io.github.umitkacar.kovanz.link.Computer
+import io.github.umitkacar.kovanz.link.Computers
 import io.github.umitkacar.kovanz.link.Listener
+import io.github.umitkacar.kovanz.link.NoAnswer
 import io.github.umitkacar.kovanz.link.Offer
 import io.github.umitkacar.kovanz.link.PairedComputer
 import io.github.umitkacar.kovanz.link.PairedStore
@@ -76,11 +83,69 @@ class ListenerTest {
         computer.close()
     }
 
+    /** The computer has taken the key, and its answer is lost on the way. */
+    @Test fun aLostYesLeavesNobodyOnTheListOfTheRealComputer() = runBlocking {
+        val computer = Computer(paired, keys, store)
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val listening = Listening(app.getSharedPreferences("listens", Context.MODE_PRIVATE), ears, Computers(app))
+        val lists = mutableListOf<Boolean>()
+        val switch = AlertSwitch(paired.key, listening, this, { call ->
+            computer.load(call).also {
+                lists += host.ask("devices").getJSONArray("devices").getJSONObject(0).has("listens")
+                if (lists.size == 1) throw NoAnswer(NoAnswer.Why.LINE)
+            }
+        }) {}
+        switch.turn(true)
+        until { !switch.isBusy }
+        assertEquals("it had taken the key, and took it off again", listOf(true, false), lists)
+        assertEquals(false to R.string.alerts_not_switched, switch.isOn to switch.word)
+        assertTrue(ears.pairs.isEmpty())
+        computer.close()
+    }
+
+    /** Two phones let this computer bring them the alerts of another one. Each of them sees both rows, and can end both. */
+    @Test fun whatTheRealComputerSendsOnCanBeEndedFromEachPhone() = runBlocking {
+        val computer = Computer(paired, keys, store)
+        val passed = PassedAlerts(this, computer::load)
+        assertEquals("nobody yet", emptyList<PassedOn>(), PassedOn.all(computer.load(Call.passes()).reply))
+        Pairer(SoftKeys(), PairedStore(File(folder.root, "other.json"))).pair(Offer.read(host.ask("pair").getString("link")), "Other phone") { host.ask("y") }
+        host.ask("passes")
+        passed.read()
+        until { passed.all.size == 2 }
+        assertEquals(setOf(Triple("garden-pc", "Test phone", true), Triple("garden-pc", "Other phone", false)), passed.all.map { Triple(it.name, it.phone, it.isMine) }.toSet())
+        passed.end(passed.all.first { !it.isMine })
+        until { !passed.isBusy }
+        assertEquals(listOf("Test phone") to null, passed.all.map { it.phone } to passed.word)
+        assertEquals("the computer says the same", passed.all, PassedOn.all(computer.load(Call.passes()).reply))
+        computer.close()
+    }
+
     @Test fun eachNewStateIsHeardOnceAndTheEndOfALineIsNoState() {
         listens(door("hears-01x1u"))
         assertEquals(listOf(false, true, true), heard)
         val turns = calls().map { it.substringAfter("turn=", "") }
         assertEquals("the word of the last state goes along; after a break it asks for the state of now", listOf("", "%022d".format(1), "%022d".format(2), "", "%022d".format(4)), turns)
+    }
+
+    /** When a computer was last heard is asked by the page and by the home screen, and most answers say nothing new. */
+    @Test fun eachAnswerIsAnAnswerAlsoWhenItSaysNothingNew() = runBlocking {
+        val computer = Computer(paired, keys, store)
+        assertTrue(computer.load(Call.listenOn(ear.publicKey)).reply.listens)
+        val answers = CopyOnWriteArrayList<Boolean>()
+        val listening = async(Dispatchers.IO) { withTimeout(20_000) { Listener(paired, { ear }, pauses = quick, heard = { answers += it }).listen(network) { heard += it } } }
+        until { answers.size == 1 }
+        network.value = 2
+        until { answers.size == 2 }
+        assertEquals("the same state twice", listOf(false, false) to listOf(false), answers.toList() to heard.toList())
+        host.ask("unlisten")
+        listening.await()
+        computer.close()
+    }
+
+    @Test fun eachAnswerSaysWhetherSomebodyWaits() = runBlocking {
+        val answers = CopyOnWriteArrayList<Boolean>()
+        withTimeout(20_000) { Listener(door("hears-01x1u"), { ear }, pauses = quick, heard = { answers += it }).listen(network) {} }
+        assertEquals("a break and a refusal are no answers", listOf(false, true, true), answers.toList())
     }
 
     /** What the computer says about the time here is for this line alone. */

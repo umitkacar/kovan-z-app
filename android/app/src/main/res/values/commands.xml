@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="her_commands">Her commands</string>
+    <string name="find_a_command">Find a command</string>
+    <string name="from_this_project">From this project</string>
+    <string name="these_come_with_the_project">These come with the project. Some let her do things without asking.</string>
+    <string name="commands_of_yours">Yours</string>
+    <string name="from_plugins">From plugins</string>
+    <string name="a_tap_puts_it_into_the_field">A tap puts it into the field. You send it yourself.</string>
+    <string name="nothing_found">Nothing found</string>
+</resources>

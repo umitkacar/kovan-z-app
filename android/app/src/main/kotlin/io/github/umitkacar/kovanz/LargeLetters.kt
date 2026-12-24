@@ -1,14 +1,28 @@
 package io.github.umitkacar.kovanz
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 
 /** The three largest steps of Android: 1.5, 1.8 and 2. There words beside each other would stand one letter to a line, as at the sizes for accessibility of an iPhone. */
 @Composable @ReadOnlyComposable
 internal fun hasLargeLetters(): Boolean = LocalDensity.current.fontScale >= 1.5f
+
+/** What stands before words: beside them, and with large letters above them, for those need the whole width of a small phone. */
+@Composable
+internal fun BeforeWords(sign: @Composable () -> Unit, modifier: Modifier = Modifier, words: @Composable (Modifier) -> Unit) {
+    if (hasLargeLetters()) Column(modifier, Arrangement.spacedBy(8.dp)) { sign(); words(Modifier.fillMaxWidth()) }
+    else Row(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { sign(); words(Modifier.weight(1f)) }
+}
 
 /** For what stands over a page or in a bar: its letters grow no further than [most], so that they leave room for the page. */
 @Composable

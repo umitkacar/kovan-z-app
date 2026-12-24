@@ -1,0 +1,7 @@
+<!-- The queen in one colour, for a phone that gives every icon the colour of its ground. Android takes the shape alone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FF000000" android:fillType="evenOdd" android:pathData="M54,44A17,17 0 0 1 54,78A17,17 0 0 1 54,44ZM47.5,53.5A3.4,4.8 0 0 0 47.5,63.1A3.4,4.8 0 0 0 47.5,53.5ZM60.5,53.5A3.4,4.8 0 0 0 60.5,63.1A3.4,4.8 0 0 0 60.5,53.5ZM46.5,67Q54,74.5 61.5,67Q54,70.5 46.5,67Z" />
+    <path android:fillColor="#FF000000" android:pathData="M43,41.5L39,27.5L47.5,34L54,24L60.5,34L69,27.5L65,41.5Z" />
+    <path android:strokeColor="#FF000000" android:strokeWidth="2.6" android:strokeLineCap="round" android:pathData="M37,53Q30,50 28.5,42.5M71,53Q78,50 79.5,42.5" />
+    <path android:fillColor="#FF000000" android:pathData="M28.5,38.5a3,3 0 1 0 0.01,0ZM79.5,38.5a3,3 0 1 0 0.01,0Z" />
+</vector>

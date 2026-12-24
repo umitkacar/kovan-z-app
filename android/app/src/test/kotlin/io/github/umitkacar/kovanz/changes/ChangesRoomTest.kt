@@ -1,5 +1,6 @@
 package io.github.umitkacar.kovanz.changes
 
+import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.Call
 import io.github.umitkacar.kovanz.contract.Change
@@ -7,6 +8,7 @@ import io.github.umitkacar.kovanz.contract.Changes
 import io.github.umitkacar.kovanz.contract.NoSignature
 import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.link.ComputerWays
+import io.github.umitkacar.kovanz.link.Notice
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
@@ -126,7 +128,7 @@ class ChangesRoomTest {
         }
         lists[0] = exampleOf("kovan-failed")
         room.read()
-        assertEquals(ChangesRead.Broken, room.list)
+        assertEquals(ChangesRead.Broken(Notice(R.string.check_kovan_off)), room.list)
     }
 
     /** No answer, no signature, or one that nobody can read: never an empty list, which would say that all is committed. */
@@ -135,7 +137,8 @@ class ChangesRoomTest {
         for ((index, way) in ways.withIndex()) {
             val room = ChangesRoom(agent, ComputerWays(way), pauseMs = 1)
             room.read()
-            assertEquals("$index", ChangesRead.Broken, room.list)
+            val fault = (room.list as ChangesRead.Broken).fault?.words
+            assertEquals("$index", listOf(null, R.string.could_not_sign, R.string.unexpected_reply, R.string.unexpected_reply)[index], fault)
         }
     }
 }

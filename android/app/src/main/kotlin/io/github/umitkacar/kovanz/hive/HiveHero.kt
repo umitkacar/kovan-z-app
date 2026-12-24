@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -106,7 +107,7 @@ fun HiveHero(
     Column(modifier.fillMaxWidth().clip(shape).background(colors.cellFill).border(1.dp, colors.cellStroke.copy(alpha = 0.45f), shape)) {
         LivingHive(story, isStill || story.mood == Mood.ASLEEP, clock, pictures, prepare)
         Column(Modifier.padding(16.dp, 12.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(3.dp)) {
-            Text(headline(story), color = if (story.mood == Mood.CALLING) colors.coral else colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(headline(story), Modifier.semantics { heading() }, color = if (story.mood == Mood.CALLING) colors.coral else colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text(detail(story), color = colors.textSecondary, fontSize = 15.sp)
         }
     }

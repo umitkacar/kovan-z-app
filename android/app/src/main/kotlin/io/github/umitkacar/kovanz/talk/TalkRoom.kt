@@ -12,6 +12,7 @@ import io.github.umitkacar.kovanz.contract.Reach
 import io.github.umitkacar.kovanz.contract.Refusal
 import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.contract.TalkPage
+import io.github.umitkacar.kovanz.share.Pasted
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -71,6 +72,8 @@ interface TalkWay {
     suspend fun older(agent: AgentId, item: String): TalkRead
     /** One try. The same [id] is typed once, however often it is asked for. [files] are on the computer already. */
     suspend fun say(text: String, agent: AgentId, id: UUID, files: List<UUID>): SayResult
+    /** The same, also in the middle of her work: she breaks off what she says and reads it. Only where [Reach.takesNow] says so. */
+    suspend fun sayNow(text: String, agent: AgentId, id: UUID, files: List<UUID>): SayResult = say(text, agent, id, files)
 }
 
 /**
@@ -142,8 +145,14 @@ class TalkRoom(
     private var text by mutableStateOf("")
     var draft: String
         get() = text
-        set(value) { if (value != text) { text = value; isUnsaved = true } }
+        set(value) { if (value != text) { text = value; isUnsaved = true; if (value.isBlank()) pasted = emptyList() } }
+    /** The commands in the draft that came from outside. The person did not type them, so they leave as none. */
+    private var pasted = emptyList<String>()
+    fun hasPasted(commands: List<String>) { if (commands.isNotEmpty()) { pasted = pasted + commands; isUnsaved = true } }
     private var isWorking by mutableStateOf(false)
+    private var takesNow by mutableStateOf(false)
+    /** The person has said so of the message that waits. It holds for one try: a second one can be much later, and she at other work. */
+    private var goesNow by mutableStateOf(false)
     /** So many files had not arrived when Android ended the app. The person is told once. */
     var notArrived by mutableStateOf(0)
 
@@ -164,6 +173,7 @@ class TalkRoom(
     /** What the app knows about her. [reach] is null when she is gone. */
     fun update(reach: Reach?, state: Pane.State?) {
         isWorking = state == Pane.State.WORKING
+        takesNow = reach?.takesNow == true
         gate = when {
             reach == null -> Gate.Ended
             reach.asks || state == Pane.State.BLOCKED -> Gate.Question
@@ -212,8 +222,9 @@ class TalkRoom(
         // The first look, or the talk is another one now: two talks are never joined.
         when (val answer = way.latest(agent)) {
             is TalkRead.Page -> { show(answer.page.given); settle(reading.latest(answer.page, nowMs())) }
-            TalkRead.NoTalk -> reading = reading.withoutTalk()
-            TalkRead.Changed, TalkRead.Lost -> reading = reading.lost()
+            // Also when another one stands in her pane now: the computer has said so, and is not silent.
+            TalkRead.NoTalk, TalkRead.Changed -> reading = reading.withoutTalk()
+            TalkRead.Lost -> reading = reading.lost()
         }
     }
 
@@ -263,7 +274,7 @@ class TalkRoom(
     /** Takes the draft as my message. It leaves with this call, or waits until she is ready. */
     suspend fun send() {
         if (!canSend) return
-        outgoing = TalkMemory.Outgoing(draft.trim(), files = basket.take())
+        outgoing = TalkMemory.Outgoing(Pasted.leaving(draft.trim(), pasted), files = basket.take(), pasted = pasted)
         fate = Fate.Waiting(if (isWorking) Refusal.Why.WORKING else Refusal.Why.UNKNOWN)
         draft = ""
         retries = 0
@@ -272,6 +283,23 @@ class TalkRoom(
         if (isWorking) return
         while (isBusy) delay(20)
         busily { deliver() }
+    }
+
+    /** My message waits for the end of her work, and need not. A command, as "/clear", is no message: it always waits. */
+    val canSendNow: Boolean get() = fate == Fate.Waiting(Refusal.Why.WORKING) && isWorking && takesNow && !goesNow && gate == Gate.Open && isRemembered && outgoing?.text?.startsWith("/") == false
+
+    /** She stops where she is and reads it. A question that comes up meanwhile is never answered by it. */
+    suspend fun sendNow() {
+        if (!canSendNow) return
+        goesNow = true
+        try {
+            // That look may have taken it along already.
+            while (isBusy) delay(20)
+            busily { deliver() }
+        } finally {
+            // A question came up, or the page went away before it left: the word was for that moment.
+            goesNow = false
+        }
     }
 
     /** Possible while nothing was sent, and after a failure. The text comes back into the field. */
@@ -284,6 +312,7 @@ class TalkRoom(
         val message = outgoing ?: return
         if (!canTakeBack) return
         draft = joined(message.text, draft)
+        hasPasted(message.pasted)
         // Of a message whose files are gone only the words come back.
         if (fate != Fate.Failed(Failure.NO_FILE)) basket.bring(message.files)
         finish()
@@ -297,7 +326,7 @@ class TalkRoom(
                 Gate.Ended -> { fate = Fate.Failed(Failure.ENDED); return }
                 Gate.Question -> { fate = Fate.Waiting(Refusal.Why.QUESTION); return }
                 is Gate.ReadOnly -> { fate = Fate.Waiting(Refusal.Why.UNKNOWN); return }
-                Gate.Open -> if (isWorking) { fate = Fate.Waiting(Refusal.Why.WORKING); return }
+                Gate.Open -> if (isWorking && !goesNow) { fate = Fate.Waiting(Refusal.Why.WORKING); return }
             }
             Fate.Unsure -> if (++retries > PATIENCE) { fate = Fate.Uncertain; return }
             Fate.Sending, Fate.Sent, Fate.Uncertain, is Fate.Failed, null -> return
@@ -312,8 +341,11 @@ class TalkRoom(
                 return
             }
         }
+        val now = goesNow
+        goesNow = false
         if (fate != Fate.Unsure) fate = Fate.Sending
-        val result = try { way.say(message.text, agent, message.id, message.files.map { it.id }) } catch (e: CancellationException) {
+        val files = message.files.map { it.id }
+        val result = try { if (now) way.sayNow(message.text, agent, message.id, files) else way.say(message.text, agent, message.id, files) } catch (e: CancellationException) {
             // The page went away while the word was on its way. It may have arrived.
             if (outgoing?.id == message.id && fate == Fate.Sending) fate = Fate.Unsure
             throw e
@@ -342,6 +374,7 @@ class TalkRoom(
 
     private fun finish() {
         outgoing = null
+        goesNow = false
         fate = null
         isUnsaved = true
     }
@@ -354,6 +387,7 @@ class TalkRoom(
         if (reading.source == null || reading.source == note.source) reading = reading.copy(source = note.source, lastRead = note.lastRead)
         val written = draft // before the note could be read
         text = joined(note.draft, written)
+        pasted = note.pasted + pasted
         basket.bring(note.files)
         missing = note.missing
         notArrived = missing
@@ -366,12 +400,19 @@ class TalkRoom(
         } else {
             // It never left. A message of yesterday does not go by itself today.
             draft = joined(old.text, draft)
+            hasPasted(old.pasted)
             basket.bring(old.files)
             isUnsaved = true
         }
     }
 
-    private fun joined(one: String, other: String) = listOf(one, other).filter { it.isNotEmpty() }.joinToString("\n")
+    /** Words that another app handed over stand behind those that are there. The person sends them, or does not. */
+    fun add(words: String) {
+        if (words.isEmpty()) return
+        draft = joined(draft, words)
+        hasPasted(Pasted.commandsIn(words))
+        save()
+    }
 
     /** The message as it is now, and at once on the disk. False: it is not there. */
     private fun note(message: TalkMemory.Outgoing): Boolean {
@@ -391,7 +432,7 @@ class TalkRoom(
         if (!isRemembered) remember()
         if (!isRemembered) return
         val kept = outgoing.takeIf { fate != Fate.Sent }
-        val isDone = memory.save(TalkMemory.Note(reading.source, reading.lastRead, draft, kept, basket.arrived, missing), key)
+        val isDone = memory.save(TalkMemory.Note(reading.source, reading.lastRead, draft, kept, basket.arrived, missing, pasted), key)
         if (isDone) this.missing = missing
         isUnsaved = !isDone
         isNotSaved = !isDone
@@ -403,6 +444,9 @@ class TalkRoom(
     }
 
     companion object {
+        /** Two texts in one field: neither takes the place of the other. */
+        internal fun joined(one: String, other: String) = listOf(one, other).filter { it.isNotEmpty() }.joinToString("\n")
+
         /** How often a lost answer is asked for again before the person has to look. */
         internal const val PATIENCE = 20
     }

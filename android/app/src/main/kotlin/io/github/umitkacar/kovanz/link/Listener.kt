@@ -30,7 +30,7 @@ import kotlinx.coroutines.withContext
 class Listener(
     private val paired: PairedComputer, private val open: () -> PhoneKey,
     private val clock: () -> Long = System::currentTimeMillis, private val ticks: () -> Long = SystemClock::elapsedRealtime,
-    private val pauses: Pauses = Pauses(),
+    private val pauses: Pauses = Pauses(), /** Each answer, also one that says nothing new: whether somebody waits. */ private val heard: (Boolean) -> Unit = {},
 ) {
     /** Between two calls, after an end of the line at first and at most, and after a refusal for too many calls. The computer takes twenty calls in a minute. [silentMs]: without a line for so long, it is said. */
     class Pauses(val leastMs: Long = 4_000, val firstMs: Long = 10_000, val longestMs: Long = 15 * 60_000, val tooOftenMs: Long = 60_000, val silentMs: Long = 120_000)
@@ -90,6 +90,7 @@ class Listener(
             catch (e: NoSignature) { if (e.why == NoSignature.Why.LOST) Said.Over else Said.Later() }
             when (said) {
                 is Said.State -> {
+                    heard(said.waits.somebody)
                     holds(reaches)
                     pause = 0
                     if (said.waits.turn != turn) { turn = said.waits.turn; hears(said.waits.somebody) }

@@ -1,7 +1,5 @@
 package io.github.umitkacar.kovanz.talk
 
-import android.os.Build
-import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,15 +15,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -40,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.joy.Outcome
+import io.github.umitkacar.kovanz.joy.Tells
 import io.github.umitkacar.kovanz.talk.Stopping.Phase
 
 /** Only for the turn that stands here, and only once. [stop] is null while it is not certain which program would hear the key. */
@@ -66,15 +60,7 @@ internal fun StopButton(stopping: Stopping, stop: (() -> Unit)?) {
 @Composable
 internal fun StopWords(stopping: Stopping, openTerminal: (() -> Unit)?) {
     val phase = stopping.phase
-    val view = LocalView.current
-    var last by remember(stopping) { mutableStateOf(phase) }
-    LaunchedEffect(phase) {
-        if (phase == last) return@LaunchedEffect
-        last = phase
-        val isNew = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
-        if (phase == Phase.Stopped) view.performHapticFeedback(if (isNew) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.CONTEXT_CLICK)
-        if (phase == Phase.Unsure || phase == Phase.GoesOn || phase == Phase.Failed(StopResult.LATE)) view.performHapticFeedback(if (isNew) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
-    }
+    Tells(phase, stopping) { _, now -> Outcome.of(now) }
     val (words, leadsAway) = when (phase) {
         Phase.Unsure -> R.string.stop_is_uncertain to true
         Phase.Failed(StopResult.NOT_POSSIBLE) -> R.string.stop_only_there to true

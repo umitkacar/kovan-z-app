@@ -337,7 +337,7 @@ object TalkText {
      * Unicode is asked, so no list of numbers grows old here. What it has not given out counts too: nobody knows how that looks.
      * For the same reason an emoji that is newer than the phone's Android becomes a space there, and a name keeps its other letters.
      */
-    private fun isUnsafe(sign: Int) = UCharacter.hasBinaryProperty(sign, UProperty.DEFAULT_IGNORABLE_CODE_POINT) ||
+    internal fun isUnsafe(sign: Int) = UCharacter.hasBinaryProperty(sign, UProperty.DEFAULT_IGNORABLE_CODE_POINT) ||
         when (UCharacter.getType(sign).toByte()) {
             UCharacterCategory.CONTROL, UCharacterCategory.FORMAT, UCharacterCategory.PRIVATE_USE, UCharacterCategory.SURROGATE, UCharacterCategory.UNASSIGNED,
             UCharacterCategory.LINE_SEPARATOR, UCharacterCategory.PARAGRAPH_SEPARATOR -> true

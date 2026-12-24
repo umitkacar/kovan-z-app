@@ -26,6 +26,8 @@
     <string name="state_needs_you">needs you</string>
     <string name="state_done">done</string>
     <string name="state_standby">standby</string>
+    <!-- She rests while a program that she started runs on. -->
+    <string name="state_background">background</string>
     <!-- The same state inside a cell of the comb: at most 9 letters. -->
     <string name="cell_needs_you">needs you</string>
 
@@ -53,6 +55,10 @@
     <!-- The pairing. -->
     <string name="pair_with_computer">Pair with your computer</string>
     <string name="pair_step_run">On the computer, start the server, then run:</string>
+    <string name="who_works_who_is_done">See who is working, who is done and who needs you.</string>
+    <string name="look_around">Look around without a computer</string>
+    <string name="first_time">First time? Every step is on this page.</string>
+    <string name="copy_the_command">Copy the command</string>
     <!-- To type, so the same in every language. -->
     <string name="pair_command">kovan-app pair</string>
     <string name="pair_step_scan">Scan the code it shows with the phone\'s camera.</string>

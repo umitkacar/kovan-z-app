@@ -9,7 +9,9 @@ import android.os.Build
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.ViewGroup
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -36,6 +38,8 @@ import io.github.umitkacar.kovanz.contract.NoSignature
 import io.github.umitkacar.kovanz.hive.HiveReading
 import io.github.umitkacar.kovanz.joy.Joy
 import io.github.umitkacar.kovanz.joy.OpeningRun
+import io.github.umitkacar.kovanz.joy.PhoneSpeaker
+import io.github.umitkacar.kovanz.joy.WrittenDown
 import io.github.umitkacar.kovanz.settings.SettingsStore
 import io.github.umitkacar.kovanz.talk.TalkMemory
 import io.github.umitkacar.kovanz.touch
@@ -73,7 +77,7 @@ class PairScreenTest {
     init { Joy.opening = { OpeningRun.Kind.NONE }; SettingsStore(app).wasOffered = true }
     private var shown: ActivityScenario<MainActivity>? = null
 
-    @After fun close() { shown?.close(); MainActivity.models = null }
+    @After fun close() { shown?.close(); MainActivity.models = null; Joy.speaker = ::PhoneSpeaker }
 
     private fun open(link: String? = null) {
         MainActivity.models = viewModelFactory { initializer { AppModel(app, keys) } }
@@ -105,7 +109,16 @@ class PairScreenTest {
         return code
     }
 
+    /** The last touch of the hand on the glass. -1: none yet. */
+    private fun felt(): Int {
+        var last = -1
+        shown!!.onActivity { page -> last = shadowOf((page.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup).getChildAt(0)).lastHapticFeedbackPerformed() }
+        return last
+    }
+
     @Test fun aScannedCodeLeadsToTheAgentsOfTheComputer() {
+        val speaker = WrittenDown()
+        Joy.speaker = { speaker }
         open(link())
         waitsFor("Pair with test-host?")
         val offer = Offer.read(model().opened!!)
@@ -113,8 +126,11 @@ class PairScreenTest {
         val fours = offer.fingerprint.run { listOf(0, 4, 8, 12).joinToString(" ") { substring(it, it + 4) } }
         screen.onNodeWithText("certificate $fours …").assertExists()
         assertNull("nothing goes out before the person says so", computer.ask("ask").opt("confirm").takeUnless { it == org.json.JSONObject.NULL })
+        assertEquals(-1, felt())
         press("Pair")
+        assertEquals("the pages have the voice of the app", listOf("wings-tap"), speaker.heard())
         compare()
+        assertEquals("the hand feels that there is something to compare", HapticFeedbackConstants.CONFIRM, felt())
         computer.ask("y")
         waitsFor("test-host")
         waitsFor("demo")
@@ -301,20 +317,55 @@ class PairScreenTest {
         goesOn.countDown()
         waitsUntil { model().computer?.name == "n" }
         assertEquals("nothing of the other one is known yet", emptyList<Any>(), model().reading.sessions)
-        waitsFor("Computer unreachable")
+        // It answers every question with "wait". That is no reading, and no silence either.
+        waitsUntil { screen.onAllNodesWithText("Unexpected reply", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        screen.onNodeWithText("Computer unreachable").assertDoesNotExist()
         screen.onNodeWithText("demo").assertDoesNotExist()
     }
 
     @Test fun everyPageOfTheSampleSaysThatItIsOne() {
-        open()
+        looksAround()
         val words = "This is a sample: nobody here is real, and no tap reaches a computer."
         waitsFor(words)
         screen.onNodeWithContentDescription("List").performClick()
         waitsFor("Sample hive")
         screen.onNodeWithText(words).assertExists()
         screen.onNodeWithText("release-notes").performClick()
+        waitsFor("Talk")
+        screen.onNodeWithText(words).assertExists()
+        screen.onNodeWithText("Talk").performClick()
         waitsFor("Allow")
         screen.onNodeWithText(words).assertExists()
+    }
+
+    private fun looksAround() { open(); waitsFor(LOOK_AROUND); screen.onNodeWithText(LOOK_AROUND).performClick() }
+
+    /** A link of another app comes before the sample, and a no to it leads back there. Only the pairing itself ends it, and nothing of it comes back. */
+    @Test fun aPairingEndsTheSample() {
+        looksAround()
+        waitsFor("Sample hive")
+        shown!!.onActivity { model().open(link()) }
+        waitsFor("Pair with test-host?")
+        assertFalse(has("Sample hive"))
+        press("Cancel")
+        waitsFor("Sample hive")
+        shown!!.onActivity { model().open(link()) }
+        waitsToBeOn("Pair")
+        press("Pair")
+        compare()
+        computer.ask("y")
+        waitsFor("demo")
+        assertFalse(model().sample != null)
+        assertEquals("no bar over a real computer", 0, screen.onAllNodesWithTag("sample").fetchSemanticsNodes().size)
+        shown!!.onActivity { model().startSample("en") }
+        screen.waitForIdle()
+        assertFalse("nor any way to the sample", model().sample != null)
+        shown!!.onActivity { model().pairAnother() }
+        waitsFor("Your agents, one hive")
+        assertFalse(has(LOOK_AROUND))
+        shown!!.onActivity { model().dismiss(); model().unpair() }
+        waitsFor("Your agents, one hive")
+        assertFalse("the first page, and not the sample of before", model().sample != null)
     }
 
     @Test fun thePersonTakesThePairingOffThisPhone() {
@@ -338,7 +389,7 @@ class PairScreenTest {
         assertEquals("the computer was not asked for it, so its list still has the phone", 1, computer.ask("devices").getJSONArray("devices").length())
         shown!!.close()
         open()
-        waitsFor("Sample hive")
+        waitsFor("Your agents, one hive")
     }
 
     private fun hasScreenLock(has: Boolean) = shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(has)
@@ -402,8 +453,7 @@ class PairScreenTest {
 
     @Test fun aNoAtTheComputerIsSaidAndANewCodeCanBePasted() {
         open()
-        waitsFor("Sample hive")
-        screen.onNodeWithText("Pair with your computer").performClick()
+        waitsFor("Your agents, one hive")
         screen.onNodeWithText("Pair").performScrollTo().assertIsNotEnabled()
         screen.onNodeWithContentDescription("The code text").performTextInput("https://example.org")
         press("Pair")
@@ -431,7 +481,7 @@ class PairScreenTest {
         press("Cancel")
         waitsUntil { keys.pairs.isEmpty() }
         assertNull(model().computer)
-        waitsFor("Sample hive")
+        waitsFor("Your agents, one hive")
         assertNull("the code is used up", model().opened)
     }
 
@@ -616,10 +666,11 @@ class PairScreenTest {
         waitsFor("The opened link is not a pairing code of your computer.")
         assertEquals(0, screen.onAllNodesWithTag("code").fetchSemanticsNodes().size)
         press("Dismiss")
-        waitsFor("Sample hive")
+        waitsFor("Your agents, one hive")
     }
 
     private companion object {
+        const val LOOK_AROUND = "Look around without a computer"
         const val STAYS_PAIRED = "The phone stays paired with the computer from before."
         const val NOT_KNOWN = "The computer does not know this phone at the moment. It is asked again."
         const val OFF = "The computer has taken this phone off its list."

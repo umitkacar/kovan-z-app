@@ -5,15 +5,19 @@ import android.os.Looper
 import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.agents.Beginnings
+import io.github.umitkacar.kovanz.alerts.Listening
 import io.github.umitkacar.kovanz.contract.Inbox
 import io.github.umitkacar.kovanz.contract.Keys
 import io.github.umitkacar.kovanz.contract.NoSignature
 import io.github.umitkacar.kovanz.contract.Pane
 import io.github.umitkacar.kovanz.contract.PhoneKey
+import io.github.umitkacar.kovanz.contract.PhoneKeys
 import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.contract.Session
 import io.github.umitkacar.kovanz.happened.HappenedRoom
 import io.github.umitkacar.kovanz.hive.HiveReading
+import io.github.umitkacar.kovanz.hive.SeenEnds
 import io.github.umitkacar.kovanz.joy.Joy
 import io.github.umitkacar.kovanz.joy.OpeningRun
 import io.github.umitkacar.kovanz.settings.Chosen
@@ -135,11 +139,51 @@ class HiveOfTheModelTest {
     @Test fun theInboxOfAReadingStaysUntilTheNextOne() {
         val model = model()
         val inbox = Inbox(emptyList(), emptyList(), true)
-        model.hears(all, 1_000, inbox = inbox)
+        model.hears(she(Pane.State.WORKING), 1_000, inbox = inbox)
         assertEquals(inbox, model.reading.inbox)
         assertEquals("an old one is shown as old", inbox, model.reading.lost().inbox)
         model.hears(all, 4_000)
         assertNull("one that could not be read is no empty one", model.reading.inbox)
+    }
+
+    private fun ended(atMs: Long) = she(Pane.State.DONE).map { s -> s.copy(panes = s.panes.map { it.copy(reach = it.reach!!.copy(doneMs = atMs)) }) }
+    private fun AppModel.isSeen(atMs: Long) = reading.seen.holds(ended(atMs).single().panes.single())
+
+    /** What was seen is kept for its computer, goes with Unpair, and is there at the next start. */
+    @Test fun anEndThatWasSeenIsKeptUntilUnpair() {
+        val model = model()
+        model.joy.opened()
+        model.hears(ended(100), 1_000)
+        val here = model.computer!!
+        model.hasSeen(model.reading.sessions.single().panes, here)
+        assertTrue(model.isSeen(100))
+        model.hears(ended(200), 4_000)
+        assertEquals("the next end is news", listOf(true, false), listOf(model.isSeen(100), model.isSeen(200)))
+        val next = AppModel(app, keys).also { next -> waitsUntil { next.isKnown } }
+        assertTrue(next.isSeen(100))
+        model.unpair()
+        waitsUntil { model.computer == null }
+        assertEquals(SeenEnds() to SeenEnds(), model.reading.seen to Computers(app).ends(here.id))
+        model.hasSeen(ended(200).single().panes, here)
+        assertEquals("a page that closes late leaves nothing behind", SeenEnds() to SeenEnds(), model.reading.seen to Computers(app).ends(here.id))
+    }
+
+    /** Behind the door, during the opening and on the page of another computer nobody has seen anything. */
+    @Test fun whatNobodyCouldSeeStaysNews() {
+        val closed = model(hasDoor = true)
+        closed.joy.opened()
+        closed.hears(ended(100), 1_000)
+        closed.hasSeen(ended(100).single().panes, closed.computer!!)
+        assertEquals("the door", SeenEnds(), closed.reading.seen)
+        val early = model()
+        early.hears(ended(100), 1_000)
+        early.hasSeen(ended(100).single().panes, early.computer!!)
+        assertEquals("the opening", SeenEnds(), early.reading.seen)
+        early.joy.opened()
+        early.hasSeen(ended(100).single().panes, early.computer!!.copy(fingerprint = "cd".repeat(32), key = "of another one"))
+        assertEquals("another computer", SeenEnds(), early.reading.seen)
+        early.hasSeen(ended(100).single().panes, early.computer!!)
+        assertTrue(early.isSeen(100))
     }
 
     /** Her page over it, or a turn of the phone, is the same visit. Behind the closed door it asks nobody. */
@@ -202,6 +246,50 @@ class HiveOfTheModelTest {
         waitsUntil { model.notice!!.words == R.string.cut_off_there_too }
         assertNull(model.computer)
         scope.cancel()
+    }
+
+    /** The computer is out of reach: the pairing goes all the same, and the person hears what may be left there. */
+    @Test fun whatTheComputerDidNotHearIsSaid() {
+        val ears = SoftKeys()
+        Listening.makeKeys = { ears }
+        try {
+            fun one(n: Int) = PairedComputer(listOf(Address("127.0.0.1", 1)), "a$n".repeat(32), "0123456789abcdef", "home $n", keys.make()).also {
+                Computers(app).write(it)
+                Listening(app).run { prepare(it.key); assertTrue(begin(it.key)) }
+            }
+            val (first, second) = one(1) to one(2)
+            val model = AppModel(app, keys)
+            waitsUntil { model.isKnown && model.paired.size == 2 }
+            assertEquals(2, ears.pairs.size)
+            val name = model.names.getValue(second.id)
+            model.unpair(second)
+            model.unpair(second)
+            waitsUntil { model.failure != null }
+            assertEquals("beside another one it is named", Notice(R.string.computer_may_list_it, about = name, endsThere = true), model.failure)
+            assertEquals(listOf(first.id) to setOf(first.key), model.paired.map { it.id } to keys.pairs.keys.toSet())
+            assertEquals("the other one is still listened to", 1, ears.pairs.size)
+            model.dismiss()
+            model.unpair()
+            waitsUntil { model.computer == null && model.notice != null }
+            assertEquals(Notice(R.string.computer_may_list_it, endsThere = true) to null, model.notice to model.failure)
+            assertTrue(ears.pairs.isEmpty() && keys.pairs.isEmpty())
+        } finally { Listening.makeKeys = { PhoneKeys.listening() } }
+    }
+
+    /** A new task that is being written is there at the next start, and goes with the computer. */
+    @Test fun aTaskThatIsBeingWrittenLivesLikeAMessage() {
+        val model = model()
+        val tasks = model.tasks!!
+        tasks.text = "Ten lines"
+        tasks.save()
+        assertEquals("Ten lines", AppModel(app, keys).also { next -> waitsUntil { next.isKnown } }.tasks!!.text)
+        val talk = File(app.noBackupFilesDir, "computers/${model.computer!!.id}/talk")
+        assertTrue(talk.exists())
+        model.unpair()
+        waitsUntil { model.computer == null }
+        tasks.text = "a page that closes late"
+        tasks.save()
+        assertEquals(false, talk.exists())
     }
 
     /** Between two readings lie three seconds. Whoever pulls the hive down does not wait for them. */
@@ -277,6 +365,20 @@ class HiveOfTheModelTest {
         assertEquals(listOf(null, null), listOf(model.beginning, model.beganIn))
     }
 
+    /** Android can end the app before the computer has said whether she started. */
+    @Test fun aStartInDoubtIsThereAtTheNextStartOfTheApp() {
+        val model = model()
+        val doubt = Beginnings.Draft(asks = true, isDoubtful = true)
+        model.beginning!!.drafts["garden"] = doubt
+        val next = AppModel(app, keys)
+        waitsUntil { next.isKnown }
+        next.beginning!!.drafts.pageOpens()
+        assertEquals(doubt, next.beginning!!.drafts["garden"])
+        model.unpair()
+        waitsUntil { model.computer == null }
+        assertNull("and it goes with the computer", Computers(app).starts("ab".repeat(32)).written)
+    }
+
     /** The pairing is whole when a computer gives no reading: nothing says that it failed, and where a person can do something, that is said. */
     @Test fun aComputerWithoutAReadingIsNoFailedPairing() {
         val folder = File(app.cacheDir, "says").apply { mkdirs() }
@@ -294,18 +396,26 @@ class HiveOfTheModelTest {
             waitsUntil { file("port").exists() }
             val model = model(at = Address("127.0.0.1", file("port").readText().toInt()), fingerprint = fingerprint)
             scope.launch { model.follow(model.computer!!) }
-            waitsUntil { model.reading.link == HiveReading.Link.UNREACHABLE }
+            waitsUntil { model.reading.link == HiveReading.Link.FAILING }
             assertEquals("it says what to type at the computer", Notice(R.string.check_kovan_off), model.notice)
+            assertEquals("the card over the pages says it, once", Notice(R.string.check_kovan_off) to true, model.reading.fault to model.reading.isNamed)
             assertNotNull("and the phone stays paired", model.computer)
             file("answer").writeText("agents")
             waitsUntil { model.reading.link == HiveReading.Link.LIVE }
-            assertNull("the next reading takes the words away", model.notice)
+            assertEquals("the next reading takes the words away", listOf(null, null), listOf(model.notice, model.reading.fault))
             file("answer").writeText("clock")
-            waitsUntil { model.reading.link == HiveReading.Link.UNREACHABLE }
+            waitsUntil { model.reading.link == HiveReading.Link.FAILING }
             assertEquals(Notice(R.string.check_clock), model.notice)
-            file("answer").writeText("bad-request")
-            waitsUntil { model.notice == null }
-            assertEquals("the page says already that it is out of reach", HiveReading.Link.UNREACHABLE, model.reading.link)
+            // Whoever answers is not out of reach, whatever the answer is.
+            for ((answer, fault) in listOf("bad-request" to Notice(R.string.server_error, "400: bad request"), "busy" to Notice(R.string.server_error, "503: busy"), "not-found" to Notice(R.string.server_does_not_offer), "check" to Notice(R.string.unexpected_reply, "sessions"))) {
+                file("answer").writeText(answer)
+                waitsUntil { model.reading.fault == fault }
+                assertEquals(answer, listOf(HiveReading.Link.FAILING, false, null), listOf(model.reading.link, model.reading.isNamed, model.notice))
+                assertTrue("the last reading stays", model.reading.sessions.isNotEmpty())
+            }
+            server.destroy()
+            waitsUntil { model.reading.link == HiveReading.Link.UNREACHABLE }
+            assertNull("and now it is silent", model.reading.fault)
         } finally { scope.cancel(); server.destroy() }
     }
 

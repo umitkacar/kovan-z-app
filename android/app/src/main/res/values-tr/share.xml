@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="where_does_it_go">Nereye gitsin?</string>
+    <string name="nothing_is_sent_yet">Henüz hiçbir şey gönderilmedi. Sonraki sayfada yazıyı değiştirip kendiniz gönderirsiniz.</string>
+    <string name="files_go_when_chosen">Henüz telefondan hiçbir şey çıkmadı. Dosyalar, yeri seçtiğiniz anda şu bilgisayara gider: %s. Yazı ise siz gönderince gider.</string>
+    <string name="only_the_first_letters_fit">Metin daha uzun. Yalnızca ilk %d harfi alınır.</string>
+    <string name="shared_words_are_quoted">Metin bir komut gibi başlıyor. Ajan onu alıntı olarak okusun diye başına “&gt; ” kondu.</string>
+    <plurals name="shared_words_are_long">
+        <item quantity="one">Yalnızca başı görünüyor. Metin %d harf.</item>
+        <item quantity="other">Yalnızca başı görünüyor. Metin %d harf.</item>
+    </plurals>
+    <plurals name="files_shared">
+        <item quantity="one">%d dosya</item>
+        <item quantity="other">%d dosya</item>
+    </plurals>
+    <string name="pair_first_then_share">Paylaşılacak bir bilgisayar henüz yok. Önce bilgisayarınızı eşleştirin, sonra yeniden paylaşın.</string>
+    <string name="who_waits">Kim bekliyor</string>
+    <string name="your_computer">bilgisayarınız</string>
+</resources>

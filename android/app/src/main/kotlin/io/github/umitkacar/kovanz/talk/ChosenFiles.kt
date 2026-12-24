@@ -13,6 +13,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.share.OfAnotherApp
+import io.github.umitkacar.kovanz.share.Pasted
+import io.github.umitkacar.kovanz.share.Shared
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -38,7 +41,7 @@ internal fun InputStream.readAtMost(most: Int): ByteArray? {
 }
 
 /** The two ways to choose something. */
-class FileChoice internal constructor(val photos: () -> Unit, val documents: () -> Unit)
+class FileChoice internal constructor(val photos: () -> Unit, val documents: () -> Unit, /** What was pasted or dropped, and what carries the right to read it. */ internal val takes: (Pasted, held: Any) -> Unit = { _, _ -> })
 
 /**
  * The system shows its own page for the photos and for the documents, and the app gets only what the person picks: it has no right to
@@ -58,7 +61,12 @@ fun rememberFileChoice(place: FilePlace, places: Int, scope: CoroutineScope = re
     val several = rememberLauncherForActivityResult(PickMultipleVisualMedia(places.coerceAtLeast(2))) { bring(it, photo) }
     val documents = rememberLauncherForActivityResult(OpenMultipleDocuments()) { bring(it, null) }
     val pictures = PickVisualMediaRequest(PickVisualMedia.ImageOnly)
-    return FileChoice({ if (places > 1) several.launch(pictures) else single.launch(pictures) }, { documents.launch(arrayOf("application/pdf", "text/*", "application/json", "application/xml")) })
+    fun takes(pasted: Pasted, held: Any) {
+        if (pasted.refused > 0) place.isUnread = true
+        val files = pasted.files.take(Shared.MOST).map { OfAnotherApp(resolver, it, photo.name, { place.basket.limits }, held) }
+        if (files.isNotEmpty()) scope.launch(start = CoroutineStart.UNDISPATCHED) { place.bring(files, pasted.files.size - files.size) }
+    }
+    return FileChoice({ if (places > 1) several.launch(pictures) else single.launch(pictures) }, { documents.launch(arrayOf("application/pdf", "text/*", "application/json", "application/xml")) }, ::takes)
 }
 
 private class OfThePhone(private val resolver: ContentResolver, private val file: Uri, override val known: FileBasket.About?) : ChosenFile {
@@ -69,7 +77,10 @@ private class OfThePhone(private val resolver: ContentResolver, private val file
 /** The app that has the file answers here, and any error of it comes out of these calls: then the file cannot be read, and no more. */
 private fun <T> asked(answer: () -> T?): T? = try { answer() } catch (_: IOException) { null } catch (_: RuntimeException) { null } catch (_: OutOfMemoryError) { null }
 
-private fun ContentResolver.read(file: Uri): ByteArray? = asked { openInputStream(file)?.use { it.readAtMost(LARGEST_READ) } }
+internal fun ContentResolver.read(file: Uri, most: Int = LARGEST_READ): ByteArray? = asked { openInputStream(file)?.use { it.readAtMost(most) } }
 
-private fun ContentResolver.nameOf(file: Uri): String =
+/** As the app says that has it. The bytes decide what it is. */
+internal fun ContentResolver.isPicture(file: Uri): Boolean = asked { getType(file) }?.startsWith("image/") == true
+
+internal fun ContentResolver.nameOf(file: Uri): String =
     asked { query(file, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } } ?: file.lastPathSegment.orEmpty()

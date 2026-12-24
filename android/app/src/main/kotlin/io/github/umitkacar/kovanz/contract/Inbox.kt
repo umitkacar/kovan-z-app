@@ -4,9 +4,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** What KOVAN has for the person: who waits, who is done or gone, and what one agent hands to another (InboxReport of the iPhone app). */
-data class Inbox(val items: List<Item>, /** The computer's own words about what it could not read. */ val errors: List<String>, /** False: something may be missing, and nobody can say that nothing waits. */ val isComplete: Boolean) {
+data class Inbox(val items: List<Item>, /** The computer's own words about what it could not read. */ val errors: List<String>, /** False: something may be missing, and nobody can say that nothing waits. */ val isComplete: Boolean, /** When the computer made it, by its own clock. */ val capturedMs: Long? = null) {
     /** What stands still until the person does something: the number at the bottom. An agent that has finished is good news and no call. */
-    val waiting get() = items.count { it.isWaiting }
+    val waiting get() = calls.size
+    val calls get() = items.filter { it.isWaiting }
 
     data class Item(
         /** "pane" for an agent; everything else is a handoff. */ val kind: String, /** KOVAN's word. One that this app does not know is shown as it came. */ val state: String,
@@ -32,6 +33,7 @@ data class Inbox(val items: List<Item>, /** The computer's own words about what 
                 listed?.objects().orEmpty().map { Item(it.text("kind") ?: "pane", it.text("state") ?: "unknown", it.text("session").orEmpty(), it.needText("id"), it.text("name"), it.text("task"), it.number("age_ms"), it.isTrue("needs_review"), it.text("from"), it.text("to")) },
                 (errors as? JSONArray)?.let { list -> (0 until list.length()).mapNotNull { list.opt(it) as? String } }.orEmpty(),
                 json.isTrue("complete") && listed != null && (errors == null || errors is JSONArray && errors.length() == 0),
+                json.number("captured_ms"),
             )
         }
     }

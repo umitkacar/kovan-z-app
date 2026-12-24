@@ -15,9 +15,12 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -60,6 +63,16 @@ class ComputersPageTest {
         assertEquals(listOf(true, false, false, false, false), rows().map { it.second })
         screen.onNodeWithText("computer 3").performClick()
         assertEquals(listOf("go 3"), done)
+        glances = mapOf(one(1).id to Glance.Answers(0, isWhole = false), one(2).id to Glance.Answers(1, isWhole = false))
+        screen.waitForIdle()
+        assertEquals("a session there could not be read: that is no word about nobody", listOf("It answers", "1 agent waits"), rows().take(2).map { it.first[1] })
+    }
+
+    @Test fun aPullAsksAllOfThemAgain() {
+        show(2)
+        screen.onRoot().performTouchInput { swipeDown(startY = height * 0.2f, endY = height * 0.9f) }
+        screen.waitForIdle()
+        assertEquals("and nobody is opened", listOf("look", "further"), done)
     }
 
     @Test fun aNameOfTheirOwn() {

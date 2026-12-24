@@ -1,7 +1,7 @@
 """A computer of its own for the Android tests: the real kovan-app of this checkout, with a KOVAN session made for the test.
 
     python3 host.py KOVAN        serves on 127.0.0.1, prints one JSON line for each thing that happens
-    in: pair | introduced | ask | y | n | devices | revoke | unlisten | odd WHAT | now | heard | agent | tells WORDS | works ADDRESS | stop
+    in: pair | introduced | ask | y | n | devices | revoke | unlisten | odd WHAT | now | heard | agent | wait N | fails N | tells WORDS | works ADDRESS | knows | folder | passes | stop
 
 `pair` prints the link that the QR code would hold; `y` and `n` are the answer of the person at the computer. `odd` opens
 a second door with the same certificate that behaves badly: `moved` sends the phone elsewhere, `older` knows no contract 2,
@@ -14,14 +14,18 @@ list, too often, b busy, x hangs up; after the last one it is silent. `unlisten`
 
 `agent` lets a program with the name of Claude Code run in the session, which only sleeps, with the note that she would write
 about herself; `tells` adds words of hers to the record of her talk; `works` lets her work in a project with this remote, on the
-branch `main`, with a change that is not committed."""
-import json, os, shutil, ssl, subprocess, sys, tempfile, threading, time, uuid
+branch `main`, with a change that is not committed; after that `knows` writes one command of the owner and one of this project.
+`folder` lets her work in a real folder outside of /tmp: the computer offers nobody a temporary one, and all others of this test are. `passes`: each phone on the list has let this
+computer bring it the alerts of another one, `garden-pc`, which only an app with an address of Apple can do by itself.
+`wait` lets so many agents ask, each in a session of its own, and `fails` lets the last turn of so many end in an error; each takes away whoever stood there before."""
+import json, os, secrets, shutil, ssl, subprocess, sys, tempfile, threading, time, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
 sys.path[:0] = [str(ROOT / "server")]
 from kovan_app import cli, tls  # noqa: E402
+from kovan_app.alerts import opened  # noqa: E402
 from kovan_app.screen import core_path  # noqa: E402
 from kovan_app.store import Store  # noqa: E402
 
@@ -153,14 +157,40 @@ class Agent:
                       ["-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "-m", "one"]):
             subprocess.run(["git", "-C", str(folder), *words], env=env, check=True, capture_output=True, timeout=30)
         (folder / "bees").write_text("one\ntwo\n")
+        self.stands_in(folder)
+
+    def stands_in(self, folder):
         self.note.write_text(json.dumps({**json.loads(self.note.read_text()), "cwd": str(folder)}))
+
+    def knows(self):
+        for place, name, head in ((self.home, "review", "description: Reads the changes."), (self.home / "garden", "release", "description: Builds the app.\nargument-hint: \"[version]\"")):
+            commands = place / ".claude" / "commands"
+            commands.mkdir(parents=True)
+            (commands / f"{name}.md").write_text(f"---\n{head}\n---\nWhat it does stays on this computer.\n")
+
+
+# What Claude Code draws while it asks whether it may run a command.
+PROMPT = r" Bash command\n\n   swift test\n   Run the tests\n\n Do you want to proceed?\n \342\235\257 1. Yes\n   2. No\n\n Esc to cancel"
+# And what stands there when her turn has ended in an error, with the dim hint in an empty input box.
+FAILED = r"\342\210\267 API Error: 500 Temporary failure.\n\n" + r"\342\224\200" * 80 + r"\n\342\235\257 \033[2mSend a message to try again\033[0m\n" + r"\342\224\200" * 80 + r"\n"
+
+
+def panes(home, run, count, drawn=PROMPT):
+    """So many stand-ins for Claude Code that wait for the person, each in a session of its own, and one that does not."""
+    if not (home / "claude").exists():
+        (home / "claude").symlink_to(shutil.which("sleep"))
+    for name in run("list-sessions", "-F", "#{session_name}").split():
+        if name.startswith("asks"):
+            run("kill-session", "-t", name)
+    for n in range(count):
+        run("new-session", "-d", "-s", f"asks{n + 1}", "-x", "80", "-y", "24", f"printf '{drawn}'; exec {home}/claude 600")
 
 
 def main(kovan):
     home = Path(tempfile.mkdtemp(prefix="kz-", dir="/tmp"))
     os.chmod(home, 0o700)
     env = {"HOME": str(home), "PATH": os.environ["PATH"], "TERM": "xterm-256color", "LANG": "C.UTF-8", "SHELL": "/bin/sh"}
-    socket, state, server = str(home / "s"), home / "state", None
+    socket, state, server, beside = str(home / "s"), home / "state", None, None
     try:
         subprocess.run([kovan, "-S", socket, "start", "--detach", "demo"], env=env, check=True, capture_output=True, timeout=30)
         server = subprocess.Popen([sys.executable, str(ROOT / "server" / "kovan-app"), "--state-dir", str(state), "serve", "--host", "127.0.0.1",
@@ -171,6 +201,9 @@ def main(kovan):
         else:
             raise SystemExit("the host did not start")
         store, code, heard = Store(state), None, []
+
+        def run(*words):
+            return subprocess.run([str(core_path(Path(kovan))), "-S", socket, *words], env=env, check=True, capture_output=True, text=True, timeout=30).stdout
         endpoint = json.loads((state / "endpoint.json").read_text())
         say(ready=endpoint["port"], fingerprint=endpoint["fingerprint"])
         while word := sys.stdin.readline().strip():
@@ -199,14 +232,32 @@ def main(kovan):
                 late.set()
                 say(now=True)
             elif word == "agent":
-                agent = Agent(home, lambda *words: subprocess.run([str(core_path(Path(kovan))), "-S", socket, *words], env=env, check=True, capture_output=True, text=True, timeout=30).stdout)
+                agent = Agent(home, run)
                 say(agent=agent.pid)
+            elif word.startswith("wait "):
+                panes(home, run, int(word[5:]))
+                say(wait=int(word[5:]))
+            elif word.startswith("fails "):
+                panes(home, run, int(word[6:]), FAILED)
+                say(fails=int(word[6:]))
             elif word.startswith("tells "):
                 agent.tells(word[6:])
                 say(told=True)
             elif word.startswith("works "):
                 agent.works(word[6:])
                 say(works=True)
+            elif word == "folder":
+                beside = beside or Path(tempfile.mkdtemp(prefix="kz-", dir=ROOT / "android" / "app" / "build"))
+                agent.stands_in(beside)
+                say(folder=beside.name)
+            elif word == "knows":
+                agent.knows()
+                say(knows=True)
+            elif word == "passes":
+                with opened(store.dir / "passes.json", store.dir / "passes.lock") as data:
+                    data.update({secrets.token_hex(32): {"phone": one["id"], "for": "b2" * 32, "name": "garden-pc", "address": "0f" * 32,
+                                                         "app": "io.github.example.kovan", "since_ms": 1797800000000, "used_ms": None} for one in store.devices()})
+                say(passes=True)
             elif word == "heard":
                 say(heard=heard)
             elif word == "stop":
@@ -217,6 +268,8 @@ def main(kovan):
             server.wait(20)
         subprocess.run([str(core_path(Path(kovan))), "-S", socket, "kill-server"], env=env, capture_output=True, timeout=30)
         shutil.rmtree(home, ignore_errors=True)
+        if beside:
+            shutil.rmtree(beside, ignore_errors=True)
 
 
 main(os.path.realpath(sys.argv[1]))

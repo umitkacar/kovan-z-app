@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What stands on the home screen. Numbers and fixed sentences: no name of an agent, a project or a computer. %s in the first two is a clock that runs. -->
+<resources>
+    <string name="read_ago">Read %s ago</string>
+    <string name="heard_ago">Heard %s ago</string>
+    <string name="nobody_needs_you">Nobody needs you</string>
+    <string name="nobody_waited_then">Nobody waited then</string>
+    <!-- Instead of "Nobody needs you": a computer is silent, or does not know of everybody what they do. -->
+    <string name="not_all_could_be_read">Not all could be read</string>
+    <!-- No computer answers, or not with a reading: true for both. -->
+    <string name="no_reading_comes_now">No reading comes now</string>
+    <string name="waited_and_worked_before">Before that: %1$d waiting, %2$d working</string>
+    <string name="open_to_read_anew">Open the app to read anew</string>
+    <string name="last_read">Last read: %s</string>
+    <plurals name="computers_not_counted">
+        <item quantity="one">%d computer not counted</item>
+        <item quantity="other">%d computers not counted</item>
+    </plurals>
+    <string name="what_the_bee_shows">How many agents wait for you and how many work, and when that was read</string>
+    <string name="just_now">just now</string>
+    <string name="minutes_ago">%d min ago</string>
+</resources>

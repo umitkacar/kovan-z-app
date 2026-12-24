@@ -5,6 +5,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -37,20 +39,20 @@ class HiveOrListTest {
     private fun cells() = phone.onAllNodesWithTag("cell").fetchSemanticsNodes().size
     private fun choose(word: String) = phone.onNodeWithContentDescription(word).performClick()
 
-    @Test @Config(qualifiers = "en-rUS-w400dp-h1200dp") fun theSameAgentsAsAList() {
+    @Test @Config(qualifiers = "en-rUS-w400dp-h1600dp") fun theSameAgentsAsAList() {
         assertEquals(7 to 0, cells() to rows().size)
         choose("List")
         assertEquals(0, cells())
         assertEquals(listOf("release-notes", "needs you", "Wants to open the PR"), rows().first().config[SemanticsProperties.Text].map { it.text })
         assertEquals(7, rows().size)
-        phone.onNodeWithText("Hive").assertExists()
+        phone.onNode(hasText("Hive") and isHeading()).assertExists()
         phone.onNodeWithText("Sample hive").assertExists()
         assertTrue("every row leads to her talk", rows().all { it.config.getOrNull(SemanticsActions.OnClick) != null })
         choose("Hive")
         assertEquals(7 to 0, cells() to rows().size)
     }
 
-    @Test @Config(qualifiers = "tr-rTR-w400dp-h1200dp") fun thePhoneKeepsTheChoice() {
+    @Test @Config(qualifiers = "tr-rTR-w400dp-h1600dp") fun thePhoneKeepsTheChoice() {
         phone.onNodeWithContentDescription("Kovan").assertIsSelected()
         choose("Liste")
         phone.activityRule.scenario.recreate()

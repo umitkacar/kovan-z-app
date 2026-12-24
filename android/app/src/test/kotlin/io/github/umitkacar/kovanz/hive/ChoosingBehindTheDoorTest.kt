@@ -49,6 +49,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -89,8 +90,9 @@ class ChoosingBehindTheDoorTest {
         if (call.isFile) Reply.read(200, """{"version":2,"file":{"id":"${Regex("id=([^&]+)").find(call.query)!!.groupValues[1]}","name":"Photo.jpg","kind":"jpeg","size":6}}""".toByteArray())
         else reply(if (isGiving) "task-new" else if (call.path == "/v2/file") "file-limits" else call.path.removePrefix("/v2/"))
     }
-    private fun aRoomForTasks() = TaskRoom(ways, ways, { jpeg }, pauseMs = 1, scope = MainScope(), computer = "studio") { gate.isOpen }
-    private var tasks = aRoomForTasks()
+    private fun aRoomForTasks() = TaskRoom(ways, ways, { jpeg }, pauseMs = 1, scope = MainScope(), memory = TalkMemory(File(place.root, "tasks"))) { gate.isOpen }
+    private lateinit var tasks: TaskRoom
+    @Before fun begins() { tasks = aRoomForTasks() }
     private fun room(agent: AgentId) = rooms.getOrPut(agent) {
         HerRoom(TalkRoom(agent, ways, TalkMemory(File(place.root, "talk")), fileWay = ways, press = PhotoPress { jpeg }, pauseMs = 1), ways, MainScope()) { gate.isOpen }
     }

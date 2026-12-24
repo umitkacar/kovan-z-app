@@ -18,11 +18,18 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import io.github.umitkacar.kovanz.board.BoardPage
+import io.github.umitkacar.kovanz.board.BoardRoom
+import io.github.umitkacar.kovanz.board.BoardWay
+import io.github.umitkacar.kovanz.board.ListRead
+import io.github.umitkacar.kovanz.contract.Board
+import io.github.umitkacar.kovanz.contract.Feed
 import io.github.umitkacar.kovanz.changes.ChangesPage
 import io.github.umitkacar.kovanz.changes.ChangesRoom
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.FileKind
 import io.github.umitkacar.kovanz.contract.GivenFile
+import io.github.umitkacar.kovanz.contract.HerCommand
 import io.github.umitkacar.kovanz.contract.Happened
 import io.github.umitkacar.kovanz.contract.Inbox
 import io.github.umitkacar.kovanz.contract.Lines
@@ -55,6 +62,8 @@ import io.github.umitkacar.kovanz.search.SearchRoom
 import io.github.umitkacar.kovanz.talk.AgentPage
 import io.github.umitkacar.kovanz.talk.AnswerResult
 import io.github.umitkacar.kovanz.talk.Answering
+import io.github.umitkacar.kovanz.talk.CommandHints
+import io.github.umitkacar.kovanz.talk.CommandsPage
 import io.github.umitkacar.kovanz.talk.GivenCard
 import io.github.umitkacar.kovanz.talk.HerRoom
 import io.github.umitkacar.kovanz.talk.QuestionCard
@@ -211,7 +220,7 @@ class NothingHiddenTest {
         var call by mutableStateOf(HiveCall.next(null, sessions))
         LookStore(phone.activity).look = Look.HIVE
         show { ComputerHive(HiveReading().read(sessions, 1), HiveStory().read(sessions, 1), call, shownName("work computer$HIDDEN", null), { HerRoom(TalkRoom(it, ways, memory), ways, MainScope()) }, {}, {}) }
-        nothingIsHidden("work computer", "demo", "work %0", "work %1 needs you", "Run this command?", "swift test", "Run the tests", "1 other pane")
+        nothingIsHidden("work computer", "demo", "work %1", "work %0 and 1 more need you", "Run this command?", "swift test", "Run the tests", "1 other pane")
         // Nobody could name what she asks: the last line of her screen says it.
         val unnamed = sessions.map { s -> s.copy(panes = s.panes.map { p -> p.copy(reach = p.reach?.copy(question = null, screen = listOf("Which one$HIDDEN?"))) }) }
         phone.runOnIdle { call = HiveCall.next(null, unnamed) }
@@ -264,6 +273,19 @@ class NothingHiddenTest {
         nothingIsHidden("swift test", "All tests")
     }
 
+    /** The sentence of a command is its author's, and a project can come from anybody. A name with such a sign is no name. */
+    @Test fun amongHerCommands() {
+        assertEquals(emptyList<HerCommand>(), HerCommand.all(answer("commands.json") {}))
+        val reply = JSONObject(File(System.getProperty("kovanz.contract")!!, "commands.json").readText()).getJSONObject("reply").getJSONObject("body")
+        val list = reply.getJSONObject("data").getJSONArray("commands")
+        repeat(list.length()) { n -> list.getJSONObject(n).run { put("about", getString("about") + HIDDEN); put("hint", "[version]$HIDDEN") } }
+        val all = HerCommand.all(Reply.read(200, reply.toString().toByteArray()))
+        show { CommandsPage(all, {}) {} }
+        nothingIsHidden("/release [version]", "Builds the app and writes what is new.", "/docs:look-up")
+        screen = { CommandHints(all) {} }
+        nothingIsHidden("/release [version]", "Reads the changes of today.")
+    }
+
     @Test fun inTheChanges() {
         val way = ComputerWays { call -> answer(if (call.path == "/v2/changes") "changes.json" else "change.json") {} }
         show { ChangesPage(AgentId("1.2.3", "70.99"), {}) { ChangesRoom(AgentId("1.2.3", "70.99"), way) } }
@@ -297,6 +319,21 @@ class NothingHiddenTest {
         show { HappenedPage(room, HiveReading().read(agents(), 1), null, { _, _ -> }, {}) {} }
         phone.waitUntil(10_000) { room.phase == HappenedRoom.Phase.LIVE }
         nothingIsHidden("What happened", "work %0", "claude %2", "Her turn ended 3 times", "She asked once", "Began", "Closed", "Something may be missing", "Older ones are left out")
+    }
+
+    @Test fun onTheBoardOfTheOwner() {
+        val look = JSONObject(File(System.getProperty("kovanz.contract")!!, "agents.json").readText()).getJSONArray("look_alikes")
+        val board = Board.of(answer("board.json") { it.getJSONArray("tasks").getJSONObject(1).put("look_alikes", look) })
+        val feed = Feed.of(answer("feed.json") { it.getJSONArray("messages").getJSONObject(1).put("text", "one\ntwo").put("look_alikes", look) })
+        val room = BoardRoom(object : BoardWay {
+            override suspend fun board() = ListRead.Page(board)
+            override suspend fun feed(after: String?, before: String?) = ListRead.Page(if (after == null) feed else feed.copy(messages = emptyList()))
+        })
+        show { BoardPage(room, HiveReading().read(agents(), 1)) {} }
+        phone.waitUntil(10_000) { room.boardPhase == BoardRoom.Phase.LIVE && room.feedPhase == BoardRoom.Phase.LIVE }
+        nothingIsHidden("Water the tomatoes before noon", "ada", "ben", "Garden", "paypal")
+        phone.onNodeWithText("Messages").performClick()
+        nothingIsHidden("Can you look at them?", "one", "two", "ada", "paypal")
     }
 
     private companion object { const val HIDDEN = "\u202E\uE000\u2800" }

@@ -36,4 +36,5 @@
     <string name="close_this_agent">Bu ajanı kapat</string>
     <string name="more">Daha fazla</string>
     <string name="no_claude_code_there">Bilgisayarda Claude Code bulunamadı, bu yüzden ajan başlatılmadı. Orada kurun ya da kovan-app\'i onu tanıyan bir terminalden başlatın.</string>
+    <string name="kovan_did_not_say_whether">Bilgisayardaki KOVAN, ajanın başlayıp başlamadığını söylemedi. Orada neyin eksik olduğunu Bağlantı kontrolü gösterir.</string>
 </resources>

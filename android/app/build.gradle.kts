@@ -12,8 +12,22 @@ plugins {
 
 // Which commit a package is made of, with a + for a tree that was changed after it. Empty where nobody can say it.
 val commit = runCatching {
-    providers.exec { workingDir = rootDir; commandLine("git", "describe", "--always", "--abbrev=8", "--dirty=+", "--exclude=*"); isIgnoreExitValue = true }.standardOutput.asText.get().trim()
+    providers.exec { workingDir = rootDir; commandLine("git", "describe", "--always", "--abbrev=40", "--dirty=+", "--exclude=*"); isIgnoreExitValue = true }.standardOutput.asText.get().trim()
+        // Eight letters in every folder: git itself takes more where many commits lie beside it.
+        .let { it.take(8) + if (it.endsWith("+")) "+" else "" }
 }.getOrDefault("")
+
+// The version of the newest iPhone release whose features this app has whole, as the parity list shows.
+val appVersion = "0.5.7"
+
+// A repair of Android alone keeps the version and raises this by one. With a new version it is 0 again.
+val appRepair = 0
+
+// What Android compares: a repair is above its version and below the next one. Android takes no code above 2100000000.
+val appCode = appVersion.split(".").map(String::toInt).let { (major, minor, patch) ->
+    require(major <= 20 && minor < 1_000 && patch < 1_000 && appRepair in 0..99) { "$appVersion with repair $appRepair leaves no room for its code" }
+    (major * 1_000_000 + minor * 1_000 + patch) * 100 + appRepair
+}
 
 android {
     namespace = "io.github.umitkacar.kovanz"
@@ -23,9 +37,8 @@ android {
         applicationId = "io.github.umitkacar.kovanz"
         minSdk = 29
         targetSdk = 36
-        // Every package that is installed anywhere has a higher code than the one before.
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = appCode
+        versionName = appVersion
         buildConfigField("String", "COMMIT", "\"$commit\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -39,11 +52,46 @@ android {
     sourceSets["main"].assets.directories.add("../../ios/KovanApp/Sounds")
     androidResources {
         noCompress += listOf("m4a", "flac")
+        // The libraries bring their words in eighty languages. The app has two.
+        localeFilters += listOf("en", "tr")
         ignoreAssetsPatterns += fileTree("src/main/assets") { include("*.flac") }.map { "!${it.nameWithoutExtension}.m4a" }
     }
 
-    // Beside a package from a store, and never in its place.
-    buildTypes { debug { applicationIdSuffix = ".debug" } }
+    buildTypes {
+        // Beside a package from a store, and never in its place.
+        debug { applicationIdSuffix = ".debug" }
+        // What goes to a person. It comes out of the build without a signature: no key and no way to one stands here.
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "keep.pro")
+            // Android would write down the commit in its own way, and another one in a second folder of the same commit. The app says it under Settings.
+            vcsInfo.include = false
+        }
+        // The release with the tests of a real Android beside it: -Ptested=trial. It is never given to anybody.
+        create("trial") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".trial"
+            matchingFallbacks += "release"
+            proguardFile("trial.pro")
+            // The key that the Android tools make on each computer for its own trials: an emulator takes nothing without one. With -Punsigned
+            // it comes out without a signature, for a computer on which no key is made. The release above has none in either case.
+            signingConfig = if (providers.gradleProperty("unsigned").isPresent) null else signingConfigs.getByName("debug")
+        }
+    }
+
+    testBuildType = providers.gradleProperty("tested").getOrElse("debug")
+
+    // The language of the app can be another one than that of the phone: both come with every package from a store.
+    bundle { language { enableSplit = false } }
+    // The list of the libraries in an APK is sealed for Google and is other bytes in every build. The app shows the list to everybody.
+    dependenciesInfo { includeInApk = false }
+    packaging {
+        resources {
+            // Terms that the licences page shows already, what only a debugger of coroutines reads, and what only full reflection of Kotlin reads.
+            excludes += listOf("META-INF/**/LICENSE.txt", "DebugProbesKt.bin", "kotlin/**")
+        }
+    }
 
     lint {
         error += setOf("MissingTranslation", "ExtraTranslation", "HardcodedText", "MissingQuantity")
@@ -52,6 +100,9 @@ android {
 
     testOptions { unitTests.isIncludeAndroidResources = true }
 }
+
+// A list that names the places of a page in a crash. Compose writes such places only when it is told to, and the app does not tell it.
+composeCompiler { includeComposeMappingFile = false }
 
 /**
  * Everything in the package that others made, with its version and its terms, word for word: the page "Open source licences" shows it.

@@ -23,14 +23,26 @@ data class HiveCall(
          * the thumb because another agent began to wait as well.
          */
         fun next(shown: HiveCall?, sessions: List<Session>): HiveCall? {
-            val waiting = sessions.filterNot { it.isUnavailable }.flatMap { session ->
-                session.panes.filter { it.isAgent && it.state == Pane.State.BLOCKED }.map { session to it }
-            }
+            // The hive calls for a question alone, as on the iPhone, and not for a turn that has failed.
+            val waiting = waiting(sessions).filterNot { (_, pane) -> pane.hasFailed }
             val (session, pane) = waiting.firstOrNull { (session, pane) -> session.id == shown?.session && pane.id == shown.pane } ?: waiting.firstOrNull() ?: return null
             val reach = pane.reach
             return HiveCall(session.id, pane.id, session.labels.getValue(pane.id), reach?.question?.let { TalkText.cleanLine(it.title) } ?: lastQuestion(reach?.screen.orEmpty()),
                 reach?.question, reach?.agent, waiting.size - 1)
         }
+
+        /** Everybody who waits for the person, whether she asks or her last turn has failed. The one rule for the home screen, for the other computers and for a touch from there. */
+        fun waiting(sessions: List<Session>): List<Pair<Session, Pane>> = sessions.filterNot { it.isUnavailable }.flatMap { session ->
+            session.panes.filter(::waits).map { session to it }
+        }
+
+        private fun waits(pane: Pane) = pane.isAgent && (pane.state == Pane.State.BLOCKED || pane.hasFailed)
+
+        /** How many of them are said outside the hive. [story]: it still knows of whoever waited in a session that cannot be read now, and she is not lost. */
+        fun count(sessions: List<Session>, story: HiveStory.Tally = HiveStory.Tally()): Int = maxOf(waiting(sessions).size, story.waiting)
+
+        /** False: a session or an agent among them could not be read, so that nobody waits there is only what the others say. */
+        fun isWhole(sessions: List<Session>): Boolean = sessions.none { one -> one.isUnavailable || one.panes.any { it.isAgent && !waits(it) && it.state == Pane.State.UNKNOWN && !it.holdsDraft } }
 
         /** The last line of her screen that asks something. A guess would put words in her mouth, so without a question mark there is none. */
         private fun lastQuestion(screen: List<String>): String? = screen.asReversed().map { line -> TalkText.cleanLine(line).trim { it.isWhitespace() || it in '\u2500'..'\u257F' || it in "|>❯●*" } }

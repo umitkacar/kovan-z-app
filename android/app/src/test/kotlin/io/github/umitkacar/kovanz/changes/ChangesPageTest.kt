@@ -27,6 +27,7 @@ import io.github.umitkacar.kovanz.contract.Change
 import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.link.ComputerWays
 import io.github.umitkacar.kovanz.terminal.Ink
+import java.io.IOException
 import java.time.Duration
 import org.json.JSONArray
 import org.json.JSONObject
@@ -51,7 +52,8 @@ class ChangesPageTest {
     private var file: Reply = exampleOf("change")
     private val asked = mutableListOf<String>()
     private var closed = 0
-    private val way = ComputerWays { call -> asked += call.path; if (call.path == "/v2/changes") list else file }
+    private var isSilent = false
+    private val way = ComputerWays { call -> asked += call.path; if (isSilent) throw IOException("nobody"); if (call.path == "/v2/changes") list else file }
 
     private fun draw() {
         phone.setContent { InTheLanguageOfTheTexts { HiveTheme { ChangesPage(agent, { closed += 1 }) { ChangesRoom(agent, way, pauseMs = 1) } } } }
@@ -133,13 +135,18 @@ class ChangesPageTest {
         for ((name, words) in listOf(
             "no-repository" to "Nothing to read|This folder is not kept with Git, so there is nothing to compare with.", "too-slow" to "Nothing to read|The computer took too long to compare. Try again.",
             "not-found" to "Nothing to read|The computer needs a newer kovan-app for this.", "agent-ended" to "Nothing to read|This agent has ended.",
-            "busy" to "Nothing to read|The computer is reading something else for this phone. Look again in a moment.", "kovan-failed" to "Not now|The computer did not answer. Look again in a moment.",
+            "busy" to "Nothing to read|The computer is reading something else for this phone. Look again in a moment.", "kovan-failed" to "Not now|KOVAN does not answer. Type on the computer: kovan doctor",
         )) {
             list = exampleOf(name)
             phone.onNodeWithContentDescription("Look again").performClick()
             // A busy computer is asked again after a pause, which ends only when the main thread's clock goes on.
             phone.waitUntil(20_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10)); phone.waitForIdle(); texts("said") == listOf(words) }
         }
+        isSilent = true
+        phone.onNodeWithContentDescription("Look again").performClick()
+        phone.waitForIdle()
+        assertEquals("only who is silent", listOf("Not now|The computer did not answer. Look again in a moment."), texts("said"))
+        isSilent = false
         list = exampleOf("changes")
         file = exampleOf("no-change")
         phone.onNodeWithContentDescription("Look again").performClick()

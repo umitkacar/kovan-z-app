@@ -25,6 +25,20 @@ class TalkMemoryTest {
     private val memory get() = TalkMemory(folder)
     private val day = 86_400_000L
 
+    /** A pasted command stays one that nobody typed. */
+    @Test fun whatWasPastedSurvivesANewStart() {
+        val note = Note(draft = "see /clear", outgoing = Outgoing("and !rm", pasted = listOf("!rm")), pasted = listOf("/clear"))
+        assertTrue(memory.save(note, "a"))
+        assertEquals(note, TalkMemory(folder).load("a"))
+    }
+
+    /** Its folder goes with a new task, and so does the one of the task that may have been made. */
+    @Test fun aNewTaskSurvivesANewStart() {
+        val note = Note(draft = "build it", project = "garden", outgoing = Outgoing("build it", tried = true, pasted = listOf("!rm"), project = "shop"), next = "and this")
+        assertTrue(memory.save(note, "new task"))
+        assertEquals(note, TalkMemory(folder).load("new task"))
+    }
+
     @Test fun aDraftSurvivesANewStart() {
         val note = Note("s1", "i9", "Şu işi bitir, sonra\nİzmir notlarını yaz 🐝", Outgoing("gönder", files = listOf(KeptFile(UUID.randomUUID(), "Bahçe.jpg", FileKind.JPEG))),
             listOf(KeptFile(UUID.randomUUID(), "notlar.txt", FileKind.TEXT)), missing = 2)

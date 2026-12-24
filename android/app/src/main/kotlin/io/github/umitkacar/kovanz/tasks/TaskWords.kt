@@ -58,6 +58,7 @@ internal val Task.worker: Worker get() = Worker.of(agent?.name ?: id.uppercase(L
 @get:StringRes internal val RemoveResult.sentence: Int get() = when (this) {
     RemoveResult.UNDERWAY -> R.string.she_has_begun_already
     RemoveResult.NOT_ALLOWED -> R.string.the_computer_does_not_allow_it
+    RemoveResult.UNSIGNED -> R.string.could_not_sign
     RemoveResult.REMOVED, RemoveResult.NO_ANSWER -> R.string.the_computer_did_not_answer_look
 }
 
@@ -72,6 +73,7 @@ internal val Task.worker: Worker get() = Worker.of(agent?.name ?: id.uppercase(L
         GiveResult.TooMany -> R.string.too_many_tasks_are_open_take
         GiveResult.NoClaude -> R.string.no_claude_code_there
         GiveResult.Clock -> R.string.file_clocks
+        GiveResult.Unsigned -> R.string.could_not_sign
         GiveResult.NotAllowed, GiveResult.NoAnswer, is GiveResult.Given -> R.string.the_computer_does_not_allow_it
     }
 }

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ana ekranda duranlar. -->
+<resources>
+    <string name="read_ago">%s önce okundu</string>
+    <string name="heard_ago">%s önce duyuldu</string>
+    <string name="nobody_needs_you">Sizi bekleyen yok</string>
+    <string name="nobody_waited_then">O sırada bekleyen yoktu</string>
+    <string name="not_all_could_be_read">Hepsi okunamadı</string>
+    <string name="no_reading_comes_now">Şu an okuma gelmiyor</string>
+    <string name="waited_and_worked_before">Ondan önce: %1$d bekliyor, %2$d çalışıyor</string>
+    <string name="open_to_read_anew">Yeniden okumak için uygulamayı açın</string>
+    <string name="last_read">Son okuma: %s</string>
+    <plurals name="computers_not_counted">
+        <item quantity="one">%d bilgisayar sayılmadı</item>
+        <item quantity="other">%d bilgisayar sayılmadı</item>
+    </plurals>
+    <string name="what_the_bee_shows">Kaç ajanın sizi beklediği, kaçının çalıştığı ve bunun ne zaman okunduğu</string>
+    <string name="just_now">az önce</string>
+    <string name="minutes_ago">%d dk önce</string>
+</resources>

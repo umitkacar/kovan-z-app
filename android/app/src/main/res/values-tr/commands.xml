@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="her_commands">Komutları</string>
+    <string name="find_a_command">Komut ara</string>
+    <string name="from_this_project">Bu projeden</string>
+    <string name="these_come_with_the_project">Bunlar projeyle birlikte gelir. Bazıları, size sormadan işlem yapmasına izin verir.</string>
+    <string name="commands_of_yours">Sizin</string>
+    <string name="from_plugins">Eklentilerden</string>
+    <string name="a_tap_puts_it_into_the_field">Dokununca yazı alanına gelir. Siz gönderirsiniz.</string>
+    <string name="nothing_found">Bulunamadı</string>
+</resources>

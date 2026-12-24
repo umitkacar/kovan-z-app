@@ -50,7 +50,7 @@ class ScanToPairTest {
         shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, true)
         shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
         phone.setContent { InTheLanguageOfTheTexts { HiveTheme { PairScreen(model) { eye } } } }
-        phone.onNodeWithText("Scan pairing code").performScrollTo().performClick()
+        phone.onNodeWithText("Scan pairing code").performClick()
         phone.waitForIdle()
         assertEquals(listOf("opens"), steps)
     }
@@ -68,7 +68,7 @@ class ScanToPairTest {
         phone.onNodeWithText("Cancel").performScrollTo().performClick()
         phone.waitForIdle()
         assertNull(model.opened)
-        phone.onNodeWithText("Scan pairing code").performScrollTo().assertIsDisplayed()
+        phone.onNodeWithText("Scan pairing code").assertIsDisplayed()
         assertEquals("the camera does not open again by itself", listOf("opens", "closes"), steps)
     }
 

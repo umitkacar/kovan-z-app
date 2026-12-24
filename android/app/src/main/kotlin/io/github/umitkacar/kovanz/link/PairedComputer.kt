@@ -96,8 +96,8 @@ class PairedStore(private val file: File) : PairedPlace {
     private companion object { val locks = ConcurrentHashMap<String, Any>() }
 }
 
-/** The computer said no to a reading. */
-class Refused(val refusal: Refusal) : Exception(refusal.kind.name)
+/** The computer said no to a reading. [status]: also when this app does not know the word. */
+class Refused(val refusal: Refusal, val status: Int = refusal.kind.status) : Exception(refusal.kind.name)
 
 /**
  * The paired computer, as the app talks to it: over the address that is good now, at home the Wi-Fi and outside Tailscale. [accepts]:
@@ -138,7 +138,7 @@ class Computer(
 
     suspend fun look(): Look {
         val reply = signed(Call.agents()).reply
-        reply.refusal?.let { throw Refused(it) }
+        reply.refusal?.let { throw Refused(it, reply.status) }
         val sessions = Session.all(reply)
         val named = Address.named(reply)
         ways.learn(named)

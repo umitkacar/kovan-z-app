@@ -10,6 +10,7 @@ stands beside the items, as `doing`."""
 from __future__ import annotations
 
 import calendar
+import contextlib
 import hashlib
 import json
 import os
@@ -206,6 +207,34 @@ def given(path: Path | None, text: str, since_ms: int) -> bool:
     words = "".join(text.split())
     return any(row.get("operation") == "enqueue" and when(row) >= since_ms and words == "".join(PASTED.sub("", str(row.get("content", ""))).split())
                for row in queue(path) or [])
+
+
+CALLS_MAX = 2_097_152   # of a record, for a call of hers and its result
+
+
+def done(path: Path | None, tool: str, given, since_ms: int) -> bool:
+    """Whether her record has the result of this very call, and from after this moment. False also when nobody can say."""
+    if path is None:
+        return False
+    calls, results = {}, {}
+    try:
+        with open(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC), "rb") as file:
+            file.seek(max(0, file.seek(0, os.SEEK_END) - CALLS_MAX))
+            for line in file:
+                if b'"tool_use' not in line and b'"tool_result"' not in line:
+                    continue
+                with contextlib.suppress(ValueError, LookupError, TypeError, AttributeError):
+                    row = json.loads(line)
+                    content = row["message"]["content"]
+                    for part in content if isinstance(content, list) and not row.get("isSidechain") else []:
+                        if part["type"] == "tool_use" and part["name"] == tool and part["input"] == given:
+                            calls[part["id"]] = True
+                        elif part["type"] == "tool_result":
+                            results[part["tool_use_id"]] = when(row)
+    except OSError:
+        return False
+    # The same call twice, and one of them without a result: it can be that one.
+    return all(id in results for id in calls) and any(results[id] > since_ms for id in calls)
 
 
 HEAD_MAX = 65_536   # of the first line, when it is longer

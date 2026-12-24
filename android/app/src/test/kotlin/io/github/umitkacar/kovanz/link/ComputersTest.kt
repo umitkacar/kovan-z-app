@@ -4,7 +4,9 @@ import android.app.Application
 import android.content.Context
 import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
+import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.happened.SeenMark
+import io.github.umitkacar.kovanz.hive.SeenEnds
 import io.github.umitkacar.kovanz.link.Computers.Arrival
 import io.github.umitkacar.kovanz.link.Computers.Folder
 import io.github.umitkacar.kovanz.talk.TalkMemory
@@ -334,6 +336,38 @@ class ComputersTest {
         computers.mark(id(2), mark(2))
         assertNull("its page closes after it was taken off", computers.mark(id(2)))
         assertEquals("nothing of it stays", emptyList<String>(), kept.all.keys.filter { id(2) in it })
+    }
+
+    /** Who was done there and was seen: the same agent on another computer is somebody else, and nothing outlives the pairing. */
+    @Test fun eachComputerHasItsOwnEnds() {
+        fun seen(n: Int) = SeenEnds(mapOf(AgentId("the same pin", "7.1") to 100L + n))
+        for (n in 1..2) { computers.write(one(n)); assertEquals(SeenEnds(), computers.ends(id(n))) }
+        computers.ends(id(1), seen(1))
+        assertEquals("nobody has seen it on the other one", SeenEnds(), computers.ends(id(2)))
+        computers.ends(id(2), seen(2))
+        assertEquals("and at the next start", listOf(seen(1), seen(2)), (1..2).map { Computers(place.root, kept).ends(id(it)) })
+        assertTrue(computers.forget(one(2)) && computers.clear(id(2)))
+        assertEquals(listOf(seen(1), SeenEnds()), (1..2).map { computers.ends(id(it)) })
+        computers.ends(id(2), seen(2))
+        assertEquals("her page closes after its computer was taken off", emptyList<String>(), kept.all.keys.filter { id(2) in it })
+        computers.write(one(2))
+        assertEquals("whoever pairs anew begins anew", SeenEnds(), computers.ends(id(2)))
+    }
+
+    /** Two computers can have the same folder, and a start can end after its computer was taken off. */
+    @Test fun eachComputerHasItsOwnStarts() {
+        for (n in 1..2) { computers.write(one(n)); assertNull(computers.starts(id(n)).written) }
+        val late = computers.starts(id(2))
+        computers.starts(id(1)).written = "first"
+        assertNull("nothing was started on the other one", late.written)
+        late.written = "second"
+        assertEquals("and at the next start", listOf("first", "second"), (1..2).map { Computers(place.root, kept).starts(id(it)).written })
+        assertTrue(computers.forget(one(2)) && computers.clear(id(2)))
+        assertEquals(listOf("first", null), (1..2).map { computers.starts(id(it)).written })
+        late.written = "second"
+        assertEquals("its word comes after the computer was taken off", emptyList<String>(), kept.all.keys.filter { id(2) in it })
+        computers.starts(id(1)).written = null
+        assertNull(computers.starts(id(1)).written)
     }
 
     /** The fingerprint of its certificate is what the phone knows a computer by. */

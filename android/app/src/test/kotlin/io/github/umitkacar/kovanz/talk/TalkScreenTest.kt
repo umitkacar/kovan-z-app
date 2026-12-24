@@ -7,6 +7,7 @@ import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,6 +16,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -25,9 +27,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import io.github.umitkacar.kovanz.HiveTheme
 import io.github.umitkacar.kovanz.InTheLanguageOfTheTexts
@@ -47,6 +51,8 @@ import io.github.umitkacar.kovanz.contract.TalkItem
 import io.github.umitkacar.kovanz.contract.TalkItem.Who
 import io.github.umitkacar.kovanz.contract.TalkPage
 import io.github.umitkacar.kovanz.isWhole
+import io.github.umitkacar.kovanz.joy.LocalSounds
+import io.github.umitkacar.kovanz.joy.WrittenDown
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
@@ -82,6 +88,9 @@ class TalkScreenTest {
         override suspend fun newer(agent: AgentId, cursor: String) = latest(agent)
         override suspend fun older(agent: AgentId, item: String) = latest(agent)
         override suspend fun say(text: String, agent: AgentId, id: UUID, files: List<UUID>): SayResult { typed += text; word?.await(); return says }
+        /** What was to reach her in the middle of her work. */
+        val now = mutableListOf<String>()
+        override suspend fun sayNow(text: String, agent: AgentId, id: UUID, files: List<UUID>): SayResult { now += text; return say(text, agent, id, files) }
         override suspend fun limits(): LimitsRead = LimitsRead.Takes(FileLimits(mapOf(FileKind.TEXT to 1_000L), 1))
         override suspend fun put(bytes: ByteArray, name: String, id: UUID): PutResult = PutResult.There
         override suspend fun forget(id: UUID) {}
@@ -111,6 +120,8 @@ class TalkScreenTest {
     private var stopped = CompletableDeferred(StopResult.STOPPED)
     private var beganMs by mutableStateOf<Long?>(null)
     private lateinit var glass: View
+    private val speaker = WrittenDown()
+    private fun felt() = shadowOf(glass).lastHapticFeedbackPerformed()
     private val stops = mutableListOf<String>()
     private fun working(turn: String? = "t1") = pane(open.copy(turn = turn), State.WORKING)
 
@@ -139,12 +150,12 @@ class TalkScreenTest {
         hers = at
         phone.mainClock.autoAdvance = false
         phone.setContent {
-            InTheLanguageOfTheTexts { HiveTheme {
+            InTheLanguageOfTheTexts { HiveTheme { CompositionLocalProvider(LocalSounds provides speaker.sounds) {
                 glass = LocalView.current
                 Between()
                 if (isOpen) TalkScreen("ada", hers ?: pane(null), hers, room!!, answering, { _, hash, _, _ -> answers += hash; answer.await() }, { unsigned++ }, { quiet += it },
                     if (hasFiles) FileChoice({ chosen += "photos" }, { chosen += "documents" }) else null, stopping, { turn, _, _ -> stops += turn; stopped.await() }, beganMs, if (isSilent) ({ Text("silent") }) else null, { terminals++ }, phoneEar = { ear }) {}
-            } }
+            } } }
         }
         pass(200)
     }
@@ -152,6 +163,7 @@ class TalkScreenTest {
     private fun write(text: String) { phone.onNodeWithTag("field").performTextInput(text); pass(50) }
     private fun tap(tag: String) { phone.onNodeWithTag(tag).performClick(); pass(100) }
     private fun words(tag: String) = phone.onAllNodesWithTag(tag).fetchSemanticsNodes().map { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString("|") { it.text } }
+    private fun prompts() = phone.onAllNodesWithTag("prompt", useUnmergedTree = true).fetchSemanticsNodes().size
     private fun count(tag: String) = phone.onAllNodesWithTag(tag).fetchSemanticsNodes().size
 
     @Test fun whatIsWrittenGoesToHerAndStaysUntilTheTalkHasIt() {
@@ -192,6 +204,7 @@ class TalkScreenTest {
             write("hello")
             tap("send")
             assertEquals("$one", listOf(said), words("fate"))
+            assertEquals("$one: it waits on the phone, and goes only from here", if (one is SayResult.NotReady) listOf(OPEN) else emptyList(), words("beside"))
             val buttons = listOf("Take back", "Back to the text field", "Open the terminal").filter { phone.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
             assertEquals("$one", when (one) {
                 is SayResult.NotReady -> listOf("Take back")
@@ -203,6 +216,74 @@ class TalkScreenTest {
             phone.onNodeWithText(buttons.first()).performClick(); pass(50)
             assertEquals("$one: the words are back in the field", "hello" to 0, room!!.draft to count("outgoing"))
         }
+    }
+
+    @Test fun aMessageThatWaitsCanBeSentInTheMiddleOfHerWork() {
+        draw(at = working())
+        write("Stop at the third")
+        tap("send")
+        assertEquals(listOf("Goes when she is ready") to listOf(OPEN), words("fate") to words("beside"))
+        phone.onNodeWithText("Send now").assertDoesNotExist()
+        phone.runOnUiThread { hers = working().let { it.copy(reach = it.reach!!.copy(takesNow = true)) } }
+        pass(2_100)
+        assertEquals("only the person says so", emptyList<String>(), computer.typed)
+        assertEquals(listOf(OPEN, "She breaks off her sentence and reads your message. A command that runs goes on in the background."), words("beside"))
+        phone.onNodeWithText("Take back").assertExists()
+        computer.word = CompletableDeferred()
+        phone.onNodeWithText("Send now").assertHeightIsAtLeast(48.dp).performClick()
+        pass(100)
+        assertEquals(listOf("On its way"), words("fate"))
+        phone.onNodeWithText("Send now").assertDoesNotExist()
+        computer.word!!.complete(Unit)
+        pass(100)
+        assertEquals(listOf("Sent") to emptyList<String>(), words("fate") to words("beside"))
+        assertEquals("one tap, once", listOf("Stop at the third") to listOf("Stop at the third"), computer.typed to computer.now)
+    }
+
+    /** Both buttons and both sentences, one under the other where they do not fit beside each other. */
+    @Test @Config(qualifiers = "tr-rTR-w320dp-h1200dp", fontScale = 2f) fun onASmallGlassWithLargeLettersBothButtonsAreWhole() {
+        draw(at = working().let { it.copy(reach = it.reach!!.copy(takesNow = true)) })
+        write("Dur")
+        tap("send")
+        for (words in listOf("Geri al", "Şimdi gönder", "O zamana kadar bu sohbeti açık tutun.", "Sözünü yarıda keser ve mesajınızı okur. Çalışan bir komut arka planda sürer.")) phone.onNodeWithText(words).performScrollTo().assertIsDisplayed()
+        phone.onNodeWithText("Şimdi gönder").performClick()
+        pass(100)
+        assertEquals(listOf("Dur"), computer.now)
+    }
+
+    /** The person may have looked away already: what became of the words is felt and heard, and once. */
+    @Test fun theHandAndTheEarHearWhatBecameOfAMessage() {
+        draw()
+        write("Good morning")
+        computer.word = CompletableDeferred()
+        tap("send")
+        assertEquals("it is on its way", -1 to emptyList<String>(), felt() to speaker.heard())
+        computer.word!!.complete(Unit)
+        pass(100)
+        assertEquals(HapticFeedbackConstants.CONFIRM to listOf("wings-sent"), felt() to speaker.heard())
+        computer.items += TalkItem("i2", 1, Who.ME, "Good morning", false, null, room!!.outgoing!!.id)
+        pass(2_100)
+        assertEquals(0 to emptyList<String>(), count("outgoing") to speaker.heard())
+        computer.says = SayResult.Changed
+        write("Are you there?")
+        tap("send")
+        assertEquals(HapticFeedbackConstants.REJECT to listOf("wings-failed"), felt() to speaker.heard())
+        phone.runOnUiThread { isOpen = false }
+        pass(100)
+        phone.runOnUiThread { isOpen = true }
+        pass(200)
+        assertEquals("the page comes again, and it is old", listOf("Nothing was sent. Something else runs there now.") to emptyList<String>(), words("fate") to speaker.heard())
+    }
+
+    @Test fun anAnswerIsFeltAndHeard() {
+        draw(at = pane(open.copy(asks = true, question = question), State.BLOCKED))
+        pass(700)
+        answer = CompletableDeferred()
+        tap("allow")
+        assertEquals("the finger on the button", -1 to listOf("wings-tap"), felt() to speaker.heard())
+        answer.complete(AnswerResult.SENT)
+        pass(100)
+        assertEquals(HapticFeedbackConstants.CONFIRM to listOf("wings-sent"), felt() to speaker.heard())
     }
 
     @Test fun aClosedFieldSaysWhy() {
@@ -296,6 +377,7 @@ class TalkScreenTest {
         draw(at = pane(open.copy(asks = true, screen = listOf("Pick one", "> red")), State.BLOCKED))
         phone.onNodeWithText("She waits for your answer.").assertIsDisplayed()
         phone.onNodeWithText("Pick one\n> red").assertIsDisplayed()
+        assertEquals("what stands on her screen is no command", 0, prompts())
         tap("terminal")
         assertEquals(1, terminals)
         // A line that broke: her question is old, so it is shown and cannot be answered here.
@@ -304,6 +386,8 @@ class TalkScreenTest {
         pass(2_100)
         phone.onNodeWithText("Run this command?").assertIsDisplayed()
         assertEquals(0 to 1, count("allow") + count("deny") to count("waiting"))
+        phone.onNodeWithText("swift test").assertIsDisplayed()
+        assertEquals(1, prompts())
     }
 
     @Test fun filesGoAlongOnlyWhereTheComputerTakesThem() {
@@ -416,7 +500,6 @@ class TalkScreenTest {
 
     /** What an older computer says for a wish that came too late. The hand feels a success only when there is one. */
     @Test fun overWithTheSameTurnIsNoSuccess() {
-        fun felt() = shadowOf(glass).lastHapticFeedbackPerformed()
         stopped = CompletableDeferred(StopResult.OVER)
         draw(at = working())
         pass(700)
@@ -702,4 +785,6 @@ class TalkScreenTest {
         isOpen = true; pass(100)
         speaks().let { tap("send"); isClosed("the words are sent", it) }
     }
+
+    private companion object { const val OPEN = "Keep this talk open until then." }
 }

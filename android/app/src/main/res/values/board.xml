@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The two lists of the owner, out of the iPhone app's catalog (android/tools/texts.py page BoardView). What stands between two ` is typed at the computer. -->
+<resources>
+    <string name="the_agents_board">The agents\' board</string>
+    <string name="messages">Messages</string>
+    <string name="nothing_stands_on_the_board">Nothing stands on the board.</string>
+    <string name="not_shown_here">Not shown here: %d</string>
+    <string name="the_list_and_when_it_was_written">“%1$s”, written %2$s</string>
+    <string name="a_program_of_your_own_writes">A program of your own writes this list. Nothing can be changed here.</string>
+    <string name="being_checked">Being checked</string>
+    <string name="in_another_state">In another state</string>
+    <string name="the_list_was_begun_anew_something">The list was begun anew. Something may be missing.</string>
+    <string name="nobody_has_written_anything">Nobody has written anything.</string>
+    <string name="new_messages_come_here_by_themselves">New messages come here by themselves.</string>
+    <string name="earlier_ones">Earlier ones</string>
+    <string name="the_seal_means_the_program_that">The seal means: the program that writes this list has checked who sent the message. KOVAN has not.</string>
+    <string name="nothing_can_be_written_from_here">Nothing can be written from here.</string>
+    <string name="this_list_is_not_here_any">This list is not here any more.</string>
+    <string name="the_computer_does_not_show_it">The computer does not show it to this phone.</string>
+    <string name="the_computer_cannot_read_this_list">The computer cannot read this list.</string>
+    <string name="at_the_computer_kovan_app_board">At the computer, `kovan-app board` says why.</string>
+    <string name="looked_over_by">Looked over by %s</string>
+    <string name="from_one_to_another">%1$s to %2$s</string>
+    <string name="sender_checked">Sender checked</string>
+    <string name="answers_this">Answers: %s</string>
+    <string name="nobody_has_checked_who_sent_this">Nobody has checked who sent this.</string>
+    <string name="this_message_woke_nobody">This message woke nobody.</string>
+    <string name="show_less">Show less</string>
+    <string name="show_all_of_it">Show all of it</string>
+</resources>

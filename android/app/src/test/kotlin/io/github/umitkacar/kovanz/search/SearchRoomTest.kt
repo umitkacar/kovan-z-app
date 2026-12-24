@@ -167,6 +167,9 @@ class SearchRoomTest {
         computer.trouble = TalkRead.Lost
         room.readTalk()
         assertEquals(Phase.Broken, room.talk)
+        computer.trouble = TalkRead.Changed
+        room.readTalk()
+        assertEquals("another one stands there, and the computer has said so", Phase.None, room.talk)
     }
 
     @Test fun anOlderComputerHasOneSideAndABusyOneIsAskedAgain() = runBlocking {

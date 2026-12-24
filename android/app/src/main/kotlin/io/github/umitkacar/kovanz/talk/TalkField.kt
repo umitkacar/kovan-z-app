@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -17,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -30,17 +32,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -55,6 +64,10 @@ import io.github.umitkacar.kovanz.contract.FileKind
 import io.github.umitkacar.kovanz.contract.Refusal
 import io.github.umitkacar.kovanz.contract.TalkFile
 import io.github.umitkacar.kovanz.contract.TalkText.seen
+import io.github.umitkacar.kovanz.share.Takes
+import io.github.umitkacar.kovanz.share.rememberLanding
+import io.github.umitkacar.kovanz.share.rememberWords
+import io.github.umitkacar.kovanz.share.takesWhatIsPasted
 import io.github.umitkacar.kovanz.talk.TalkRoom.Failure
 import io.github.umitkacar.kovanz.talk.TalkRoom.Fate
 import io.github.umitkacar.kovanz.talk.TalkRoom.Gate
@@ -62,37 +75,67 @@ import io.github.umitkacar.kovanz.talk.TalkRoom.Gate
 /**
  * The field at the bottom (TalkField of the iPhone app). Closed, it says why, and the draft stays where it is: in the [TalkRoom],
  * not here. [choice] is null for a talk without files; [places] says how many more may go along. [speaking] is null where nobody can speak.
+ * [openCommands] is null where her commands are not known. [focus] leads into the field.
  */
 @Composable
-internal fun TalkField(draft: String, write: (String) -> Unit, gate: Gate, canSend: Boolean, hasFiles: Boolean, places: Int, choice: FileChoice?, speaking: Speaking? = null, send: () -> Unit) {
+internal fun TalkField(draft: () -> String, write: (String) -> Unit, gate: Gate, canSend: Boolean, hasFiles: Boolean, places: Int, choice: FileChoice?, speaking: Speaking? = null, openCommands: (() -> Unit)? = null, focus: FocusRequester = remember { FocusRequester() }, /** What is pasted or dropped. Null: nothing is taken, for nobody sees the field. */ takes: Takes? = null, send: () -> Unit) {
     if (gate != Gate.Open) return Closed(wordsOf(gate), if (gate == Gate.Question) R.drawable.ic_hand else R.drawable.ic_eye)
-    LettersUpTo(BESIDE_THE_PAGE) { Open(draft, write, canSend, hasFiles, places, choice, speaking, send) }
+    LettersUpTo(BESIDE_THE_PAGE) { Open(draft, write, canSend, hasFiles, places, choice, speaking, openCommands, focus, takes, send) }
 }
 
 @Composable
-private fun Open(draft: String, write: (String) -> Unit, canSend: Boolean, hasFiles: Boolean, places: Int, choice: FileChoice?, speaking: Speaking?, send: () -> Unit) {
+private fun Open(words: () -> String, write: (String) -> Unit, canSend: Boolean, hasFiles: Boolean, places: Int, choice: FileChoice?, speaking: Speaking?, openCommands: (() -> Unit)?, focus: FocusRequester, takes: Takes?, send: () -> Unit) {
     val colors = LocalPalette.current
-    Row(Modifier.testTag("open").onTheGround(), verticalAlignment = Alignment.Bottom) {
+    val draft = words()
+    val mine = rememberWords(words, write)
+    val field = mine.field
+    val landing = rememberLanding(draft)
+    if (landing.isQuoted && draft.startsWith("> ")) QuotedNote(Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
+    val own = LocalContext.current.packageName
+    Row(Modifier.testTag("open").takesWhatIsPasted(own, field, landing, takes).onTheGround(landing.isOver), verticalAlignment = Alignment.Bottom) {
         if (choice != null) Clip(places > 0, choice)
         // What stands in the empty field is gone with the first letter, and it is no name for whoever does not see it.
         val name = stringResource(R.string.your_message_to_her)
         val hint = stringResource(if (hasFiles) R.string.write_with_the_file else R.string.write_to_her)
         BasicTextField(
-            draft, write, Modifier.testTag("field").weight(1f).padding(start = if (choice == null) 18.dp else 0.dp).semantics { contentDescription = name },
-            textStyle = TextStyle(colors.textPrimary, 17.sp), maxLines = 6, cursorBrush = SolidColor(colors.accent), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
-        ) { letters ->
-            Box(Modifier.heightIn(52.dp).padding(vertical = 14.dp), contentAlignment = Alignment.CenterStart) {
-                if (draft.isEmpty()) Text(hint, color = colors.textSecondary, fontSize = 17.sp)
-                letters()
-            }
-        }
+            field, Modifier.testTag("field").weight(1f).focusRequester(focus).padding(start = if (choice == null) 18.dp else 0.dp).semantics { contentDescription = name },
+            textStyle = TextStyle(colors.textPrimary, 17.sp), lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6), cursorBrush = SolidColor(colors.accent), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
+            decorator = { letters ->
+                Box(Modifier.heightIn(52.dp).padding(vertical = 14.dp), contentAlignment = Alignment.CenterStart) {
+                    if (draft.isEmpty()) Text(hint, color = colors.textSecondary, fontSize = 17.sp)
+                    letters()
+                }
+            },
+        )
         speaking?.speak?.let { EarButton(speaking.ear.phase, it) }
-        val words = stringResource(R.string.send)
-        Box(Modifier.testTag("send").padding(2.dp).size(48.dp).clip(CircleShape).clickable(canSend, role = Role.Button, onClick = send).semantics { contentDescription = words }, contentAlignment = Alignment.Center) {
-            Box(Modifier.alpha(if (canSend) 1f else 0.4f).size(38.dp).background(colors.accent, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_up), null, Modifier.size(20.dp), Color(0xFF291A08))
-            }
+        // Nothing can be sent yet, so its place is free.
+        if (openCommands != null && draft.isEmpty() && !hasFiles) CommandsButton(openCommands) else SendButton(canSend) {
+            // The last key may not have come out of the field yet.
+            mine.written()
+            send()
         }
+    }
+}
+
+/** Words that would have been a command were put into a quotation, and the person hears that. */
+@Composable
+internal fun QuotedNote(modifier: Modifier = Modifier) = Text(stringResource(R.string.shared_words_are_quoted), modifier.testTag("quoted").semantics { liveRegion = LiveRegionMode.Polite }, LocalPalette.current.honey, fontSize = 13.sp)
+
+@Composable
+private fun SendButton(canSend: Boolean, send: () -> Unit) {
+    val words = stringResource(R.string.send)
+    Box(Modifier.testTag("send").padding(2.dp).size(48.dp).clip(CircleShape).clickable(canSend, role = Role.Button, onClick = send).semantics { contentDescription = words }, contentAlignment = Alignment.Center) {
+        Box(Modifier.alpha(if (canSend) 1f else 0.4f).size(38.dp).background(LocalPalette.current.accent, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_up), null, Modifier.size(20.dp), Color(0xFF291A08))
+        }
+    }
+}
+
+@Composable
+private fun CommandsButton(open: () -> Unit) {
+    val words = stringResource(R.string.her_commands)
+    Box(Modifier.testTag("commands").padding(2.dp).size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = open).semantics { contentDescription = words }, contentAlignment = Alignment.Center) {
+        Text("/", Modifier.clearAndSetSemantics {}, LocalPalette.current.textSecondary, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
     }
 }
 
@@ -113,7 +156,7 @@ internal fun FileWays(isOpen: Boolean, close: () -> Unit, choice: FileChoice) {
     val colors = LocalPalette.current
     DropdownMenu(isOpen, close, containerColor = colors.cellLight) {
         @Composable fun Way(@StringRes words: Int, @DrawableRes sign: Int, choose: () -> Unit) = DropdownMenuItem(
-            { Text(stringResource(words), color = colors.textPrimary, fontSize = 17.sp) }, { close(); choose() },
+            { Text(stringResource(words), color = colors.textPrimary, fontSize = 17.sp) }, { close(); choose() }, Modifier.semantics { role = Role.Button },
             leadingIcon = { Icon(painterResource(sign), null, Modifier.size(20.dp), colors.textSecondary) },
         )
         Way(R.string.photos, R.drawable.ic_photo, choice.photos)
@@ -131,11 +174,15 @@ internal fun Closed(@StringRes words: Int, @DrawableRes sign: Int) = LettersUpTo
 } }
 
 @Composable
-private fun Modifier.onTheGround(): Modifier {
+private fun Modifier.onTheGround(isLit: Boolean = false): Modifier {
     val colors = LocalPalette.current
     val shape = RoundedCornerShape(24.dp)
-    return padding(12.dp, 8.dp).fillMaxWidth().background(colors.cellFill, shape).border(1.dp, colors.cellStroke.copy(alpha = 0.7f), shape).heightIn(52.dp)
+    return padding(12.dp, 8.dp).fillMaxWidth().background(colors.cellFill, shape).landsHere(isLit, shape, colors.cellStroke.copy(alpha = 0.7f)).heightIn(52.dp)
 }
+
+/** The frame of a field. It lights up while a finger holds something over it that would land there. */
+@Composable
+internal fun Modifier.landsHere(isLit: Boolean, shape: Shape, color: Color): Modifier = if (isLit) border(2.5.dp, LocalPalette.current.honey, shape) else border(1.dp, color, shape)
 
 @StringRes
 private fun wordsOf(gate: Gate): Int = when (gate) {
@@ -150,9 +197,12 @@ private fun wordsOf(gate: Gate): Int = when (gate) {
     }
 }
 
-/** My message between the phone and the agent (OutgoingWords of the iPhone app). It says "sent" only when the computer said so. */
+/**
+ * My message between the phone and the agent (OutgoingWords of the iPhone app). It says "sent" only when the computer said so.
+ * [sendNow] is null when she takes nothing in the middle of her work, or when it does not wait for that.
+ */
 @Composable
-internal fun Outgoing(message: TalkMemory.Outgoing, fate: Fate, takeBack: () -> Unit, openTerminal: (() -> Unit)?) {
+internal fun Outgoing(message: TalkMemory.Outgoing, fate: Fate, sendNow: (() -> Unit)?, takeBack: () -> Unit, openTerminal: (() -> Unit)?) {
     val colors = LocalPalette.current
     val failed = fate is Fate.Failed
     Column(Modifier.testTag("outgoing").fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.End) {
@@ -164,16 +214,25 @@ internal fun Outgoing(message: TalkMemory.Outgoing, fate: Fate, takeBack: () -> 
             Icon(painterResource(sign), null, Modifier.size(16.dp), color)
             Text(stringResource(words), color = color, fontSize = 13.sp, textAlign = TextAlign.End)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        // It waits on the phone and not at the computer: whoever leaves the talk would wait for nothing.
+        if (fate is Fate.Waiting) Beside(R.string.keep_this_talk_open)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.End)) {
             if (fate == Fate.Uncertain && openTerminal != null) Act(R.string.open_the_terminal, openTerminal)
             when (fate) {
-                is Fate.Waiting -> Act(R.string.take_back, takeBack)
+                is Fate.Waiting -> {
+                    Act(R.string.take_back, takeBack)
+                    if (sendNow != null) Act(R.string.send_now, sendNow)
+                }
                 is Fate.Failed, Fate.Uncertain -> Act(R.string.back_to_the_field, takeBack)
                 Fate.Sending, Fate.Unsure, Fate.Sent -> {}
             }
         }
+        if (sendNow != null) Beside(R.string.she_breaks_off)
     }
 }
+
+@Composable
+private fun Beside(@StringRes words: Int) = Text(stringResource(words), Modifier.testTag("beside").padding(start = 56.dp), LocalPalette.current.textSecondary, fontSize = 13.sp, textAlign = TextAlign.End)
 
 @Composable
 internal fun Act(@StringRes words: Int, act: () -> Unit) = Box(Modifier.clickable(role = Role.Button, onClick = act).heightIn(48.dp), contentAlignment = Alignment.Center) {

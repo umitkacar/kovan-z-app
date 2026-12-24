@@ -13,6 +13,40 @@ final class WebAddressTests: XCTestCase {
         XCTAssertEqual(found("HTTPS://Example.org/A"), ["HTTPS://Example.org/A"])
     }
 
+    func testBracketsAreGivenBackOneByOne() {
+        XCTAssertEqual(found("((https://example.org/a_(b)))."), ["https://example.org/a_(b)"])
+        XCTAssertEqual(found("[[https://example.org/a[1]]]!"), ["https://example.org/a[1]"])
+        XCTAssertEqual(found("(see [https://example.org/a_(b)]), and"), ["https://example.org/a_(b)"])
+        XCTAssertEqual(found("https://example.org/a)b)"), ["https://example.org/a)b"], "one stands in the middle, and nothing opens it")
+    }
+
+    /// A word that is longer than any address is none, also when its end is points. What comes behind it is found.
+    func testAWordThatIsTooLongHidesNothingBehindIt() {
+        let long = "https://example.org/" + String(repeating: "a", count: 2_100)
+        XCTAssertEqual(found(long), [])
+        XCTAssertEqual(found("https://example.org/a" + String(repeating: ".", count: 2_100)), [])
+        XCTAssertEqual(found(long + " https://example.org/b"), ["https://example.org/b"])
+        XCTAssertEqual(found(long + "/https://example.org/b"), ["https://example.org/b"], "another one can begin in the same word")
+        let longest = "https://example.org/" + String(repeating: "a", count: 2_028)
+        XCTAssertEqual(found(longest), [longest])
+    }
+
+    /// The longest message there is, in many shapes. The clock is wide enough for a busy Mac.
+    func testALongMessageIsReadAtOnce() {
+        let shapes = ["http", "http://", "https://a", "http://a@", "http://a)", "http://a]", "(http://a", "http:/", "http://a:b/", "http://é/", ")", "."]
+        let ends = ["", ")", "]", "."]
+        for shape in shapes {
+            for end in ends {
+                for lead in ["", "http://", "http://a/"] {
+                    let tail = String(repeating: end, count: end.isEmpty ? 0 : 1_000), count = (16_384 - lead.count - tail.count) / shape.count
+                    let start = ContinuousClock.now
+                    _ = WebAddress.all(in: lead + String(repeating: shape, count: count) + tail)
+                    XCTAssertLessThan(start.duration(to: .now), .seconds(20))
+                }
+            }
+        }
+    }
+
     func testOnlyPagesAreAddresses() {
         for text in ["file:///etc/passwd", "javascript:alert(1)", "tel:112", "ssh://example.org", "example.org", "xhttps://example.org", "https://", "http:example.org", "https:///a"] {
             XCTAssertEqual(found(text), [], text)

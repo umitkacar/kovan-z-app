@@ -25,16 +25,14 @@ data class Happened(
     companion object {
         /** The answer to `GET /v2/happened`. */
         fun of(reply: Reply): Happened = reply.data.let { data ->
-            Happened(data.needList("agents").map(::row), data.needText("cursor"), data.needNumber("since_ms"), data.yesOrNo("complete"), data.yesOrNo("more"), reply.body.needNumber("captured_ms"))
+            Happened(data.needList("agents").map(::row), data.needText("cursor"), data.needNumber("since_ms"), data.needYesOrNo("complete"), data.needYesOrNo("more"), reply.body.needNumber("captured_ms"))
         }
 
         private fun row(row: JSONObject) = Row(
             TalkText.cleanLine(row.needText("name")), AgentId(row.needText("pin"), row.needText("process")),
-            row.times("finished"), row.moment("finished_ms"), row.times("asked"), row.moment("asked_ms"), row.moment("began_ms"), row.moment("ended_ms"),
+            row.needCount("finished"), row.moment("finished_ms"), row.needCount("asked"), row.moment("asked_ms"), row.moment("began_ms"), row.moment("ended_ms"),
         )
 
-        private fun JSONObject.yesOrNo(name: String) = opt(name) as? Boolean ?: throw NotTheContract(name)
-        private fun JSONObject.times(name: String) = needNumber(name).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
         /** Null: not in this time. */
         private fun JSONObject.moment(name: String) = if (present(name) == null) null else needNumber(name)
     }

@@ -6,6 +6,9 @@
     <string name="waits_for_a_draft">Bekliyor: bilgisayarda biri yazıyor</string>
     <string name="waits_for_a_reader">Bekliyor: bilgisayarda biri eski satırlara bakıyor</string>
     <string name="goes_when_ready">Hazır olunca gidecek</string>
+    <string name="keep_this_talk_open">O zamana kadar bu sohbeti açık tutun.</string>
+    <string name="send_now">Şimdi gönder</string>
+    <string name="she_breaks_off">Sözünü yarıda keser ve mesajınızı okur. Çalışan bir komut arka planda sürer.</string>
     <string name="on_its_way">Yolda</string>
     <string name="may_have_arrived">Ulaşıp ulaşmadığı henüz belli değil</string>
     <string name="look_before_sending_again">Ulaşmış olabilir. Yeniden göndermeden önce terminale bakın.</string>

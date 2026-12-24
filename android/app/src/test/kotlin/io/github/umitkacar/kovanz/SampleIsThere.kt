@@ -1,11 +1,22 @@
 package io.github.umitkacar.kovanz
 
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.ViewModelProvider
 import io.github.umitkacar.kovanz.link.AppModel
 
-/** The app first reads from its file whether it is paired, and shows nothing until it knows. The sample hive begins only then. */
+private val lookAround = hasText("Look around without a computer") or hasText("Bilgisayar olmadan göz atın")
+
+/** The app first reads from its file whether it is paired, and shows nothing until it knows. Then the first page stands there, and the sample hive is one tap away. */
 internal fun AndroidComposeTestRule<*, MainActivity>.waitsForTheSample() {
     waitUntil(20_000) { waitForIdle(); ViewModelProvider(activity)[AppModel::class.java].isKnown }
     waitForIdle()
+    // With large letters it stands at the end of the page.
+    onNode(lookAround).run { if (hasLargeLetters(activity)) performScrollTo() }
+    onNode(lookAround).performClick()
+    waitForIdle()
 }
+
+private fun hasLargeLetters(activity: MainActivity) = activity.resources.configuration.fontScale >= 1.5f

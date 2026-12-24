@@ -2,10 +2,11 @@ package io.github.umitkacar.kovanz.joy
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -82,5 +83,13 @@ class SoundPagesTest {
     @Test @Config(qualifiers = "tr-rTR", fontScale = 2f) fun inTurkishWithLargeLettersEveryRowIsInReach() {
         screen.setContent { SoundPage(choosing, { opened++ }, { closed++ }) }
         for (text in listOf("Akşam", "Şenlik", "Keçe piyano", "Dokunma sesleri", "Arılar ne diyor")) row(text).assertExists()
+    }
+
+    /** The name has the whole width: its cell and the mark stand above it. At other sizes they stand beside it. */
+    @Test @Config(fontScale = 2f) fun withLargeLettersTheNameHasItsOwnLine() = assertEquals(16f, nameFromTheEdge(), 1f)
+    @Test fun withOtherLettersTheNameStandsBesideItsCell() = assertEquals(16f + 38 + 14, nameFromTheEdge(), 1f)
+    private fun nameFromTheEdge(): Float {
+        screen.setContent { SoundPage(choosing, { opened++ }, { closed++ }) }
+        return (screen.onNodeWithText("Evening", useUnmergedTree = true).getUnclippedBoundsInRoot().left - row("Evening").getUnclippedBoundsInRoot().left).value
     }
 }

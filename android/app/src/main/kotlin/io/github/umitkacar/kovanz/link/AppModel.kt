@@ -9,19 +9,23 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.agents.Beginning
+import io.github.umitkacar.kovanz.agents.Beginnings
 import io.github.umitkacar.kovanz.alerts.AlertSwitch
 import io.github.umitkacar.kovanz.alerts.Listening
 import io.github.umitkacar.kovanz.alerts.Notices
+import io.github.umitkacar.kovanz.alerts.tellsOff
+import io.github.umitkacar.kovanz.board.BoardRoom
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.Call
 import io.github.umitkacar.kovanz.contract.Inbox
 import io.github.umitkacar.kovanz.contract.Keys
 import io.github.umitkacar.kovanz.contract.NoSignature
-import io.github.umitkacar.kovanz.contract.NotTheContract
+import io.github.umitkacar.kovanz.contract.Pane
 import io.github.umitkacar.kovanz.contract.Phone
 import io.github.umitkacar.kovanz.contract.PhoneKeys
 import io.github.umitkacar.kovanz.contract.ProjectWord
@@ -32,15 +36,24 @@ import io.github.umitkacar.kovanz.happened.HappenedRoom
 import io.github.umitkacar.kovanz.hive.HiveCall
 import io.github.umitkacar.kovanz.hive.HiveReading
 import io.github.umitkacar.kovanz.hive.HiveStory
+import io.github.umitkacar.kovanz.hive.SeenEnds
+import io.github.umitkacar.kovanz.hive.isAgent
 import io.github.umitkacar.kovanz.joy.AppGate
 import io.github.umitkacar.kovanz.joy.Joy
 import io.github.umitkacar.kovanz.joy.Owner
 import io.github.umitkacar.kovanz.joy.SoundStore
 import io.github.umitkacar.kovanz.joy.Tone
+import io.github.umitkacar.kovanz.outside.Board
+import io.github.umitkacar.kovanz.outside.Moment
+import io.github.umitkacar.kovanz.outside.NewLanguage
+import io.github.umitkacar.kovanz.sample.SampleScript
+import io.github.umitkacar.kovanz.sample.SampleVisit
 import io.github.umitkacar.kovanz.settings.AppLanguage
 import io.github.umitkacar.kovanz.settings.LanguageStore
 import io.github.umitkacar.kovanz.settings.Settings as Choices
 import io.github.umitkacar.kovanz.settings.SettingsStore
+import io.github.umitkacar.kovanz.share.Shared
+import io.github.umitkacar.kovanz.share.Wish
 import io.github.umitkacar.kovanz.talk.GivenFolder
 import io.github.umitkacar.kovanz.talk.HerRoom
 import io.github.umitkacar.kovanz.talk.PhonePress
@@ -72,7 +85,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** A sentence for the person, and what stands in it. */
-data class Notice(@param:StringRes val words: Int, val detail: String? = null, val mayBeListed: Boolean = false, val staysPaired: Boolean = false, /** The computer that it is about, when that is not the one on the glass. */ val about: String? = null)
+data class Notice(@param:StringRes val words: Int, val detail: String? = null, val mayBeListed: Boolean = false, val staysPaired: Boolean = false, /** The computer that it is about, when that is not the one on the glass. */ val about: String? = null, /** Only at the computer it can be ended, and that is said with it. */ val endsThere: Boolean = false)
 
 /** Which computers this phone is paired with and which of them is open, how a pairing goes, and the last reading. It outlives a turn of the phone. */
 class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
@@ -121,6 +134,8 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
         val line = Computer(one, this.keys, computers.store(one.id), isOpen = false)
         object : OtherComputers.Line { override suspend fun agents() = line.agents(); override fun close() = line.close() }
     }
+    /** What the bee on the home screen may say. */
+    private val outside = Board(app)
     var reading by mutableStateOf(HiveReading()); private set
     /** What the hive shows of the readings: who works, who waits, and what has just happened. */
     var story by mutableStateOf(HiveStory()); private set
@@ -137,6 +152,12 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
 
     /** A code from another app, the scanner or the text field. It can lead to a computer of a stranger: the person sees which one it is and decides. */
     var opened by mutableStateOf<String?>(null); private set
+    /** A person without a computer looks at the sample hive. It never stands beside [computer], and a pairing ends it. */
+    var sample by mutableStateOf<SampleVisit?>(null); private set
+    /** What another app handed over, until the person has said where it goes. */
+    var shared by mutableStateOf<Shared?>(null); private set
+    /** What the person touched on the icon, until its page is there. */
+    var ofTheIcon by mutableStateOf<Wish?>(null); private set
     /** The person wants one more computer: the page of the pairing stands before the hive. */
     var pairsAnother by mutableStateOf(false); private set
     private var job: Job? = null
@@ -148,6 +169,8 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
     private val rooms = mutableMapOf<AgentId, HerRoom>()
     /** The tasks of the computer. It holds the id of a task that may have arrived, so it outlives the page and a turn of the phone. */
     var tasks by mutableStateOf<TaskRoom?>(null); private set
+    /** The two lists that the owner of the computer names for this phone. Nothing of them is kept on the phone. */
+    var board by mutableStateOf<BoardRoom?>(null); private set
     /** Why something does not work, asked for by the person. */
     var check by mutableStateOf<ConnectionCheck?>(null); private set
     /** The look at what happened, while its page is open: it asks from one place all the time, so it outlives a turn of the phone and her page over it. */
@@ -159,6 +182,12 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
     var project by mutableStateOf<String?>(null); private set
     /** The page for a new agent. A start that is on its way outlives the page too. */
     var beginning by mutableStateOf<Beginning?>(null); private set
+    /** By pairing, those whose start was on its way when another computer was opened. One start has one owner: whoever comes back meanwhile finds the same page. */
+    private val beginnings = mutableMapOf<String, Beginning>()
+    private fun beginningOf(paired: PairedComputer, line: Computer): Beginning = beginnings.remove(paired.key)?.takeIf { it.phase == Beginning.Phase.Sending } ?: Beginning(
+        // The line of then is closed, so one that comes back asks over that of now.
+        ComputerWays { call -> (this.line?.takeIf { computer?.key == paired.key } ?: line).ask(call) }, Beginnings(computers.starts(paired.id)) { Moment.now(getApplication()) },
+    )
     /** The folder of the last start, which is not that of the last task. */
     var beganIn by mutableStateOf<String?>(null); private set
     val works: CoroutineScope get() = viewModelScope
@@ -169,36 +198,40 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
     var introduction by mutableStateOf<Introduction?>(null); private set
 
     private val habits by lazy { TerminalStore(app) }
-    /** The live terminals of the computer. */
+    /** The live terminals of the computer, or of the sample. */
     val terminals by lazy {
         Terminals(habits, clicked = { isEnter -> joy.sounds.touch(if (isEnter) Tone.InSet.ENTER else Tone.InSet.KEY) }, turned = { joy.sounds.touch() }) { agent, scope, isShell ->
-            val of = checkNotNull(line)
-            LiveTerminal(scope, SystemClock::elapsedRealtime, isShell) { asShell -> of.terminal(Call.terminal(agent, asShell)) }
+            sample?.terminal(agent, scope) ?: checkNotNull(line).let { of -> LiveTerminal(scope, SystemClock::elapsedRealtime, isShell) { asShell -> of.terminal(Call.terminal(agent, asShell)) } }
         }
     }
 
     /** Below everything that it touches: the stores can answer while this model is still being made. */
     init {
+        others.counted = { pairing, sessions -> if (sessions != null) outside.read(pairing, sessions) else outside.silent(pairing) }
         viewModelScope.launch {
             val kept = SettingsStore(getApplication())
             var isSwept = true
             val (chosen, all) = withContext(Dispatchers.IO) {
                 computers.moveOld(getApplication<Application>().getSharedPreferences("tasks", Context.MODE_PRIVATE))
                 isSwept = computers.sweep()
+                SampleVisit.place(getApplication()).deleteRecursively()
                 listening.sweep(isStart = true)
                 readLanguage()
                 // Read here once: the main thread finds it in the memory.
                 SoundStore(getApplication()).choice
                 habits.letters
-                kept.chosen to found().onEach { computers.memory(it.id).prune() }
+                // Whatever ended between the numbers and the door: here both say the same again.
+                kept.chosen.also { outside.door(it.hasDoor) } to found().onEach { computers.memory(it.id).prune() }
             }
-            choices = Choices(chosen) { kept.chosen = it }
+            choices = Choices(chosen) { next -> if (next.hasDoor) outside.door(true); kept.chosen = next; if (!next.hasDoor) outside.door(false) }
             if (!isSwept) failure = Notice(R.string.unsent_messages_stay)
             knows(all)
             belongsTo(computers.open(all))
             gate = AppGate(needsDoor)
             joy = Joy(getApplication(), { isSeen() }) { choices.chosen.dances }
             isKnown = true
+            viewModelScope.launch { snapshotFlow { gate.isOpen }.collect { seesWhoWaits() } }
+            waitsForAPlace()
             looksAgain()
         }
     }
@@ -231,7 +264,9 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
 
     private fun knows(all: List<PairedComputer>) {
         paired = all
+        Wish.offer(getApplication(), all.isNotEmpty())
         names = computers.names(all)
+        outside.pairingsChanged()
         // Whoever was paired anew has another key now, and the one that listened before goes with the old pairing.
         viewModelScope.launch { listens(withContext(Dispatchers.IO) { listening.sweep(); listening.isAny }) }
     }
@@ -239,8 +274,16 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
     /** The service looks at what is written down, or ends. */
     private fun listens(isAny: Boolean) { Listening.wake(getApplication(), isAny) }
 
-    /** The hive says itself who waits, so an alert that stands there is over. */
+    private var isResumed = false
     fun isInFront(isIt: Boolean) {
+        isResumed = isIt
+        seesWhoWaits()
+        if (!isIt) outside.leaves()
+    }
+
+    /** The hive says itself who waits, so an alert that stands there is over. A closed door says nothing: whoever turns away there has seen nobody. */
+    private fun seesWhoWaits() {
+        val isIt = isResumed && isKnown && gate.isOpen
         Listening.isAppInFront = isIt
         if (isIt) Notices(getApplication()).clear()
     }
@@ -251,14 +294,17 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
      */
     private fun belongsTo(paired: PairedComputer?) {
         val isAnother = paired?.key != computer?.key
+        if (paired != null) leaveSample()
         // A copy of a file from an agent goes with its computer. At the start it is what a sudden end has left.
         if (isAnother || !isKnown) GivenFolder(getApplication<Application>()).clear()
         if (isAnother) {
-            reading = HiveReading()
+            reading = HiveReading(seen = paired?.let { computers.ends(it.id) } ?: SeenEnds())
             story = HiveStory()
             call = null
             rooms.values.forEach { it.shelf.leave(); it.scope.cancel() }
             rooms.clear()
+            // Nobody looks at that page now, so nobody is led to whoever begins.
+            computer?.let { left -> beginning?.takeIf { it.phase == Beginning.Phase.Sending }?.let { it.leave(); beginnings[left.key] = it } }
             line?.close()
             line = paired?.let { Computer(it, keys, computers.store(it.id)) }
             project = paired?.let { computers.last(Computers.Folder.TASK, it.id) }
@@ -267,30 +313,99 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
             tasks?.scope?.cancel()
             tasks = line?.let { line ->
                 val ways = ComputerWays(line::ask)
-                TaskRoom(ways, ways, PhonePress, scope = untilAnother(), computer = checkNotNull(paired).key) { gate.isOpen }
+                TaskRoom(ways, ways, PhonePress, scope = untilAnother(), memory = computers.memory(checkNotNull(paired).id)) { gate.isOpen }
             }
-            beginning = line?.let { Beginning(ComputerWays(it::ask)) }
+            board = line?.let { BoardRoom(ComputerWays(it::ask)) { gate.isOpen } }
+            beginning = line?.let { beginningOf(checkNotNull(paired), it) }
             further = emptyList()
             leaveIntroduction()
             alerts = line?.let { line -> AlertSwitch(checkNotNull(paired).key, listening, viewModelScope, line::load, ::listens).also { it.look() } }
             check = line?.let { line -> ConnectionCheck(viewModelScope) { try { line.check() } catch (e: NoSignature) { unsigned(e); null } } }
         }
         computer = paired
+        if (paired == null && isKnown) placed()
         others.are(this.paired.filter { it.id != paired?.id })
     }
 
     /** Another computer is another hive. A pairing that runs is not left for it. */
     fun goTo(id: String) {
         if (pairing != null || id == computer?.id) return
-        viewModelScope.launch {
-            // Read anew: meanwhile a computer may have said where else it can be reached.
-            val all = withContext(Dispatchers.IO) { computers.all() }
-            val next = all.firstOrNull { it.id == id }
-            if (next == null || pairing != null) return@launch
-            computers.choose(id)
-            notice = null
-            knows(all)
-            belongsTo(next)
+        viewModelScope.launch { goes(id) }
+    }
+
+    private suspend fun goes(id: String) {
+        // Read anew: meanwhile a computer may have said where else it can be reached.
+        val all = withContext(Dispatchers.IO) { computers.all() }
+        val next = all.firstOrNull { it.id == id }
+        if (next == null || pairing != null) return
+        computers.choose(id)
+        notice = null
+        knows(all)
+        belongsTo(next)
+    }
+
+    /** A touch that nobody has followed yet: it waits behind the door. */
+    var touch by mutableStateOf<Touch?>(null); private set
+    /** Where the last one leads. The hive goes there and says so ([arrived]). */
+    var led by mutableStateOf<Led?>(null); private set
+    /** An alert was touched and nobody waits any more, on any computer. */
+    var isAlertOver by mutableStateOf(false); private set
+    private var walk: Job? = null
+    /** A touch is followed now. */
+    val isUnderWay: Boolean get() = walk?.isActive == true
+    fun touches(next: Touch) { touch = next; isAlertOver = false }
+    fun arrived(there: Led) { if (led === there) led = null }
+    fun knowsThatItIsOver() { isAlertOver = false }
+
+    /**
+     * The one way for every touch from outside: to the computer that was heard, or else to the open one, and to another one only when
+     * nobody waits there. An alert leads to her where one agent alone waits, and else to the hive; the home screen leads to the hive, which calls for her. Only when her turn has failed the hive does not call, so the home screen leads to her too. What was read before the touch counts for nothing.
+     */
+    fun follow(touch: Touch) {
+        if (this.touch !== touch) return
+        this.touch = null
+        // A pairing that runs is not left for it.
+        if (pairing != null || computer == null) return
+        opened = null
+        pairsAnother = false
+        walk?.cancel()
+        walk = viewModelScope.launch {
+            val heard = Listening.waiting
+            val seen = mutableSetOf<String>()
+            var isCertain = true
+            var next = computer?.takeIf { it.key in heard } ?: heard.firstNotNullOfOrNull { key -> paired.firstOrNull { it.key == key } } ?: computer
+            while (next != null) {
+                val here = next
+                seen += here.id
+                if (here.key != computer?.key) goes(here.id)
+                if (computer?.key != here.key) return@launch
+                val now = readsNow(here)
+                // The person has gone somewhere else meanwhile.
+                if (computer?.key != here.key) return@launch
+                val waiting = now?.let { HiveCall.waiting(it.sessions) }.orEmpty()
+                if (waiting.isNotEmpty()) { led = waiting.singleOrNull()?.takeIf { (_, pane) -> touch.from == Touch.From.ALERT || pane.hasFailed }?.let { (session, pane) -> Led(here.key, session.id, pane.id) } ?: Led(here.key); return@launch }
+                isCertain = isCertain && now != null && HiveCall.isWhole(now.sessions)
+                // The hive is the place, whatever the others say; a silent one can take its time.
+                led = Led(here.key)
+                lookAtOthers()
+                if (computer?.key != here.key) return@launch
+                val glances = others.glances
+                next = paired.firstOrNull { it.id !in seen && glances[it.id].let { one -> one is Glance.Answers && one.waiting > 0 } }
+                if (next == null) isAlertOver = touch.from == Touch.From.ALERT && isCertain && paired.all { it.id in seen || glances[it.id] == Glance.Answers(0) }
+            }
+        }
+    }
+
+    /** A reading that begins from now on. Null: the computer does not answer in a while, and the hive says that by itself. */
+    private suspend fun readsNow(here: PairedComputer): HiveReading? {
+        val since = SystemClock.elapsedRealtime()
+        return withTimeoutOrNull(TOUCH_MS) {
+            while (computer?.key == here.key && reading.link != HiveReading.Link.OFF) {
+                refresh()
+                reading.takeIf { computer?.key == here.key && it.link == HiveReading.Link.LIVE && (it.beganMs ?: 0) >= since }?.let { return@withTimeoutOrNull it }
+                delay(500)
+            }
+            null
         }
     }
 
@@ -339,6 +454,22 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
 
     /** What a pairing code would do to the computers that are here. */
     fun arrival(offer: Offer) = Computers.arrival(offer, paired, names)
+    /** In the [language] on the glass. In another one the visit begins anew, as on the iPhone. */
+    fun startSample(language: String) {
+        if (computer != null || pairing != null) return
+        dismiss()
+        leaveSample()
+        val script = SampleScript.read(getApplication<Application>().assets.open(SampleScript.FILE).use { it.reader().readText() })
+        sample = SampleVisit(script, language, SampleVisit.place(getApplication()), viewModelScope, { gate.isOpen }) { before, now -> if (gate.isOpen && joy.hasOpened) joy.dance.hears(before, now) }
+    }
+    fun leaveSample() {
+        val visit = sample ?: return
+        sample = null
+        visit.leave()
+        // One of its files may lie there to be shared.
+        GivenFolder(getApplication<Application>()).clear()
+    }
+    override fun onCleared() = leaveSample()
     fun pairAnother() { failure = null; pairsAnother = true }
 
     /** For work that ends when the computer is another one, and not with a page. */
@@ -360,12 +491,21 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
     /** The next visit begins behind this one. */
     fun leaves(room: HappenedRoom) { looked(room); if (room === visit) visit = null }
 
+    /** The person has seen that they are done: by the page of one, or by a word in the list. A page of another computer, or one that nobody could see, says nothing. */
+    fun hasSeen(panes: List<Pane>, on: PairedComputer) {
+        if (computer?.key != on.key || !gate.isOpen || !joy.hasOpened) return
+        val seen = reading.seen.with(panes, reading.sessions)
+        if (seen == reading.seen) return
+        reading = reading.copy(seen = seen)
+        computers.ends(on.id, seen)
+    }
+
     /** The app comes to the front. */
     fun comesBack() { viewModelScope.launch(Dispatchers.IO) { GivenFolder(getApplication<Application>()).clearOld() } }
 
     /** From Android 13 on the phone's own settings can change it too. */
     fun readLanguage() { language = languages.language; ownLanguage = languages.own }
-    fun choose(next: AppLanguage) { languages.language = next; language = next; ownLanguage = languages.own }
+    fun choose(next: AppLanguage) { languages.language = next; language = next; ownLanguage = languages.own; NewLanguage.reaches(getApplication()) }
 
     /** The answer to the offer. Anybody may put the door there; only the owner takes it away. */
     fun wantsDoor(isYes: Boolean, owner: Owner) {
@@ -380,9 +520,23 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
     /** An answer that did not leave the phone. */
     fun unsigned(e: NoSignature) { notice = sentence(e) }
 
+    /** A newer share takes the place of one that still waits. Behind the door it waits as well. */
+    fun hands(shared: Shared) { this.shared = shared; ofTheIcon = null; if (isKnown) waitsForAPlace() }
+    fun wants(wish: Wish) { ofTheIcon = wish; if (isKnown) waitsForAPlace() }
+    /** It has its place, or the person does not want it. */
+    fun placed() { shared = null; ofTheIcon = null }
+
+    /** Without a computer there is no place. While the person pairs one it waits; else they are told, and nothing is kept for another day. */
+    private fun waitsForAPlace() {
+        if (computer != null || pairing != null || opened != null || pairsAnother) return
+        // It is said on the first page, and the sample would lie over that.
+        if (shared != null) { leaveSample(); notice = Notice(R.string.pair_first_then_share) }
+        placed()
+    }
+
     /** A newer code ends an attempt that still runs; that one neither writes nor says anything afterwards. */
     fun open(link: String) { stop(); opened = link; notice = null; failure = null }
-    fun dismiss() { opened = null; notice = null; failure = null; pairsAnother = false }
+    fun dismiss() { opened = null; notice = null; failure = null; pairsAnother = false; if (computer == null) placed() }
 
     /** What the person gave here in the app: when it is no code, the page stays and says why. */
     fun read(text: String) = try { Offer.read(text); open(text) } catch (e: Offer.Invalid) { failure = sentence(e) }
@@ -415,14 +569,24 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
         }
     }
 
-    /** Takes the pairing off this phone. The computer is not asked: its owner cuts the phone off there, and reads how. */
+    /** Takes the pairing off this phone. The computer hears only that nobody listens here any more: its owner cuts the phone off there, and reads how. */
     fun unpair(leaving: PairedComputer? = computer) {
-        if (leaving == null) return
-        asked += leaving.key
+        // The computer may take a moment to hear of it. A second yes meanwhile is the same one.
+        if (leaving == null || !asked.add(leaving.key)) return
         val hadOthers = paired.size > 1
+        val name = nameBesideOthers(leaving)
         stop()
         viewModelScope.launch {
-            if (!isGone(leaving)) { asked -= leaving.key; failure = Notice(R.string.could_not_unpair, staysPaired = true, about = nameBesideOthers(leaving)); return@launch }
+            // Before anything else: from now on nobody is trusted because this one says so.
+            if (computer?.key == leaving.key) leaveIntroduction()
+            val isTold = hearsNobody(leaving)
+            if (!isGone(leaving)) { alerts?.look(); asked -= leaving.key; failure = Notice(R.string.could_not_unpair, staysPaired = true, about = nameBesideOthers(leaving)); return@launch }
+            if (!isTold) {
+                // Where another computer opens, its next reading would take a notice away.
+                val word = Notice(R.string.computer_may_list_it, about = name, endsThere = true)
+                if (!hadOthers) notice = word else if (failure == null) failure = word
+                return@launch
+            }
             // The page has said it before the yes. Without another computer it is said once more, where the pairing begins. A reading may have found the key gone before this line: the person still hears what they asked for.
             if (!hadOthers && computer == null) notice = Notice(R.string.cut_off_there_too)
         }
@@ -430,6 +594,25 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
 
     /** The keys of the pairings that the person wants off. A reading that finds one gone says nothing about it. */
     private val asked = mutableSetOf<String>()
+
+    /**
+     * Else its list would say that this phone listens until somebody cuts it off there. Once, with the key that goes next, and not for long:
+     * the pairing goes also when the computer is out of reach. False: it may say so still.
+     */
+    private suspend fun hearsNobody(leaving: PairedComputer): Boolean {
+        val (wasOn, isAny) = withContext(Dispatchers.IO) {
+            val state = listening.state(leaving.key)
+            // First here, as with the switch: without this half nobody listens, whatever the computer says.
+            if (state == Listening.State.ON) listening.forget(leaving.key)
+            (state == Listening.State.ON) to listening.isAny
+        }
+        if (!wasOn) return true
+        listens(isAny)
+        // The open one knows its way already.
+        val own = line.takeIf { computer?.key == leaving.key }
+        val way = own ?: Computer(leaving, keys, computers.store(leaving.id), isOpen = false)
+        return try { withTimeoutOrNull(FAREWELL_MS) { tellsOff(way::load) } ?: false } finally { if (own == null) way.close() }
+    }
 
     /** Takes it off, and shows another one if there is any. False: it stands there still. */
     private suspend fun isGone(leaving: PairedComputer): Boolean {
@@ -480,6 +663,7 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
         val before = story
         reading = reading.read(sessions, nowMs, beganMs, inbox)
         story = before.read(sessions, nowMs)
+        computer?.let { outside.read(it.key, sessions, story.tally) }
         call = HiveCall.next(call, sessions)
         if (gate.isOpen && joy.hasOpened) joy.dance.hears(before, story)
     }
@@ -513,7 +697,7 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
                 val isUnknown = e is Refused && e.refusal.kind == Refusal.Kind.UNAUTHORIZED
                 // Whoever is off the list stays off it until the computer answers again.
                 val isOff = isUnknown && isDoubted || reading.link == HiveReading.Link.OFF
-                if (computer?.key == paired.key && !isAway) { reading = if (isOff) reading.off() else reading.lost(); story = if (isOff) HiveStory() else story.lostTheComputer(); if (isOff) call = null }
+                if (computer?.key == paired.key && !isAway) { reading = if (isOff) reading.off() else fault(e)?.let { reading.failed(it, isNamed = isUnknown || silence(e) != null) } ?: reading.lost(); story = if (isOff) HiveStory() else story.lostTheComputer(); if (isOff) { call = null; outside.off(paired.key) } else outside.silent(paired.key) }
                 isDoubted = isUnknown
                 val isOver = e is NoSignature && e.why == NoSignature.Why.LOST
                 if (computer?.key != paired.key) return
@@ -540,36 +724,6 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
 
     private fun name(): String = Settings.Global.getString(getApplication<Application>().contentResolver, Settings.Global.DEVICE_NAME)?.ifBlank { null } ?: Build.MODEL
 
-    /**
-     * Why the paired computer gave no reading, in the words of the check of the connection, where a person can do something about it.
-     * Null: the page says already that the computer is out of reach. The pairing is whole, so nothing here says that it failed.
-     */
-    private fun silence(e: Exception): Notice? = when {
-        e is NoSignature -> sentence(e)
-        e !is Refused -> null
-        e.refusal.kind == Refusal.Kind.KOVAN_FAILED -> Notice(R.string.check_kovan_off)
-        e.refusal.kind == Refusal.Kind.CLOCK -> Notice(R.string.check_clock)
-        else -> null
-    }
-
-    /** What stood in the way of a pairing, or of a signature. */
-    private fun sentence(e: Exception): Notice? = when (e) {
-        is Offer.Invalid -> Notice(R.string.not_a_pairing_code, e.fault.name.lowercase().replace('_', ' '))
-        is NotPaired -> Notice(if (e.why == NotPaired.Why.OLD_COMPUTER) R.string.computer_too_old else R.string.not_paired)
-        is NoAnswer -> Notice(R.string.no_answer)
-        is NoSignature -> when (e.why) {
-            NoSignature.Why.NO_SCREEN_LOCK -> Notice(R.string.needs_screen_lock)
-            NoSignature.Why.NOT_RELEASED -> Notice(R.string.unlock_once)
-            NoSignature.Why.LOST -> Notice(R.string.key_lost)
-            NoSignature.Why.FAILED -> Notice(R.string.could_not_sign)
-            // Nobody looks, so nobody is told.
-            NoSignature.Why.AWAY -> null
-        }
-        is Refused -> Notice(R.string.pairing_failed, e.refusal.kind.name.lowercase())
-        is NotTheContract -> Notice(R.string.pairing_failed, e.message)
-        else -> Notice(R.string.pairing_failed, e.javaClass.simpleName)
-    }
-
     internal companion object {
         /** Long enough for a moment of too much work to pass. */
         const val DOUBT_MS = 5_000L
@@ -579,6 +733,10 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
         /** The page says that it asks again each second. */
         const val READ_AGAIN_MS = 1_000L
         const val STAYS_AFTER = 5
+        /** As long as the iPhone app looks for whoever an alert speaks of. */
+        const val TOUCH_MS = 12_000L
+        /** Whoever unpairs waits no longer than this for a computer that is out of reach. */
+        const val FAREWELL_MS = 3_000L
         /** For about two minutes, and more and more seldom. */
         val LOOKS_AGAIN_MS = listOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L, 32_000L, 64_000L)
     }

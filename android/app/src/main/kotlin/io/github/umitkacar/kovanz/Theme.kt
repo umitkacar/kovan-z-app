@@ -20,6 +20,7 @@ class Palette(
     val accent: Color, val background: Color, val cellFill: Color, val cellLight: Color, val cellStroke: Color,
     val textPrimary: Color, val textSecondary: Color, val honey: Color, val coral: Color, val leaf: Color, val wax: Color,
     private val dim: Color, private val gray: Color, val danger: Color,
+    /** What the person sees now. A page asks here and not the phone: in Settings somebody may have chosen the night for this app alone. */ val isNight: Boolean,
 ) {
     fun of(tone: PaneLook.Tone) = when (tone) {
         PaneLook.Tone.HONEY -> honey
@@ -29,26 +30,19 @@ class Palette(
         PaneLook.Tone.DIM -> dim
         PaneLook.Tone.GRAY -> gray
     }
-
-    fun of(state: AgentState) = when (state) {
-        AgentState.WORKING -> honey
-        AgentState.NEEDS_YOU -> coral
-        AgentState.DONE -> leaf
-        AgentState.STANDBY -> wax
-    }
 }
 
 private val day = Palette(
     accent = Color(0xFFC77D00), background = Color(0xFFFBF6EC), cellFill = Color(0xFFF3E3C4), cellLight = Color(0xFFFFF6E0),
     cellStroke = Color(0xFFC5A36B), textPrimary = Color(0xFF2C2113), textSecondary = Color(0xFF6B573C),
     honey = Color(0xFF8A5200), coral = Color(0xFFB03A1E), leaf = Color(0xFF2F6B33), wax = Color(0xFF6B573C),
-    dim = Color(0xFF5E5B55), gray = Color(0xFF5A5853), danger = Color(0xFF9C1F4A),
+    dim = Color(0xFF5E5B55), gray = Color(0xFF5A5853), danger = Color(0xFF9C1F4A), isNight = false,
 )
 private val night = Palette(
     accent = Color(0xFFF5A623), background = Color(0xFF15110A), cellFill = Color(0xFF2B2112), cellLight = Color(0xFF4A3818),
     cellStroke = Color(0xFF765827), textPrimary = Color(0xFFFFF2DA), textSecondary = Color(0xFFCBB997),
     honey = Color(0xFFFFC247), coral = Color(0xFFFF7A59), leaf = Color(0xFF6FBF73), wax = Color(0xFFCBB997),
-    dim = Color(0xFF8F8B84), gray = Color(0xFF98958F), danger = Color(0xFFF48FB1),
+    dim = Color(0xFF8F8B84), gray = Color(0xFF98958F), danger = Color(0xFFF48FB1), isNight = true,
 )
 
 val LocalPalette = staticCompositionLocalOf { day }

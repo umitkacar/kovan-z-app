@@ -78,7 +78,7 @@ internal fun HivePage(
     val moves = isReady && !isStill && reading.link == HiveReading.Link.LIVE
     LazyColumn(modifier.testTag("hive").fillMaxSize().background(colors.background), contentPadding = space, verticalArrangement = Arrangement.spacedBy(20.dp)) {
         title?.let { item { Text(it, Modifier.semantics { heading() }, color = colors.textPrimary, fontSize = 34.sp, fontWeight = FontWeight.Bold) } }
-        if (reading.link == HiveReading.Link.UNREACHABLE) item { OldReading(reading.readAtMs) }
+        if (reading.isOld) item { OldReading(reading) }
         if (reading.link == HiveReading.Link.LIVE && reading.sessions.isEmpty()) item { Text(stringResource(R.string.no_sessions), color = colors.textSecondary, fontSize = 17.sp) }
         if (reading.sessions.isNotEmpty()) item { HiveHero(story, isStill = isStill, clock = clock, pictures = pictures, prepare = { snapshotFlow { isReady }.first { it } }) }
         if (question != null) item { question() }
@@ -88,9 +88,9 @@ internal fun HivePage(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(cleanLine(session.name), Modifier.semantics { heading() }, colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 if (session.isUnavailable) Unreadable(cleanLine(session.error))
-                if (hasLargeLetters()) for (pane in agents) RowOfTheHive { AgentRow(pane, labels.getValue(pane.id)) { open(session, pane, labels.getValue(pane.id)) } }
-                else if (agents.isNotEmpty()) AgentComb(agents, labels, story.workers.filter { it.session == session.id }.associateBy { it.pane }, pictures.takeIf { moves }, clock) { open(session, it, labels.getValue(it.id)) }
-                if (plain.isNotEmpty()) Box(Modifier.testTag("others").clickable(role = Role.Button) { others(session) }.heightIn(48.dp), Alignment.CenterStart) {
+                if (hasLargeLetters()) for (pane in agents) RowOfTheHive { AgentRow(pane, labels.getValue(pane.id), reading.isUnseen(pane)) { open(session, pane, labels.getValue(pane.id)) } }
+                else if (agents.isNotEmpty()) AgentComb(agents, labels, reading::isUnseen, story.workers.filter { it.session == session.id }.associateBy { it.pane }, pictures.takeIf { moves }, clock) { open(session, it, labels.getValue(it.id)) }
+                if (plain.isNotEmpty()) Box(Modifier.testTag("others").clickable(onClickLabel = stringResource(R.string.show_the_list), role = Role.Button) { others(session) }.heightIn(48.dp), Alignment.CenterStart) {
                     Text(pluralStringResource(R.plurals.other_panes, plain.size, plain.size), color = colors.textSecondary, fontSize = 15.sp)
                 }
             }
@@ -100,8 +100,8 @@ internal fun HivePage(
 
 /** The cells, the bees over them, and the words on top. [pictures]: null while nobody moves, then all of it is in the cells. */
 @Composable
-private fun AgentComb(agents: List<Pane>, labels: Map<String, String>, workers: Map<String, HiveStory.Worker>, pictures: BeePictures?, clock: () -> Long, open: (Pane) -> Unit) = Box(Modifier.testTag("comb")) {
-    Honeycomb { for (pane in agents) AgentCell(pane, labels.getValue(pane.id), isWhole = pictures == null) { open(pane) } }
+private fun AgentComb(agents: List<Pane>, labels: Map<String, String>, isUnseen: (Pane) -> Boolean, workers: Map<String, HiveStory.Worker>, pictures: BeePictures?, clock: () -> Long, open: (Pane) -> Unit) = Box(Modifier.testTag("comb")) {
+    Honeycomb { for (pane in agents) AgentCell(pane, labels.getValue(pane.id), isUnseen(pane), isWhole = pictures == null) { open(pane) } }
     if (pictures == null) return@Box
     CombBees(agents, workers, pictures, combColumns(), Modifier.matchParentSize(), clock)
     val colors = LocalPalette.current
@@ -109,7 +109,7 @@ private fun AgentComb(agents: List<Pane>, labels: Map<String, String>, workers: 
     Honeycomb(Modifier.clearAndSetSemantics {}) {
         for (pane in agents) BoxWithConstraints {
             val isEmpty = pane.look.bee == PaneLook.Bee.NONE
-            CellWords(labels.getValue(pane.id), stateInCell(pane.look), cleanLine(pane.task), colors.of(pane.look.tone), isEmpty, pane.isUnseen, if (isEmpty) Color.Transparent else colors.cellFill)
+            CellWords(labels.getValue(pane.id), stateInCell(pane.look), cleanLine(pane.task), colors.of(pane.look.tone), isEmpty, isUnseen(pane), if (isEmpty) Color.Transparent else colors.cellFill)
         }
     }
 }
@@ -118,11 +118,11 @@ private fun AgentComb(agents: List<Pane>, labels: Map<String, String>, workers: 
 private fun stateInCell(look: PaneLook) = stringResource(if (look == PaneLook.NEEDS_YOU) R.string.cell_needs_you else look.word)
 
 @Composable
-private fun AgentCell(pane: Pane, name: String, isWhole: Boolean, open: () -> Unit) {
+private fun AgentCell(pane: Pane, name: String, isUnseen: Boolean, isWhole: Boolean, open: () -> Unit) {
     val look = pane.look
     val calls = look.bee == PaneLook.Bee.CALLING
     val task = cleanLine(pane.task)
-    val unseen = if (pane.isUnseen) stringResource(R.string.not_seen_yet) else ""
+    val unseen = if (isUnseen) stringResource(R.string.not_seen_yet) else ""
     val spoken = listOf(name, stringResource(look.word), unseen, task).filter { it.isNotBlank() }.joinToString(", ")
     val worker = pane.worker
     val picture = when (look.bee) {
@@ -131,7 +131,7 @@ private fun AgentCell(pane: Pane, name: String, isWhole: Boolean, open: () -> Un
         PaneLook.Bee.BUSY, PaneLook.Bee.LANDED -> worker.still
         PaneLook.Bee.NONE -> null
     }
-    CombCell(name, stateInCell(look), task, spoken, LocalPalette.current.of(look.tone), calls, picture, look.bee == PaneLook.Bee.LANDED, pane.isUnseen, open, isWhole)
+    CombCell(name, stateInCell(look), task, spoken, LocalPalette.current.of(look.tone), calls, picture, look.bee == PaneLook.Bee.LANDED, isUnseen, open, isWhole)
 }
 
 /**

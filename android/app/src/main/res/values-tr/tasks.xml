@@ -46,6 +46,7 @@
     <string name="send_the_task_again">Yeniden gönder</string>
     <string name="give_the_task">İşi ver</string>
     <string name="the_computer_did_not_answer_sending">Bilgisayar yanıt vermedi. Yeniden göndermek güvenli: tek iş olur.</string>
+    <string name="what_you_shared_waits">Paylaştıklarınız bu görev sonuçlanınca eklenecek.</string>
     <string name="this_folder_is_not_there_any">Bu klasör artık yerinde değil.</string>
     <string name="nothing_was_started_a_file_is">Hiçbir şey başlatılmadı. Bir dosya artık bilgisayarda değil.</string>
     <string name="the_computer_cannot_take_this_text">Bilgisayar bu metni alamıyor.</string>

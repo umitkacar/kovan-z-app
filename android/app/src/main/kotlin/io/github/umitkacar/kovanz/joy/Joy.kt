@@ -19,7 +19,7 @@ class Joy(private val app: Context, /** The page is on the glass, also under a q
     private val store = SoundStore(app)
     private val language = LanguageStore(app)
     val sounds = Sounds(
-        PhoneSpeaker(app), { PhoneSpeaker.surroundings(app, isInFront()) }, { store.choice },
+        speaker(app), { PhoneSpeaker.surroundings(app, isInFront()) }, { store.choice },
         { language.language.code ?: app.getString(R.string.language) }, SystemClock::elapsedRealtime, { ms, what -> main.postDelayed({ what() }, ms) },
     )
 
@@ -43,5 +43,7 @@ class Joy(private val app: Context, /** The page is on the glass, also under a q
         private const val EARLY_MS = 1_500L
         /** Only for a test, which waits for no scene. */
         var opening: (Context) -> OpeningRun.Kind = ::openingKind
+        /** Only for a test, which hears nothing. */
+        var speaker: (Context) -> Speaker = ::PhoneSpeaker
     }
 }

@@ -1,15 +1,18 @@
 package io.github.umitkacar.kovanz.happened
 
+import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.Happened
 import io.github.umitkacar.kovanz.happened.HappenedRoom.Phase
 import io.github.umitkacar.kovanz.happened.HappenedRoom.Span
+import io.github.umitkacar.kovanz.link.Notice
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -90,7 +93,7 @@ class HappenedRoomTest {
         room().run { refresh(); hasBeenSeen() }
         val kept = mark
         book.write()
-        book.trouble = HappenedRead.Lost
+        book.trouble = HappenedRead.Lost()
         val blind = room()
         blind.refresh()
         assertEquals(Phase.OLD, blind.phase)
@@ -121,14 +124,24 @@ class HappenedRoomTest {
         val room = room()
         book.write()
         room.refresh()
-        book.trouble = HappenedRead.Lost
+        book.trouble = HappenedRead.Lost()
         room.refresh()
         assertEquals(Phase.OLD, room.phase)
         assertEquals("the last reading stays", listOf("bee 1"), room.names)
+        assertEquals("nobody has answered", null, room.fault)
+        val read = room.readAtMs
+        assertTrue("it has the time at which it was read", read != null)
+        val busy = Notice(R.string.server_error, "503: busy")
+        book.trouble = HappenedRead.Lost(busy)
+        room.refresh()
+        assertEquals(listOf(Phase.OLD, busy, read), listOf(room.phase, room.fault, room.readAtMs))
+        book.trouble = HappenedRead.Unasked
+        room.refresh()
+        assertEquals("nobody looks, so nothing changes", listOf(Phase.OLD, busy, read), listOf(room.phase, room.fault, room.readAtMs))
         book.trouble = HappenedRead.OldHost
         room.refresh()
         assertEquals(Phase.OLD_HOST to null, room.phase to room.told)
-        book.trouble = HappenedRead.Lost
+        book.trouble = HappenedRead.Lost()
         room.refresh()
         assertEquals("it does not tell it, whether it answers now or not", Phase.OLD_HOST, room.phase)
         room.hasBeenSeen()

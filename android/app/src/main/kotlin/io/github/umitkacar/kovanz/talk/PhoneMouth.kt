@@ -1,6 +1,9 @@
 package io.github.umitkacar.kovanz.talk
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -30,7 +33,10 @@ class PhoneMouth(context: Context) : Mouth {
     private val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
     /** Music gets quieter meanwhile. A call, or another app that takes the sound: she is silent then and does not begin again by herself. */
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attributes)
-        .setOnAudioFocusChangeListener({ change -> if (change != AudioManager.AUDIOFOCUS_GAIN) { speech?.stop(); finish() } }, main).build()
+        .setOnAudioFocusChangeListener({ change -> if (change != AudioManager.AUDIOFOCUS_GAIN) cutOff() }, main).build()
+    /** The headphones have gone. Android stops nobody by itself, and what comes next would be heard by everybody in the room. */
+    private val headphones = object : BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) = cutOff() }
+    private var watchesHeadphones = false
 
     override fun voices(told: (List<SpeechVoice>) -> Unit) {
         when (isAwake) {
@@ -70,6 +76,8 @@ class PhoneMouth(context: Context) : Mouth {
         val mouth = speech ?: return false
         val chosen = phoneVoices().firstOrNull { it.name == voice.name && !it.isNetworkConnectionRequired }
         if (chosen == null || mouth.setVoice(chosen) != TextToSpeech.SUCCESS || audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
+        app.registerReceiver(headphones, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        watchesHeadphones = true
         this.ended = ended
         val turn = ++count
         val short = pieces.flatMap { it.chunkedAtBlanks(TextToSpeech.getMaxSpeechInputLength() - 1) }
@@ -85,7 +93,7 @@ class PhoneMouth(context: Context) : Mouth {
         ended = null
         last = ""
         speech?.stop()
-        audio.abandonAudioFocusRequest(focus)
+        letGo()
     }
 
     override fun close() {
@@ -96,11 +104,22 @@ class PhoneMouth(context: Context) : Mouth {
         isAwake = null
     }
 
+    private fun cutOff() {
+        speech?.stop()
+        finish()
+    }
+
     private fun finish() {
         val told = ended ?: return
         ended = null
-        audio.abandonAudioFocusRequest(focus)
+        letGo()
         told()
+    }
+
+    private fun letGo() {
+        audio.abandonAudioFocusRequest(focus)
+        if (watchesHeadphones) app.unregisterReceiver(headphones)
+        watchesHeadphones = false
     }
 }
 

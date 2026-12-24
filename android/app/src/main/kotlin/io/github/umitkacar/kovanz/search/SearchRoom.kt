@@ -99,8 +99,8 @@ class SearchRoom(
         if (side == Side.TALK) opened = null
         val first = when (val read = talkWay.latest(agent)) {
             is TalkRead.Page -> read.page
-            TalkRead.NoTalk -> { talk = Phase.None; return }
-            TalkRead.Changed, TalkRead.Lost -> { talk = Phase.Broken; return }
+            TalkRead.NoTalk, TalkRead.Changed -> { talk = Phase.None; return }
+            TalkRead.Lost -> { talk = Phase.Broken; return }
         }
         var items = first.items
         var hasMore = first.hasMore

@@ -5,7 +5,6 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,6 +64,9 @@ import io.github.umitkacar.kovanz.contract.Question
 import io.github.umitkacar.kovanz.contract.Question.Role as Kind
 import io.github.umitkacar.kovanz.contract.TalkText
 import io.github.umitkacar.kovanz.hasLargeLetters
+import io.github.umitkacar.kovanz.joy.Outcome
+import io.github.umitkacar.kovanz.joy.Tells
+import io.github.umitkacar.kovanz.joy.touched
 import io.github.umitkacar.kovanz.seesTheSightFree
 import io.github.umitkacar.kovanz.talk.Answering.Phase
 import java.util.Locale
@@ -78,6 +80,7 @@ import kotlinx.coroutines.delay
 fun QuestionCard(question: Question, answering: Answering, modifier: Modifier = Modifier, openTerminal: (() -> Unit)? = null, answer: (Question.Choice) -> Unit) {
     // Another question is another card: a finger that is down on the old one lets go, and an open window of hers closes.
     key(question.hash, answering.agent) {
+        Tells(answering.phase, answering) { _, now -> Outcome.of(now) }
         val colors = LocalPalette.current
         val shape = RoundedCornerShape(22.dp)
         // The buttons begin to count a moment after the question has come into sight: also when what lay over it has gone.
@@ -209,7 +212,7 @@ private fun Command(text: String, marked: List<String>) = Row(
     Modifier.testTag("command").fillMaxWidth().background(Color(0xFF0E0B07), RoundedCornerShape(14.dp)).border(1.dp, LocalPalette.current.cellStroke.copy(alpha = 0.5f), RoundedCornerShape(14.dp)).padding(14.dp, 12.dp),
     Arrangement.spacedBy(8.dp),
 ) {
-    Text("$", Modifier.clearAndSetSemantics {}, Color(0xFFFFC247), fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+    Prompt()
     Text(remember(text, marked) { withMarks(text, marked) }, Modifier.weight(1f), Color(0xFFF5EBD6), fontSize = 13.sp, fontFamily = FontFamily.Monospace)
 }
 
@@ -266,9 +269,9 @@ private fun Big(words: String, tag: String, modifier: Modifier, isOn: Boolean, i
 private fun Modifier.button(isHoney: Boolean, isOn: Boolean, act: () -> Unit): Modifier {
     val colors = LocalPalette.current
     val shape = RoundedCornerShape(16.dp)
-    val ground = if (isHoney) Brush.verticalGradient(listOf(if (isSystemInDarkTheme()) Color(0xFFFFC052) else Color(0xFFE2A53B), colors.accent)) else SolidColor(colors.cellLight)
+    val ground = if (isHoney) Brush.verticalGradient(listOf(if (colors.isNight) Color(0xFFFFC052) else Color(0xFFE2A53B), colors.accent)) else SolidColor(colors.cellLight)
     return alpha(if (isOn) 1f else 0.45f).clip(shape).background(ground, shape).then(if (isHoney) Modifier else Modifier.border(1.dp, colors.cellStroke, shape))
-        .clickable(isOn, role = Role.Button, onClick = act).heightIn(54.dp).padding(16.dp, 12.dp)
+        .clickable(isOn, role = Role.Button, onClick = touched(act)).heightIn(54.dp).padding(16.dp, 12.dp)
 }
 
 @Composable

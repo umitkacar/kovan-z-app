@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.text
@@ -270,7 +271,7 @@ private fun MarkMenu(terminal: OpenTerminal, state: GlassState, cell: Dots, visi
 
 @Composable
 private fun Choice(name: String, modifier: Modifier = Modifier, chosen: () -> Unit) = Box(
-    modifier.clickable(onClick = chosen).heightIn(min = 48.dp).widthIn(min = 64.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center,
+    modifier.clickable(role = Role.Button, onClick = chosen).heightIn(min = 48.dp).widthIn(min = 64.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center,
 ) { Text(name, color = Ink.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
 
 /**

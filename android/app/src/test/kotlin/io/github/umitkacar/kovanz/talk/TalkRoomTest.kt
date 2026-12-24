@@ -1,10 +1,12 @@
 package io.github.umitkacar.kovanz.talk
 
 import io.github.umitkacar.kovanz.contract.AgentId
+import io.github.umitkacar.kovanz.contract.Pane
 import io.github.umitkacar.kovanz.contract.Pane.State
 import io.github.umitkacar.kovanz.contract.Reach
 import io.github.umitkacar.kovanz.contract.Refusal.Why
 import io.github.umitkacar.kovanz.contract.Reply
+import io.github.umitkacar.kovanz.contract.Session
 import io.github.umitkacar.kovanz.contract.TalkItem
 import io.github.umitkacar.kovanz.contract.TalkItem.Who
 import io.github.umitkacar.kovanz.contract.TalkPage
@@ -50,6 +52,8 @@ class TalkRoomTest {
         var pageSize = 100
         var doing: Work? = null
         var saysChanged = true
+        /** Holds a reading on its way. */
+        var slow: CompletableDeferred<Unit>? = null
         /** Holds the next message on its way. */
         var hold: CompletableDeferred<Unit>? = null
 
@@ -60,6 +64,7 @@ class TalkRoomTest {
         override suspend fun latest(agent: AgentId): TalkRead { yield(); return trouble ?: page(items.takeLast(pageSize), items.size > pageSize) }
         override suspend fun newer(agent: AgentId, cursor: String): TalkRead {
             yield()
+            slow?.await()
             trouble?.let { return it }
             val (of, count) = cursor.split(":")
             if (of != record) return if (saysChanged) TalkRead.Changed else page(items)
@@ -69,12 +74,22 @@ class TalkRoomTest {
             val before = items.takeWhile { it.id != item }
             return page(before.takeLast(pageSize), before.size > pageSize)
         }
-        override suspend fun say(text: String, agent: AgentId, id: UUID, files: List<UUID>): SayResult {
+        /** Every try that was to reach her in the middle of her work. */
+        val now = mutableListOf<String>()
+        /** Then she takes nothing that does not say so. */
+        var isAtWork = false
+        /** Holds the next message before the computer has heard of it. */
+        var line: CompletableDeferred<Unit>? = null
+        override suspend fun sayNow(text: String, agent: AgentId, id: UUID, files: List<UUID>): SayResult { now += text; return hears(text, id, isNow = true) }
+        override suspend fun say(text: String, agent: AgentId, id: UUID, files: List<UUID>): SayResult = hears(text, id, isNow = false)
+        private suspend fun hears(text: String, id: UUID, isNow: Boolean): SayResult {
             asked += 1
             yield()
+            line?.await()
             refusals.removeFirstOrNull()?.let { return it }
             if (id !in results) {
                 next.removeFirstOrNull()?.let { return it }
+                if (isAtWork && !isNow) return SayResult.NotReady(Why.WORKING)
                 typed += text
                 results[id] = SayResult.Sent
             }
@@ -92,6 +107,174 @@ class TalkRoomTest {
     private fun room(state: State = State.IDLE) = TalkRoom(agent, her, TalkMemory(folder), { 5_000L }).also { it.update(reach(), state) }
     private fun ids(room: TalkRoom) = room.reading.items.map { it.id }
 
+    // In the middle of her work
+
+    private fun atWork(asks: Boolean = false) = reach(asks = asks).copy(takesNow = true)
+    /** The message waits for the end of her work, and she could take it now. */
+    private suspend fun waiting(words: String): TalkRoom = room(State.WORKING).apply {
+        look()
+        draft = words
+        send()
+        assertEquals(Fate.Waiting(Why.WORKING), fate)
+        assertFalse("this computer does not say that it can", canSendNow)
+        update(atWork(), State.WORKING)
+    }
+
+    @Test fun aMessageGoesInTheMiddleOfHerWorkOnlyWhenThePersonSaysSo() = runBlocking {
+        val room = waiting("stop at the third")
+        assertTrue(room.canSendNow)
+        room.look()
+        assertEquals("by itself it waits as before", emptyList<String>(), her.typed)
+        room.sendNow()
+        assertEquals(Fate.Sent to false, room.fate to room.canSendNow)
+        room.sendNow()
+        assertEquals("once", listOf("stop at the third") to listOf("stop at the third"), her.typed to her.now)
+        her.add("stop at the third", Who.ME, room.outgoing!!.id)
+        room.look()
+        room.draft = "and then rest"
+        room.send()
+        room.look()
+        assertEquals("the word was for the one message", Fate.Waiting(Why.WORKING) to 1, room.fate to her.typed.size)
+    }
+
+    @Test fun theTapAndItsOwnTryAtTheSameMomentAreOneMessage() = runBlocking {
+        val room = waiting("the blue one")
+        listOf(launch { room.look() }, launch { room.sendNow() }, launch { room.sendNow() }).forEach { it.join() }
+        assertEquals(1 to listOf("the blue one"), her.asked to her.typed)
+        assertEquals("only while it waits", Fate.Sent to false, room.fate to room.canSendNow)
+    }
+
+    @Test fun aCommandIsNoMessageForTheMiddleOfHerWork() = runBlocking {
+        val room = waiting("/clear")
+        assertFalse(room.canSendNow)
+        room.sendNow()
+        assertEquals(Fate.Waiting(Why.WORKING) to 0, room.fate to her.asked)
+    }
+
+    @Test fun nowNeverAnswersAQuestion() = runBlocking {
+        val room = waiting("go on")
+        for (state in listOf(State.BLOCKED, State.WORKING)) {
+            room.update(atWork(asks = true), state)
+            assertFalse("$state", room.canSendNow)
+            room.sendNow()
+        }
+        room.update(atWork(), State.WORKING)
+        room.look()
+        assertEquals(Fate.Waiting(Why.WORKING) to 0, room.fate to her.asked)
+        // It comes up between the glass and the computer: that says no, and the word is used up.
+        her.next += SayResult.NotReady(Why.QUESTION)
+        room.sendNow()
+        assertEquals(Fate.Waiting(Why.QUESTION), room.fate)
+        room.look()
+        assertEquals("she works on, and it waits for a new word", Triple(emptyList<String>(), Fate.Waiting(Why.WORKING), true), Triple(her.typed, room.fate, room.canSendNow))
+    }
+
+    /** The finger came down while the page was still reading, and with that reading came the question. */
+    @Test fun aQuestionThatComesBehindTheTapTakesTheWordBack() = runBlocking {
+        val room = waiting("yes, all of them")
+        val slow = CompletableDeferred<Unit>().also { her.slow = it }
+        val look = launch { room.look() }
+        yield()
+        val tap = launch { room.sendNow() }
+        yield()
+        assertFalse("it was heard", room.canSendNow)
+        room.update(atWork(asks = true), State.BLOCKED)
+        slow.complete(Unit)
+        look.join()
+        tap.join()
+        assertEquals(Fate.Waiting(Why.QUESTION) to 0, room.fate to her.asked)
+        room.update(atWork(), State.WORKING)
+        room.look()
+        assertEquals("the old tap is over", Fate.Waiting(Why.WORKING) to 0, room.fate to her.asked)
+        assertTrue(room.canSendNow)
+    }
+
+    /** The page went away before the message had left. What the person wanted then is no wish for later. */
+    @Test fun aTapThatDidNotLeaveIsNotKeptForLater() = runBlocking {
+        val room = waiting("one more thing")
+        val slow = CompletableDeferred<Unit>().also { her.slow = it }
+        val look = launch { room.look() }
+        yield()
+        val tap = launch { room.sendNow() }
+        yield()
+        assertFalse("it was heard", room.canSendNow)
+        tap.cancelAndJoin()
+        slow.complete(Unit)
+        look.join()
+        room.look()
+        assertEquals(Triple(Fate.Waiting(Why.WORKING), 0, true), Triple(room.fate, her.asked, room.canSendNow))
+    }
+
+    /** Somebody else's words stand in her queue, or the tap came too late: the computer says it to a now as well. */
+    @Test fun workingIsAnAnswerToNowToo() = runBlocking {
+        val room = waiting("later, then")
+        her.next += SayResult.NotReady(Why.WORKING)
+        room.sendNow()
+        assertEquals(Fate.Waiting(Why.WORKING), room.fate)
+        room.look()
+        assertEquals("it goes on waiting and does not hurry by itself", emptyList<String>(), her.typed)
+        assertTrue("the person may say so once more", room.canSendNow)
+        room.update(reach(), State.IDLE)
+        room.look()
+        assertEquals("at rest it goes as any other", 1 to 1, her.typed.size to her.now.size)
+    }
+
+    /** A look had the message in its hand when the finger came down, or asked again behind a lost answer. A no is a no for both. */
+    @Test fun aNoToALookUsesTheTapUpToo() = runBlocking {
+        val room = waiting("later, then")
+        her.next += SayResult.NotReady(Why.WORKING)
+        listOf(launch { room.look() }, launch { room.sendNow() }).forEach { it.join() }
+        assertEquals("one tap, one try", Fate.Waiting(Why.WORKING) to 1, room.fate to her.asked)
+        her.next += listOf(SayResult.NoAnswer, SayResult.NotReady(Why.WORKING))
+        room.sendNow()
+        assertEquals(Fate.Unsure, room.fate)
+        repeat(3) { room.look() }
+        assertEquals("nothing was typed, and it waits", Fate.Waiting(Why.WORKING) to 3, room.fate to her.asked)
+        assertTrue(room.canSendNow)
+    }
+
+    /** The person taps and leaves at once. Whoever opens the talk again, to read, breaks off nothing: that was another moment. */
+    @Test fun aTapThatWasBrokenOffHurriesNobodyLater() = runBlocking {
+        val room = waiting("stop there")
+        her.isAtWork = true
+        her.line = CompletableDeferred()
+        val tap = launch { room.sendNow() }
+        while (her.asked == 0) yield()
+        tap.cancelAndJoin()
+        assertEquals("nobody knows whether it arrived", Fate.Unsure, room.fate)
+        her.line = null
+        room.look()
+        assertEquals("the computer had never heard of it", Triple(emptyList<String>(), Fate.Waiting(Why.WORKING), true), Triple(her.typed, room.fate, room.canSendNow))
+        assertEquals("one tap, one try", 1, her.now.size)
+    }
+
+    @Test fun aMessageTakenBackBehindTheTapTakesTheWordAlong() = runBlocking {
+        val room = waiting("the red one")
+        val slow = CompletableDeferred<Unit>().also { her.slow = it }
+        val look = launch { room.look() }
+        yield()
+        val tap = launch { room.sendNow() }
+        yield()
+        room.takeBack()
+        room.draft = "when you are done"
+        room.send()
+        slow.complete(Unit)
+        look.join()
+        tap.join()
+        assertEquals("nobody has said it of this one", Fate.Waiting(Why.WORKING) to 0, room.fate to her.asked)
+    }
+
+    @Test fun aLostAnswerToNowIsAskedForWithTheSameId() = runBlocking {
+        val room = waiting("one more thing")
+        her.isAtWork = true
+        her.loseAnswers = 1
+        room.sendNow()
+        assertEquals(Fate.Unsure, room.fate)
+        room.look()
+        assertEquals("the second try only asks", listOf("one more thing") to 1, her.typed to her.now.size)
+        assertEquals(Fate.Sent, room.fate)
+    }
+
     // Writing
 
     @Test fun aMessageGoesToAReadyAgentAndDisappearsWhenItIsInTheTalk() = runBlocking {
@@ -108,6 +291,55 @@ class TalkRoomTest {
         assertEquals(listOf("Şu işi bitir, İzmir'i de ekle"), her.typed)
     }
 
+    /** What stood before it was taken away. That it was pasted is still known after the app was ended; what the person types stays a command. */
+    @Test fun aPastedCommandNeverReachesHerAsOne() = runBlocking {
+        val first = room()
+        first.look()
+        first.draft = "see /clear"
+        first.hasPasted(listOf("/clear"))
+        first.save()
+        val room = room()
+        room.look()
+        assertEquals("see /clear", room.draft)
+        room.draft = "/clear"
+        room.send()
+        assertEquals(listOf("> /clear"), her.typed)
+        her.add("> /clear", Who.ME, room.outgoing!!.id)
+        room.look()
+        room.draft = "/clear"
+        room.send()
+        assertEquals("typed", listOf("> /clear", "/clear"), her.typed)
+    }
+
+    @Test fun aMessageThatComesBackStillKnowsWhatWasPasted() = runBlocking {
+        for (isEnded in listOf(false, true)) {
+            val first = room(State.WORKING)
+            first.look()
+            first.draft = "see /clear"
+            first.hasPasted(listOf("/clear"))
+            first.send()
+            assertEquals(Fate.Waiting(Why.WORKING), first.fate)
+            val room = if (isEnded) room() else first.also { it.takeBack(); it.update(reach(), State.IDLE) }
+            room.look()
+            assertEquals("see /clear", room.draft)
+            room.draft = "/clear"
+            room.send()
+            assertEquals("$isEnded", "> /clear", her.typed.last())
+            her.add("> /clear", Who.ME, room.outgoing!!.id)
+            room.look()
+            room.save()
+        }
+    }
+
+    @Test fun whatAnotherAppSharedIsNoCommandLater() = runBlocking {
+        val room = room()
+        room.look()
+        room.add("Note:\n!rm x")
+        room.draft = "!rm x"
+        room.send()
+        assertEquals(listOf("> !rm x"), her.typed)
+    }
+
     @Test fun whileSheWorksTheMessageWaitsAndThenGoesOnce() = runBlocking {
         val room = room(State.WORKING)
         room.draft = "later"
@@ -120,6 +352,24 @@ class TalkRoomTest {
         assertEquals(Fate.Sent, room.fate)
         room.look()
         assertEquals(1, her.asked)
+    }
+
+    /** Her server runs all day. The message does not wait for its end. */
+    @Test fun aProgramBehindHerHoldsNoMessageBack() = runBlocking {
+        fun her(mode: String?): Pane {
+            val reply = JSONObject(File(System.getProperty("kovanz.contract")!!, "agents.json").readText()).getJSONObject("reply").getJSONObject("body")
+            reply.getJSONObject("data").getJSONArray("sessions").getJSONObject(0).getJSONArray("panes").getJSONObject(0).put("work_mode", mode)
+            return Session.all(Reply.read(200, reply.toString().toByteArray())).single().panes[0]
+        }
+        val room = room()
+        room.look()
+        for ((mode, fate) in listOf("waiting" to Fate.Waiting(Why.WORKING), "background" to Fate.Sent)) {
+            her(mode).let { room.update(it.reach, it.state) }
+            room.draft = mode
+            if (room.outgoing == null) room.send() else room.look()
+            assertEquals(mode, fate, room.fate)
+        }
+        assertEquals(listOf("waiting"), this@TalkRoomTest.her.typed)
     }
 
     @Test fun aQuestionClosesTheFieldAndHoldsAWaitingMessage() = runBlocking {
@@ -502,6 +752,22 @@ class TalkRoomTest {
         her.trouble = TalkRead.NoTalk
         room.look()
         assertEquals(TalkReading.Phase.NO_TALK, room.reading.phase)
+    }
+
+    /** Another one stands in her pane. The computer has answered, so nobody says that it is silent. */
+    @Test fun whoeverIsNotThereAnyMoreIsNoSilentComputer() = runBlocking {
+        her.add("one")
+        her.trouble = TalkRead.Changed
+        val room = room()
+        room.look()
+        assertEquals("at the first look", TalkReading.Phase.NO_TALK, room.reading.phase)
+        her.trouble = null
+        room.look()
+        assertEquals(TalkReading.Phase.READY, room.reading.phase)
+        her.trouble = TalkRead.Changed
+        room.look()
+        assertEquals(TalkReading.Phase.NO_TALK, room.reading.phase)
+        assertEquals("what was read stays", 1, room.reading.items.size)
     }
 
     @Test fun twoLooksNeverRunAtOnceAndASendWaitsForThem() = runBlocking {

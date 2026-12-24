@@ -21,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,7 +40,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -62,16 +62,22 @@ import io.github.umitkacar.kovanz.joy.SoundPage
 import io.github.umitkacar.kovanz.joy.Toggle
 import io.github.umitkacar.kovanz.joy.VoicesPage
 import io.github.umitkacar.kovanz.joy.title
+import io.github.umitkacar.kovanz.joy.touched
 import io.github.umitkacar.kovanz.link.Address
 import io.github.umitkacar.kovanz.link.ConnectionCheck
 import io.github.umitkacar.kovanz.link.PairedComputer
 import io.github.umitkacar.kovanz.link.Unpair
 import io.github.umitkacar.kovanz.link.beginning
+import io.github.umitkacar.kovanz.link.said
 import io.github.umitkacar.kovanz.link.shownName
 import io.github.umitkacar.kovanz.link.withCode
 import io.github.umitkacar.kovanz.timeText
 
 private const val WEB = "https://github.com/umitkacar/kovan-z-app/blob/main/docs/"
+
+/** A page for people, in the language on the screen. */
+@Composable @ReadOnlyComposable
+internal fun webPage(name: String) = WEB + (if (stringResource(R.string.language) == "tr") "tr/" else "") + "$name.md"
 
 private enum class Place { SETTINGS, COMPUTERS, CONNECTION, CHECK, ALERTS, SOUNDS, VOICES, HELP, LICENCES }
 
@@ -151,12 +157,14 @@ private fun Home(
     }
 }
 
-@StringRes private fun word(link: HiveReading.Link) = when (link) {
+/** How the line to the computer is. An error in the words of the error. */
+@Composable
+private fun wordOf(reading: HiveReading): String = reading.fault?.said()?.text ?: stringResource(when (reading.link) {
     HiveReading.Link.STARTING -> R.string.connecting
     HiveReading.Link.LIVE -> R.string.live
-    HiveReading.Link.UNREACHABLE -> R.string.mac_unreachable
+    HiveReading.Link.UNREACHABLE, HiveReading.Link.FAILING -> R.string.mac_unreachable
     HiveReading.Link.OFF -> R.string.off_its_list
-}
+})
 
 /** Once after a pairing: this phone can write to the agents now, so it may ask who holds it. */
 @Composable
@@ -181,10 +189,11 @@ private fun ComputerCard(computer: PairedComputer, name: String?, reading: HiveR
     Row(Modifier.padding(16.dp, 12.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         Image(painterResource(if (isLive) R.drawable.queen_still else R.drawable.queen_asleep), null, Modifier.size(84.dp))
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-            Text(name ?: shownName(computer.name, computer.addresses.first()), color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // Whole: two computers of one name differ in their last signs, and here somebody looks which one it is.
+            Text(name ?: shownName(computer.name, computer.addresses.first()), Modifier.semantics { heading() }, color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).background(tone, CircleShape))
-                Text(listOfNotNull(stringResource(word(reading.link)), reading.readAtMs?.let { timeText(it) }).joinToString(" · "), color = tone, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(listOfNotNull(wordOf(reading), reading.readAtMs?.let { timeText(it) }).joinToString(" · "), color = tone, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
             // A version that only reads says so where it is said for the whole app.
             if (mayType) Text(stringResource(R.string.reads_and_types), color = colors.textSecondary, fontSize = 13.sp)
@@ -201,7 +210,7 @@ internal fun ConnectionPage(computer: PairedComputer, reading: HiveReading, unpa
         Value(R.string.way, address.kind.words)
         Value(R.string.certificate, beginning(computer.fingerprint) + " …", isCode = true)
         Value(R.string.device_id, cleanLine(computer.device), isCode = true)
-        Value(R.string.connection, stringResource(word(reading.link)))
+        Value(R.string.connection, wordOf(reading))
         reading.readAtMs?.let { Value(R.string.last_reading, timeText(it, withSeconds = true)) }
     }
     if (openCheck != null) Section(null, R.string.does_something_not_work) { Leads(stringResource(R.string.connection_check), open = openCheck) }
@@ -222,7 +231,7 @@ private fun Value(@StringRes name: Int, value: String, isCode: Boolean = false) 
 @Composable
 private fun Leads(words: String, value: String? = null, open: () -> Unit) {
     val colors = LocalPalette.current
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open).heightIn(56.dp).padding(16.dp, 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = touched(open)).heightIn(56.dp).padding(16.dp, 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Text(words, Modifier.weight(1f), colors.textPrimary, fontSize = 17.sp)
         value?.let { Text(it, color = colors.textSecondary, fontSize = 15.sp) }
         Icon(painterResource(R.drawable.ic_arrow), null, Modifier.size(16.dp), colors.textSecondary)
@@ -233,7 +242,7 @@ private fun Leads(words: String, value: String? = null, open: () -> Unit) {
 @Composable
 private fun One(words: String, isChosen: Boolean, choose: () -> Unit) {
     val colors = LocalPalette.current
-    Row(Modifier.fillMaxWidth().selectable(isChosen, role = Role.RadioButton, onClick = choose).heightIn(52.dp).padding(16.dp, 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().selectable(isChosen, role = Role.RadioButton, onClick = if (isChosen) choose else touched(choose)).heightIn(52.dp).padding(16.dp, 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Text(words, Modifier.weight(1f), colors.textPrimary, fontSize = 17.sp, fontWeight = if (isChosen) FontWeight.SemiBold else FontWeight.Normal)
         Box(Modifier.size(20.dp)) { if (isChosen) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp), colors.accent) }
     }
@@ -260,7 +269,7 @@ internal fun HelpPage(mayType: Boolean, close: () -> Unit, sdk: Int = Build.VERS
     val colors = LocalPalette.current
     val web = LocalUriHandler.current
     var open by rememberSaveable { mutableStateOf(first) }
-    val code = stringResource(R.string.language)
+    val page = webPage("troubleshooting")
     // Nothing is explained that this phone does not have.
     fun isHere(topic: HelpTopic) = when (topic) {
         HelpTopic.TYPING, HelpTopic.SPEAKING, HelpTopic.LETTERS, HelpTopic.KEYBOARD -> mayType
@@ -286,7 +295,7 @@ internal fun HelpPage(mayType: Boolean, close: () -> Unit, sdk: Int = Build.VERS
             }
         }
     }
-    Section(null, null) { Leads(stringResource(R.string.more_help_on_the_web)) { web.openUri(WEB + (if (code == "tr") "tr/" else "") + "troubleshooting.md") } }
+    Section(null, null) { Leads(stringResource(R.string.more_help_on_the_web)) { web.openUri(page) } }
 }
 
 /** Help where the trouble is: it opens the page at the right question, over the page with the trouble. */

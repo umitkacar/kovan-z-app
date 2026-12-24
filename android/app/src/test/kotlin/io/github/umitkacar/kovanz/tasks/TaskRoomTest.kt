@@ -4,18 +4,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.contract.FileKind
 import io.github.umitkacar.kovanz.contract.FileLimits
 import io.github.umitkacar.kovanz.contract.Project
 import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.contract.Task
 import io.github.umitkacar.kovanz.contract.Task.State
+import io.github.umitkacar.kovanz.link.Notice
+import io.github.umitkacar.kovanz.share.Pasted
 import io.github.umitkacar.kovanz.talk.FileBasket
 import io.github.umitkacar.kovanz.talk.FileBasket.Attachment
 import io.github.umitkacar.kovanz.talk.FileWay
 import io.github.umitkacar.kovanz.talk.LimitsRead
 import io.github.umitkacar.kovanz.talk.Picked
 import io.github.umitkacar.kovanz.talk.PutResult
+import io.github.umitkacar.kovanz.talk.TalkMemory
 import io.github.umitkacar.kovanz.tasks.TaskRoom.Giving
 import io.github.umitkacar.kovanz.tasks.TaskRoom.Phase
 import java.io.File
@@ -31,7 +35,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
@@ -45,6 +51,7 @@ class TaskRoomTest {
         var lost = 0
         var isOld = false
         var isGone = false
+        var gone: TasksRead = TasksRead.Lost()
         var refusal: GiveResult? = null
         var folders = listOf(Project("p", "garden", "~/work/garden", 1, null, true))
         var hold: CompletableDeferred<Unit>? = null
@@ -61,7 +68,7 @@ class TaskRoomTest {
         private fun task(id: String, project: String, text: String, state: State, at: Long = 0) = Task(id, project, text, state, null, null, at, at, null, false)
 
         override suspend fun read(): TasksRead {
-            val now = if (isOld) TasksRead.OldHost else if (isGone) TasksRead.Lost else TasksRead.Page(tasks.values.toList(), folders)
+            val now = if (isOld) TasksRead.OldHost else if (isGone) gone else TasksRead.Page(tasks.values.toList(), folders)
             hold?.await()
             slow?.await()
             return now
@@ -91,7 +98,10 @@ class TaskRoomTest {
     }
 
     private val desk = Desk()
-    private val room = TaskRoom(desk, desk, pauseMs = 0, computer = "studio")
+    @get:Rule val place = TemporaryFolder()
+    private val room by lazy { another() }
+    /** One that comes after Android has ended the app, or after the person has wiped it away: it knows what is on the disk, and nothing else. */
+    private fun another(computer: String = "studio") = TaskRoom(desk, desk, pauseMs = 0, memory = TalkMemory(File(place.root, computer)))
     private suspend fun TaskRoom.attach(vararg files: Picked) { isShown = true; bring(files.toList()) }
     private suspend fun TaskRoom.attach(name: String) = attach(Picked(name))
     private val TaskRoom.seen get() = files.map { it.name to it.state }
@@ -143,12 +153,21 @@ class TaskRoomTest {
         desk.isGone = true
         room.give("cut the hedge", "p")
         assertEquals(Giving.Unsure, room.giving)
-        for (refusal in listOf(GiveResult.Clock, GiveResult.NotAllowed)) {
+        for (refusal in listOf(GiveResult.Clock, GiveResult.NotAllowed, GiveResult.Unsigned)) {
             desk.refusal = refusal
             room.give("cut the hedge", "p")
             assertEquals("it may have been made before", Giving.Unsure, room.giving)
         }
         assertEquals(1, desk.calls.distinct().size)
+    }
+
+    @Test fun withoutASignatureThereIsNoDoubt() = runBlocking {
+        desk.refusal = GiveResult.Unsigned
+        val file = attached("a.txt").single()
+        assertFalse(room.give("cut the hedge", "p"))
+        assertEquals(Giving.Failed(GiveResult.Unsigned) to 1, room.giving to desk.calls.size)
+        room.detach(file)
+        assertEquals("no agent can be reading it", listOf(file), desk.forgotten)
     }
 
     /** Only Android: the page can go while the task is on its way. */
@@ -221,6 +240,15 @@ class TaskRoomTest {
         room.refresh()
         assertEquals(Phase.OLD, room.phase)
         assertEquals("the last reading stays", 1, room.tasks.size)
+        assertNull("nobody has answered", room.fault)
+        val read = room.readAtMs
+        assertTrue("it has the time at which it was read", read != null)
+        val busy = Notice(R.string.server_error, "503: busy")
+        for (gone in listOf(TasksRead.Lost(busy), TasksRead.Unasked)) {
+            desk.gone = gone
+            room.refresh()
+            assertEquals("$gone", listOf(Phase.OLD, busy, read), listOf(room.phase, room.fault, room.readAtMs))
+        }
         desk.isOld = true
         room.refresh()
         assertEquals(Phase.OLD_HOST, room.phase)
@@ -316,7 +344,7 @@ class TaskRoomTest {
         val way = launch { room.attach(Picked("a.txt", held = hold), Picked("b.txt")) }
         yield()
         assertEquals(listOf("a.txt" to Attachment.State.Coming, "b.txt" to Attachment.State.Coming), room.seen)
-        assertFalse("nobody would say that it went without them", room.give("build it", "p"))
+        assertEquals("nobody would say that it went without them", false to 0, room.give("build it", "p") to desk.calls.size)
         hold.complete(Unit)
         way.join()
         assertTrue(room.give("build it", "p"))
@@ -328,7 +356,7 @@ class TaskRoomTest {
         val photo = byteArrayOf(-1, -40, -1, 1)
         val drawn = CompletableDeferred<Unit>()
         desk.limits = FileLimits(mapOf(FileKind.JPEG to 1_000L), 2, withTasks = true)
-        val room = TaskRoom(desk, desk, { drawn.await(); photo }, pauseMs = 0, computer = "studio")
+        val room = TaskRoom(desk, desk, { drawn.await(); photo }, pauseMs = 0)
         room.askForFiles()
         val way = launch { room.attach(Picked("Photo.jpg", photo, isPhoto = true), Picked("Photo.jpg", photo, isPhoto = true)) }
         repeat(5) { yield() }
@@ -464,32 +492,111 @@ class TaskRoomTest {
         assertTrue(room.give("build it", "p"))
     }
 
-    private fun another(computer: String = "studio") = TaskRoom(desk, desk, pauseMs = 0, computer = computer)
+    private val TaskRoom.all get() = Triple(text, files.map { it.name }, chosen)
 
-    /** Only Android: it ends the app while the person chooses the next photo, and keeps what the page has saved. */
-    @Test fun whatHadArrivedComesBackIntoANewRoomOfThisComputer() = runBlocking {
+    /** Only Android: a task that is being written lives like a message. */
+    @Test fun whatWasWrittenComesBackIntoANewRoomOfThisComputer() = runBlocking {
+        desk.set("a", "p")
+        room.refresh()
+        room.begin("p")
+        room.save()
+        assertEquals("an empty page leaves nothing behind", false, File(place.root, "studio").exists())
+        val ids = attached("a.txt")
+        room.text = "build it with /clear"
+        room.hasPasted(listOf("/clear"))
+        room.save()
+        val next = another()
+        assertEquals(Triple("build it with /clear", listOf("a.txt"), "p") to listOf("/clear"), next.all to next.pasted)
+        assertEquals("the same file at the computer, and nothing is missing", Triple(ids[0], Attachment.State.There, 0), Triple(next.files[0].id, next.files[0].state, next.notArrived))
+        assertEquals("it is not at another computer", Triple("", emptyList<String>(), null), another("barn").all)
+        next.refresh()
+        next.begin("a")
+        assertEquals("what was written for a folder stays with it", "p", next.target?.id)
+        assertTrue(next.give(next.text, "p"))
+        assertEquals(listOf(ids), desk.went)
+        assertEquals("what was given is not there once more", Triple("", emptyList<String>(), null) to emptyList<String>(), another().let { it.all to it.pasted })
+        next.begin("a")
+        assertEquals("and the next one begins where it always does", "a", next.target?.id)
+    }
+
+    /** The folder has left the list while the app was closed: the words do not go to another one by themselves. */
+    @Test fun wordsForAFolderThatIsGoneWaitForThePerson() = runBlocking {
         desk.set("a", "p")
         room.refresh()
         room.choose("p")
-        val ids = attached("a.txt")
-        val kept = room.kept
+        room.text = "build it"
+        room.save()
+        desk.set("a")
         val next = another()
-        // What was chosen last can be here before it.
+        next.refresh()
+        next.begin("a")
+        assertNull(next.target)
+        next.choose("a")
+        assertEquals("a", next.target?.id)
+    }
+
+    /** Words from another app wait for the page, also when the app ends before it is there. */
+    @Test fun whatWasHandedOverIsNotLostBeforeThePageIsThere() {
+        room.text = "Please"
+        room.takes("look at this", emptyList(), 0)
+        val next = another()
+        assertEquals("the page opens for them", "Please" to true, next.text to next.wantsNew)
+        next.begins()
+        assertEquals("Please\nlook at this", next.text)
+        room.begins()
+        room.save()
+        assertEquals("once", "Please\nlook at this" to "Please\nlook at this", room.text to another().text)
+    }
+
+    /** Two lines from another app, and the person takes the first one away: before the page, on it, and after the app was ended. */
+    @Test fun aCommandFromOutsideStaysOneThatNobodyTyped() = runBlocking {
+        fun TaskRoom.leaves(words: String) = Pasted.leaving(words, pasted)
+        room.takes("Note:\n!rm x", emptyList(), 0)
+        assertEquals("the page was not there yet", "> !rm x", another().let { it.begins(); it.leaves("!rm x") })
+        room.begins()
+        assertEquals("> !rm x", room.leaves("!rm x"))
+        room.text = "!rm x"
+        desk.isGone = true
+        assertFalse(room.give(room.leaves(room.text), "p"))
+        val next = another()
+        assertEquals("the doubt is about these words, and they leave as before", Giving.Unsure to "> !rm x", next.giving to next.leaves(next.text))
+        desk.isGone = false
+        next.takes("see /clear", emptyList(), 0)
+        assertTrue(next.give(next.leaves(next.text), "p"))
+        assertEquals("one task", 1, desk.calls.distinct().size)
+        assertEquals("what is typed after it is typed", "!rm x", next.leaves("!rm x"))
+        next.begins()
+        assertEquals("what came meanwhile stays", "see /clear" to "> /clear", next.text to next.leaves("/clear"))
+    }
+
+    /** The app ends while one task is on its way and the words for another one wait. Both in one field, nobody would hear that the first may have been made. */
+    @Test fun wordsThatWaitDoNotHideADoubt() = runBlocking {
+        room.text = "one"
         val hold = CompletableDeferred<Unit>()
-        val late = launch { next.bring(listOf(Picked("b.txt", held = hold))) }
-        yield()
-        next.bringBack(kept)
-        assertEquals(listOf("a.txt" to FileKind.TEXT, "b.txt" to FileKind.OTHER), next.files.map { it.name to it.kind })
-        assertEquals("the same file at the computer, the mark of the person, and nothing is missing", Triple(ids[0], "p", 0), Triple(next.files[0].id, next.chosen, next.notArrived))
-        next.bringBack(kept)
-        assertEquals("once", 2, next.files.size)
-        late.cancelAndJoin()
-        room.bringBack(kept)
-        assertEquals("nothing comes back into the room that has it", 1, room.files.size)
-        for (words in listOf(kept, emptyList(), listOf("barn", "a.txt"))) another("barn").let { it.bringBack(words); assertEquals("they are not at another computer", emptyList<Attachment>() to null, it.files to it.chosen) }
-        assertTrue(next.give("build it", "p"))
-        assertEquals(listOf(ids), desk.went)
-        another().let { it.bringBack(kept.map { word -> if (word == "TEXT") "A_WORD_OF_TOMORROW" else word }); assertEquals(FileKind.OTHER, it.files.single().kind) }
+        desk.hold = hold
+        val page = launch { room.give("one", "p") }
+        while (desk.calls.isEmpty()) yield()
+        room.takes("two", emptyList(), 0)
+        val next = another()
+        page.cancelAndJoin()
+        desk.hold = null
+        assertEquals(Triple("one", Giving.Unsure, true), Triple(next.text, next.giving, next.holdsMore))
+        assertTrue(next.give("one", "p"))
+        assertEquals("one task", 1 to 1, desk.calls.distinct().size to desk.tasks.size)
+        next.settles()
+        next.begins()
+        next.save()
+        assertEquals("two" to "two", next.text to another().text)
+    }
+
+    @Test fun whatCouldNotBeSavedIsSaid() {
+        val folder = File(place.root, "studio").apply { writeText("no folder") }
+        room.text = "build it"
+        room.save()
+        assertTrue(room.isNotSaved)
+        assertTrue(folder.delete())
+        room.save()
+        assertEquals(false to "build it", room.isNotSaved to another().text)
     }
 
     /** A turn of the phone makes the page anew and not the room: the file is still being read, and nobody has lost anything. */
@@ -498,7 +605,7 @@ class TaskRoomTest {
         val hold = CompletableDeferred<Unit>()
         val way = launch { room.attach(Picked("a.txt", held = hold)) }
         yield()
-        room.bringBack(room.kept)
+        room.save()
         assertEquals(listOf("a.txt" to Attachment.State.Coming) to 0, room.seen to room.notArrived)
         hold.complete(Unit)
         way.join()
@@ -516,9 +623,14 @@ class TaskRoomTest {
         while (room.files.none { it.state == Attachment.State.Going }) yield()
         room.basket.expect(listOf(FileBasket.About("large.txt", isPhoto = false))).let { ids -> room.basket.attach(ByteArray(2_000) { 'x'.code.toByte() }, ids.single(), isPhoto = false) }
         assertEquals(Attachment.State.Failed(PutResult.TooLong), room.files.last().state)
+        room.save()
         val next = another()
-        next.bringBack(room.kept)
         assertEquals("one was on its way and one was not even read; the one that is too large would not go a second time either", listOf("a.txt") to 2, next.files.map { it.name } to next.notArrived)
+        next.save()
+        assertEquals("nobody has read it yet", 2, another().notArrived)
+        next.notArrived = 0
+        next.save()
+        assertEquals("once", 0, another().notArrived)
         way.cancelAndJoin()
     }
 
@@ -527,53 +639,81 @@ class TaskRoomTest {
         val ids = attached("a.txt")
         desk.lost = 9
         desk.isGone = false
-        // In the middle of the first try, and after the last one: the computer may have made it both times.
+        room.text = "build it"
+        // In the middle of the first try, and after it: the computer may have made it both times.
         val hold = CompletableDeferred<Unit>()
         desk.hold = hold
         val page = launch { room.give("build it", "p") }
         while (desk.calls.isEmpty()) yield()
-        val early = room.kept
+        val early = another()
         page.cancelAndJoin()
         desk.hold = null
         assertEquals(Giving.Unsure, room.giving)
-        for (kept in listOf(early, room.kept)) {
-            desk.lost = 0
-            val next = another()
-            next.bringBack(kept)
-            assertEquals(Giving.Unsure, next.giving)
-            next.detach(ids[0])
-            assertEquals("an agent may be reading it", emptyList<UUID>(), desk.forgotten)
-            val again = another()
-            again.bringBack(kept)
-            assertTrue(again.give("build it", "p"))
+        val late = another()
+        another().let { it.detach(ids[0]); assertEquals("an agent may be reading it", emptyList<UUID>(), desk.forgotten) }
+        desk.lost = 0
+        for (next in listOf(early, late)) {
+            assertEquals(Giving.Unsure to "build it", next.giving to next.text)
+            assertTrue(next.give("build it", "p"))
         }
         assertEquals("one task", 1 to 1, desk.calls.distinct().size to desk.tasks.size)
-        // Without a doubt there is no name to keep: afterwards the same words are a new task.
-        val fresh = another()
-        fresh.bringBack(another().kept)
-        assertEquals(Giving.Ready, fresh.giving)
+        assertEquals("without a doubt the same words are a new task", Giving.Ready, another().giving)
+    }
+
+    /** The person wrote on after the answer was lost. That is another task, until the words are the old ones again. */
+    @Test fun aDoubtIsAboutItsOwnWords() = runBlocking {
+        desk.isGone = true
+        room.text = "build it"
+        assertFalse(room.give("build it", "p"))
+        room.text = "build it well"
+        room.forgetRefusal()
+        room.save()
+        desk.isGone = false
+        val next = another()
+        assertEquals(Giving.Ready to "build it well", next.giving to next.text)
+        assertTrue(next.give("build it", "p"))
+        assertEquals("the old words have the old name", 1, desk.calls.distinct().size)
+    }
+
+    /** Shared while nobody knows whether the last task was made. They have no row yet, and the app may end before they get one. */
+    @Test fun filesThatWaitForADoubtAreCounted() = runBlocking {
+        val room = TaskRoom(desk, desk, pauseMs = 0, scope = this, memory = TalkMemory(File(place.root, "studio")))
+        room.askForFiles()
+        room.isShown = true
+        room.text = "one"
+        desk.isGone = true
+        assertFalse(room.give("one", "p"))
+        room.takes("", listOf(Picked("a.txt"), Picked("b.txt")), 0)
+        assertEquals("a row would stop the second try", emptyList<Any>() to true, room.seen to room.canGive("one"))
+        room.leaves()
+        assertTrue("the page still opens for them", room.wantsNew)
+        assertEquals("the next start says it", Giving.Unsure to 2, another().let { it.giving to it.notArrived })
+        desk.isGone = false
+        assertTrue(room.give("one", "p"))
+        while (room.seen.count { it.second == Attachment.State.There } < 2) { Snapshot.sendApplyNotifications(); yield() }
+        room.save()
+        assertEquals("they are there, and nothing is missing", listOf("a.txt", "b.txt") to 0, another().let { next -> next.files.map { it.name } to next.notArrived })
     }
 
     /** Only Android: the page of the photos lies before the app, so the door closes and the page goes while the person chooses. */
     @Test fun whatWasChosenWaitsForTheDoorAndThePage() = runBlocking {
-        var isOpen by mutableStateOf(false)
-        val room = TaskRoom(desk, desk, pauseMs = 0) { isOpen }
-        val file = Picked("a.txt")
-        val way = launch { room.bring(listOf(file)) }
-        suspend fun waits(why: String) {
-            Snapshot.sendApplyNotifications()
+        // Each time all is there but one thing, or nobody would see which of them it waits for.
+        for (missing in listOf("the door", "the page", "the word of the computer")) {
+            var isOpen by mutableStateOf(missing != "the door")
+            val room = TaskRoom(desk, desk, pauseMs = 0) { isOpen }
+            room.isShown = missing != "the page"
+            if (missing != "the word of the computer") room.askForFiles()
+            val file = Picked("a.txt")
+            val way = launch { room.bring(listOf(file)) }
             repeat(20) { yield() }
-            assertEquals(why, listOf("a.txt" to Attachment.State.Coming) to 0, room.seen to file.reads)
+            assertEquals("it waits for $missing", listOf("a.txt" to Attachment.State.Coming) to 0, room.seen to file.reads)
+            isOpen = true
+            room.isShown = true
+            room.askForFiles()
+            Snapshot.sendApplyNotifications()
+            way.join()
+            assertEquals(listOf("a.txt" to Attachment.State.There) to 1, room.seen to file.reads)
         }
-        waits("nothing is there")
-        isOpen = true
-        waits("the page is not there")
-        room.isShown = true
-        waits("the computer has not said what it takes")
-        room.askForFiles()
-        Snapshot.sendApplyNotifications()
-        way.join()
-        assertEquals(listOf("a.txt" to Attachment.State.There) to 1, room.seen to file.reads)
     }
 
     @Test fun everyAnswerHasItsMeaning() {

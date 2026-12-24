@@ -21,15 +21,16 @@ import io.github.umitkacar.kovanz.BuildConfig
 import io.github.umitkacar.kovanz.alerts.AlertSwitch
 import io.github.umitkacar.kovanz.alerts.Listening
 import io.github.umitkacar.kovanz.hive.HiveReading
+import io.github.umitkacar.kovanz.isWhole
+import io.github.umitkacar.kovanz.joy.LocalSounds
 import io.github.umitkacar.kovanz.joy.Owner
 import io.github.umitkacar.kovanz.joy.SoundChoosing
 import io.github.umitkacar.kovanz.joy.SoundStore
-import io.github.umitkacar.kovanz.joy.Sounds
-import io.github.umitkacar.kovanz.joy.Speaker
-import io.github.umitkacar.kovanz.joy.Surroundings
+import io.github.umitkacar.kovanz.joy.WrittenDown
 import io.github.umitkacar.kovanz.link.Address
 import io.github.umitkacar.kovanz.link.Computers
 import io.github.umitkacar.kovanz.link.ConnectionCheck
+import io.github.umitkacar.kovanz.link.NoAnswer
 import io.github.umitkacar.kovanz.link.PairedComputer
 import io.github.umitkacar.kovanz.link.SoftKeys
 import kotlinx.coroutines.MainScope
@@ -57,20 +58,15 @@ class SettingsPagesTest {
         override val asksOnAPageOfItsOwn = false
         override fun ask(answer: (Boolean) -> Unit) { asked += answer }
     }
-    private val silent = object : Speaker {
-        override fun load(files: Collection<String>, then: () -> Unit) = then()
-        override fun start(file: String, atMs: Long) = true
-        override fun fade(file: String, overMs: Long) = Unit
-        override fun lengthMs(file: String) = 0L
-    }
+    private val speaker = WrittenDown()
     private val sounds = SoundStore(app)
-    private val choosing = SoundChoosing(Sounds(silent, { Surroundings(isInFront = true, isRingerOn = true) }, { sounds.choice }, { "en" }, { 0 }, { _, _ -> }), sounds.choice, { sounds.choice = it }, { _, _ -> })
+    private val choosing = SoundChoosing(speaker.sounds, sounds.choice, { sounds.choice = it }, { _, _ -> })
     private val computer = PairedComputer(listOf(Address("192.0.2.7", 7443)), "ab".repeat(32), "0123456789abcdef", "desk\u202E \u200Btop", "key")
     private val opened = mutableListOf<String>()
     private val done = mutableListOf<String>()
 
     private fun show(mayType: Boolean = true, paired: PairedComputer? = computer, name: String? = null) = screen.setContent {
-        CompositionLocalProvider(LocalUriHandler provides object : UriHandler { override fun openUri(uri: String) { opened += uri } }) {
+        CompositionLocalProvider(LocalUriHandler provides object : UriHandler { override fun openUri(uri: String) { opened += uri } }, LocalSounds provides speaker.sounds) {
             SettingsPages(paired, HiveReading(link = HiveReading.Link.LIVE), mayType, settings, owner, choosing, { done += "dance" }, AppLanguage.PHONE, { done += "$it" }, { done += "unpair" }, { done += "close" }, name = name, count = 3, computers = { back -> androidx.compose.material3.Text("the list", androidx.compose.ui.Modifier.clickable { back() }) }, check = ConnectionCheck(MainScope()) { done += "check"; null })
         }
     }
@@ -81,6 +77,18 @@ class SettingsPagesTest {
         show()
         val number = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
         row(if (BuildConfig.COMMIT.isEmpty()) number else "$number · ${BuildConfig.COMMIT}").assertExists()
+    }
+
+    @Test fun aPageThatOpensAndAnotherChoiceClick() {
+        show()
+        row("Help").performClick()
+        assertEquals(listOf("wings-tap"), speaker.heard())
+        screen.onNodeWithContentDescription("Back").performClick()
+        speaker.heard()
+        row("Night").performClick()
+        assertEquals(listOf("wings-tap"), speaker.heard())
+        row("Night").performClick()
+        assertEquals("nothing has changed", emptyList<String>(), speaker.heard())
     }
 
     @Test fun theDoorGoesOnlyWithItsOwner() {
@@ -96,7 +104,7 @@ class SettingsPagesTest {
     @Test fun theAlertsHaveTheirPage() {
         val kept = app.getSharedPreferences("listens", android.content.Context.MODE_PRIVATE)
         kept.edit().putString(computer.key, "ended").commit()
-        val alerts = AlertSwitch(computer.key, Listening(kept, SoftKeys(), Computers(app)), MainScope(), { error("nobody asked") }) {}
+        val alerts = AlertSwitch(computer.key, Listening(kept, SoftKeys(), Computers(app)), MainScope(), { throw NoAnswer(NoAnswer.Why.NOT_SENT) }) {}
         screen.setContent {
             SettingsPages(computer, HiveReading(link = HiveReading.Link.LIVE), true, settings, owner, choosing, {}, AppLanguage.PHONE, {}, {}, {}, alerts = alerts)
         }
@@ -235,6 +243,13 @@ class SettingsPagesTest {
     @Test fun nothingHiddenStandsInTheNameOfTheComputer() {
         show()
         row("desk   top").assertExists()
+    }
+
+    /** The address behind the name is all that tells it from another one of the same name. */
+    @Test @Config(qualifiers = "en-rUS-w320dp-h640dp", fontScale = 2f) fun theCardSaysTheWholeNameOfTheComputer() {
+        val name = "the computer in the small room behind the garden · 192.168.0.108:8877"
+        show(name = name)
+        screen.isWhole(name, lines = 99)
     }
 
     @Test fun withoutAComputerTheRestIsThere() {

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What another app hands over, and the words of the icon. The iPhone app has neither. -->
+<resources>
+    <string name="where_does_it_go">Where does it go?</string>
+    <string name="nothing_is_sent_yet">Nothing is sent yet. On the next page you can change the words and send them.</string>
+    <string name="files_go_when_chosen">Nothing has left the phone yet. The files go to %s as soon as you choose a place, the words when you send them.</string>
+    <string name="only_the_first_letters_fit">The text is longer. Only its first %d letters come along.</string>
+    <string name="shared_words_are_quoted">The text begins like a command. “&gt; ” now stands before it, so that an agent reads it as a quotation.</string>
+    <plurals name="shared_words_are_long">
+        <item quantity="one">Only the beginning is shown. The text has %d letter.</item>
+        <item quantity="other">Only the beginning is shown. The text has %d letters.</item>
+    </plurals>
+    <plurals name="files_shared">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
+    </plurals>
+    <string name="pair_first_then_share">There is no computer yet to share with. Pair one first, then share again.</string>
+    <string name="who_waits">Who waits</string>
+    <string name="your_computer">your computer</string>
+</resources>

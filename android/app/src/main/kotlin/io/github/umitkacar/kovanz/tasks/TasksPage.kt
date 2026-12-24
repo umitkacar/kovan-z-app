@@ -3,7 +3,6 @@ package io.github.umitkacar.kovanz.tasks
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +27,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -35,6 +35,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -52,6 +53,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -64,6 +66,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -72,9 +75,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import io.github.umitkacar.kovanz.LocalIsUnder
 import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.QuestionText
 import io.github.umitkacar.kovanz.R
@@ -90,14 +95,24 @@ import io.github.umitkacar.kovanz.hive.CellBee
 import io.github.umitkacar.kovanz.hive.HiveReading
 import io.github.umitkacar.kovanz.hive.OldReading
 import io.github.umitkacar.kovanz.hive.PaneLook
+import io.github.umitkacar.kovanz.hive.Pulled
 import io.github.umitkacar.kovanz.hive.labels
 import io.github.umitkacar.kovanz.link.ComputerLine
 import io.github.umitkacar.kovanz.link.HoneyButton
 import io.github.umitkacar.kovanz.link.SameProjectLines
+import io.github.umitkacar.kovanz.link.withCode
+import io.github.umitkacar.kovanz.share.Pasted
+import io.github.umitkacar.kovanz.share.Takes
+import io.github.umitkacar.kovanz.share.rememberLanding
+import io.github.umitkacar.kovanz.share.rememberWords
+import io.github.umitkacar.kovanz.share.takesWhatIsPasted
 import io.github.umitkacar.kovanz.talk.FileChoice
 import io.github.umitkacar.kovanz.talk.FileTray
 import io.github.umitkacar.kovanz.talk.FileWays
 import io.github.umitkacar.kovanz.talk.FilesOf
+import io.github.umitkacar.kovanz.talk.NotSaved
+import io.github.umitkacar.kovanz.talk.QuotedNote
+import io.github.umitkacar.kovanz.talk.landsHere
 import io.github.umitkacar.kovanz.talk.leftOutWords
 import io.github.umitkacar.kovanz.talk.rememberFileChoice
 import kotlinx.coroutines.delay
@@ -118,14 +133,6 @@ fun TasksPage(
 ) {
     var isWriting by rememberSaveable { mutableStateOf(false) }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
-    // It stays when the person goes back to the list to look something up.
-    var text by rememberSaveable { mutableStateOf("") }
-    // Android may end the app while the person chooses a photo or a task is on its way. The text comes back by itself, and so has to come what stood beside it.
-    var beside by rememberSaveable { mutableStateOf(emptyList<String>()) }
-    LaunchedEffect(room) {
-        room.bringBack(beside)
-        snapshotFlow { room.kept }.collect { beside = it }
-    }
     var trouble by remember { mutableStateOf<RemoveResult?>(null) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     // Above the pages: a task that is on its way is not broken off by going back to the list.
@@ -140,15 +147,36 @@ fun TasksPage(
             }
         }
     }
+    DisposableEffect(room, lifecycle) {
+        // Android may end the app while the person chooses a photo, and the person may wipe it away.
+        val stops = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) room.save() }
+        lifecycle.addObserver(stops)
+        onDispose { lifecycle.removeObserver(stops); room.save() }
+    }
+    val canGive = mayGive && room.phase == TaskRoom.Phase.LIVE && room.projects.isNotEmpty()
+    LaunchedEffect(room, room.wantsNew, canGive) {
+        if (!room.wantsNew || !canGive) return@LaunchedEffect
+        // A task that is on its way empties the field when it has arrived. New words wait for that.
+        snapshotFlow { room.giving }.first { it != TaskRoom.Giving.Sending }
+        // And until the person has seen that nobody knows whether it did.
+        if (room.holdsMore) {
+            opened = null
+            isWriting = true
+            room.settles()
+        }
+        room.begins()
+        opened = null
+        isWriting = true
+    }
     val remove = { task: Task -> scope.launch { trouble = room.remove(task); if (trouble == null && opened == task.id) opened = null }; Unit }
     val shown = opened
     when {
-        isWriting -> NewTask(room, reading, last, text, { text = it }, { isWriting = false }) { project ->
+        isWriting -> NewTask(room, reading, last, { isWriting = false }) { project ->
             chose(project)
-            scope.launch { if (room.give(text, project)) { text = ""; isWriting = false; room.refresh() } }
+            scope.launch { if (room.give(Pasted.leaving(room.text, room.pasted), project)) { isWriting = false; room.refresh() } }
         }
         shown != null -> OneTask(room, shown, reading, now, mayGive, remove, open) { opened = null }
-        else -> TaskList(room, reading, now, mayGive && room.phase == TaskRoom.Phase.LIVE && room.projects.isNotEmpty(), mayGive, { isWriting = true }, { opened = it.id }, remove, close)
+        else -> TaskList(room, reading, now, canGive, mayGive, { isWriting = true }, { opened = it.id }, remove) { room.leaves(); close() }
     }
     val why = trouble
     val leftOut = room.leftOut
@@ -183,9 +211,12 @@ internal fun Bar(title: String, back: () -> Unit) = Row(Modifier.fillMaxWidth().
     Text(title, Modifier.padding(start = 4.dp).semantics { heading() }, LocalPalette.current.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
 }
 
-/** Names a computer that does not answer, on each of the pages. */
+/** Names a computer that gives no reading, on each of the pages. */
 @Composable
-private fun Silence(room: TaskRoom, reading: HiveReading) { if (reading.link == HiveReading.Link.UNREACHABLE || room.phase == TaskRoom.Phase.OLD) OldReading(reading.readAtMs) }
+private fun Silence(room: TaskRoom, reading: HiveReading) {
+    val shown = reading.beside(room.phase == TaskRoom.Phase.OLD, room.fault, room.readAtMs)
+    if (shown.isOld) OldReading(shown)
+}
 
 @Composable
 private fun Plain(words: String, press: () -> Unit) = Box(Modifier.clickable(role = Role.Button, onClick = press).heightIn(48.dp).padding(horizontal = 12.dp), Alignment.Center) {
@@ -205,34 +236,38 @@ private fun TaskList(
     BackHandler(onBack = close)
     val colors = LocalPalette.current
     Box(Modifier.testTag("tasks").fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.safeDrawing), Alignment.TopCenter) {
-        LazyColumn(Modifier.widthIn(max = WIDEST).fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 16.dp)) {
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { Bar(stringResource(R.string.tasks), close) }
-                    if (canGive && room.tasks.isNotEmpty()) Box(Modifier.testTag("new")) { Plain(stringResource(R.string.new_task), write) }
-                }
-            }
-            item { Silence(room, reading) }
-            when (room.phase) {
-                TaskRoom.Phase.STARTING -> item { Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp).clearAndSetSemantics {}, colors.accent, 2.dp) } }
-                TaskRoom.Phase.OLD_HOST -> item { Said(R.string.the_computer_is_not_ready_for, R.string.it_needs_a_newer_kovan_app, R.drawable.queen_asleep) }
-                TaskRoom.Phase.LIVE, TaskRoom.Phase.OLD -> {
-                    if (room.tasks.isEmpty()) item {
-                        Said(R.string.nothing_to_do, R.string.write_one_sentence_choose_a_project, R.drawable.queen_still)
-                        if (canGive) Box(Modifier.testTag("new").padding(top = 12.dp)) { HoneyButton(stringResource(R.string.new_task), press = write) }
+        Pulled(room::refresh, Modifier.widthIn(max = WIDEST).fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 16.dp)) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { Bar(stringResource(R.string.tasks), close) }
+                        if (canGive && room.tasks.isNotEmpty()) Box(Modifier.testTag("new")) { Plain(stringResource(R.string.new_task), write) }
                     }
-                    for ((state, tasks) in room.groups) {
-                        item { Text(stringResource(state.head), Modifier.testTag("head").padding(start = 16.dp, top = 20.dp, bottom = 8.dp).semantics { heading() }, colors.of(state.look.tone), fontSize = 17.sp, fontWeight = FontWeight.Bold) }
-                        items(tasks.size, { tasks[it].id }) { i ->
-                            val top = if (i == 0) 26.dp else 0.dp
-                            val bottom = if (i == tasks.lastIndex) 26.dp else 0.dp
-                            Column(Modifier.clip(RoundedCornerShape(top, top, bottom, bottom)).background(colors.cellFill)) {
-                                if (i > 0) Box(Modifier.padding(start = 76.dp, end = 16.dp).fillMaxWidth().heightIn(1.dp).background(colors.cellStroke.copy(alpha = 0.6f)))
-                                TaskRow(tasks[i], room.projectOf(tasks[i]), now, tasks[i].id in room.leaving, mayRemove, { show(tasks[i]) }) { remove(tasks[i]) }
+                }
+                item { Silence(room, reading) }
+                when (room.phase) {
+                    TaskRoom.Phase.STARTING -> item { Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp).clearAndSetSemantics {}, colors.accent, 2.dp) } }
+                    TaskRoom.Phase.OLD_HOST -> item { Said(R.string.the_computer_is_not_ready_for, R.string.it_needs_a_newer_kovan_app, R.drawable.queen_asleep) }
+                    TaskRoom.Phase.LIVE, TaskRoom.Phase.OLD -> {
+                        if (room.tasks.isEmpty()) item {
+                            // Without a project there is no button either: then the page does not ask for a sentence, and says what comes first.
+                            val hasNowhere = room.phase == TaskRoom.Phase.LIVE && room.projects.isEmpty()
+                            Said(R.string.nothing_to_do, if (hasNowhere) R.string.no_folder_here_yet else R.string.write_one_sentence_choose_a_project, R.drawable.queen_still)
+                            if (canGive) Box(Modifier.testTag("new").padding(top = 12.dp)) { HoneyButton(stringResource(R.string.new_task), press = write) }
+                        }
+                        for ((state, tasks) in room.groups) {
+                            item { Text(stringResource(state.head), Modifier.testTag("head").padding(start = 16.dp, top = 20.dp, bottom = 8.dp).semantics { heading() }, colors.of(state.look.tone), fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+                            items(tasks.size, { tasks[it].id }) { i ->
+                                val top = if (i == 0) 26.dp else 0.dp
+                                val bottom = if (i == tasks.lastIndex) 26.dp else 0.dp
+                                Column(Modifier.clip(RoundedCornerShape(top, top, bottom, bottom)).background(colors.cellFill)) {
+                                    if (i > 0) Box(Modifier.padding(start = 76.dp, end = 16.dp).fillMaxWidth().heightIn(1.dp).background(colors.cellStroke.copy(alpha = 0.6f)))
+                                    TaskRow(tasks[i], room.projectOf(tasks[i]), now, tasks[i].id in room.leaving, mayRemove, { show(tasks[i]) }) { remove(tasks[i]) }
+                                }
                             }
                         }
+                        if (room.tasks.isNotEmpty()) item { Text(stringResource(R.string.the_computer_keeps_the_text_of), Modifier.padding(16.dp, 12.dp), colors.textSecondary, fontSize = 13.sp) }
                     }
-                    if (room.tasks.isNotEmpty()) item { Text(stringResource(R.string.the_computer_keeps_the_text_of), Modifier.padding(16.dp, 12.dp), colors.textSecondary, fontSize = 13.sp) }
                 }
             }
         }
@@ -241,10 +276,13 @@ private fun TaskList(
 
 /** A sentence with a face, where a list would be empty. */
 @Composable
-internal fun Said(title: Int, text: Int, face: Int) = Column(Modifier.testTag("said").fillMaxWidth().padding(vertical = 24.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+internal fun Said(title: Int, text: Int, face: Int) = Said(title, withCode(stringResource(text)), face)
+
+@Composable
+internal fun Said(title: Int, text: AnnotatedString, face: Int) = Column(Modifier.testTag("said").fillMaxWidth().padding(vertical = 24.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
     Image(painterResource(face), null, Modifier.size(104.dp))
-    Text(stringResource(title), color = LocalPalette.current.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-    Text(stringResource(text), color = LocalPalette.current.textSecondary, fontSize = 15.sp, textAlign = TextAlign.Center)
+    Text(stringResource(title), Modifier.semantics { heading() }, color = LocalPalette.current.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+    Text(text, color = LocalPalette.current.textSecondary, fontSize = 15.sp, textAlign = TextAlign.Center)
 }
 
 /** Who, where and since when. */
@@ -264,7 +302,7 @@ private fun TaskRow(task: Task, project: Project?, now: Long, isLeaving: Boolean
     val canGo = mayRemove && (task.canBeDropped || task.canBeForgotten)
     Row(
         Modifier.testTag("task").fillMaxWidth().alpha(if (isLeaving) 0.45f else 1f)
-            .combinedClickable(!isLeaving, onLongClickLabel = if (canGo) stringResource(task.removal) else null, onLongClick = if (canGo) ({ asks = true }) else null, onClick = show)
+            .combinedClickable(!isLeaving, role = Role.Button, onLongClickLabel = if (canGo) stringResource(task.removal) else null, onLongClick = if (canGo) ({ asks = true }) else null, onClick = show)
             .padding(16.dp, 14.dp).semantics(mergeDescendants = true) { stateDescription = state },
         Arrangement.spacedBy(12.dp),
     ) {
@@ -347,17 +385,18 @@ private fun Words(head: Int, text: String, files: List<TalkFile> = emptyList()) 
 }
 
 @Composable
-private fun Card(content: @Composable ColumnScope.() -> Unit) {
+private fun Card(isLit: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val colors = LocalPalette.current
     val shape = RoundedCornerShape(22.dp)
-    Column(Modifier.fillMaxWidth().background(colors.cellFill, shape).border(1.dp, colors.cellStroke.copy(alpha = 0.45f), shape).padding(16.dp), Arrangement.spacedBy(6.dp), content = content)
+    Column(Modifier.fillMaxWidth().background(colors.cellFill, shape).landsHere(isLit, shape, colors.cellStroke.copy(alpha = 0.45f)).padding(16.dp), Arrangement.spacedBy(6.dp), content = content)
 }
 
 // One sentence, one project. Who does it, the computer decides.
 
 @Composable
-private fun NewTask(room: TaskRoom, reading: HiveReading, last: String?, text: String, write: (String) -> Unit, back: () -> Unit, give: (String) -> Unit) {
+private fun NewTask(room: TaskRoom, reading: HiveReading, last: String?, back: () -> Unit, give: (String) -> Unit) {
     BackHandler(onBack = back)
+    val text = room.text
     val colors = LocalPalette.current
     val typing = remember { FocusRequester() }
     // Not again when the phone is turned: the mark never moves by itself.
@@ -378,6 +417,12 @@ private fun NewTask(room: TaskRoom, reading: HiveReading, last: String?, text: S
     val works = room.scope ?: rememberCoroutineScope()
     val choice = rememberFileChoice(room, room.placesLeft, works)
     val isSending = room.giving == TaskRoom.Giving.Sending
+    val mine = rememberWords({ room.text }) { room.text = it; room.forgetRefusal() }
+    val field = mine.field
+    val landing = rememberLanding(text)
+    // The field is emptied when a task has arrived. What came meanwhile would go with it.
+    val takes = if (isSending || LocalIsUnder.current) null else Takes(choice.takes, room::hasPasted)
+    val own = LocalContext.current.packageName
     // Also the name of the field for the ear: what stands in an empty field is gone with the first letter.
     val ask = stringResource(R.string.what_shall_be_done)
     val foot: @Composable () -> Unit = {
@@ -389,9 +434,14 @@ private fun NewTask(room: TaskRoom, reading: HiveReading, last: String?, text: S
                 SameProjectLines(reading.sessions.wordOf(it))
             }
             room.giving.sentence?.let { Text(stringResource(it), Modifier.testTag("refusal").fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, colors.danger, fontSize = 15.sp, textAlign = TextAlign.Center) }
+            if (room.holdsMore) Text(stringResource(R.string.what_you_shared_waits), Modifier.testTag("behind").fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, colors.textSecondary, fontSize = 13.sp, textAlign = TextAlign.Center)
             if (isSending) Box(Modifier.testTag("sending").fillMaxWidth().heightIn(52.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp).clearAndSetSemantics {}, colors.accent, 2.dp) }
             else Box(Modifier.testTag("give")) {
-                HoneyButton(stringResource(if (room.giving == TaskRoom.Giving.Unsure) R.string.send_the_task_again else R.string.give_the_task), target != null && room.canGive(text)) { target?.let { give(it.id) } }
+                HoneyButton(stringResource(if (room.giving == TaskRoom.Giving.Unsure) R.string.send_the_task_again else R.string.give_the_task), target != null && room.canGive(Pasted.leaving(text, room.pasted))) {
+                    // The last key may not have come out of the field yet.
+                    mine.written()
+                    target?.let { give(it.id) }
+                }
             }
         }
     }
@@ -402,18 +452,21 @@ private fun NewTask(room: TaskRoom, reading: HiveReading, last: String?, text: S
             Bar(stringResource(R.string.new_task), back)
             ComputerLine(Modifier.padding(start = 16.dp, bottom = 8.dp))
             Silence(room, reading)
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                Card {
+            if (room.isNotSaved) NotSaved()
+            Column(Modifier.weight(1f).takesWhatIsPasted(own, field, landing, takes).verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                Card(landing.isOver) {
                     BasicTextField(
-                        text, { if (it != text) { write(it); room.forgetRefusal() } }, Modifier.testTag("text").fillMaxWidth().focusRequester(typing).semantics { contentDescription = ask }, enabled = !isSending,
-                        textStyle = TextStyle(colors.textPrimary, 17.sp, lineHeight = 25.sp), minLines = 3, maxLines = 10, cursorBrush = SolidColor(colors.accent),
+                        field, Modifier.testTag("text").fillMaxWidth().focusRequester(typing).semantics { contentDescription = ask }, enabled = !isSending,
+                        textStyle = TextStyle(colors.textPrimary, 17.sp, lineHeight = 25.sp), lineLimits = TextFieldLineLimits.MultiLine(3, 10), cursorBrush = SolidColor(colors.accent),
                         keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
-                    ) { letters ->
-                        Box {
-                            if (text.isEmpty()) Text(ask, color = colors.textSecondary, fontSize = 17.sp, lineHeight = 25.sp)
-                            letters()
-                        }
-                    }
+                        decorator = { letters ->
+                            Box {
+                                if (text.isEmpty()) Text(ask, color = colors.textSecondary, fontSize = 17.sp, lineHeight = 25.sp)
+                                letters()
+                            }
+                        },
+                    )
+                    if (landing.isQuoted && text.startsWith("> ")) QuotedNote()
                     FileTray(room.files, room.limits, { room.canRetry(it.id) }, { works.launch { room.retry(it.id) } }, { works.launch { room.detach(it.id) } }, Modifier, isOn = !isSending)
                     if (room.placesLeft > 0) AddsFiles(choice)
                 }

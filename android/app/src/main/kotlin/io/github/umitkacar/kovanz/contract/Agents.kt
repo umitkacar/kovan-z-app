@@ -24,17 +24,35 @@ data class Pane(
     val id: String, val name: String, val agent: String?, val state: State, val detail: String?, val needsAttention: Boolean, val reach: Reach?,
     /** Number and name of her window, and what she says she works on. */
     val window: String? = null, val task: String? = null,
+    /** She rests and a program that she has started runs on, a server for example. KOVAN calls that "working", and only its `work_mode` says it. */
+    val isBackground: Boolean = false,
 ) {
+    /** Her last turn ended in an error, and nobody has done anything about it since. KOVAN calls that "unknown", and only its [detail] says it, as in its inbox. */
+    val hasFailed: Boolean get() = state == State.UNKNOWN && detail == "last_turn_failed"
+    /** Words stand in her input box that nobody has sent, perhaps for hours. KOVAN calls that "unknown" too, though it has read her: she rests. */
+    val holdsDraft: Boolean get() = state == State.UNKNOWN && detail == "composer_has_text"
+
     /** A state this app does not know is [UNKNOWN], never a good one. */
     enum class State { WORKING, BLOCKED, IDLE, DONE, DOWN, UNKNOWN }
 
-    internal constructor(pane: JSONObject) : this(
-        pane.needText("id"), pane.text("name") ?: pane.needText("id"), pane.text("agent"), word<State>(pane.text("state")) ?: State.UNKNOWN,
-        pane.text("detail"), pane.isTrue("attention"),
-        // A reach that cannot be read opens nothing; the pane still shows its state.
-        (pane.present("reach") as? JSONObject)?.takeIf { it.text("pin") != null }?.let(::Reach),
-        pane.text("window"), pane.text("task"),
+    // A reach that cannot be read opens nothing; the pane still shows its state.
+    internal constructor(pane: JSONObject) : this(pane, (pane.present("reach") as? JSONObject)?.takeIf { it.text("pin") != null }?.let(::Reach))
+
+    private constructor(pane: JSONObject, reach: Reach?) : this(
+        pane.needText("id"), pane.text("name") ?: pane.needText("id"), pane.text("agent"),
+        when {
+            // Whoever has a question waits. KOVAN calls her "working" until it has read it on her screen, and that can take as long as the question stands.
+            reach?.asks == true -> State.BLOCKED
+            restsBefore(pane) -> State.IDLE
+            else -> word<State>(pane.text("state")) ?: State.UNKNOWN
+        },
+        pane.text("detail"), pane.isTrue("attention"), reach, pane.text("window"), pane.text("task"), restsBefore(pane),
     )
+
+    private companion object {
+        /** This one word alone. Without a word, with "waiting" (helpers work for her) and with one of tomorrow it is her work. */
+        fun restsBefore(pane: JSONObject) = pane.text("state") == "working" && pane.text("work_mode") == "background"
+    }
 }
 
 /** What a phone can do with an agent beside seeing her state. */
@@ -63,6 +81,10 @@ data class Reach(
     val folder: String? = null,
     /** Null: the computer cannot tell, or is an older one. */
     val project: ProjectWord? = null,
+    /** When she had her last word, by the clock of the computer. Null: she is not done, or the computer cannot tell. */
+    val doneMs: Long? = null,
+    /** She works, and the computer can hand her a message in the middle of it. Only a true says so. */
+    val takesNow: Boolean = false,
 ) {
     /** Keys can go to her terminal. A message needs more: see [asks]. */
     val canType: Boolean get() = refusal == null && agent != null
@@ -80,6 +102,7 @@ data class Reach(
         reach.text("pin")?.takeIf { it.isNotEmpty() },
         reach.isTrue("closes"), reach.text("moment")?.takeIf { it.isNotEmpty() }, reach.isTrue("background"), reach.text("folder")?.takeIf { it.isNotEmpty() },
         (reach.present("project") as? JSONObject)?.let { ProjectWord.of(it) },
+        reach.number("done_ms"), reach.isTrue("now"),
     )
 }
 

@@ -36,4 +36,5 @@
     <string name="close_this_agent">Close this agent</string>
     <string name="more">More</string>
     <string name="no_claude_code_there">Claude Code was not found on the computer, so no agent was started. Install it there, or start kovan-app from a terminal that knows it.</string>
+    <string name="kovan_did_not_say_whether">KOVAN on the computer did not say whether she started. The connection check shows what is missing there.</string>
 </resources>

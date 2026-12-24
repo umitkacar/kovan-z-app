@@ -22,6 +22,8 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.umitkacar.kovanz.MainActivity
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.alerts.Listening
+import io.github.umitkacar.kovanz.agents.BeginResult
+import io.github.umitkacar.kovanz.agents.Beginning
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.FileKind
 import io.github.umitkacar.kovanz.contract.GivenFile
@@ -86,11 +88,13 @@ class SeveralComputersTest {
         override fun forget(name: String) { keys.forget(name); onGone.getAndSet(null)?.invoke() }
         override fun open(name: String): PhoneKey {
             val key = keys.open(name)
-            return object : PhoneKey by key { override fun sign(text: ByteArray) = if (name in keys.pairs) key.sign(text).also { calls += String(text).lines().let { it[1] to it[3] } } else throw NoSignature(NoSignature.Why.LOST) }
+            return object : PhoneKey by key { override fun sign(text: ByteArray) = if (String(text).lines()[3] == "/v2/projects" && holds.get()?.await(20, TimeUnit.SECONDS) != null) throw NoSignature(NoSignature.Why.FAILED) else if (name in keys.pairs) key.sign(text).also { calls += String(text).lines().let { it[1] to it[3] } } else throw NoSignature(NoSignature.Why.LOST) }
         }
     }
     /** Runs once, when the next key is gone and nobody has heard of it yet. */
     private val onGone = AtomicReference<(() -> Unit)?>()
+    /** While it is there, whoever reads the folders waits for it, and is not signed then. */
+    private val holds = AtomicReference<CountDownLatch?>()
     private val made = CopyOnWriteArrayList<String>()
     /** Every call that was signed: for which certificate, and its path. */
     private val calls = CopyOnWriteArrayList<Pair<String, String>>()
@@ -189,7 +193,7 @@ class SeveralComputersTest {
         assertFalse("its computer was taken off", ofTheSecond.exists())
     }
 
-    /** Unpairing asks no computer, and a new pairing is a new entry there: the half on this phone goes with both. */
+    /** The half on this phone goes with its pairing. The computer hears of it from whoever unpairs: else its list would say that this phone listens. A new pairing is a new entry there. */
     @Test fun theKeyThatListensGoesWithItsPairing() {
         val ears = SoftKeys()
         Listening.makeKeys = { ears }
@@ -207,7 +211,9 @@ class SeveralComputersTest {
             shown!!.onActivity { model().unpair() }
             waitsUntil { model().computer == null }
             waitsUntil { ears.pairs.isEmpty() }
-            assertTrue("no computer was asked", calls.drop(before).none { "listen" in it.second })
+            assertEquals("the computer hears it once, from the key that goes", listOf("/v2/listen/off"), calls.drop(before).map { it.second }.filter { "listen" in it })
+            assertFalse(first.ask("devices").getJSONArray("devices").run { getJSONObject(length() - 1) }.has("listens"))
+            assertEquals("the pairing begins with the usual word", R.string.cut_off_there_too, model().notice!!.words)
         } finally { Listening.makeKeys = { PhoneKeys.listening() } }
     }
 
@@ -296,6 +302,37 @@ class SeveralComputersTest {
         assertEquals("nothing was thrown away", 2, Computers(app).all().size)
     }
 
+    /** The word can come after the way there and back. Two pages for one start would make two wishes of it. */
+    @Test fun aStartOnItsWayIsFoundAgain() {
+        pair(second, null)
+        pair(first, SAME_NAME)
+        first.ask("agent")
+        first.ask("folder")
+        val beginning = model().beginning!!
+        shown!!.onActivity { model().works.launch { while (beginning.projects.isEmpty()) { beginning.look(null); delay(200) } } }
+        waitsUntil { beginning.projects.isNotEmpty() }
+        fun goes(host: TestHost) { shown!!.onActivity { model().goTo(host.id) }; waitsUntil { isOpen(host) } }
+        val hold = CountDownLatch(1)
+        holds.set(hold)
+        shown!!.onActivity { model().works.launch { beginning.start() } }
+        waitsUntil { beginning.phase == Beginning.Phase.Sending }
+        goes(second)
+        assertTrue("another computer, another page", model().beginning !== beginning)
+        goes(first)
+        assertTrue("one start, one page", model().beginning === beginning)
+        assertEquals(Beginning.Phase.Sending, beginning.phase)
+        hold.countDown()
+        waitsUntil { beginning.phase == Beginning.Phase.Failed(BeginResult.Unsigned) }
+        holds.set(null)
+        val before = calls.size
+        shown!!.onActivity { model().works.launch { beginning.look(null) } }
+        waitsUntil { beginning.phase == Beginning.Phase.Ready }
+        assertTrue("and it asks its own computer, over the line of now", calls.drop(before).any { it == first.id to "/v2/projects" })
+        goes(second)
+        goes(first)
+        assertTrue("nothing is on its way, so the page is a new one", model().beginning !== beginning)
+    }
+
     /** The finger came down while the first one was open. Whatever it began goes there or nowhere, also when it takes until after the change. */
     @Test fun whatBeganOnOneNeverReachesTheOther() {
         pair(second, null)
@@ -349,12 +386,12 @@ class SeveralComputersTest {
         waitsUntil { way.isCompleted }
         fun at(room: TaskRoom) = room.files.map { it.name to it.state }
         assertEquals(listOf("notes.txt" to Attachment.State.There), at(tasks))
-        val kept = tasks.kept
-        for ((host, there) in listOf(second to emptyList(), first to at(tasks))) {
+        shown!!.onActivity { tasks.text = "Look at them" }
+        shown!!.onActivity { tasks.save() }
+        for ((host, there) in listOf(second to ("" to emptyList()), first to ("Look at them" to at(tasks)))) {
             shown!!.onActivity { model().goTo(host.id) }
             waitsUntil { isOpen(host) }
-            shown!!.onActivity { model().tasks!!.bringBack(kept) }
-            assertEquals(there, at(model().tasks!!))
+            assertEquals(there, model().tasks!!.let { it.text to at(it) })
         }
     }
 

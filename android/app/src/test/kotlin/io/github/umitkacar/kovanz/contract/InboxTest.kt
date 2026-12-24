@@ -21,7 +21,7 @@ class InboxTest {
 
     @Test fun theOneOfTheContractIsEmptyAndWhole() {
         val reply = JSONObject(File(System.getProperty("kovanz.contract")!!).resolve("agents.json").readText()).getJSONObject("reply").getJSONObject("body")
-        assertEquals(Inbox(emptyList(), emptyList(), true), Inbox.of(Reply.read(200, reply.toString().toByteArray())))
+        assertEquals(Inbox(emptyList(), emptyList(), true, 1797801049288), Inbox.of(Reply.read(200, reply.toString().toByteArray())))
         // A damaged one never hides the agents.
         reply.getJSONObject("data").put("inbox", JSONObject("""{"items":[{"kind":"pane"}]}"""))
         val damaged = Reply.read(200, reply.toString().toByteArray())

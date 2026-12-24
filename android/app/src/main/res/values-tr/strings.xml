@@ -23,6 +23,7 @@
     <string name="state_needs_you">sizi bekliyor</string>
     <string name="state_done">bitti</string>
     <string name="state_standby">beklemede</string>
+    <string name="state_background">arka planda</string>
     <string name="cell_needs_you">sizde</string>
 
     <!-- The list of agents. -->
@@ -49,6 +50,10 @@
     <!-- The pairing. -->
     <string name="pair_with_computer">Bilgisayarınızla eşleştirin</string>
     <string name="pair_step_run">Bilgisayarda sunucuyu başlatın, sonra şunu çalıştırın:</string>
+    <string name="who_works_who_is_done">Kim çalışıyor, kim bitirdi, kim sizi bekliyor: bir bakışta görün.</string>
+    <string name="look_around">Bilgisayar olmadan göz atın</string>
+    <string name="first_time">İlk kez mi? Bütün adımlar bu sayfada.</string>
+    <string name="copy_the_command">Komutu kopyala</string>
     <!-- To type, so the same in every language. -->
     <string name="pair_command">kovan-app pair</string>
     <string name="pair_step_scan">Çıkan kodu telefonun kamerasıyla okutun.</string>

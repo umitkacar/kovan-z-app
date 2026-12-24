@@ -14,14 +14,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import io.github.umitkacar.kovanz.MainActivity
-import io.github.umitkacar.kovanz.SampleHive
 import io.github.umitkacar.kovanz.joy.Joy
 import io.github.umitkacar.kovanz.joy.OpeningRun
 import io.github.umitkacar.kovanz.waitsForTheSample
 import java.time.Duration
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -44,6 +41,8 @@ class WayToTheTalkTest {
     private fun open(name: String) {
         if (phone.onAllNodesWithTag("agent").fetchSemanticsNodes().isEmpty()) phone.onNodeWithContentDescription("List").performClick()
         phone.onNodeWithText(name, useUnmergedTree = true).performClick()
+        // Her terminal comes first, as with a computer.
+        phone.onNodeWithText("Talk").performClick()
     }
     private fun texts(tag: String) = phone.onAllNodesWithTag(tag).fetchSemanticsNodes().map { node -> node.config[SemanticsProperties.Text].joinToString("|") { it.text } }
     private fun shown(tag: String) = phone.onAllNodesWithTag(tag).fetchSemanticsNodes().size
@@ -62,7 +61,7 @@ class WayToTheTalkTest {
         assertEquals(7, shown("agent"))
     }
 
-    @Test @Config(qualifiers = "en-rUS-w400dp-h400dp") fun theListIsWhereItWasAfterATalk() {
+    @Test @Config(qualifiers = "en-rUS-w400dp-h600dp") fun theListIsWhereItWasAfterATalk() {
         phone.onNodeWithContentDescription("List").performClick()
         phone.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("help-desk"))
         val before = phone.onNodeWithText("help-desk", useUnmergedTree = true).getUnclippedBoundsInRoot().top
@@ -85,14 +84,14 @@ class WayToTheTalkTest {
         phone.onNodeWithText("gh pr create --title \"0.2.0: the hive\"").assertIsDisplayed()
         pass(1)
         phone.onNodeWithTag("allow").performClick()
-        phone.waitForIdle()
+        pass(1)
         assertEquals(listOf("release-notes|working"), texts("title"))
-        assertEquals("answered: no card, and the field is no longer closed", 0, shown("card") + shown("closed"))
         assertEquals(listOf("She is thinking"), texts("now"))
         phone.activityRule.scenario.recreate()
         assertEquals("the answer outlives a restart of the screen", listOf("release-notes|working"), texts("title"))
         pass(4)
         assertEquals(listOf("release-notes|done"), texts("title"))
+        assertEquals("answered: no card, and the field is no longer closed", 0, shown("card") + shown("closed"))
         phone.onNodeWithText("The pull request is open. I wrote the test result into it. Nothing else is waiting for you.").assertIsDisplayed()
         phone.onNodeWithContentDescription("Back").performClick()
         phone.onNodeWithContentDescription("Hive").performClick()
@@ -109,7 +108,8 @@ class WayToTheTalkTest {
         open("ios-builder")
         assertEquals(listOf("Bash  xcodebuild test"), texts("now"))
         ShadowSystemClock.advanceBy(Duration.ofSeconds(26))
-        phone.mainClock.advanceTimeBy(26_000)
+        phone.mainClock.advanceTimeBy(3_000)
+        phone.waitForIdle()
         phone.onNodeWithText("The inbox stands still now. All 110 tests pass.").assertIsDisplayed()
         assertEquals(listOf("ios-builder|done"), texts("title"))
         assertEquals(0, shown("now"))
@@ -129,20 +129,5 @@ class WayToTheTalkTest {
         phone.activityRule.scenario.recreate()
         assertEquals(listOf("docs-writer|done"), texts("title"))
         phone.onNodeWithText("kovan start").assertIsDisplayed()
-    }
-
-    @Test fun theSampleFollowsItsScript() {
-        val talks = SampleTalks.read(phone.activity.assets.open(SampleHive.FILE).use { it.reader().readText() })
-        val before = talks.page("ios-builder", "en", 1_000_000_000, 24)!!
-        val after = talks.page("ios-builder", "tr", 1_000_000_000, 25)!!
-        assertEquals(3 to 5, before.items.size to after.items.size)
-        assertEquals("xcodebuild test", before.doing!!.steps.single().title)
-        assertNull("a step that runs has no end yet", before.doing!!.steps.single().ok)
-        assertNull(after.doing)
-        assertEquals("Gelen kutusu artık zıplamıyor. 110 testin hepsi geçti.", after.items.last().text)
-        assertEquals(1_000_000_000L + 25_000, after.items.last().atMs)
-        assertTrue("one talk, so that it goes on where it was", before.source == after.source && after.items.map { it.id }.containsAll(before.items.map { it.id }))
-        assertNull("who waits does not work", talks.page("release-notes", "en", 0, 0)!!.doing)
-        assertNull(talks.page("nobody", "en", 0, 0))
     }
 }

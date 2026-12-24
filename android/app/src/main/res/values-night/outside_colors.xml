@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="outside_ground">#15110A</color>
+    <color name="outside_edge">#765827</color>
+    <color name="outside_first">#FFF2DA</color>
+    <color name="outside_second">#CBB997</color>
+</resources>

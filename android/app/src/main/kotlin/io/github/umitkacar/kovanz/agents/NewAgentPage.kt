@@ -3,6 +3,7 @@ package io.github.umitkacar.kovanz.agents
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +25,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -48,8 +53,14 @@ import io.github.umitkacar.kovanz.contract.Session
 import io.github.umitkacar.kovanz.hasLargeLetters
 import io.github.umitkacar.kovanz.hive.HiveReading
 import io.github.umitkacar.kovanz.hive.OldReading
+import io.github.umitkacar.kovanz.hive.Pulled
+import io.github.umitkacar.kovanz.joy.Outcome
+import io.github.umitkacar.kovanz.joy.Tells
+import io.github.umitkacar.kovanz.joy.touched
 import io.github.umitkacar.kovanz.link.ComputerLine
+import io.github.umitkacar.kovanz.link.ConnectionCheck
 import io.github.umitkacar.kovanz.link.HoneyButton
+import io.github.umitkacar.kovanz.settings.CheckPage
 import io.github.umitkacar.kovanz.tasks.Bar
 import io.github.umitkacar.kovanz.tasks.ProjectRow
 import io.github.umitkacar.kovanz.tasks.ProjectWarning
@@ -68,15 +79,19 @@ private const val UNNAMED_MS = 2_000L
 
 /**
  * A folder and one tap: Claude Code starts there, and her page opens (NewAgentView of the iPhone app). [beginning] and [scope] live above
- * the page: a start that is on its way does not end with it. [last] is the folder of the last time.
+ * the page: a start that is on its way does not end with it. [last] is the folder of the last time. [check]: null for a page without the
+ * way to it.
  */
 @Composable
-fun NewAgentPage(beginning: Beginning, scope: CoroutineScope, reading: HiveReading, last: String?, chose: (String) -> Unit, open: (Session, Pane) -> Unit, close: () -> Unit) {
+fun NewAgentPage(
+    beginning: Beginning, scope: CoroutineScope, reading: HiveReading, last: String?, chose: (String) -> Unit, open: (Session, Pane) -> Unit, close: () -> Unit, check: ConnectionCheck?,
+) {
     val colors = LocalPalette.current
     val leave = { beginning.leave(); close() }
     BackHandler(onBack = leave)
     val phase = beginning.phase
     val now by rememberUpdatedState(reading)
+    Tells(phase, beginning) { _, then -> Outcome.of(then) }
     LaunchedEffect(beginning) { beginning.enter(last) }
     LaunchedEffect(phase) {
         if (phase !is Beginning.Phase.Began) return@LaunchedEffect
@@ -89,11 +104,13 @@ fun NewAgentPage(beginning: Beginning, scope: CoroutineScope, reading: HiveReadi
         }
         leave()
     }
+    var isChecking by rememberSaveable { mutableStateOf(false) }
+    if (isChecking && check != null) return CheckPage(check) { isChecking = false }
     val foot: @Composable () -> Unit = {
         when {
-            phase == Beginning.Phase.Silent -> Box(Modifier.padding(vertical = 12.dp)) { HoneyButton(stringResource(R.string.look_again)) { scope.launch { beginning.look(beginning.chosen ?: last) } } }
+            phase == Beginning.Phase.Silent || phase == Beginning.Phase.Unsigned -> Box(Modifier.padding(vertical = 12.dp)) { HoneyButton(stringResource(R.string.look_again)) { scope.launch { beginning.look(beginning.chosen ?: last) } } }
             phase is Beginning.Phase.Began || phase == Beginning.Phase.OldHost -> Unit
-            beginning.target != null || phase is Beginning.Phase.Failed -> Foot(beginning) { beginning.chosen?.let(chose); scope.launch { beginning.start() } }
+            beginning.target != null || phase is Beginning.Phase.Failed -> Foot(beginning, if (check == null) null else ({ isChecking = true })) { beginning.chosen?.let(chose); scope.launch { beginning.start() } }
         }
     }
     // Under such letters it would be a lid over the folders: there it comes last on the page itself.
@@ -102,17 +119,18 @@ fun NewAgentPage(beginning: Beginning, scope: CoroutineScope, reading: HiveReadi
         Column(Modifier.widthIn(max = 560.dp).padding(horizontal = 16.dp)) {
             Bar(stringResource(R.string.new_agent), leave)
             ComputerLine(Modifier.padding(start = 16.dp, bottom = 8.dp))
-            if (reading.link == HiveReading.Link.UNREACHABLE) OldReading(reading.readAtMs)
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+            if (reading.isOld) OldReading(reading)
+            Pulled({ beginning.look(beginning.chosen ?: last) }, Modifier.weight(1f).fillMaxWidth()) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                 when {
                     phase == Beginning.Phase.OldHost -> Said(R.string.not_yet, R.string.needs_newer_kovan_app, R.drawable.queen_asleep)
                     phase == Beginning.Phase.Silent -> Said(R.string.not_now, R.string.the_computer_did_not_answer_look, R.drawable.queen_asleep)
+                    phase == Beginning.Phase.Unsigned -> Said(R.string.not_now, R.string.could_not_sign, R.drawable.queen_asleep)
                     phase is Beginning.Phase.Began -> Said(R.string.a_new_agent_is_starting, R.string.her_page_opens, R.drawable.queen_still)
                     phase == Beginning.Phase.Looking && beginning.projects.isEmpty() -> Turning(Modifier.padding(32.dp))
                     else -> Folders(beginning)
                 }
                 if (isLast) foot()
-            }
+            } }
             if (!isLast) foot()
         }
     }
@@ -139,10 +157,15 @@ private fun Folders(beginning: Beginning) {
 
 /** Beside the button, so that it is read before she starts. */
 @Composable
-private fun Foot(beginning: Beginning, start: () -> Unit) = Column(Modifier.padding(vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
+private fun Foot(beginning: Beginning, check: (() -> Unit)?, start: () -> Unit) = Column(Modifier.padding(vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
     val phase = beginning.phase
     beginning.target?.let { ProjectWarning(it) }
-    phase.sentence?.let { Text(stringResource(it), Modifier.testTag("refusal").fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, LocalPalette.current.danger, fontSize = 15.sp, textAlign = TextAlign.Center) }
+    val kovanFailed = phase == Beginning.Phase.Unsure && beginning.kovanFailed
+    val sentence = if (kovanFailed) R.string.kovan_did_not_say_whether else phase.sentence
+    sentence?.let { Text(stringResource(it), Modifier.testTag("refusal").fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, LocalPalette.current.danger, fontSize = 15.sp, textAlign = TextAlign.Center) }
+    if (check != null && (kovanFailed || phase == Beginning.Phase.Failed(BeginResult.NoClaude))) Box(Modifier.testTag("check").fillMaxWidth().clickable(role = Role.Button, onClick = touched(check)).heightIn(48.dp), Alignment.Center) {
+        Text(stringResource(R.string.connection_check), color = LocalPalette.current.honey, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    }
     if (phase == Beginning.Phase.Sending) Turning(Modifier)
     else Box(Modifier.testTag("start")) {
         HoneyButton(stringResource(if (phase == Beginning.Phase.Warns) R.string.start_all_the_same else R.string.start), !beginning.isBusy && beginning.target != null, press = start)
@@ -155,10 +178,11 @@ private fun Foot(beginning: Beginning, start: () -> Unit) = Column(Modifier.padd
         BeginResult.NoProject -> R.string.this_folder_is_not_there_any
         BeginResult.TooMany -> R.string.too_many_agents_run
         BeginResult.NoClaude -> R.string.no_claude_code_there
+        BeginResult.Unsigned -> R.string.could_not_sign
         BeginResult.Clock -> R.string.file_clocks
         BeginResult.Late -> R.string.too_late_nobody_started
         BeginResult.OldHost -> R.string.needs_newer_kovan_app
-        BeginResult.NoAnswer -> R.string.the_computer_did_not_answer_look
+        BeginResult.NoAnswer, BeginResult.NotReached, BeginResult.KovanFailed -> R.string.the_computer_did_not_answer_look
         BeginResult.NotAllowed, is BeginResult.Began -> R.string.the_computer_does_not_allow_it
     }
     else -> null

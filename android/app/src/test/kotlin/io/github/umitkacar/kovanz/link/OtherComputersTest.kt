@@ -53,6 +53,25 @@ class OtherComputersTest {
         assertEquals("one line for each, and it stays", 6, lines.size)
     }
 
+    /** Else an alert that was touched is called over while she still waits there. */
+    @Test fun aSessionThatCouldNotBeReadIsNotNobody() = runTest {
+        answers["key-1"] = { listOf(Session("s", "s", emptyList(), isUnavailable = true)) }
+        answers["key-2"] = { hive(Pane.State.UNKNOWN) }
+        answers["key-3"] = { hive(Pane.State.BLOCKED) + Session("s", "s", emptyList(), isUnavailable = true) }
+        others.look((1..3).map(::one))
+        assertEquals(mapOf(1 to Glance.Answers(0, isWhole = false), 2 to Glance.Answers(0, isWhole = false), 3 to Glance.Answers(1, isWhole = false)).mapKeys { one(it.key).id }, others.glances)
+    }
+
+    /** Unknown, and read all the same: one waits, and the other one rests. */
+    @Test fun aFailedTurnIsCountedThereAndADraftIsNot() = runTest {
+        fun says(detail: String) = hive(Pane.State.UNKNOWN).map { s -> s.copy(panes = s.panes.map { it.copy(detail = detail) }) }
+        answers["key-1"] = { says("last_turn_failed") }
+        answers["key-2"] = { says("composer_has_text") }
+        others.look((1..2).map(::one))
+        assertEquals(mapOf(one(1).id to Glance.Answers(1), one(2).id to Glance.Answers(0)), others.glances)
+        assertTrue(others.somebodyWaits)
+    }
+
     /** One that takes its time holds nobody up, and is not asked a second time meanwhile. */
     @Test fun theSlowOneIsAskedOnce() = runTest {
         val slow = CompletableDeferred<Unit>()
@@ -67,6 +86,23 @@ class OtherComputersTest {
         slow.complete(Unit)
         runCurrent()
         assertTrue(others.somebodyWaits)
+    }
+
+    /** Whoever asks while the same question is on its way gets its answer, and not the one of before. */
+    @Test fun aSecondLookWaitsForTheAnswerOfTheFirst() = runTest {
+        val slow = CompletableDeferred<Unit>()
+        answers["key-1"] = { hive(Pane.State.WORKING) }
+        others.look(listOf(one(1)))
+        answers["key-1"] = { slow.await(); hive(Pane.State.BLOCKED) }
+        launch { others.look(listOf(one(1))) }
+        var seen: Glance? = null
+        launch { others.look(listOf(one(1))); seen = others.glances[one(1).id] }
+        runCurrent()
+        assertEquals(null, seen)
+        slow.complete(Unit)
+        runCurrent()
+        assertEquals(Glance.Answers(1), seen)
+        assertEquals(2, lines.single().asked)
     }
 
     @Test fun whoIsOpenedOrPairedAnewIsForgottenAtOnce() = runTest {

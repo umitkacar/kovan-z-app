@@ -1,5 +1,7 @@
 package io.github.umitkacar.kovanz.link
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,17 +12,23 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,7 +42,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -54,6 +66,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.umitkacar.kovanz.BESIDE_THE_PAGE
+import io.github.umitkacar.kovanz.BeforeWords
 import io.github.umitkacar.kovanz.Hexagon
 import io.github.umitkacar.kovanz.LettersUpTo
 import io.github.umitkacar.kovanz.LocalPalette
@@ -61,9 +74,16 @@ import io.github.umitkacar.kovanz.NoForeignWindows
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.allowsOnlyInSight
 import io.github.umitkacar.kovanz.contract.TalkText.cleanLine
+import io.github.umitkacar.kovanz.hasLargeLetters
+import io.github.umitkacar.kovanz.isOnItsSide
+import io.github.umitkacar.kovanz.joy.Outcome
+import io.github.umitkacar.kovanz.joy.Tells
+import io.github.umitkacar.kovanz.joy.WelcomeHive
+import io.github.umitkacar.kovanz.joy.touched
 import io.github.umitkacar.kovanz.seesTheSightFree
 import io.github.umitkacar.kovanz.settings.HelpButton
 import io.github.umitkacar.kovanz.settings.HelpTopic
+import io.github.umitkacar.kovanz.settings.webPage
 import io.github.umitkacar.kovanz.talk.Answering
 import kotlinx.coroutines.delay
 
@@ -74,18 +94,26 @@ internal fun shownName(name: String?, address: Address?) = cleanLine(name).trim(
 internal fun beginning(fingerprint: String) = fingerprint.take(16).chunked(4).joinToString(" ")
 
 /** What went wrong with the end of a pairing. The help for a new one says nothing about it. */
-private val ofTakingOff = setOf(R.string.could_not_unpair, R.string.unsent_messages_stay)
+private val ofTakingOff = setOf(R.string.could_not_unpair, R.string.unsent_messages_stay, R.string.computer_may_list_it)
 
 /** How a phone is paired (PairView.swift of the iPhone app), plain. A number to compare or a link to answer comes before everything else, and before the camera too. */
 @Composable
 internal fun PairScreen(model: AppModel, phoneEye: (Context) -> Eye = ::PhoneEye) = WithScanner(model.pairing == null && model.opened == null, model::read, phoneEye) { scan ->
     val colors = LocalPalette.current
-    Box(Modifier.fillMaxSize().background(colors.background), contentAlignment = Alignment.TopCenter) {
+    val waits = model.pairing == null && model.opened == null
+    // The main action is always in reach; it steps aside for the keyboard. With such letters, or on a low glass, it would lie over most of the page: there it comes last on the page itself.
+    val isFoot = waits && !hasLargeLetters() && !isOnItsSide() && WindowInsets.ime.getBottom(LocalDensity.current) == 0
+    val begins: @Composable () -> Unit = {
+        scan()
+        // Whoever has no computer here is not left standing in front of a closed door.
+        if (model.computer == null) stringResource(R.string.language).let { language -> PlainButton(stringResource(R.string.look_around)) { model.startSample(language) } }
+    }
+    Column(Modifier.fillMaxSize().background(colors.background), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(
-            Modifier.verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing).widthIn(max = 560.dp).padding(16.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).windowInsetsPadding(if (isFoot) WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal) else WindowInsets.safeDrawing).widthIn(max = 560.dp).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(stringResource(R.string.pair_with_computer), Modifier.semantics { heading() }, colors.textPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.pair_with_computer), Modifier.fillMaxWidth().semantics { heading() }, colors.textPrimary, fontSize = if (waits) 17.sp else 28.sp, fontWeight = FontWeight.Bold, textAlign = if (waits) TextAlign.Center else null)
             (model.failure ?: model.notice)?.let { NoticeCard(it, if (model.failure != null && it.words !in ofTakingOff) HelpTopic.PAIRING else null) }
             if (model.failure?.run { staysPaired || about != null } == true) PlainButton(stringResource(R.string.dismiss), model::dismiss)
             val running = model.pairing
@@ -93,10 +121,20 @@ internal fun PairScreen(model: AppModel, phoneEye: (Context) -> Eye = ::PhoneEye
             when {
                 running != null -> Running(running, model::cancel)
                 link != null -> Opened(link, model::arrival, model::pair, model::dismiss)
-                else -> { Steps(); scan(); Paste(model::read); if (model.pairsAnother) PlainButton(stringResource(R.string.cancel), model::dismiss) }
+                else -> { Welcome(); Steps(); Paste(model::read); if (!isFoot) begins(); if (model.pairsAnother) PlainButton(stringResource(R.string.cancel), model::dismiss) }
             }
         }
+        if (isFoot) Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).widthIn(max = 560.dp).padding(horizontal = 16.dp).padding(top = 10.dp, bottom = if (model.computer == null) 0.dp else 10.dp)) { begins() }
     }
+}
+
+/** What a new person reads first: the living hive, one promise, three steps. */
+@Composable
+private fun Welcome() = Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val colors = LocalPalette.current
+    WelcomeHive(Modifier.fillMaxWidth().height(250.dp))
+    Text(stringResource(R.string.your_agents_one_hive), Modifier.padding(horizontal = 24.dp).semantics { heading() }, colors.textPrimary, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
+    Text(stringResource(R.string.who_works_who_is_done), Modifier.padding(horizontal = 24.dp), colors.textSecondary, fontSize = 17.sp, textAlign = TextAlign.Center)
 }
 
 /** What a person types at the computer stands between two `, as on the iPhone. */
@@ -105,13 +143,17 @@ internal fun withCode(words: String): AnnotatedString = buildAnnotatedString {
 }
 
 @Composable
-internal fun NoticeCard(notice: Notice, /** The question of the help that belongs to it. */ help: HelpTopic? = null) = Card(LocalPalette.current.coral) {
-    val words = if (notice.detail == null) stringResource(notice.words) else stringResource(notice.words, notice.detail)
+internal fun Notice.said(): AnnotatedString = withCode(if (detail == null) stringResource(words) else stringResource(words, detail))
+
+@Composable
+internal fun NoticeCard(notice: Notice, /** The question of the help that belongs to it. */ help: HelpTopic? = null, dismiss: (() -> Unit)? = null) = Card(LocalPalette.current.coral) {
     notice.about?.let { Text(stringResource(R.string.computer_named, it), color = LocalPalette.current.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
-    Text(withCode(words), Modifier.testTag("notice").semantics { liveRegion = LiveRegionMode.Polite }, LocalPalette.current.textPrimary, fontSize = 15.sp)
+    Text(notice.said(), Modifier.testTag("notice").semantics { liveRegion = LiveRegionMode.Polite }, LocalPalette.current.textPrimary, fontSize = 15.sp)
     if (notice.staysPaired) Text(stringResource(R.string.stays_paired), color = LocalPalette.current.textPrimary, fontSize = 15.sp)
     if (notice.mayBeListed) Text(stringResource(R.string.may_be_listed), color = LocalPalette.current.textPrimary, fontSize = 15.sp)
+    if (notice.endsThere) Text(withCode(stringResource(R.string.cut_off_there_too)), color = LocalPalette.current.textPrimary, fontSize = 15.sp)
     help?.let { HelpButton(it) }
+    dismiss?.let { PlainButton(stringResource(R.string.dismiss), it) }
 }
 
 @Composable
@@ -125,7 +167,7 @@ private fun Card(edge: Color = LocalPalette.current.cellStroke.copy(alpha = 0.45
 internal fun HoneyButton(words: String, isOn: Boolean = true, modifier: Modifier = Modifier, press: () -> Unit) {
     Box(
         modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFFF5A623).copy(alpha = if (isOn) 1f else 0.4f))
-            .clickable(isOn, role = Role.Button, onClick = press).heightIn(52.dp).padding(12.dp),
+            .clickable(isOn, role = Role.Button, onClick = touched(press)).heightIn(52.dp).padding(12.dp),
         contentAlignment = Alignment.Center,
     ) { Text(words, color = Color(0xFF2C2113), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center) }
 }
@@ -167,19 +209,45 @@ internal fun PlainButton(words: String, press: () -> Unit) {
 private fun Steps() = Card {
     val colors = LocalPalette.current
     Step(1, stringResource(R.string.pair_step_run))
-    Text(stringResource(R.string.pair_command), Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.background).padding(12.dp), colors.textPrimary, fontSize = 15.sp, fontFamily = FontFamily.Monospace)
+    CopyCommand(stringResource(R.string.pair_command))
+    val web = LocalUriHandler.current
+    val page = webPage("start")
+    // On a phone without a browser nothing opens, and the page stays.
+    Box(Modifier.clickable(role = Role.Button) { runCatching { web.openUri(page) } }.heightIn(48.dp), Alignment.CenterStart) {
+        Text(stringResource(R.string.first_time), color = colors.honey, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
     Step(2, stringResource(R.string.pair_step_scan))
     Step(3, stringResource(R.string.pair_step_compare))
     Text(stringResource(R.string.pair_trust), color = colors.textSecondary, fontSize = 13.sp)
 }
 
+/** A command for the computer. Copied here it can be pasted there when the two share a clipboard. */
 @Composable
-private fun Step(number: Int, words: String) = Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+private fun CopyCommand(command: String) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(LocalPalette.current.background).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
     val colors = LocalPalette.current
-    Box(Modifier.background(colors.accent.copy(alpha = 0.25f), Hexagon(3.dp)).border(1.5.dp, colors.accent, Hexagon(3.dp)).padding(11.dp, 8.dp)) {
-        Text("$number", color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+    val phone = LocalContext.current
+    var isCopied by remember { mutableStateOf(false) }
+    LaunchedEffect(isCopied) { if (isCopied) { delay(2000); isCopied = false } }
+    val words = stringResource(if (isCopied) R.string.copied else R.string.copy_the_command)
+    Text(command, Modifier.weight(1f).padding(vertical = 12.dp), colors.textPrimary, fontSize = 15.sp, fontFamily = FontFamily.Monospace)
+    Box(Modifier.testTag("copy").size(48.dp).clickable(role = Role.Button) {
+        phone.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, command))
+        isCopied = true
+    }.semantics { contentDescription = words }, Alignment.Center) {
+        Icon(painterResource(if (isCopied) R.drawable.ic_check else R.drawable.ic_copy), null, Modifier.size(18.dp), colors.textPrimary)
     }
-    Text(words, color = colors.textPrimary, fontSize = 16.sp)
+}
+
+@Composable
+private fun Step(number: Int, words: String) {
+    val colors = LocalPalette.current
+    BeforeWords({
+        LettersUpTo(BESIDE_THE_PAGE) {
+            Box(Modifier.background(colors.accent.copy(alpha = 0.25f), Hexagon(3.dp)).border(1.5.dp, colors.accent, Hexagon(3.dp)).padding(11.dp, 8.dp)) {
+                Text("$number", color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+            }
+        }
+    }, Modifier.semantics(mergeDescendants = true) {}) { place -> Text(words, place, colors.textPrimary, fontSize = 16.sp) }
 }
 
 @Composable
@@ -214,7 +282,7 @@ private fun Offered(link: String, arrival: (Offer) -> Computers.Arrival, isSettl
         PlainButton(stringResource(R.string.dismiss), dismiss)
     } else {
         NoForeignWindows()
-        Text(stringResource(R.string.pair_with, shownName(offer.name, offer.address)), color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.pair_with, shownName(offer.name, offer.address)), Modifier.semantics { heading() }, color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(offer.address.toString(), color = colors.textSecondary, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
             Text(stringResource(R.string.certificate_beginning, beginning(offer.fingerprint)), color = colors.textSecondary, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
@@ -238,6 +306,7 @@ private fun Offered(link: String, arrival: (Offer) -> Computers.Arrival, isSettl
 private fun Running(pairing: AppModel.Pairing, cancel: () -> Unit) = Card {
     val colors = LocalPalette.current
     val code = pairing.code
+    Tells(code) { _, now -> Outcome.DIGITS.takeIf { now != null } }
     if (code != null) {
         Text(stringResource(R.string.confirm_on_computer), Modifier.fillMaxWidth(), colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         val spoken = stringResource(R.string.confirmation_code, code.toList().joinToString(" "))

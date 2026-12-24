@@ -22,4 +22,29 @@
     <string name="computer_ended_alerts">Bilgisayar bu telefonun bildirimlerini sonlandırdı. Yeniden açabilirsiniz.</string>
     <string name="alerts_not_switched">Bilgisayar bildirimleri açmadı. Yeniden deneyin.</string>
     <string name="computer_not_told">Bu telefon artık dinlemiyor. Bilgisayara söylenemedi; onun listesinde hâlâ dinliyor görünür.</string>
+    <string name="computer_may_list_it">Bilgisayar yanıt vermedi. Bu telefon dinlemiyor, ama onun listesinde dinliyor görünebilir.</string>
+    <string name="nobody_waits_any_more">Artık sizi bekleyen yok. Bildirim, bilgisayarın şimdi gösterdiğinden eski.</string>
+    <string name="send_a_trial">Deneme gönder</string>
+    <string name="trial_of_this_phone">Bu telefonun denemesi</string>
+    <string name="trial_not_from_computer">Bildirim böyle gelir. Bunu telefon kendisi yaptı; bilgisayarınız bir şey göndermedi.</string>
+    <string name="trial_is_shown">Telefon şimdi gösteriyor. Bir ses duymadıysanız telefon ya da bu uygulamanın bildirimleri sessizdedir.</string>
+    <string name="trial_is_not_shown">Telefon bunu göstermiyor. Telefonun ayarlarında bu uygulamanın bildirimlerine izin verin.</string>
+    <string name="what_a_trial_is">Deneme, telefonun size nasıl haber verdiğini gösterir. Bilgisayarın telefona ulaşıp ulaşmadığını üstteki satır söyler.</string>
+    <string name="computer_heard_now">Telefon bilgisayarı bir dakikadan kısa süre önce duydu.</string>
+    <string name="computer_not_heard_yet">Telefon, dinlemeye başladığından beri bilgisayarı henüz duymadı.</string>
+    <plurals name="computer_heard_minutes">
+        <item quantity="one">Telefon bilgisayarı %1$d dakika önce duydu.</item>
+        <item quantity="other">Telefon bilgisayarı %1$d dakika önce duydu.</item>
+    </plurals>
+    <string name="quiet_for_an_hour">Bir saat sessiz</string>
+    <string name="quiet_until">%s saatine kadar sessiz</string>
+    <string name="quiet_but_for_a_trial">%s saatine kadar sessiz. Ondan önce bildirim gelmez. Deneme yine gelir.</string>
+    <!-- For whom the computer sends alerts on: the words of the iPhone app. -->
+    <string name="sends_alerts_on_for">Bildirimlerini ilettiği bilgisayarlar</string>
+    <string name="for_another_phone">Başka bir telefon için: %s</string>
+    <string name="these_have_no_key">Listedeki bilgisayarların kendi anahtarı yok. Mühürlü bildirimlerini Apple\'a bu bilgisayar iletir, ama içlerini okuyamaz.</string>
+    <string name="end">Durdur</string>
+    <string name="end_the_alerts_of">%s için bildirim iletmeyi durdur</string>
+    <string name="end_the_alerts_of_it">%s için bildirim iletme durdurulsun mu?</string>
+    <string name="they_go_to_another_phone">Bu bildirimler başka bir telefona gidiyor: %s. Durdurulduğu, o telefonda ancak Bildirimler sayfası açılınca görülür.</string>
 </resources>

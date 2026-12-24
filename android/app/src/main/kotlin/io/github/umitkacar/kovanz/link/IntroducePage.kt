@@ -96,7 +96,7 @@ private fun Waits(words: String) = Row(Modifier.fillMaxWidth().heightIn(60.dp).s
 @Composable
 private fun ColumnScope.Done(computer: PairedComputer, name: String, open: (PairedComputer) -> Unit) {
     val colors = LocalPalette.current
-    Text(stringResource(R.string.is_on_this_phone, name), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+    Text(stringResource(R.string.is_on_this_phone, name), Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }, colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SelectionContainer { Text(beginning(computer.id), Modifier.testTag("signs"), colors.textPrimary, fontSize = 17.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold) }
         Text(stringResource(R.string.same_signs_there), color = colors.textSecondary, fontSize = 13.sp)

@@ -7,15 +7,17 @@ import androidx.compose.runtime.setValue
 import io.github.umitkacar.kovanz.contract.NoSignature
 import io.github.umitkacar.kovanz.contract.ProjectWord
 import io.github.umitkacar.kovanz.contract.Session
-import io.github.umitkacar.kovanz.hive.HiveStory
+import io.github.umitkacar.kovanz.hive.HiveCall
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** What the phone knows of a computer that is not open: this, and in which projects its agents work ([ProjectWord]). No name of an agent, no question, no folder. */
 sealed interface Glance {
     /** How many agents wait for the person there. */
-    data class Answers(val waiting: Int) : Glance
+    data class Answers(val waiting: Int, /** False: there may be more, for something there could not be read. */ val isWhole: Boolean = true) : Glance
     data object Silent : Glance
     /** It answers, and not with a reading: that it does not know this phone, for example. Whoever opens it reads what is the matter. */
     data object Unclear : Glance
@@ -28,12 +30,15 @@ sealed interface Glance {
 class OtherComputers(/** A clock that only goes on, also while the phone sleeps. */ private val now: () -> Long = SystemClock::elapsedRealtime, private val connect: (PairedComputer) -> Line) {
     interface Line { suspend fun agents(): List<Session>; fun close() }
 
-    private class Known(val key: String, val line: Line) { var isAsked = false }
+    private class Known(val key: String, val line: Line) { val isAsked = MutableStateFlow(false) }
     private val known = mutableMapOf<String, Known>()
 
     /** By computer. One that is not in it has not answered yet, or was not asked. */
     var glances by mutableStateOf(emptyMap<String, Glance>()); private set
     val somebodyWaits: Boolean get() = glances.values.any { it is Glance.Answers && it.waiting > 0 }
+
+    /** For the outside: each reading by the pairing it came from. It keeps the count alone. Null: no reading came. */
+    var counted: (pairing: String, List<Session>?) -> Unit = { _, _ -> }
 
     private class Projects(val words: Set<ProjectWord>, val atMs: Long)
     private var projects by mutableStateOf(emptyMap<String, Projects>())
@@ -52,31 +57,31 @@ class OtherComputers(/** A clock that only goes on, also while the phone sleeps.
         for (one in others) known.getOrPut(one.id) { Known(one.key, connect(one)) }
     }
 
-    /** Asks all of them at the same time, and nobody twice. */
+    /** Asks all of them at the same time, and nobody twice: whoever comes while one is asked waits for the same answer. */
     suspend fun look(others: List<PairedComputer>): Unit = coroutineScope {
         are(others)
         for ((id, one) in known.toMap()) launch { ask(id, one) }
     }
 
     private suspend fun ask(id: String, one: Known) {
-        if (one.isAsked) return
-        one.isAsked = true
+        if (one.isAsked.value) { one.isAsked.first { !it }; return }
+        one.isAsked.value = true
         try {
             var sessions: List<Session>? = null
             val glance = glance { one.line.agents().also { sessions = it } } ?: return
             // The same pairing still stands there, and nobody has opened it meanwhile.
             if (known[id] !== one) return
             glances = glances + (id to glance)
+            counted(one.key, sessions)
             val words = sessions?.flatMap { it.panes }?.mapNotNull { it.reach?.project }?.toSet()
             if (words != null) projects = projects + (id to Projects(words, now()))
             // It does not know this phone any more, for example.
             else if (glance == Glance.Unclear) projects = projects - id
-        } finally { one.isAsked = false }
+        } finally { one.isAsked.value = false }
     }
 
     private suspend fun glance(agents: suspend () -> List<Session>): Glance? = try {
-        // Counted as in the hive, so that nobody finds another number there.
-        Glance.Answers(HiveStory().read(agents(), 0).tally.waiting)
+        agents().let { Glance.Answers(HiveCall.count(it), HiveCall.isWhole(it)) }
     } catch (e: CancellationException) { throw e } catch (e: NoAnswer) { if (e.why == NoAnswer.Why.WRONG_COMPUTER) Glance.Unclear else Glance.Silent } catch (e: NoSignature) {
         // Nobody looks, so nothing was asked.
         if (e.why == NoSignature.Why.AWAY) null else Glance.Unclear

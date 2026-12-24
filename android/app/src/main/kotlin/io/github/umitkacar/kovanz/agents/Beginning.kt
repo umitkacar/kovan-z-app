@@ -28,8 +28,14 @@ sealed interface BeginResult {
     data object Late : BeginResult
     /** Nothing was started: the program on the computer is older than this. */
     data object OldHost : BeginResult
+    /** Nothing was sent: the phone could not sign. */
+    data object Unsigned : BeginResult
+    /** Nothing was sent: the computer was not there. */
+    data object NotReached : BeginResult
     /** The line broke before the word came. The same id may be sent again: it starts one agent only. */
     data object NoAnswer : BeginResult
+    /** The computer has answered, and KOVAN there has not. As good as no answer, and the person has somewhere to look. */
+    data object KovanFailed : BeginResult
 
     companion object {
         /** Whatever this app does not understand is [NoAnswer]: nobody knows then whether she was started. */
@@ -43,6 +49,7 @@ sealed interface BeginResult {
             Refusal.Kind.NOT_FOUND -> OldHost
             Refusal.Kind.REFUSED, Refusal.Kind.BAD_REQUEST, Refusal.Kind.PAIRING_REFUSED, Refusal.Kind.UNAUTHORIZED -> NotAllowed
             Refusal.Kind.CLOCK -> Clock
+            Refusal.Kind.KOVAN_FAILED -> KovanFailed
             else -> NoAnswer
         }
     }
@@ -53,6 +60,8 @@ sealed interface FoldersRead {
     data class Page(val projects: List<Project>) : FoldersRead
     /** The program on the computer knows no folders. */
     data object OldHost : FoldersRead
+    /** Nobody was asked: the phone could not sign. */
+    data object Unsigned : FoldersRead
     data object Lost : FoldersRead
 }
 
@@ -69,13 +78,15 @@ interface AgentWay {
  * The page for a new agent, without a picture and without words: a folder, whether she will ask there, and one start (Beginning of the
  * iPhone app). It outlives the page: a start that is on its way goes on when the phone is turned. For the main thread only.
  */
-class Beginning(private val way: AgentWay, private val pauseMs: Long = 1_000) {
+class Beginning(private val way: AgentWay, internal val drafts: Beginnings = Beginnings(), private val pauseMs: Long = 1_000) {
     sealed interface Phase {
         data object Looking : Phase
         data object Ready : Phase
         data object OldHost : Phase
         /** The folders could not be read. */
         data object Silent : Phase
+        /** The folders could not be read: the phone could not sign. */
+        data object Unsigned : Phase
         /** She would work without asking, or nobody can tell. That takes a tap of its own. */
         data object Warns : Phase
         data object Sending : Phase
@@ -92,14 +103,10 @@ class Beginning(private val way: AgentWay, private val pauseMs: Long = 1_000) {
         private set
     var chosen by mutableStateOf<String?>(null)
         private set
+    /** The computer spoke the last time, and KOVAN there did not: the connection check knows more. */
+    var kovanFailed by mutableStateOf(false)
+        private set
 
-    private class Draft(val project: String) {
-        val id: UUID = UUID.randomUUID()
-        /** A try of it got no answer, so she may have been started. */
-        var isDoubtful = false
-    }
-    /** The start keeps its id until the computer has spoken, also when the person asks again. */
-    private var draft: Draft? = null
     /** Nobody looks at the page any more, so nobody is led to whoever begins. */
     private var isLeft = false
 
@@ -107,9 +114,15 @@ class Beginning(private val way: AgentWay, private val pauseMs: Long = 1_000) {
     val target: Project? get() = projects.firstOrNull { it.id == chosen }
     val isBusy: Boolean get() = phase == Phase.Looking || phase == Phase.Sending
     private val isOver: Boolean get() = phase is Phase.Began
+    /** Nobody knows whether she started in the chosen folder. To read the folders anew does not answer that. */
+    private val isInDoubt: Boolean get() = chosen?.let { drafts[it] }?.isDoubtful == true
 
     /** The page opens, or is there again after a turn of the phone. What the person chose there, and a start on its way, stay. */
     suspend fun enter(last: String?) {
+        if ((isLeft || phase == Phase.Looking) && phase != Phase.Sending) {
+            drafts.pageOpens()
+            if (phase == Phase.Unsure && !isInDoubt) phase = Phase.Looking
+        }
         isLeft = false
         if (phase == Phase.Looking) look(last)
     }
@@ -122,10 +135,11 @@ class Beginning(private val way: AgentWay, private val pauseMs: Long = 1_000) {
             is FoldersRead.Page -> {
                 projects = read.projects
                 chosen = (projects.firstOrNull { it.id == last } ?: projects.firstOrNull())?.id
-                Phase.Ready
+                if (isInDoubt) Phase.Unsure else Phase.Ready
             }
             FoldersRead.OldHost -> Phase.OldHost
-            FoldersRead.Lost -> Phase.Silent
+            FoldersRead.Unsigned -> if (isInDoubt) Phase.Unsure else Phase.Unsigned
+            FoldersRead.Lost -> if (isInDoubt) Phase.Unsure else Phase.Silent
         }
     }
 
@@ -135,7 +149,7 @@ class Beginning(private val way: AgentWay, private val pauseMs: Long = 1_000) {
     fun choose(project: String) {
         if (isBusy || isOver) return
         chosen = project
-        phase = Phase.Ready
+        phase = if (isInDoubt) Phase.Unsure else Phase.Ready
     }
 
     /**
@@ -145,46 +159,61 @@ class Beginning(private val way: AgentWay, private val pauseMs: Long = 1_000) {
     suspend fun start() {
         val seen = target
         if (isBusy || isOver || seen == null) return
+        // Another page of this computer has heard the word meanwhile. A new id would be a second wish that nobody has made.
+        if (phase == Phase.Unsure && !isInDoubt) return look(chosen)
         val hasSaidYes = phase == Phase.Warns || phase == Phase.Unsure
+        // What was told of the folder when the person said yes: on the glass now, or when the start that is in doubt was made.
+        val word = if (phase == Phase.Unsure) drafts[seen.id]?.asks else seen.asks
         phase = Phase.Sending
+        kovanFailed = false
         try {
-            val end = started(seen, hasSaidYes)
+            val end = started(hasSaidYes, word)
             phase = if (isLeft && end is Phase.Began) Phase.Looking else end
         } catch (e: CancellationException) {
-            draft?.isDoubtful = true
-            phase = Phase.Unsure
+            // Before the first try nothing has left the phone.
+            phase = if (isInDoubt) Phase.Unsure else Phase.Ready
             throw e
         }
     }
 
-    private suspend fun started(seen: Project, hasSaidYes: Boolean): Phase {
-        val now = way.folders() as? FoldersRead.Page ?: return if (draft?.isDoubtful == true) Phase.Unsure else Phase.Failed(BeginResult.NoAnswer)
+    private suspend fun started(hasSaidYes: Boolean, word: Boolean?): Phase {
+        val now = way.folders()
+        if (now !is FoldersRead.Page) return if (isInDoubt) Phase.Unsure else Phase.Failed(if (now == FoldersRead.Unsigned) BeginResult.Unsigned else BeginResult.NoAnswer)
         projects = now.projects
         val project = target ?: return Phase.Failed(BeginResult.NoProject)
-        if (project.asks != true && !(hasSaidYes && project.asks == seen.asks)) return Phase.Warns
-        val start = draft?.takeIf { it.project == project.id } ?: Draft(project.id).also { draft = it }
+        if (project.asks != true && !(hasSaidYes && project.asks == word)) return Phase.Warns
+        // Another word about the same folder is still the same wish: a new id could start a second one beside the first.
+        var start = (drafts[project.id] ?: Beginnings.Draft()).copy(asks = project.asks)
+        // For whoever comes back before the word does, also after Android has ended the app.
+        drafts[project.id] = start.copy(isDoubtful = true)
         var result: BeginResult = BeginResult.NoAnswer
         var runs = false
         for (attempt in 1..TRIES) {
             result = way.begin(project.id, start.id)
-            // These are about this try alone. About a try whose answer was lost they say nothing.
-            if (start.isDoubtful && (result == BeginResult.Clock || result == BeginResult.Late || result == BeginResult.NotAllowed)) result = BeginResult.NoAnswer
-            if (result == BeginResult.NoAnswer) start.isDoubtful = true
+            kovanFailed = result == BeginResult.KovanFailed
+            // About a try whose answer was lost these say nothing.
+            if (kovanFailed || start.isDoubtful && result in ABOUT_THIS_TRY) result = BeginResult.NoAnswer
+            if (result == BeginResult.NoAnswer) start = start.copy(isDoubtful = true)
             // She runs, and the computer could not name her yet. The same id names her.
             if (result == UNNAMED) runs = true
-            if (result != BeginResult.NoAnswer && result != UNNAMED || attempt == TRIES) break
+            if (result != BeginResult.NoAnswer && result != BeginResult.NotReached && result != UNNAMED || attempt == TRIES) break
             delay(pauseMs)
         }
-        if (runs && result == BeginResult.NoAnswer) result = UNNAMED
+        // Whatever a later try has met, she runs.
+        if (runs && result !is BeginResult.Began) { result = UNNAMED; kovanFailed = false }
+        /** Only over the same start: meanwhile another page may have begun anew there. */
+        fun keep(end: Beginnings.Draft?) { if (drafts[project.id]?.id == start.id) drafts[project.id] = end }
         return when (result) {
-            is BeginResult.Began -> { draft = null; Phase.Began(result.agent) }
-            BeginResult.NoAnswer -> Phase.Unsure
-            else -> Phase.Failed(result)
+            is BeginResult.Began -> { keep(null); Phase.Began(result.agent) }
+            BeginResult.NoAnswer -> { keep(start); Phase.Unsure }
+            // A no about the start itself comes only when this id has never started anybody: the doubt is over.
+            else -> { keep(start.copy(isDoubtful = false)); Phase.Failed(result) }
         }
     }
 
     internal companion object {
         const val TRIES = 3
         private val UNNAMED = BeginResult.Began(null)
+        private val ABOUT_THIS_TRY = setOf(BeginResult.Clock, BeginResult.Late, BeginResult.NotAllowed, BeginResult.Unsigned, BeginResult.NotReached)
     }
 }

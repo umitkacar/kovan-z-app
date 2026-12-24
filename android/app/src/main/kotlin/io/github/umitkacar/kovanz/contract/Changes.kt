@@ -79,7 +79,5 @@ data class Change(
         }
     }
 }
-
-private fun JSONObject.needYesOrNo(name: String) = opt(name) as? Boolean ?: throw NotTheContract(name)
 private fun JSONObject.lineOrNull(name: String) = present(name)?.let { TalkText.cleanLine(it as? String ?: throw NotTheContract(name)) }
 private fun JSONObject.countOrNull(name: String) = if (present(name) == null) null else needNumber(name).toInt()

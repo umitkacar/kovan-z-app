@@ -5,6 +5,7 @@ import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.Project
 import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.contract.Task
+import io.github.umitkacar.kovanz.outside.Moment
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
@@ -32,7 +33,9 @@ class BeginningAndEndTest {
         val closed = mutableListOf<Pair<String, UUID>>()
         var hold: CompletableDeferred<Unit>? = null
         fun set(asks: Boolean?) { folders = listOf(folder("garden", asks)) + folders.drop(1) }
-        override suspend fun folders() = read ?: FoldersRead.Page(folders)
+        var holdFolders: CompletableDeferred<Unit>? = null
+        var isReading = false
+        override suspend fun folders(): FoldersRead { holdFolders?.let { isReading = true; it.await() }; return read ?: FoldersRead.Page(folders) }
         override suspend fun begin(project: String, id: UUID): BeginResult { began += project to id; hold?.await(); return starts.removeFirstOrNull() ?: BeginResult.NoAnswer }
         override suspend fun close(agent: AgentId, seen: String, id: UUID): CloseResult { closed += seen to id; hold?.await(); return ends.removeFirstOrNull() ?: CloseResult.NO_ANSWER }
         companion object { fun folder(name: String, asks: Boolean?) = Project(name, name, "~/$name", 0, null, asks) }
@@ -155,6 +158,264 @@ class BeginningAndEndTest {
         assertEquals("nothing was started: the folder could not be read anew", Phase.Failed(BeginResult.NoAnswer) to 0, page.phase to desk.began.size)
     }
 
+    @Test fun aDoubtOutlivesANewLookAndAnotherFolder() = runBlocking {
+        val desk = Desk()
+        val page = page(desk)
+        page.look(null)
+        page.start()
+        assertEquals(Phase.Unsure, page.phase)
+        for (read in listOf(null, FoldersRead.Lost, FoldersRead.Unsigned, null)) {
+            desk.read = read
+            page.look(page.chosen)
+            assertEquals("the folders were read, and nobody knows more of her: $read", Phase.Unsure, page.phase)
+        }
+        page.choose("shelf")
+        assertEquals("there nothing was started", Phase.Ready, page.phase)
+        page.choose("garden")
+        assertEquals(Phase.Unsure, page.phase)
+        desk.starts += began
+        page.start()
+        assertEquals(Phase.Began(her), page.phase)
+        assertEquals("one wish, one agent", 1, desk.began.map { it.second }.toSet().size)
+        page.leave()
+        page.enter("garden")
+        assertEquals("the computer has spoken, and the doubt is over", Phase.Ready, page.phase)
+    }
+
+    /** Whoever starts one elsewhere meanwhile would else start a second one in the first folder. */
+    @Test fun aStartElsewhereDoesNotForgetTheDoubt() = runBlocking {
+        val desk = Desk()
+        val page = page(desk)
+        page.look(null)
+        page.start()
+        page.choose("shelf")
+        desk.starts += began
+        page.start()
+        assertEquals(Phase.Began(her), page.phase)
+        page.leave()
+        page.enter("garden")
+        assertEquals(Phase.Unsure, page.phase)
+        desk.starts += began
+        page.start()
+        assertEquals("one id for each folder", listOf("garden" to 1, "shelf" to 1), desk.began.groupBy({ it.first }, { it.second }).map { (folder, ids) -> folder to ids.toSet().size })
+    }
+
+    /** The computer has said that nobody was started, and a new look does not make a doubt of it again. */
+    @Test fun aCertainNoEndsTheDoubt() = runBlocking {
+        for (no in listOf(BeginResult.TooMany, BeginResult.NoProject, BeginResult.NoClaude)) {
+            val desk = Desk()
+            val page = page(desk)
+            page.look(null)
+            desk.starts += listOf(BeginResult.NoAnswer, no, BeginResult.Clock)
+            page.start()
+            assertEquals(Phase.Failed(no), page.phase)
+            page.look(page.chosen)
+            assertEquals("$no", Phase.Ready, page.phase)
+            page.start()
+            assertEquals("about this try alone, and there is no other one in doubt", Phase.Failed(BeginResult.Clock), page.phase)
+        }
+    }
+
+    @Test fun whatAnotherFolderSaidIsNotAboutThisOne() = runBlocking {
+        val desk = Desk()
+        val page = page(desk)
+        page.look(null)
+        page.start()
+        page.choose("shelf")
+        desk.starts += BeginResult.TooMany
+        page.start()
+        assertEquals(Phase.Failed(BeginResult.TooMany), page.phase)
+        page.choose("garden")
+        assertEquals(Phase.Unsure, page.phase)
+    }
+
+    // A doubt after the page, and after the app.
+
+    private val note = StartsNote()
+    private var moment = Moment(1_000_000_000_000, 500_000, 7)
+    private fun waits(ms: Long) { moment = moment.copy(wallMs = moment.wallMs + ms, ticksMs = moment.ticksMs + ms) }
+    /** The page after the app was started anew: of the last one only the [note] is left. */
+    private fun anew(desk: Desk) = Beginning(desk, Beginnings(note) { moment }, pauseMs = 0)
+
+    @Test fun aDoubtOutlivesTheApp() = runBlocking {
+        val desk = Desk(asks = null)
+        val page = anew(desk)
+        page.look(null)
+        repeat(2) { page.start() }
+        assertEquals(Phase.Unsure, page.phase)
+        waits(Beginnings.DOUBT_MS - 1)
+        val again = anew(desk)
+        again.enter("garden")
+        assertEquals("the person reads it before the next tap", Phase.Unsure, again.phase)
+        desk.starts += listOf(BeginResult.Clock, BeginResult.NoAnswer, BeginResult.NoAnswer, began)
+        again.start()
+        assertEquals("a refusal at the door says nothing about the try before the end of the app", Phase.Unsure, again.phase)
+        again.start()
+        assertEquals(Phase.Began(her), again.phase)
+        assertEquals("one wish, one agent", 1, desk.began.map { it.second }.toSet().size)
+        val next = anew(desk)
+        next.enter("garden")
+        assertEquals("she has begun: the next one is another wish", Phase.Ready to null, next.phase to note.written)
+    }
+
+    /** The computer gives the same agent for the same id. Hours later that is one who has ended, not a new one. */
+    @Test fun anOldDoubtIsNotForThePageThatOpens() = runBlocking {
+        val desk = Desk()
+        val page = anew(desk)
+        page.enter(null)
+        page.start()
+        waits(Beginnings.DOUBT_MS)
+        page.look(page.chosen)
+        page.enter(null)
+        assertEquals("under an open page the id stays, also when the phone is turned", Phase.Unsure, page.phase)
+        page.leave()
+        page.enter("garden")
+        assertEquals(Phase.Ready, page.phase)
+        page.start()
+        assertEquals(2, desk.began.map { it.second }.toSet().size)
+        waits(Beginnings.DOUBT_MS)
+        val later = anew(desk)
+        later.enter("garden")
+        assertEquals("nor after the end of the app", Phase.Ready, later.phase)
+    }
+
+    @Test fun theAgeOfADoubtIsNotThatOfTheClockOnTheWall() = runBlocking {
+        val day = 24 * 60 * 60_000L
+        for ((then, isDoubt) in listOf(
+            moment.copy(wallMs = moment.wallMs + day, ticksMs = moment.ticksMs + 1) to true,
+            moment.copy(wallMs = moment.wallMs - day, ticksMs = moment.ticksMs + Beginnings.DOUBT_MS) to false,
+            // The phone was started anew: only the wall can say it.
+            Moment(moment.wallMs + 60_000, 20_000, 8) to true,
+            Moment(moment.wallMs + day, 20_000, 8) to false,
+            Moment(moment.wallMs - day, 20_000, 8) to false,
+        )) {
+            val before = moment
+            val desk = Desk()
+            note.written = null
+            anew(desk).run { look(null); start() }
+            moment = then
+            val page = anew(desk)
+            page.enter("garden")
+            assertEquals("$then", if (isDoubt) Phase.Unsure else Phase.Ready, page.phase)
+            moment = before
+        }
+    }
+
+    @Test fun whoComesBackBeforeTheWordFindsTheDoubt() = runBlocking {
+        val desk = Desk()
+        val page = anew(desk)
+        page.look(null)
+        desk.hold = CompletableDeferred()
+        val work = launch { page.start() }
+        while (desk.began.isEmpty()) yield()
+        val again = anew(desk)
+        again.enter("garden")
+        assertEquals("it is on its way, and nobody has the word yet", Phase.Unsure, again.phase)
+        work.cancelAndJoin()
+        assertEquals("the end of the page is no word either", Phase.Unsure, page.phase)
+        desk.hold = null
+        desk.starts += began
+        again.start()
+        assertEquals(1, desk.began.map { it.second }.toSet().size)
+    }
+
+    /** Two pages of one computer: the word comes to the older one, and the newer one has not heard it. */
+    @Test fun aWordThatComesToTheOldPageStartsNoSecondOne() = runBlocking {
+        for (asks in listOf(true, null)) {
+            note.written = null
+            val desk = Desk(asks)
+            val old = anew(desk)
+            old.look(null)
+            if (asks == null) old.start()
+            val hold = CompletableDeferred<Unit>()
+            desk.hold = hold
+            desk.starts += began
+            val work = launch { old.start() }
+            while (desk.began.isEmpty()) yield()
+            val new = anew(desk)
+            new.enter("garden")
+            assertEquals(Phase.Unsure, new.phase)
+            hold.complete(Unit)
+            work.join()
+            new.start()
+            assertEquals("asks: $asks", Phase.Ready to 1, new.phase to desk.began.size)
+        }
+    }
+
+    /** The other way round: the newer page was told that she began, and only then the older one gives up. */
+    @Test fun aLateSilenceBringsNoOldStartBack() = runBlocking {
+        val desk = Desk()
+        val old = anew(desk)
+        old.look(null)
+        val hold = CompletableDeferred<Unit>()
+        desk.hold = hold
+        val work = launch { old.start() }
+        while (desk.began.isEmpty()) yield()
+        val new = anew(desk)
+        new.enter("garden")
+        desk.hold = null
+        desk.starts += began
+        new.start()
+        assertEquals(Phase.Began(her), new.phase)
+        hold.complete(Unit)
+        work.join()
+        assertNull("nothing of it is written down again", note.written)
+        val next = anew(desk)
+        next.enter("garden")
+        next.start()
+        assertEquals("the next wish is another one", 2, desk.began.map { it.second }.toSet().size)
+    }
+
+    /** A certain no is written down as well: it is no doubt after the end of the app. */
+    @Test fun aCertainNoIsNoDoubtLater() = runBlocking {
+        val desk = Desk()
+        val page = anew(desk)
+        page.look(null)
+        desk.starts += BeginResult.TooMany
+        page.start()
+        val again = anew(desk)
+        again.enter("garden")
+        assertEquals(Phase.Ready, again.phase)
+    }
+
+    @Test fun aNoteThatCannotBeReadIsAnEmptyOne() {
+        for (damaged in listOf("", "{", "[1]", """[["garden","no id",true,true,1,2,3]]""", """[["garden"]]""")) {
+            note.written = damaged
+            val drafts = Beginnings(note) { moment }
+            assertNull(damaged, drafts["garden"])
+            val new = Beginnings.Draft(asks = null, isDoubtful = true)
+            drafts["garden"] = new
+            assertEquals(new, Beginnings(note) { moment }["garden"])
+        }
+    }
+
+    @Test fun aDoubtIsNoYesForAnotherWord() = runBlocking {
+        val desk = Desk()
+        val page = page(desk)
+        page.look(null)
+        page.start()
+        val before = desk.began.size
+        desk.set(false)
+        page.look(page.chosen)
+        page.start()
+        assertEquals("the glass says now that she would not ask, and nobody has said yes to that", Phase.Warns to before, page.phase to desk.began.size)
+        desk.starts += began
+        page.start()
+        assertEquals(Phase.Began(her), page.phase)
+        assertEquals("the first one may run already: a new id would start a second", 1, desk.began.map { it.second }.toSet().size)
+    }
+
+    @Test fun whatWasBrokenOffBeforeItLeftIsNoDoubt() = runBlocking {
+        val desk = Desk()
+        val page = page(desk)
+        page.look(null)
+        desk.holdFolders = CompletableDeferred()
+        val work = launch { page.start() }
+        while (!desk.isReading) yield()
+        work.cancelAndJoin()
+        assertEquals("the folders were still being read", Phase.Ready to 0, page.phase to desk.began.size)
+    }
+
     @Test fun tooLateMeansThatNobodyWasStarted() = runBlocking {
         val desk = Desk()
         val page = page(desk)
@@ -170,6 +431,69 @@ class BeginningAndEndTest {
         doubt.look(null)
         doubt.start()
         assertEquals("it is said about the second try, and the first may have started her", Phase.Unsure, doubt.phase)
+    }
+
+    @Test fun withoutASignatureNothingIsUncertain() = runBlocking {
+        val desk = Desk()
+        val page = page(desk)
+        desk.read = FoldersRead.Unsigned
+        page.look(null)
+        assertEquals(Phase.Unsigned, page.phase)
+        desk.read = null
+        page.look(null)
+        desk.read = FoldersRead.Unsigned
+        page.start()
+        assertEquals("the folder is read first, and that is signed too", Phase.Failed(BeginResult.Unsigned) to 0, page.phase to desk.began.size)
+        desk.read = null
+        desk.starts += BeginResult.Unsigned
+        page.start()
+        assertEquals("another try at once meets the same", Phase.Failed(BeginResult.Unsigned) to 1, page.phase to desk.began.size)
+        desk.starts += listOf(BeginResult.NoAnswer, BeginResult.Unsigned, BeginResult.NotReached)
+        page.start()
+        assertEquals("the first of these may have started her", Phase.Unsure, page.phase)
+        desk.read = FoldersRead.Unsigned
+        page.start()
+        assertEquals("and that stays so", Phase.Unsure, page.phase)
+    }
+
+    @Test fun aComputerThatIsNotThereStartsNobody() = runBlocking {
+        val desk = Desk()
+        val page = page(desk)
+        page.look(null)
+        desk.starts += List(3) { BeginResult.NotReached }
+        page.start()
+        assertEquals(Phase.Failed(BeginResult.NotReached) to 3, page.phase to desk.began.size)
+        desk.starts += listOf(BeginResult.NotReached, began)
+        page.start()
+        assertEquals(Phase.Began(her), page.phase)
+    }
+
+    @Test fun whoRunsIsNotTakenBackByALaterTry() = runBlocking {
+        for (later in listOf(BeginResult.Unsigned, BeginResult.Clock, BeginResult.NotReached, BeginResult.KovanFailed)) {
+            val desk = Desk()
+            val page = page(desk)
+            page.look(null)
+            desk.starts += listOf(unnamed, later, later)
+            page.start()
+            assertEquals("$later", Phase.Began(null) to false, page.phase to page.kovanFailed)
+        }
+    }
+
+    /** The computer spoke, KOVAN there did not. That is a doubt too, and the person has somewhere to look. */
+    @Test fun whenKovanDoesNotSayItThePersonHasSomewhereToLook() = runBlocking {
+        val desk = Desk()
+        val page = page(desk)
+        page.look(null)
+        desk.starts += List(3) { BeginResult.KovanFailed }
+        page.start()
+        assertEquals(Phase.Unsure to true, page.phase to page.kovanFailed)
+        desk.starts += listOf(BeginResult.KovanFailed, BeginResult.NoAnswer, BeginResult.NoAnswer)
+        page.start()
+        assertEquals("the last word counts", Phase.Unsure to false, page.phase to page.kovanFailed)
+        desk.starts += listOf(BeginResult.KovanFailed, began)
+        page.start()
+        assertEquals(Phase.Began(her) to false, page.phase to page.kovanFailed)
+        assertEquals("one agent in all", 1, desk.began.map { it.second }.toSet().size)
     }
 
     /** Leaving is not taking back, and nobody is led to an agent when they no longer stand before the page. */
@@ -320,6 +644,19 @@ class BeginningAndEndTest {
         assertEquals(1 to 3, desk.closed.map { it.second }.toSet().size to desk.closed.size)
     }
 
+    @Test fun whatNeverLeftThePhoneClosedNobody() = runBlocking {
+        for ((words, end) in listOf(
+            listOf(CloseResult.UNSIGNED) to CloseResult.UNSIGNED, List(3) { CloseResult.NOT_REACHED } to CloseResult.NOT_REACHED, listOf(CloseResult.NOT_REACHED, CloseResult.UNSIGNED) to CloseResult.UNSIGNED,
+            listOf(CloseResult.NO_ANSWER, CloseResult.UNSIGNED, CloseResult.NOT_REACHED) to CloseResult.NO_ANSWER,
+        )) {
+            val desk = Desk()
+            val card = card()
+            desk.ends += words
+            card.end(desk)
+            assertEquals("$words", Ending.Phase.Failed(end) to words.size, card.phase to desk.closed.size)
+        }
+    }
+
     @Test fun nobodyEndsHerASecondTimeByForce() = runBlocking {
         for (word in listOf(CloseResult.UNCERTAIN, CloseResult.DRAFT, CloseResult.SCROLLED, CloseResult.UNCLEAR, CloseResult.CHANGED, CloseResult.CLOCK, CloseResult.NOT_POSSIBLE)) {
             val desk = Desk()
@@ -343,7 +680,7 @@ class BeginningAndEndTest {
             no(409, "no_project") to BeginResult.NoProject, no(409, "too_many") to BeginResult.TooMany, no(409, "no_claude") to BeginResult.NoClaude, no(404, "not_found") to BeginResult.OldHost, no(401, "clock") to BeginResult.Clock,
             no(409, "not_ready", "late") to BeginResult.Late, no(409, "not_ready", "over") to BeginResult.Late, no(409, "not_ready", "a new word") to BeginResult.NotAllowed,
             no(409, "refused") to BeginResult.NotAllowed, no(400, "bad_request") to BeginResult.NotAllowed, no(401, "unauthorized") to BeginResult.NotAllowed,
-            no(503, "busy") to BeginResult.NoAnswer, no(502, "kovan_failed") to BeginResult.NoAnswer, no(500, "tomorrow") to BeginResult.NoAnswer,
+            no(503, "busy") to BeginResult.NoAnswer, no(502, "kovan_failed") to BeginResult.KovanFailed, no(500, "tomorrow") to BeginResult.NoAnswer,
             reply(200, """"agent":null""") to unnamed, reply(200, """"agent":{"name":"x"}""") to BeginResult.NoAnswer,
         )) assertEquals("${said.status} ${said.body}", means, BeginResult.of(said))
         for ((said, means) in listOf(

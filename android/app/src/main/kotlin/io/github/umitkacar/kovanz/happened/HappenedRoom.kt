@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.umitkacar.kovanz.contract.Happened
+import io.github.umitkacar.kovanz.link.Notice
 import kotlin.math.abs
 
 /** How far the person has seen, on one computer. The mark is the phone's: no other phone moves it. */
@@ -22,7 +23,10 @@ sealed interface HappenedRead {
     data class Page(val happened: Happened) : HappenedRead
     /** The program on the computer does not tell it yet. */
     data object OldHost : HappenedRead
-    data object Lost : HappenedRead
+    /** [fault]: what came in its place. Null: nobody has answered. */
+    data class Lost(val fault: Notice? = null) : HappenedRead
+    /** Nobody was asked, and nobody looks. What stands there stays. */
+    data object Unasked : HappenedRead
 }
 
 /** It throws nothing but the end of the page (cancellation). */
@@ -42,7 +46,7 @@ class HappenedRoom(private val way: HappenedWay, private val mark: SeenMark?, pr
         STARTING, LIVE,
         /** The program on the computer does not tell it yet. */
         OLD_HOST,
-        /** The computer does not answer. What is shown is the last reading. */
+        /** There is no newer reading. What is shown is the last one. */
         OLD,
     }
 
@@ -60,6 +64,12 @@ class HappenedRoom(private val way: HappenedWay, private val mark: SeenMark?, pr
         private set
     var told by mutableStateOf<Happened?>(null)
         private set
+    /** What came in the place of the last reading. Null: nobody has answered. */
+    var fault by mutableStateOf<Notice?>(null)
+        private set
+    /** When what is shown was read. */
+    var readAtMs by mutableStateOf<Long?>(null)
+        private set
 
     /** Readings can overlap. An older one never replaces what a newer one has brought. */
     private var issued = 0
@@ -72,9 +82,10 @@ class HappenedRoom(private val way: HappenedWay, private val mark: SeenMark?, pr
         if (ticket <= applied) return
         applied = ticket
         when (read) {
-            is HappenedRead.Page -> { told = read.happened; phase = Phase.LIVE }
+            is HappenedRead.Page -> { told = read.happened; readAtMs = System.currentTimeMillis(); phase = Phase.LIVE }
             HappenedRead.OldHost -> { told = null; phase = Phase.OLD_HOST }
-            HappenedRead.Lost -> if (phase != Phase.OLD_HOST) phase = Phase.OLD
+            is HappenedRead.Lost -> if (phase != Phase.OLD_HOST) { fault = read.fault; phase = Phase.OLD }
+            HappenedRead.Unasked -> Unit
         }
     }
 

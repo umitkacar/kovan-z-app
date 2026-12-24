@@ -14,6 +14,7 @@ import threading
 import time
 import unittest
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "server"))
@@ -124,6 +125,29 @@ for command, hook in hooks:
     said = json.loads(hook.stdout.read())["hookSpecificOutput"]["decision"]["behavior"]
     open("log", "a").write(json.dumps([command, said]) + "\n")
 time.sleep(300)
+'''
+
+
+RUNS_ON = r'''
+import json, subprocess, sys, threading, time
+def one(event):
+    hook = subprocess.Popen(json.loads(sys.argv[1]), shell=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    hook.stdin.write(json.dumps({"hook_event_name": "PermissionRequest", "tool_name": "Bash", **event}).encode()); hook.stdin.close()
+    said = hook.stdout.read().decode()
+    open("log", "a").write(json.dumps([event["tool_input"]["command"], said and json.loads(said)["hookSpecificOutput"]["decision"]["behavior"]]) + "\n")
+print("READY", flush=True)
+for line in sys.stdin:
+    threading.Thread(target=one, args=(json.loads(line),), daemon=True).start()
+'''
+
+
+OLDER = r'''
+import socket, sys, time
+while True:
+    line = socket.socket(socket.AF_UNIX); line.connect(sys.argv[1])
+    line.sendall(b'{"tool_name": "Bash", "tool_input": {"command": "rm a"}, "agent_id": null}\n')
+    open("came", "a").write("x")
+    line.makefile("rb").readline(16); line.close(); time.sleep(0.3)
 '''
 
 
@@ -471,6 +495,305 @@ class Hook(unittest.TestCase):
             # folder is here the one with the version in its name.
             self.assertEqual(named(f"{Path(sys.executable).parent}:{os.environ['PATH']}"), its)
             self.assertEqual(named(folder + "-nothing"), its, "no PATH has a say in it")
+
+
+class AtTheComputer(Asking):
+    """As Claude Code does it behind a "Yes" at the computer: her hook runs on, and only her note says that she has had her answer."""
+
+    locals().update({name: None for name in dir(Asking) if name.startswith("test_")})
+
+    def setUp(self):
+        super().setUp()
+        (self.tmp / "runs_on.py").write_text(RUNS_ON)
+        hook = f"exec {sys.executable} -B {PROGRAM} --state-dir {self.phones} hook claude"
+        self.pane("work", "stty -echo; exec " + shlex.join([sys.executable, "-I", str(self.tmp / "runs_on.py"), json.dumps(hook)]))
+        end = time.monotonic() + 10
+        while "READY" not in self.tmux("capture-pane", "-p", "-t", "work"):
+            self.assertLess(time.monotonic(), end)
+            time.sleep(0.05)
+        self.her = self.who("work")
+        (self.tmp / ".claude" / "sessions").mkdir(parents=True, exist_ok=True)
+        self.file = self.tmp / ".claude" / "sessions" / f"{self.her[1].split('.')[0]}.json"
+        self.began, self.session = int(time.time() * 1000) - 60_000, str(uuid.uuid4())
+        self.note("busy", self.began)
+
+    def note(self, status, at=None):
+        self.at = at or int(time.time() * 1000)
+        self.file.write_text(json.dumps({**test_terminal.note(self.her[1], self.session, status), "statusUpdatedAt": self.at}))
+
+    def writes(self, *parts, at=None):
+        """A row of her record, as Claude Code writes it."""
+        folder = self.tmp / ".claude" / "projects" / "w"
+        folder.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.fromtimestamp(at or time.time(), timezone.utc).isoformat().replace("+00:00", "Z")
+        with open(folder / f"{self.session}.jsonl", "a") as file:
+            file.write(json.dumps({"type": "user" if parts[0]["type"] == "tool_result" else "assistant", "timestamp": stamp, "message": {"content": list(parts)}}) + "\n")
+
+    @staticmethod
+    def call(id, command):
+        return {"type": "tool_use", "id": id, "name": "Bash", "input": {"command": command}}
+
+    @staticmethod
+    def result(id):
+        return {"type": "tool_result", "tool_use_id": id, "content": "x"}
+
+    def asks(self, command, helper=None):
+        event = {"tool_input": {"command": command}, **({"agent_id": helper} if helper else {})}
+        self.tmux("send-keys", "-t", "work", "-l", json.dumps(event))
+        self.tmux("send-keys", "-t", "work", "Enter")
+
+    def stands(self, command, seconds=1.5):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            q = self.question()
+            self.assertEqual(q and q["command"], command)
+            time.sleep(0.1)
+        return q
+
+    def test_it_goes_when_she_has_had_her_answer(self):
+        self.asks("rm a")
+        q = self.stands("rm a", 0.4)   # in the first moment she still says that she works
+        self.note("waiting", q["since_ms"] + 100)
+        q = self.stands("rm a")
+        self.note("busy")
+        time.sleep(1.2)
+        self.assertIsNone(self.question(wait=0.2))
+        self.assertEqual(self.answer(self.her, q["hash"], 2), (409, {"version": 2, "error": "question_changed", "by": "desk"}))
+        self.heard(("rm a", ""))   # her hook has ended, without a word
+
+    def test_somebody_was_faster_than_every_look(self):
+        """She never said that she waits, and works since a moment that lies behind the question."""
+        self.asks("rm a")
+        self.assertIsNotNone(self.question())
+        time.sleep(1.2)
+        self.note("busy")
+        time.sleep(1.2)
+        self.assertIsNone(self.question(wait=0.2))
+
+    def test_answered_in_the_first_moment(self):
+        """Before her note said that she waits, or right behind it."""
+        self.asks("rm a")
+        q = self.question()
+        self.note("busy", q["since_ms"] + 300)
+        time.sleep(1.8)
+        self.assertIsNone(self.question(wait=0.2))
+
+    def test_the_time_of_the_question_before(self):
+        """Somebody answers quickly, one behind the other, and her note comes late: a new time in the first second is no answer."""
+        self.note("waiting", self.began)
+        self.asks("rm a")
+        since = self.question()["since_ms"]
+        self.note("waiting", since - 300)
+        self.stands("rm a", 0.3)
+        self.note("waiting", since + 450)
+        self.stands("rm a", 2)
+        self.note("busy")
+        time.sleep(1.2)
+        self.assertIsNone(self.question(wait=0.2))
+
+    def test_what_her_note_says_and_when(self):
+        """The rule by itself: her status, its time and the time of the look, counted from the question."""
+        pid, start = (int(n) for n in self.her[1].split("."))
+        since = self.began
+        for status, at, look, over in (
+                ("waiting", -30, 5_000, False), ("waiting", 450, 5_000, False), ("waiting", 450, 90_000_000, False), ("waiting", 3_000, 5_000, None),
+                ("busy", 3_000, 5_000, True), ("idle", 3_000, 5_000, True), ("busy", 300, 5_000, True),
+                ("busy", 100, 500, False), ("busy", 100, 999, False),      # her "waiting" can still come
+                ("busy", -2_000, 5_000, False), ("waiting", -2_000, 5_000, False)):   # of what was before
+            with self.subTest(status=status, at=at, look=look):
+                self.note(status, since + at)
+                for helper in (None, "a1"):
+                    q = ask.Question(None, [(pid, start)], {"tool_name": "Bash", "tool_input": {}, "agent_id": helper}, since)
+                    for next in (False, True):   # None: only when she has asked something else since
+                        self.assertEqual(q.over(since + look, next), helper is None and (next if over is None else over))
+
+    def test_her_note_says_late_that_she_waits(self):
+        """On a computer with too much to do. Nobody has answered, and it stays."""
+        self.asks("rm a")
+        since = self.stands("rm a", 0.4)["since_ms"]
+        self.note("waiting", since + 1500)
+        q = self.stands("rm a", 2.5)
+        self.assertEqual(self.answer(self.her, q["hash"], 2)[1], {"version": 2, "result": "sent"})
+        self.heard(("rm a", "deny"))
+
+    def test_two_at_the_same_moment_and_her_note_is_late(self):
+        self.asks("rm a")
+        self.asks("rm b")
+        since = self.question()["since_ms"]
+        time.sleep(0.5)
+        self.note("waiting", since + 1500)
+        one = self.stands(self.question()["command"], 2.5)
+        self.assertEqual(self.answer(self.her, one["hash"], 2)[1], {"version": 2, "result": "sent"})
+        self.stands({"rm a": "rm b", "rm b": "rm a"}[one["command"]], 1.5)
+
+    def test_two_at_the_same_moment(self):
+        """Tools that may run side by side: a hook for each, and one time of her status until the last one is answered."""
+        self.asks("rm a")
+        self.asks("rm b")
+        self.note("waiting")
+        one = self.question()["command"]   # either of them
+        other = {"rm a": "rm b", "rm b": "rm a"}[one]
+        q = self.stands(one, 2.5)
+        self.assertEqual(self.answer(self.her, q["hash"], 2)[1], {"version": 2, "result": "sent"})
+        q = self.stands(other, 1.5)
+        self.assertEqual(self.answer(self.her, q["hash"], 1)[1], {"version": 2, "result": "sent"})
+        self.heard((one, "deny"), (other, "allow"))
+
+    def test_two_at_the_same_moment_and_one_has_its_result(self):
+        """Her note says nothing until both are over. Her record names the one that is, and it does not stand before the other."""
+        self.writes(self.call("0", "rm a"), at=time.time() - 60)
+        self.writes(self.result("0"), at=time.time() - 59)   # the same words, long ago
+        self.asks("rm a")
+        self.asks("rm b")
+        self.note("waiting")
+        one = self.question()["command"]
+        other = {"rm a": "rm b", "rm b": "rm a"}[one]
+        self.stands(one, 2)
+        self.writes(self.call("1", one), self.call("2", other))
+        dead = self.stands(one, 1)
+        self.writes(self.result("1"))
+        self.assertEqual(self.answer(self.her, dead["hash"], 2), (409, {"version": 2, "error": "question_changed", "by": "desk"}))
+        time.sleep(1)
+        q = self.stands(other, 1.5)
+        self.assertEqual(self.answer(self.her, q["hash"], 1)[1], {"version": 2, "result": "sent"})
+        self.heard((one, ""), (other, "allow"))
+
+    def test_the_same_call_twice_at_the_same_moment(self):
+        """One has its result, and nobody can say which: both stay."""
+        self.asks("rm a")
+        self.asks("rm a")
+        self.note("waiting")
+        self.writes(self.call("1", "rm a"), self.call("2", "rm a"))
+        self.stands("rm a", 1.5)
+        self.writes(self.result("1"))
+        q = self.stands("rm a", 1.5)
+        self.assertEqual(self.answer(self.her, q["hash"], 2)[1], {"version": 2, "result": "sent"})
+        q = self.stands("rm a", 0.5)
+        self.assertEqual(self.answer(self.her, q["hash"], 2)[1], {"version": 2, "result": "sent"})
+        self.heard(("rm a", "deny"), ("rm a", "deny"))
+
+    def test_two_at_the_same_moment_and_both_answered(self):
+        self.asks("rm a")
+        self.asks("rm b")
+        self.note("waiting")
+        self.stands(self.question()["command"], 2)
+        self.note("waiting")   # both have their answers, and she waits for the next one
+        self.asks("rm c")
+        time.sleep(1.5)
+        self.stands("rm c", 0.6)
+        self.assertEqual(sorted(json.loads(x)[0] for x in (self.tmp / "log").read_text().splitlines()), ["rm a", "rm b"])
+
+    def test_a_hook_of_an_older_host_does_not_bring_it_back(self):
+        """It does not know that it is over, and connects again."""
+        (self.tmp / "older.py").write_text(OLDER)
+        self.tmux("new-session", "-d", "-s", "old", "-c", str(self.tmp), shlex.join([sys.executable, "-I", str(self.tmp / "older.py"), str(self.phones / ask.SOCKET)]))
+        time.sleep(0.4)
+        self.her = self.who("old")
+        self.file = self.file.with_name(f"{self.her[1].split('.')[0]}.json")
+        self.note("waiting")
+        self.assertIsNotNone(self.question("old"))
+        time.sleep(0.6)
+        self.note("busy")
+        time.sleep(1.2)
+        for _ in range(20):
+            self.assertIsNone(self.question("old", wait=0.01))
+            time.sleep(0.05)
+        self.assertGreater(len((self.tmp / "came").read_text()), 2, "it came again")
+
+    def test_the_next_one_is_not_hidden(self):
+        self.asks("rm a")
+        q = self.stands("rm a", 0.4)
+        self.note("waiting", q["since_ms"] + 100)
+        self.stands("rm a", 1.2)
+        self.note("waiting")   # answered, and she waits again at once
+        self.asks("rm b")
+        time.sleep(1.2)
+        self.stands("rm b", 0.6)
+        self.heard(("rm a", ""))
+
+    def test_a_helper_asks_while_she_works_on(self):
+        """Her note is one for all, and says nothing about a question of a helper."""
+        self.asks("rm h", helper="a1")
+        self.stands("rm h", 0.6)
+        for status in ("waiting", "busy", "idle", "busy"):
+            self.note(status)
+            self.stands("rm h", 0.7)
+        self.asks("rm a")
+        self.note("waiting")
+        time.sleep(0.8)
+        self.note("busy")
+        time.sleep(1.2)
+        q = self.stands("rm h", 0.6)
+        self.assertEqual(self.answer(self.her, q["hash"], 1)[1], {"version": 2, "result": "sent"})
+        self.heard(("rm a", ""), ("rm h", "allow"))
+
+    def test_nobody_can_say(self):
+        """Half a note, or none: it stays."""
+        self.asks("rm a")
+        self.note("waiting")
+        self.stands("rm a", 0.8)
+        whole = self.file.read_text()
+        self.file.write_text(whole[:-5])
+        self.stands("rm a", 0.8)
+        self.file.write_text(whole + "}")
+        self.stands("rm a", 0.8)
+        other = json.dumps({**json.loads(whole), "status": "busy", "statusUpdatedAt": self.at + 5000})
+        for _ in range(12):   # one look alone says nothing
+            self.file.write_text(other)
+            time.sleep(0.12)
+            self.file.write_text(whole)
+            self.stands("rm a", 0.3)
+        self.file.write_text(whole)
+        q = self.stands("rm a", 0.6)
+        self.assertEqual(self.answer(self.her, q["hash"], 2)[1], {"version": 2, "result": "sent"})
+        self.heard(("rm a", "deny"))
+
+    def test_both_in_the_same_moment(self):
+        """The person at the computer was first by a hair. The No of the phone is not "sent"."""
+        for n, at in enumerate((-0.01, 0.03, 0.1, 0.18)):
+            with self.subTest(at):
+                self.note("busy", self.began)
+                self.asks(f"rm {n}")
+                q = self.question()
+                self.note("waiting", q["since_ms"] + 100)
+                time.sleep(1.2)
+                timer = threading.Timer(max(0, at), self.note, args=("busy",))
+                if at < 0:
+                    self.note("busy")
+                else:
+                    timer.start()
+                for _ in range(2):   # and the same when the phone asks again
+                    self.assertEqual(self.answer(self.her, q["hash"], 2), (409, {"version": 2, "error": "question_changed", "by": "desk"}))
+                time.sleep(0.8)
+        self.assertEqual(json.loads((self.tmp / "log").read_text().splitlines()[0]), ["rm 0", ""], "it was over before: her hook says nothing")
+
+    def test_her_note_is_written_late(self):
+        """The person at the computer was first, and her note says so when the hook has ended already."""
+        self.asks("rm a")
+        q = self.question()
+        self.note("waiting", q["since_ms"] + 100)
+        time.sleep(1.2)
+        threading.Timer(0.45, self.note, args=("busy", int(time.time() * 1000) + 50)).start()
+        self.assertEqual(self.answer(self.her, q["hash"], 2), (409, {"version": 2, "error": "question_changed", "by": "desk"}))
+
+    def test_the_phone_was_first(self):
+        """Her note changes because of the answer of the phone, and that is "sent"."""
+        for n, at in enumerate((0.35, 0.5)):
+            with self.subTest(at):
+                self.note("busy", self.began)
+                self.asks(f"rm {n}")
+                q = self.question()
+                self.note("waiting", q["since_ms"] + 100)
+                time.sleep(1.2)
+                threading.Thread(target=self.taken, args=(n + 1,), daemon=True).start()
+                self.assertEqual(self.answer(self.her, q["hash"], 2)[1], {"version": 2, "result": "sent"})
+                time.sleep(at)
+
+    def taken(self, rows):
+        """As she does it: when her hook has ended she takes its answer, and works on."""
+        while not (self.tmp / "log").exists() or len((self.tmp / "log").read_text().splitlines()) < rows:
+            time.sleep(0.005)
+        self.note("busy")
 
 
 if __name__ == "__main__":

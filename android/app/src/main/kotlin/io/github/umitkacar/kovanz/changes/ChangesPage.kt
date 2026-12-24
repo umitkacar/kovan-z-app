@@ -77,6 +77,7 @@ import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.Change
 import io.github.umitkacar.kovanz.contract.ChangedFile
 import io.github.umitkacar.kovanz.contract.Changes
+import io.github.umitkacar.kovanz.link.said
 import io.github.umitkacar.kovanz.search.LightSigns
 import io.github.umitkacar.kovanz.tasks.Said
 import io.github.umitkacar.kovanz.terminal.Ink
@@ -182,7 +183,7 @@ private fun ListPage(room: ChangesRoom, place: LazyListState, close: () -> Unit,
                 ChangesRead.Reading -> item { Waits(colors.accent) }
                 is ChangesRead.There -> content(list.value, open)
                 is ChangesRead.Failed -> item { Said(R.string.nothing_to_read, list.why.sentence, R.drawable.queen_asleep) }
-                ChangesRead.Broken -> item { Said(R.string.not_now, R.string.the_computer_did_not_answer_look, R.drawable.queen_asleep) }
+                is ChangesRead.Broken -> item { Said(R.string.not_now, list.words(), R.drawable.queen_asleep) }
             }
         }
     }
@@ -278,7 +279,7 @@ private fun FilePage(room: ChangesRoom, file: ChangedFile, close: () -> Unit, ag
                 when (val read = room.file) {
                     ChangesRead.Reading -> item { Waits(Ink.cursor) }
                     is ChangesRead.Failed -> item { Note(read.why.sentence) }
-                    ChangesRead.Broken -> item { Note(R.string.the_computer_did_not_answer_look) }
+                    is ChangesRead.Broken -> item { Note(read.words()) }
                     is ChangesRead.There -> lines(read.value, room.isNewer)
                 }
             }
@@ -299,8 +300,15 @@ private fun LazyListScope.lines(change: Change, isNewer: Boolean) {
     if (change.isCut) item { Note(R.string.only_the_beginning) }
 }
 
+/** Only who did not answer is said to have given no answer. */
 @Composable
-private fun Note(@StringRes words: Int) = Text(stringResource(words), Modifier.testTag("note").widthIn(max = WIDEST).fillMaxWidth().padding(12.dp, 8.dp), Ink.cursor, fontSize = 13.sp, lineHeight = 18.sp)
+private fun ChangesRead.Broken.words(): AnnotatedString = fault?.said() ?: AnnotatedString(stringResource(R.string.the_computer_did_not_answer_look))
+
+@Composable
+private fun Note(@StringRes words: Int) = Note(AnnotatedString(stringResource(words)))
+
+@Composable
+private fun Note(words: AnnotatedString) = Text(words, Modifier.testTag("note").widthIn(max = WIDEST).fillMaxWidth().padding(12.dp, 8.dp), Ink.cursor, fontSize = 13.sp, lineHeight = 18.sp)
 
 /** [marked]: words that are not what they seem. They stand out in the line itself. */
 @Composable

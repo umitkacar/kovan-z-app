@@ -1,22 +1,32 @@
 package io.github.umitkacar.kovanz.joy
 
 import android.app.Application
+import android.content.pm.ShortcutManager
 import android.os.Build
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import io.github.umitkacar.kovanz.MainActivity
+import io.github.umitkacar.kovanz.contract.AgentId
+import io.github.umitkacar.kovanz.contract.Inbox
 import io.github.umitkacar.kovanz.contract.Keys
+import io.github.umitkacar.kovanz.contract.Pane
+import io.github.umitkacar.kovanz.contract.Reach
+import io.github.umitkacar.kovanz.contract.Session
 import io.github.umitkacar.kovanz.link.Address
 import io.github.umitkacar.kovanz.link.AppModel
 import io.github.umitkacar.kovanz.link.PairedComputer
@@ -124,6 +134,25 @@ class WholeAppBehindTheDoorTest {
         screen.onNodeWithText("The hive is closed").assertDoesNotExist()
     }
 
+    /** From the button in the Inbox to what is kept for this computer. */
+    @Test fun whatWasSeenInTheInboxIsKept() {
+        SettingsStore(app).chosen = Chosen()
+        paired()
+        open()
+        waitsFor("home")
+        val her = Pane("%0", "garden", "claude", Pane.State.DONE, null, true, Reach(AgentId("4242.1", "7.1"), false, null, false, null, emptyList(), doneMs = 100))
+        val done = Inbox(listOf(Inbox.Item("pane", "done", "demo", "%0", null, null, null, false, null, null)), emptyList(), true)
+        shown.onActivity { ViewModelProvider(it)[AppModel::class.java].hears(listOf(Session("1", "demo", listOf(her))), 1_000, inbox = done) }
+        screen.onNodeWithText("Inbox").performClick()
+        // It stands below the edge of this small glass, and a list draws only what is on it.
+        screen.onNodeWithTag("inbox").performScrollToNode(hasText("All seen"))
+        assertFalse(Computers(app).ends("ab".repeat(32)).holds(her))
+        screen.onNodeWithText("All seen").performClick()
+        screen.waitForIdle()
+        screen.onNodeWithText("News").assertDoesNotExist()
+        assertTrue(Computers(app).ends("ab".repeat(32)).holds(her))
+    }
+
     /** Before Android 13 the app lays its own language over the page, and the person stays where the choice was made. */
     @Test @Config(sdk = [Build.VERSION_CODES.S]) fun anotherLanguageHoldsAtOnceOnAnOlderPhone() {
         SettingsStore(app).chosen = Chosen()
@@ -134,6 +163,8 @@ class WholeAppBehindTheDoorTest {
         waitsFor("Connection details")
         screen.onNodeWithText("Türkçe").performScrollTo().performClick()
         waitsFor("Bağlantı ayrıntıları")
+        val icon = app.getSystemService(ShortcutManager::class.java)
+        screen.waitUntil(20_000) { screen.waitForIdle(); icon.dynamicShortcuts.sortedBy { it.rank }.map { it.shortLabel } == listOf("Yeni iş", "Kim bekliyor") }
         shown.recreate()
         waitsFor("Bağlantı ayrıntıları")
         screen.onNodeWithText("Connection details").assertDoesNotExist()

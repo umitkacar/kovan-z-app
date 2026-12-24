@@ -9,6 +9,8 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -46,9 +48,9 @@ class OpeningTest {
     private fun cells() = phone.onAllNodesWithTag("cell").fetchSemanticsNodes()
         .map { it.config.getOrNull(SemanticsProperties.ContentDescription)!!.single() }
 
-    @Test @Config(qualifiers = "en-rUS") fun inEnglish() {
+    @Test @Config(qualifiers = "en-rUS-w400dp-h1600dp") fun inEnglish() {
         assertEquals("Hive-Z", label())
-        phone.onNodeWithText("Hive").assertIsDisplayed()
+        phone.onNode(hasText("Hive") and isHeading()).assertIsDisplayed()
         shows("1 agent needs you", "3 working · 1 standby · 2 done", "release-notes needs you", "Tests passed. May I open the pull request?", "Sample hive")
         assertEquals(
             listOf("release-notes, needs you, Wants to open the PR", "team-planner, working, Splitting the work", "ios-builder, working, Running the tests",
@@ -57,9 +59,9 @@ class OpeningTest {
         )
     }
 
-    @Test @Config(qualifiers = "tr-rTR") fun inTurkish() {
+    @Test @Config(qualifiers = "tr-rTR-w400dp-h1600dp") fun inTurkish() {
         assertEquals("Kovan-Z", label())
-        phone.onNodeWithText("Kovan").assertIsDisplayed()
+        phone.onNode(hasText("Kovan") and isHeading()).assertIsDisplayed()
         shows("1 ajan sizi bekliyor", "3 çalışıyor · 1 beklemede · 2 bitti", "release-notes sizi bekliyor", "Testler geçti. PR'ı açayım mı?", "Örnek kovan")
         assertEquals(
             listOf("release-notes, sizi bekliyor, PR'ı açmak istiyor", "team-planner, çalışıyor, İşi bölüyor", "ios-builder, çalışıyor, Testleri koşuyor",
@@ -72,7 +74,7 @@ class OpeningTest {
     private fun texts(of: SemanticsNode): List<SemanticsNode> = of.children.flatMap { if (SemanticsProperties.Text in it.config) listOf(it) else texts(it) }
 
     /** With large letters every agent has a row in place of a cell, and no line leaves its row or lies on the next one. */
-    @Test @Config(qualifiers = "tr-rTR", fontScale = 2f) fun withLargeLetters() {
+    @Test @Config(qualifiers = "tr-rTR-w400dp-h3200dp", fontScale = 2f) fun withLargeLetters() {
         val rows = phone.onAllNodesWithTag("agent", useUnmergedTree = true).fetchSemanticsNodes()
         assertEquals("a row for every agent", 7, rows.size)
         assertEquals("and no comb", 0, phone.onAllNodesWithTag("cell", useUnmergedTree = true).fetchSemanticsNodes().size)
@@ -105,13 +107,13 @@ class OpeningTest {
     }
 
     /** A phone in a language the app does not have reads English everywhere, in the sample hive too. */
-    @Test @Config(qualifiers = "de-rDE") fun inAnotherLanguage() = showsEnglish()
+    @Test @Config(qualifiers = "de-rDE-w400dp-h1600dp") fun inAnotherLanguage() = showsEnglish()
 
     /** Japanese has one form for one and for many. The sentence is English, so English decides. */
-    @Test @Config(qualifiers = "ja-rJP") fun whereOneAndManyAreTheSame() = showsEnglish()
+    @Test @Config(qualifiers = "ja-rJP-w400dp-h1600dp") fun whereOneAndManyAreTheSame() = showsEnglish()
 
     /** On such a phone too the screen must reach its activity, or it can start nothing and ask for nothing. */
-    @Test @Config(qualifiers = "ja-rJP") fun theScreenStillKnowsItsActivity() {
+    @Test @Config(qualifiers = "ja-rJP-w400dp-h1600dp") fun theScreenStillKnowsItsActivity() {
         var found: Activity? = null
         phone.activity.runOnUiThread {
             phone.activity.setContent { InTheLanguageOfTheTexts { found = generateSequence(LocalContext.current) { (it as? ContextWrapper)?.baseContext }.firstNotNullOfOrNull { it as? Activity } } }
@@ -121,7 +123,7 @@ class OpeningTest {
     }
 
     /** Arabic is read from right to left and has its own digits. The app's texts are English there, and so are its numbers and its direction. */
-    @Test @Config(qualifiers = "ar-rEG-ldrtl") fun whereReadingBeginsAtTheRight() {
+    @Test @Config(qualifiers = "ar-rEG-ldrtl-w400dp-h1600dp") fun whereReadingBeginsAtTheRight() {
         showsEnglish()
         fun everyone(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::everyone)
         val directions = everyone(phone.onRoot(useUnmergedTree = true).fetchSemanticsNode()).filter { it.config.contains(SemanticsProperties.Text) }.map { it.layoutInfo.layoutDirection }
@@ -131,16 +133,16 @@ class OpeningTest {
 
     private fun builder() = cells().single { it.startsWith("ios-builder") }
 
-    @Test @Config(qualifiers = "en-rUS") fun theHiveGoesOnWhileSomebodyLooks() {
+    @Test @Config(qualifiers = "en-rUS-w400dp-h1600dp") fun theHiveGoesOnWhileSomebodyLooks() {
         assertEquals("ios-builder, working, Running the tests", builder())
         ShadowSystemClock.advanceBy(Duration.ofSeconds(25))
-        phone.mainClock.advanceTimeBy(26_000)
+        phone.mainClock.advanceTimeBy(2_000)
         assertEquals("ios-builder, done", builder().substringBeforeLast(","))
         shows("2 working · 1 standby · 3 done")
     }
 
     /** While the phone sleeps its timers stand still and the clock goes on. */
-    @Test @Config(qualifiers = "en-rUS") fun whoComesBackSeesTheHiveOfNow() {
+    @Test @Config(qualifiers = "en-rUS-w400dp-h1600dp") fun whoComesBackSeesTheHiveOfNow() {
         phone.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         ShadowSystemClock.advanceBy(Duration.ofSeconds(80))
         phone.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)

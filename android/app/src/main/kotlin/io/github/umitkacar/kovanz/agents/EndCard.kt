@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,6 +55,8 @@ import io.github.umitkacar.kovanz.hive.CellBee
 import io.github.umitkacar.kovanz.hive.PaneLook
 import io.github.umitkacar.kovanz.hive.look
 import io.github.umitkacar.kovanz.hive.worker
+import io.github.umitkacar.kovanz.joy.Outcome
+import io.github.umitkacar.kovanz.joy.Tells
 import io.github.umitkacar.kovanz.link.ComputerLine
 import io.github.umitkacar.kovanz.link.HoneyButton
 import io.github.umitkacar.kovanz.seesTheSightFree
@@ -70,11 +73,11 @@ internal fun MoreOfHer(/** What is not committed in her folder. */ changes: () -
     }
     DropdownMenu(isOpen, { isOpen = false }, containerColor = colors.cellLight) {
         DropdownMenuItem(
-            { Text(stringResource(R.string.changes_in_this_folder), color = colors.textPrimary, fontSize = 17.sp) }, { isOpen = false; changes() },
+            { Text(stringResource(R.string.changes_in_this_folder), color = colors.textPrimary, fontSize = 17.sp) }, { isOpen = false; changes() }, Modifier.semantics { role = Role.Button },
             leadingIcon = { Icon(painterResource(R.drawable.ic_file), null, Modifier.size(20.dp), colors.textPrimary) },
         )
         if (close != null) DropdownMenuItem(
-            { Text(stringResource(R.string.close_this_agent), color = colors.danger, fontSize = 17.sp) }, { isOpen = false; close() },
+            { Text(stringResource(R.string.close_this_agent), color = colors.danger, fontSize = 17.sp) }, { isOpen = false; close() }, Modifier.semantics { role = Role.Button },
             leadingIcon = { Icon(painterResource(R.drawable.ic_clear), null, Modifier.size(20.dp), colors.danger) },
         )
     }
@@ -89,6 +92,7 @@ internal fun EndCard(ending: Ending, name: String, place: String, pane: Pane?, e
     val colors = LocalPalette.current
     val phase = ending.phase
     val moment = pane?.reach?.moment
+    Tells(phase, ending) { _, now -> Outcome.of(now) }
     // While the word is on its way nobody leaves it behind.
     Dialog({ if (phase != Ending.Phase.Sending) done() }) {
         NoForeignWindows()
@@ -101,7 +105,7 @@ internal fun EndCard(ending: Ending, name: String, place: String, pane: Pane?, e
             when {
                 phase == Ending.Phase.Idle || phase is Ending.Phase.Asks -> {
                     Now(pane)
-                    if (pane?.reach?.runsBehind == true) Word(R.string.program_ends_with_her, colors.of(PaneLook.Tone.HONEY))
+                    if (pane?.isBackground == true || pane?.reach?.runsBehind == true) Word(R.string.program_ends_with_her, colors.of(PaneLook.Tone.HONEY))
                     Word(R.string.her_talk_stays, colors.textSecondary)
                     if (isCovered) Covered()
                     Column {
@@ -185,6 +189,8 @@ private fun Plain(@StringRes words: Int, press: () -> Unit) = Box(Modifier.fillM
     CloseResult.CHANGED -> R.string.close_changed
     CloseResult.UNCERTAIN -> R.string.close_uncertain
     CloseResult.NO_ANSWER -> R.string.close_no_answer
+    CloseResult.UNSIGNED -> R.string.could_not_sign
+    CloseResult.NOT_REACHED -> R.string.the_computer_did_not_answer_look
     CloseResult.CLOCK -> R.string.clocks_too_far_apart
     else -> R.string.close_not_possible
 }

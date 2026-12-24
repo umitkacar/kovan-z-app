@@ -10,15 +10,19 @@ class ThisVersionTest {
         assertEquals(
             """
             GET /v2/agents
+            GET /v2/board
             GET /v2/change
             GET /v2/changes
             GET /v2/check
+            GET /v2/commands
+            GET /v2/feed
             GET /v2/file
             GET /v2/given
             GET /v2/happened
             GET /v2/lines
             GET /v2/listen
             GET /v2/machines
+            GET /v2/pass
             GET /v2/projects
             GET /v2/talk
             GET /v2/tasks
@@ -33,6 +37,7 @@ class ThisVersionTest {
             POST /v2/listen/on
             POST /v2/machines/introduce
             POST /v2/pair
+            POST /v2/pass/end
             POST /v2/say
             POST /v2/stop
             POST /v2/tasks

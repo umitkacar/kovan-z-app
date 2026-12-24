@@ -10,6 +10,7 @@ import io.github.umitkacar.kovanz.contract.PhoneKey
 import io.github.umitkacar.kovanz.contract.PhoneKeys
 import io.github.umitkacar.kovanz.link.Computers
 import io.github.umitkacar.kovanz.link.PairedComputer
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * With which computers this phone listens, and with which key. Each entry belongs to one pairing, known by the name of its key that
@@ -79,6 +80,11 @@ class Listening(private val kept: SharedPreferences, private val keys: Keys, pri
 
         /** Whether the person has the app before them: then the hive itself says who waits. */
         @Volatile internal var isAppInFront = false
+
+        /** The pairings where somebody waits now, as the open calls say; the one that was heard first stands first. In memory alone, and in no notice. */
+        @Volatile internal var waiting: List<String> = emptyList()
+        /** When each computer has last answered this phone's listening, by its pairing, on the clock that only goes on. In memory alone. */
+        internal val heardMs = ConcurrentHashMap<String, Long>()
 
         /** Lets the service look again at what is written down, or end, and the start of the phone with it. False: Android does not let it begin now. */
         fun wake(context: Context, isAny: Boolean): Boolean {

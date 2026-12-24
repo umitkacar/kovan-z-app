@@ -1,0 +1,28 @@
+page	en	tr
+01-first-start	Your agents, one hive: pair with a computer, or look around without one.	Tüm ajanlarınız tek kovanda: bir bilgisayarla eşleştirin ya da bilgisayar olmadan göz atın.
+02-sample-hive	The hive: every agent has a bee of its own, and the queen calls you when one of them needs you.	Kovan: her ajanın kendi arısı var, biri sizi bekleyince kraliçe sizi çağırıyor.
+08-hive-question	A question of an agent, answered right in the hive.	Bir ajanın sorusu, yanıtı doğrudan kovandan.
+07-list	The same agents as a list: who needs you, who is working, who is done.	Aynı ajanlar liste olarak: kim sizi bekliyor, kim çalışıyor, kim bitirdi.
+14-talk-question	An agent asks before it opens a pull request. You see the command and allow or deny it.	Ajan PR açmadan önce soruyor. Komutu görüyor, izin veriyor ya da reddediyorsunuz.
+13-talk	The talk with an agent: what you asked for and what came of it.	Bir ajanla sohbet: ne istediniz, ne çıktı.
+20-talk-file-from-her	An agent has written a page and gives you the file in the talk.	Ajan bir sayfa yazdı, dosyayı sohbette size veriyor.
+23-search	One word looked for in a talk, with every place where it stands.	Sohbette aranan bir söz ve geçtiği bütün yerler.
+26-terminal	The live terminal of an agent, with the keys that a phone has not got.	Bir ajanın canlı terminali, telefonda olmayan tuşlarla.
+27-terminal-side	The same terminal with the phone on its side: longer lines.	Aynı terminal, telefon yan çevrilince: daha uzun satırlar.
+24-changes	What an agent has changed in its folder since the last commit.	Bir ajanın son commit'ten beri klasöründe değiştirdikleri.
+25-changes-file	One changed file, line by line: what was added and what was taken away.	Değişen bir dosya, satır satır: ne eklendi, ne çıkarıldı.
+10-inbox	The Inbox: first whoever waits for you, then the news.	Gelen kutusu: önce sizi bekleyenler, sonra yenilikler.
+12-happened	What happened while you were away.	Siz yokken neler oldu.
+30-tasks-empty	No task yet: write one sentence and choose a project.	Henüz iş yok: bir cümle yazın, bir proje seçin.
+31-task-new	A new task: what shall be done, and in which project.	Yeni iş: ne yapılsın ve hangi projede.
+29-tasks	A task that an agent has finished, with its answer.	Bir ajanın bitirdiği iş ve yanıtı.
+32-agent-new	A new agent: choose the project in which it starts.	Yeni ajan: başlayacağı projeyi seçin.
+33-agent-close	Before an agent is closed, the app says what it does now and that the talk stays.	Bir ajan kapanmadan önce uygulama onun şimdi ne yaptığını ve sohbetinin silinmediğini söylüyor.
+28-terminal-ended	An agent that was closed, with the last picture of its terminal.	Kapanan bir ajan ve terminalinin son ekranı.
+35-settings	The settings: sounds, the dance of the bees, language and appearance.	Ayarlar: sesler, arıların dansı, dil ve görünüm.
+39-sounds	Music and sounds: choose what you hear, or nothing at all.	Müzik ve sesler: ne duyacağınızı seçin ya da hepsini kapatın.
+36-settings-lower	The end of the settings: help, the privacy policy and the licences.	Ayarların sonu: yardım, gizlilik politikası ve lisanslar.
+42-help	Help that is part of the app, for the moment when nothing can be reached.	Uygulamanın içindeki yardım: hiçbir şeye ulaşılamadığında da yanınızda.
+43-licences	The open source work in this app, with names and terms.	Bu uygulamadaki açık kaynak emeği, adları ve koşullarıyla.
+03-sample-talk	You allowed it, and the agent goes on and says what became of it.	İzin verdiniz; ajan devam ediyor ve sonucu söylüyor.
+11-inbox-empty	Nothing needs you: nobody stands still because of you.	Sizi bekleyen bir şey yok: kimse sizin yüzünüzden durmuyor.

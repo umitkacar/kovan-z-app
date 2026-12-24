@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
-import android.os.SystemClock
 import android.view.ContextThemeWrapper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -13,10 +12,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Text
@@ -34,10 +36,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -48,8 +48,10 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,12 +64,13 @@ import io.github.umitkacar.kovanz.agents.NewAgentPage
 import io.github.umitkacar.kovanz.contract.ThisPhone
 import io.github.umitkacar.kovanz.happened.HappenedPage
 import io.github.umitkacar.kovanz.hive.ComputerHive
-import io.github.umitkacar.kovanz.hive.HiveOrList
+import io.github.umitkacar.kovanz.hive.HiveCall
 import io.github.umitkacar.kovanz.hive.HiveReading
 import io.github.umitkacar.kovanz.hive.HiveStory
 import io.github.umitkacar.kovanz.joy.BehindTheDoor
 import io.github.umitkacar.kovanz.joy.DanceFloor
 import io.github.umitkacar.kovanz.joy.Joy
+import io.github.umitkacar.kovanz.joy.LocalSounds
 import io.github.umitkacar.kovanz.joy.Opening
 import io.github.umitkacar.kovanz.joy.Owner
 import io.github.umitkacar.kovanz.joy.PageCover
@@ -77,21 +80,25 @@ import io.github.umitkacar.kovanz.joy.feels
 import io.github.umitkacar.kovanz.link.AppModel
 import io.github.umitkacar.kovanz.link.ComputersPage
 import io.github.umitkacar.kovanz.link.Glance
-import io.github.umitkacar.kovanz.link.HoneyButton
 import io.github.umitkacar.kovanz.link.IntroducePage
 import io.github.umitkacar.kovanz.link.LocalComputerName
 import io.github.umitkacar.kovanz.link.LocalSameProject
+import io.github.umitkacar.kovanz.link.Notice
 import io.github.umitkacar.kovanz.link.NoticeCard
 import io.github.umitkacar.kovanz.link.OffTheList
 import io.github.umitkacar.kovanz.link.OtherComputers
 import io.github.umitkacar.kovanz.link.PairScreen
 import io.github.umitkacar.kovanz.link.PairedComputer
+import io.github.umitkacar.kovanz.link.Touch
 import io.github.umitkacar.kovanz.link.id
 import io.github.umitkacar.kovanz.link.shownName
+import io.github.umitkacar.kovanz.sample.SampleVisit
 import io.github.umitkacar.kovanz.settings.Appearance
 import io.github.umitkacar.kovanz.settings.DoorOffer
 import io.github.umitkacar.kovanz.settings.SettingsPages
-import io.github.umitkacar.kovanz.talk.SampleTalks
+import io.github.umitkacar.kovanz.share.FromOutside
+import io.github.umitkacar.kovanz.share.Shared
+import io.github.umitkacar.kovanz.share.Wish
 import io.github.umitkacar.kovanz.tasks.TasksPage
 import java.util.Locale
 import kotlinx.coroutines.delay
@@ -102,6 +109,7 @@ class MainActivity : ComponentActivity() {
     internal lateinit var cover: PageCover; private set
 
     internal companion object {
+        private const val SHARED = "shared"
         /** Only for a test on a computer, which has no key store of Android. */
         var models: ViewModelProvider.Factory? = null
         /** Only for a test, which has no finger. */
@@ -116,7 +124,9 @@ class MainActivity : ComponentActivity() {
         model.phone = ThisPhone(this, lifecycle)
         model.isSeen = { lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
         // Not again when the phone is turned: the link was answered or not, but it was seen.
-        if (savedInstanceState == null) intent.dataString?.let(model::open)
+        if (savedInstanceState == null) comes(intent)
+        // What waited for the person when Android ended the app. After a turn of the phone the model has it still.
+        else if (model.shared == null) Shared.of(savedInstanceState.getBundle(SHARED))?.let(model::hands)
         val owner = owner(this)
         if (model.isKnown) model.readLanguage()
         setContent { InTheLanguageOfTheTexts(model.ownLanguage) { InTheChosenLight(model) { Covered(cover, if (model.isKnown) model.computer != null else null); QuietKeyboard { App(model, owner) } } } }
@@ -149,7 +159,25 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.dataString?.let(model::open)
+        comes(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        model.shared?.let { outState.putBundle(SHARED, it.kept()) }
+    }
+
+    /** From another app, from the icon, or a touch on an alert or on the home screen. Each only opens a page: the person decides there. */
+    private fun comes(intent: Intent) {
+        val shared = Shared.of(intent, packageName)
+        val wish = Wish.of(intent)
+        val touch = Touch.of(intent)
+        when {
+            shared != null -> model.hands(shared)
+            wish != null -> model.wants(wish)
+            touch != null -> model.touches(touch)
+            else -> intent.dataString?.let(model::open)
+        }
     }
 }
 
@@ -186,15 +214,16 @@ private fun App(model: AppModel, owner: Owner) {
     }
     val joy = model.joy
     val phone = LocalContext.current
-    Box(Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalSounds provides joy.sounds) { Box(Modifier.fillMaxSize()) {
         Under(!joy.hasOpened) { BehindTheDoor(model.gate, model.needsDoor, owner) {
             Pages(model, owner)
             if (model.offersDoor) DoorOffer { model.wantsDoor(it, owner) }
-            DanceFloor(joy.dance, model.story.tally.waiting)
-            Felt(model.story.beat)
+            val story = model.sample?.story ?: model.story
+            DanceFloor(joy.dance, story.tally.waiting)
+            Felt(story.beat)
         } }
         if (!joy.hasOpened) Opening(remember { Joy.opening(phone) }, joy::opens, joy.sounds::leaveOpening, joy::opened)
-    }
+    } }
 }
 
 /** A touch of the hand for news that came while the person looks; not for what was known when the page came. */
@@ -210,24 +239,40 @@ private fun Felt(beat: HiveStory.Beat?) {
 
 @Composable
 private fun Pages(model: AppModel, owner: Owner) {
-    var asks by rememberSaveable { mutableStateOf(false) }
     val computer = model.computer
+    // Behind the closed door this page is not there: nobody is looked for before the owner has come.
+    val touch = model.touch
+    if (touch != null && model.joy.hasOpened) LaunchedEffect(touch) { model.follow(touch) }
+    val sample = model.sample
+    val isAsked = model.opened != null || model.failure != null || model.pairsAnother
     when {
-        model.pairing != null || model.opened != null || model.failure != null || model.pairsAnother || computer == null && (asks || model.notice != null) -> {
-            BackHandler(model.pairing == null) { asks = false; model.dismiss() }
+        model.pairing != null || isAsked || computer == null && sample == null -> {
+            // The first page is the first one: back leaves the app there.
+            BackHandler(model.pairing == null && (isAsked || model.notice != null), model::dismiss)
             PairScreen(model)
         }
         computer != null -> PairedHive(model, computer, owner)
-        else -> Column(Modifier.fillMaxSize().background(LocalPalette.current.background)) {
-            val below = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
-            Box(Modifier.weight(1f).consumeWindowInsets(below)) { SampleHiveApp() }
-            Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(16.dp, 8.dp), Arrangement.spacedBy(8.dp)) {
-                // Under every page of the sample, a talk and a question too. It must leave room for them.
-                LettersUpTo(BESIDE_THE_PAGE) {
-                    Text(stringResource(R.string.only_a_sample), Modifier.fillMaxWidth(), LocalPalette.current.textSecondary, fontSize = 13.sp, textAlign = TextAlign.Center)
-                    HoneyButton(stringResource(R.string.pair_with_computer)) { asks = true }
-                }
-            }
+        sample != null -> Column(Modifier.fillMaxSize().background(LocalPalette.current.background)) {
+            // Before the pages of the sample: each of them has its own way back, and that one counts first.
+            BackHandler(onBack = model::leaveSample)
+            SampleBar(model::leaveSample)
+            Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))) { SampleHive(model, sample, owner) }
+        }
+    }
+}
+
+/** Over every page of the sample hive: nobody may take a prepared agent for a real one. It must leave room for them. */
+@Composable
+private fun SampleBar(leave: () -> Unit) = LettersUpTo(BESIDE_THE_PAGE) {
+    val colors = LocalPalette.current
+    val hint = stringResource(R.string.pair_with_computer)
+    Row(
+        Modifier.testTag("sample").fillMaxWidth().background(colors.accent.copy(alpha = 0.14f)).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(horizontal = 16.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.only_a_sample), Modifier.weight(1f).padding(vertical = 8.dp), colors.textPrimary, fontSize = 13.sp)
+        Box(Modifier.clickable(onClickLabel = hint, role = Role.Button, onClick = leave).sizeIn(48.dp, 48.dp), Alignment.Center) {
+            Text(stringResource(R.string.pair), color = colors.honey, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -241,7 +286,7 @@ private fun PairedHive(model: AppModel, computer: PairedComputer, owner: Owner) 
     if (hasOthers) LaunchedEffect(computer.key, model.paired.size, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { model.lookAtOthers(); delay(OtherComputers.PAUSE_MS) } } }
     /** [leave]: whoever goes to another computer, or pairs one, finds the hive there, and here again when they come back. */
     val computers: @Composable (leave: () -> Unit, close: () -> Unit) -> Unit = { leave, close ->
-        val here = when (model.reading.link) { HiveReading.Link.LIVE -> Glance.Answers(model.story.tally.waiting); HiveReading.Link.UNREACHABLE -> Glance.Silent; else -> null }
+        val here = when (model.reading.link) { HiveReading.Link.LIVE -> Glance.Answers(HiveCall.count(model.reading.sessions, model.story.tally), HiveCall.isWhole(model.reading.sessions)); HiveReading.Link.UNREACHABLE -> Glance.Silent; else -> null }
         val one = model.introduction
         if (one != null) IntroducePage(one.room.phase, one.name, model.names[computer.id] ?: shownName(computer.name, computer.addresses.firstOrNull()), { model.names[it.id] ?: shownName(it.name, it.addresses.first()) },
             { model.works.launch { one.room.begin(one.name) } }, { model.works.launch { one.room.goOn() } }, { leave(); model.leaveIntroduction(); model.goTo(it.id) }, model::leaveIntroduction)
@@ -251,6 +296,7 @@ private fun PairedHive(model: AppModel, computer: PairedComputer, owner: Owner) 
     CompositionLocalProvider(LocalComputerName provides model.nameBesideOthers(computer), LocalSameProject provides model::alsoOn) {
     Column(Modifier.fillMaxSize().background(LocalPalette.current.background).windowInsetsPadding(WindowInsets.safeDrawing), horizontalAlignment = Alignment.CenterHorizontally) {
         model.notice?.let { Box(Modifier.widthIn(max = 560.dp).padding(16.dp)) { NoticeCard(it) } }
+        if (model.isAlertOver && HiveCall.count(model.reading.sessions, model.story.tally) == 0) Box(Modifier.widthIn(max = 560.dp).padding(16.dp)) { NoticeCard(Notice(R.string.nobody_waits_any_more), dismiss = model::knowsThatItIsOver) }
         val places = rememberSaveableStateHolder()
         if (model.reading.link == HiveReading.Link.OFF) {
             if (looksAtOthers && hasOthers) computers({ looksAtOthers = false }) { looksAtOthers = false }
@@ -258,17 +304,17 @@ private fun PairedHive(model: AppModel, computer: PairedComputer, owner: Owner) 
         }
         // Another computer has other talks. When it knows this phone again, the page that was open is there again.
         else places.SaveableStateProvider(computer.key) {
-            ComputerHive(model.reading, model.story, model.call, model.names[computer.id] ?: shownName(computer.name, computer.addresses.firstOrNull()), model::room, model::unsigned, { model.joy.sounds.isReading = it }, Modifier.weight(1f), enters = { model.joy.sounds.run { buzz(it.id, it.state); endSong() } }, turned = { model.joy.sounds.touch() }, refresh = model::refresh, terminals = model.terminals, tasks = { open, close ->
+            ComputerHive(model.reading, model.story, model.call, model.names[computer.id] ?: shownName(computer.name, computer.addresses.firstOrNull()), model::room, model::unsigned, { model.joy.sounds.isReading = it }, Modifier.weight(1f), enters = { model.joy.sounds.run { buzz(it.id, it.state); endSong() } }, turned = { model.joy.sounds.touch() }, sees = { model.hasSeen(it, computer) }, refresh = model::refresh, led = model.led?.takeIf { it.pairing == computer.key }, arrived = model::arrived, terminals = model.terminals, tasks = { open, close ->
                 // A phone that is paired with a key may write; there is no other here.
                 model.tasks?.let { TasksPage(it, model.reading, true, model.project, model::choseProject, open, close) }
             }, begins = { open, close ->
-                model.beginning?.let { NewAgentPage(it, model.works, model.reading, model.beganIn, model::beganIn, open, close) }
+                model.beginning?.let { NewAgentPage(it, model.works, model.reading, model.beganIn, model::beganIn, open, close, model.check) }
             }, happened = { beside, open, close ->
                 val visit = remember { model.visit() }
                 HappenedPage(visit, model.reading, beside, open, { model.looked(visit) }) { model.leaves(visit); close() }
-            }, computers = if (hasOthers) ({ close -> computers(close, close) }) else null, somebodyWaits = model.others.somebodyWaits, settings = { close ->
+            }, board = model.board, computers = if (hasOthers) ({ close -> computers(close, close) }) else null, somebodyWaits = model.others.somebodyWaits, settings = { close ->
                 SettingsPages(computer, model.reading, true, model.choices, owner, model.joy.choosing, model.joy.dance::rehearse, model.language, model::choose, { model.unpair() }, close, model.way?.collectAsState()?.value, model.check, model.names[computer.id], model.paired.size, { back -> computers(close, back) }, model.alerts)
-            })
+            }, outside = if (model.shared == null && model.ofTheIcon == null) null else FromOutside(model.shared, model.ofTheIcon, model.tasks, model::placed))
         }
     }
     }
@@ -297,31 +343,26 @@ internal fun InTheLanguageOfTheTexts(/** What the person chose in the app. Null:
     )
 }
 
-/** The app before a computer is connected: the sample hive, which goes on with its work while somebody looks. */
+/** The pages of the real app on the sample. What belongs to a computer has no page here: the pairing, the alerts and the other computers. */
 @Composable
-private fun SampleHiveApp() {
-    val assets = LocalContext.current.assets
-    val text = remember { assets.open(SampleHive.FILE).use { it.reader().readText() } }
-    val hive = remember { SampleHive.read(text) }
-    val talks = remember { SampleTalks.read(text) }
-    val start = rememberSaveable { SystemClock.elapsedRealtime() }
-    fun now() = (SystemClock.elapsedRealtime() - start) / 1000
-    var seconds by remember { mutableLongStateOf(now()) }
-    // What the visitor answered. It is part of the sample and goes nowhere.
-    var answers by rememberSaveable(stateSaver = listSaver<List<SampleAnswer>, Any>({ all -> all.flatMap { listOf(it.name, it.n, it.atSeconds) } }, { all -> all.chunked(3) { (name, n, at) -> SampleAnswer(name as String, n as Int, at as Long) } })) { mutableStateOf(emptyList()) }
+private fun SampleHive(model: AppModel, visit: SampleVisit, owner: Owner) {
+    val language = stringResource(R.string.language)
+    // Whoever chooses another language stays on the page where they chose it.
+    val places = rememberSaveableStateHolder()
+    if (visit.language != language) return LaunchedEffect(language) { model.startSample(language) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(start, lifecycle, answers) {
-        // Awake only when something changes, and never again after the last change. Who comes back sees the hive of now.
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                seconds = now()
-                val next = hive.nextChangeAfter(seconds, answers) ?: break
-                delay(start + next * 1000 - SystemClock.elapsedRealtime())
-            }
-        }
-    }
-    HiveOrList(hive, talks, seconds, answers) { name, n ->
-        seconds = now()
-        answers = answers + SampleAnswer(name, n, seconds)
+    LaunchedEffect(visit, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { visit.follow() } }
+    val sounds = model.joy.sounds
+    places.SaveableStateProvider("sample") {
+        ComputerHive(visit.reading, visit.story, visit.call, stringResource(R.string.hive), visit::room, {}, { sounds.isReading = it }, Modifier.windowInsetsPadding(WindowInsets.safeDrawing), enters = { sounds.buzz(it.id, it.state); sounds.endSong() }, turned = { sounds.touch() }, sees = visit::hasSeen, refresh = { visit.read() }, terminals = model.terminals, tasks = { open, close ->
+            TasksPage(visit.tasks, visit.reading, true, visit.project, { visit.project = it }, open, close)
+        }, begins = { open, close ->
+            NewAgentPage(visit.beginning, visit.works, visit.reading, visit.beganIn, { visit.beganIn = it }, open, close, check = null)
+        }, happened = { beside, open, close ->
+            val look = remember { visit.looks() }
+            HappenedPage(look, visit.reading, beside, open, look::hasBeenSeen) { visit.looksNoMore(); close() }
+        }, settings = { close ->
+            SettingsPages(null, visit.reading, false, model.choices, owner, model.joy.choosing, model.joy.dance::rehearse, model.language, model::choose, {}, close)
+        })
     }
 }

@@ -31,6 +31,11 @@ class BeePictures internal constructor(private val read: (Int) -> ImageBitmap) {
         for (id in listOf(R.drawable.hive_back, R.drawable.hive_front, R.drawable.gate, R.drawable.load) + queen.all + workers.values.flatMap { it.all }) of(id)
     }
 
+    /** All that the first page shows. */
+    fun prepareWelcome() {
+        for (id in listOf(R.drawable.hive_back, R.drawable.hive_front, R.drawable.load, R.drawable.flower_daisy, R.drawable.flower_violet) + queen.all + workers.values.flatMap { it.all }) of(id)
+    }
+
     /** All that the living hive and the combs under it show. */
     fun prepareHive() {
         for (id in listOf(R.drawable.hive_back, R.drawable.hive_front, R.drawable.load, R.drawable.queen_asleep, R.drawable.flower_daisy, R.drawable.flower_violet) + queen.all + (workers.values + callers.values).flatMap { it.all } + Worker.entries.map { it.resting }) of(id)

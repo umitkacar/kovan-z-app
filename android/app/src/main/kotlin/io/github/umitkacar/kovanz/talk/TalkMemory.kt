@@ -17,7 +17,7 @@ import org.json.JSONObject
 
 /**
  * What the phone remembers about the talk with one agent: how far I have read, the text I have not sent, and the message
- * whose fate is not known yet (TalkMemory of the iPhone app).
+ * whose fate is not known yet (TalkMemory of the iPhone app). Only Android: a new task that is being written lies here too.
  *
  * A draft can hold private words. The files lie where no backup takes them along, and go when the phone is unpaired. Their
  * names are digests, so a listing names no agent. Each call reads or writes one small file at once.
@@ -34,12 +34,21 @@ class TalkMemory(private val folder: File) {
         val files: List<KeptFile> = emptyList(),
         /** So many more were chosen and are not at the computer. Nothing else is known of them after the app has ended. */
         val missing: Int = 0,
+        /** The commands in the draft that came from outside. */
+        val pasted: List<String> = emptyList(),
+        /** The folder that is marked for it. Only a new task has one. */
+        val project: String? = null,
+        /** Words from another app that are not in the draft yet: it may be on its way, or in doubt. */
+        val next: String = "",
     )
 
     data class KeptFile(val id: UUID, val name: String, val kind: FileKind)
 
     /** [tried]: it was handed over at least once, so it may have been typed. */
-    data class Outgoing(val text: String, val id: UUID = UUID.randomUUID(), val tried: Boolean = false, val files: List<KeptFile> = emptyList())
+    data class Outgoing(
+        val text: String, val id: UUID = UUID.randomUUID(), val tried: Boolean = false, val files: List<KeptFile> = emptyList(),
+        /** As in the draft that it was, for the person can take it back. */ val pasted: List<String> = emptyList(), /** Of a new task alone. */ val project: String? = null,
+    )
 
     /** There is a note and it cannot be read now. It is not the same as no note. */
     class Unreadable(cause: Throwable) : Exception(cause)
@@ -102,8 +111,8 @@ class TalkMemory(private val folder: File) {
         return try {
             val note = JSONObject(text)
             note.getLong("saved") to Note(note.text("source"), note.text("lastRead"), note.getString("draft"), note.optJSONObject("outgoing")?.let {
-                Outgoing(it.getString("text"), UUID.fromString(it.getString("id")), it.getBoolean("tried"), files(it))
-            }, files(note), note.optInt("missing"))
+                Outgoing(it.getString("text"), UUID.fromString(it.getString("id")), it.getBoolean("tried"), files(it), pasted(it), it.text("project"))
+            }, files(note), note.optInt("missing"), pasted(note), note.text("project"), note.optString("next"))
         } catch (_: JSONException) { null } catch (_: IllegalArgumentException) { null }
     }
 
@@ -112,10 +121,13 @@ class TalkMemory(private val folder: File) {
     private fun JSONObject.putFiles(files: List<KeptFile>): JSONObject =
         if (files.isEmpty()) this else put("files", JSONArray(files.map { JSONObject().put("id", it.id.toString()).put("name", it.name).put("kind", it.kind.name) }))
 
+    private fun pasted(of: JSONObject): List<String> = of.optJSONArray("pasted")?.let { all -> List(all.length(), all::getString) }.orEmpty()
+    private fun JSONObject.putPasted(pasted: List<String>): JSONObject = if (pasted.isEmpty()) this else put("pasted", JSONArray(pasted))
+
     private fun written(note: Note, nowMs: Long): ByteArray = JSONObject().put("saved", nowMs).put("draft", note.draft)
-        .apply { note.source?.let { put("source", it) }; note.lastRead?.let { put("lastRead", it) } }
-        .apply { note.outgoing?.let { put("outgoing", JSONObject().put("id", it.id.toString()).put("text", it.text).put("tried", it.tried).putFiles(it.files)) } }
-        .putFiles(note.files).apply { if (note.missing > 0) put("missing", note.missing) }
+        .apply { note.source?.let { put("source", it) }; note.lastRead?.let { put("lastRead", it) }; note.project?.let { put("project", it) } }
+        .apply { note.outgoing?.let { put("outgoing", JSONObject().put("id", it.id.toString()).put("text", it.text).put("tried", it.tried).putFiles(it.files).putPasted(it.pasted).apply { it.project?.let { project -> put("project", project) } }) } }
+        .putFiles(note.files).putPasted(note.pasted).apply { if (note.missing > 0) put("missing", note.missing); if (note.next.isNotEmpty()) put("next", note.next) }
         .toString().toByteArray()
 
     private companion object { val clears = ConcurrentHashMap<String, Int>() }

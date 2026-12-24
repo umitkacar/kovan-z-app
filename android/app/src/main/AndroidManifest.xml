@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- To the computer the phone is paired with, and to nobody else. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -36,16 +37,19 @@
 
     <application
         android:allowBackup="false"
+        android:enableOnBackInvokedCallback="true"
         android:dataExtractionRules="@xml/nothing_leaves"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:localeConfig="@xml/languages"
         android:supportsRtl="true"
         android:theme="@style/Hive">
+        <!-- The pages leave room for the keyboard themselves. Without the last line Android moves the window up as well, and the bar of the page is gone. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTask">
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -56,6 +60,17 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="kovan" android:host="pair" />
+            </intent-filter>
+            <!-- Words, photos and documents that a person shares from another app. The app asks where they go, and reads nothing before that. -->
+            <intent-filter android:label="@string/app_name">
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/*" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/xml" />
             </intent-filter>
         </activity>
         <!-- Draws the pages of a PDF in a process of its own that has no right of the app. No other app reaches it. -->
@@ -70,7 +85,42 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/given" />
         </provider>
+        <!-- The touch on an alert or on the home screen. No other app can call it. -->
+        <activity-alias android:name=".Visit" android:targetActivity=".MainActivity" android:exported="false" />
+        <!-- A library of Compose asks another app of the phone for a font with the newest emoji as soon as this one starts. This app speaks to nobody
+             but the computers, so that start is taken out: an emoji that is newer than the phone's Android shows as an empty box. -->
+        <provider android:name="androidx.startup.InitializationProvider" android:authorities="${applicationId}.androidx-startup" android:exported="false" tools:node="merge" tools:ignore="MissingClass">
+            <meta-data android:name="androidx.emoji2.text.EmojiCompatInitializer" tools:node="remove" />
+        </provider>
         <service android:name=".alerts.ListeningService" android:exported="false" android:foregroundServiceType="connectedDevice" />
+        <!-- The same in the quick settings. The right is asked of whoever binds it, and the system alone has it. -->
+        <service
+            android:name=".outside.BeeTile"
+            android:exported="true"
+            android:icon="@drawable/ic_hexagon"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <!-- The bee on the home screen. The system alone tells it something, and it needs no right for that. -->
+        <receiver android:name=".outside.HomeBee" android:exported="false" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/home_bee" />
+        </receiver>
+        <!-- Another language, chosen in the app or in the settings of the phone: what stands outside the pages is said anew. The system alone can tell it. -->
+        <receiver android:name=".outside.NewLanguage" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <!-- The button "Quiet for an hour" on the alert, and the end of that hour. -->
+        <receiver android:name=".alerts.QuietHourReceiver" android:exported="false" />
         <receiver android:name=".alerts.ListensAgain" android:enabled="false" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

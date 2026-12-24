@@ -19,4 +19,10 @@
     </plurals>
     <string name="choose_an_agent">Choose an agent</string>
     <string name="her_terminal_and_your_talk">Her terminal and your talk with her open here.</string>
+    <string name="server_error">Server error %s</string>
+    <string name="unexpected_reply">Unexpected reply (%s).</string>
+    <string name="server_does_not_offer">The computer\'s server does not offer this.</string>
+    <string name="no_agent_here">No agent here</string>
+    <string name="program_not_certain">The computer does not know for certain which program runs in this pane.</string>
+    <string name="show_the_list">show the list</string>
 </resources>

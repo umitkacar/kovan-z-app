@@ -199,4 +199,31 @@ class AgentListTest {
         listOf(PaneLook.WORKING, PaneLook.NEEDS_YOU, PaneLook.STANDBY, PaneLook.DONE, PaneLook.DOWN, PaneLook.UNKNOWN),
         Pane.State.entries.map { state -> named("a" to "1 a").panes[0].copy(state = state).look },
     )
+
+    private fun behind(state: String = "working", mode: String? = "background") = sessions { _, panes -> panes[0].put("state", state).put("work_mode", mode) }
+
+    @Test @Config(qualifiers = "en-rUS") fun aProgramBehindHerIsNamedAndSheRests() {
+        draw(HiveReading().read(behind(), 1797801049282))
+        assertEquals(listOf("work %0", "background"), row("agent").first())
+        assertEquals(PaneLook.Bee.RESTING to PaneLook.Tone.WAX, behind().single().panes[0].look.run { bee to tone })
+        phone.runOnIdle { reading = HiveReading().read(behind(mode = "waiting"), 1797801052282) }
+        assertEquals("helpers of hers are her work", listOf("work %0", "working"), row("agent").first())
+    }
+
+    @Test @Config(qualifiers = "tr-rTR") fun aProgramBehindHerIsNamedInTurkish() {
+        draw(HiveReading().read(behind(), 1797801049282))
+        assertEquals(listOf("work %0", "arka planda"), row("agent").first())
+    }
+
+    /** She flies home when only the program is left, and nobody is told that she is done. That comes with her own word. */
+    @Test fun theBeeComesHomeToAProgramThatRunsOn() {
+        val works = HiveStory().read(behind(mode = null), 0)
+        val rests = works.read(behind(), 3_000)
+        assertEquals(listOf(HiveStory.Place.OUT, HiveStory.Place.HOME), listOf(works, rests).map { it.workers.first().place })
+        assertEquals("working, resting, done", listOf(0, 1, 0), rests.tally.run { listOf(working, resting, done) })
+        assertEquals(HiveStory.Turn(Pane.State.IDLE, "%0", 1), rests.turn)
+        assertEquals("no dance", null to false, rests.beat to rests.workers.first().hasHoney)
+        val done = rests.read(behind(state = "done"), 6_000)
+        assertEquals(HiveStory.Beat.Kind.HONEY to "%0", done.beat?.run { kind to pane })
+    }
 }

@@ -34,6 +34,10 @@ enum class CloseResult {
     NOT_POSSIBLE,
     /** Nothing was done: the tap was too old when it arrived. */
     LATE,
+    /** Nothing was sent: the phone could not sign. */
+    UNSIGNED,
+    /** Nothing was sent: the computer was not there. */
+    NOT_REACHED,
     /** The line broke before the word came. The same id may be sent again: it counts only once. */
     NO_ANSWER,
     /** She was asked to end and still runs. Nobody ends her by force. */
@@ -114,12 +118,14 @@ class Ending(private val nowMs: () -> Long = SystemClock::elapsedRealtime, priva
         phase = Phase.Sending
         val id = UUID.randomUUID()
         var result = CloseResult.NO_ANSWER
+        var isDoubtful = false
         try {
             for (attempt in 1..TRIES) {
                 result = way.close(agent, seen, id)
-                // A refusal at the door says nothing about the try before.
-                if (attempt > 1 && (result == CloseResult.CLOCK || result == CloseResult.LATE || result == CloseResult.NOT_POSSIBLE)) result = CloseResult.NO_ANSWER
-                if (result != CloseResult.NO_ANSWER || attempt == TRIES) break
+                // About a try whose answer was lost these say nothing.
+                if (isDoubtful && result in ABOUT_THIS_TRY) result = CloseResult.NO_ANSWER
+                if (result == CloseResult.NO_ANSWER) isDoubtful = true
+                if (result != CloseResult.NO_ANSWER && result != CloseResult.NOT_REACHED || attempt == TRIES) break
                 delay(pauseMs)
             }
         } catch (e: CancellationException) {
@@ -140,5 +146,6 @@ class Ending(private val nowMs: () -> Long = SystemClock::elapsedRealtime, priva
         /** The button comes where something else stood a moment ago. A finger on its way does not count. */
         const val SETTLING_MS = 600L
         internal const val TRIES = 3
+        private val ABOUT_THIS_TRY = setOf(CloseResult.CLOCK, CloseResult.LATE, CloseResult.NOT_POSSIBLE, CloseResult.UNSIGNED, CloseResult.NOT_REACHED)
     }
 }

@@ -2,6 +2,7 @@ package io.github.umitkacar.kovanz.settings
 
 import android.app.LocaleManager
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Build
 import android.os.LocaleList
 import java.util.Locale
@@ -28,7 +29,8 @@ enum class AppLanguage(/** Null: that of the phone. */ val code: String?) {
 
 /**
  * The language of the app. From Android 13 on the system keeps it, so the phone's own settings and this page always say the same, and
- * it makes the page anew by itself. Before that the app keeps it, and [own] has to be laid over the page.
+ * it makes the page anew by itself. Before that the app keeps it, and [own] has to be laid over the page. Outside a page nobody lays it
+ * over anything, on no Android: there [speaks] does it.
  */
 class LanguageStore(context: Context) {
     private val app = context.applicationContext
@@ -46,4 +48,16 @@ class LanguageStore(context: Context) {
 
     /** For the page of Android 10 to 12. Null: nothing to lay over it. */
     val own: Locale? get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) null else language.code?.let(Locale::forLanguageTag)
+
+    /**
+     * [context] with the words of the app, for whatever stands outside a page: a notice, the home screen, the icon. To be asked anew each
+     * time, for the person can choose another language while a service lives. Who has chosen none hears that of the phone.
+     */
+    fun speaks(context: Context): Context {
+        // Said by name also when it is the phone's: a page that has just been in another language may still hold that one.
+        val languages = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) app.getSystemService(LocaleManager::class.java).run { applicationLocales.takeUnless { it.isEmpty } ?: systemLocales }
+            else LocaleList(own ?: return context)
+        val settings = context.resources.configuration
+        return if (settings.locales == languages) context else context.createConfigurationContext(Configuration(settings).apply { setLocales(languages) })
+    }
 }

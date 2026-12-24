@@ -485,12 +485,19 @@ class Api(BaseHTTPRequestHandler):
         given = json.dumps({"command": "sleep 8", "description": "Work"} if "please work" in text else {"command": "touch rung", "description": "Ring"})
         talks = [{"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": f"Sentence {n}. "}} for n in range(40)] if bash and "please talk" in text else []
         delta = {"type": "input_json_delta", "partial_json": given} if tool else {"type": "text_delta", "text": "Three tests pass."}
+        read = []
+        if bash and (two := re.search(r"please read two in (\S+)", text)):   # side by side, and both outside of her folder
+            tool = True
+            for n, name in enumerate((f"{two[1]}/one.txt", f"{two[1]}/two.txt")):
+                read += [{"type": "content_block_start", "index": n, "content_block": {"type": "tool_use", "id": f"toolu_{time.time_ns()}_{n}", "name": "Read", "input": {}}},
+                         {"type": "content_block_delta", "index": n, "delta": {"type": "input_json_delta", "partial_json": json.dumps({"file_path": name})}},
+                         {"type": "content_block_stop", "index": n}]
         for event in (
                 {"type": "message_start", "message": {
                     "id": "msg_1", "type": "message", "role": "assistant", "model": said.get("model"), "content": [],
                     "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}}},
-                {"type": "content_block_start", "index": 0, "content_block": block}, *talks,
-                {"type": "content_block_delta", "index": 0, "delta": delta}, {"type": "content_block_stop", "index": 0},
+                *(read or ({"type": "content_block_start", "index": 0, "content_block": block}, *talks,
+                           {"type": "content_block_delta", "index": 0, "delta": delta}, {"type": "content_block_stop", "index": 0})),
                 {"type": "message_delta", "delta": {"stop_reason": "tool_use" if tool else "end_turn", "stop_sequence": None},
                  "usage": {"output_tokens": 5}}, {"type": "message_stop"}):
             try:
@@ -512,6 +519,17 @@ class ClaudeCode(test_terminal.Live):
             time.sleep(0.1)
         self.assertIn(self.status(), [[s] for s in status], self.tmux("capture-pane", "-p", "-t", "work"))
         time.sleep(0.7)
+
+    def no_to_the_first(self):
+        """It can come late, and she takes no key in its first moment."""
+        end, rest = time.monotonic() + 30, 0
+        while rest < 5 and time.monotonic() < end:
+            if self.asks_first():
+                self.tmux("send-keys", "-t", "work", "Escape")
+                time.sleep(1)
+            rest = rest + 1 if self.status() == ["idle"] and not self.asks_first() else 0
+            time.sleep(0.2)
+        self.until("idle")
 
     def asks_first(self):
         """Some versions begin with a question of their own, and not every one says so in her note."""
@@ -573,9 +591,7 @@ class ClaudeCode(test_terminal.Live):
 
     def test_she_stops_and_goes_on_with_the_next_message(self):
         who, _ = self.start()
-        if self.asks_first():
-            self.tmux("send-keys", "-t", "work", "Escape")
-            self.until("idle")
+        self.no_to_the_first()
 
         def post(path, **body):
             return self.phone.ask("POST", path, {"id": str(uuid.uuid4()), "pin": who[0], "process": who[1], **body})
@@ -595,9 +611,7 @@ class ClaudeCode(test_terminal.Live):
     def test_a_turn_that_ends_in_an_error(self):
         """Her note says nothing of it. Her own record does, and no longer once somebody has gone on."""
         who, _ = self.start()
-        if self.asks_first():
-            self.tmux("send-keys", "-t", "work", "Escape")
-            self.until("idle")
+        self.no_to_the_first()
 
         def failed(text, before=None, right=bool):   # 400: she tries that one no second time by herself
             """What stands there when it is right; her note can be faster than her record."""
@@ -625,9 +639,7 @@ class ClaudeCode(test_terminal.Live):
     def at_rest(self, **settings):
         """She, at rest, and how a phone says something to her."""
         who, work = self.start(**settings)
-        if self.asks_first():
-            self.tmux("send-keys", "-t", "work", "Escape")
-            self.until("idle")
+        self.no_to_the_first()
 
         def tell(text, id=None, late=0, **more):
             body = {"id": id or str(uuid.uuid4()), "pin": who[0], "process": who[1], "text": text, **more}
@@ -871,9 +883,7 @@ class ClaudeCode(test_terminal.Live):
 
     def test_a_command_that_opens_a_menu_and_the_one_that_ends_her(self):
         who, _ = self.start()
-        if self.asks_first():
-            self.tmux("send-keys", "-t", "work", "Escape")
-            self.until("idle")
+        self.no_to_the_first()
         for text in ("/model", "/exit"):
             self.assertEqual(Disturbed.say(self, who, text), (200, {"version": 2, "result": "sent"}), text)
             if text == "/model":
@@ -882,13 +892,11 @@ class ClaudeCode(test_terminal.Live):
                 self.until("idle")
 
     def test_no_from_the_phone_and_no_at_the_desk(self):
-        """The hook inside Claude Code itself. A yes is for a person: no test may give it to her."""
+        """The hook inside Claude Code itself. A yes is for a person: a test gives it at the computer alone, and for a `touch` of its own."""
         program = Path(__file__).parent.parent / "server" / "kovan-app"
         command = f"{sys.executable} -B {program} --state-dir {self.tmp}/phones hook claude"
         who, work = self.start(**ask.settings(command))
-        if self.asks_first():
-            self.tmux("send-keys", "-t", "work", "Escape")
-            self.until("idle")
+        self.no_to_the_first()
 
         def post(path, **body):
             return self.phone.ask("POST", path, {"id": str(uuid.uuid4()), "pin": who[0], "process": who[1], **body})
@@ -922,6 +930,94 @@ class ClaudeCode(test_terminal.Live):
         time.sleep(0.5)
         self.assertEqual(post("/v2/answer", hash=q["hash"], n=2), (409, {"version": 2, "error": "question_changed", "by": "desk"}))
         self.assertFalse((work / "rung").exists())
+        # "Yes" at the computer, where a played model asks for a harmless command. She lets the hook run on then, and asks the next thing.
+        def shown():
+            return self.phone.ask("GET", "/v2/agents")[1]["data"]["sessions"][0]["panes"][0]["reach"]["question"]
+
+        def following():   # she goes on by herself, and asks the next thing in a moment
+            end = time.monotonic() + 15
+            while not (q := shown()) and time.monotonic() < end:
+                if self.status() == ["idle"]:
+                    time.sleep(1)
+                    return shown() or question()
+                time.sleep(0.1)
+            return q
+        for late in (False, True):
+            q = following()
+            time.sleep(1.2)
+            self.tmux("send-keys", "-t", "work", "1")
+            if late:   # the No of a phone that shows the question still
+                self.assertEqual(post("/v2/answer", hash=q["hash"], n=2), (409, {"version": 2, "error": "question_changed", "by": "desk"}))
+            end = time.monotonic() + 8
+            while (now := shown()) and now["hash"] == q["hash"]:
+                self.assertLess(time.monotonic(), end, "it stays on the phone, and before the next one")
+                time.sleep(0.1)
+            while not (work / "rung").exists():
+                self.assertLess(time.monotonic(), end)
+                time.sleep(0.1)
+            (work / "rung").unlink()
+            self.assertEqual(post("/v2/answer", hash=q["hash"], n=2), (409, {"version": 2, "error": "question_changed", "by": "desk"}))
+        q = following()
+        self.assertEqual(post("/v2/answer", hash=q["hash"], n=2), (200, {"version": 2, "result": "sent"}), "a living one takes its answer")
+        time.sleep(1)
+        self.assertFalse((work / "rung").exists())
+
+    def test_two_questions_at_the_same_moment(self):
+        """She asks for two files side by side, with a hook for each. Neither may go because of the other."""
+        program = Path(__file__).parent.parent / "server" / "kovan-app"
+        who, _ = self.start(**ask.settings(f"{sys.executable} -B {program} --state-dir {self.tmp}/phones hook claude"))
+        self.no_to_the_first()
+
+        def post(path, **body):
+            return self.phone.ask("POST", path, {"id": str(uuid.uuid4()), "pin": who[0], "process": who[1], **body})
+
+        def shown():
+            return self.phone.ask("GET", "/v2/agents")[1]["data"]["sessions"][0]["panes"][0]["reach"]["question"]
+
+        def stands(q, seconds):
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                self.assertEqual((shown() or {}).get("hash"), q["hash"], "nobody has answered it")
+                time.sleep(0.1)
+        (outside := self.tmp / "outside").mkdir()
+        for name in ("one.txt", "two.txt"):
+            (outside / name).write_text(name)
+
+        def both():
+            self.assertEqual(post("/v2/say", text=f"please read two in {outside}")[1].get("result"), "sent")
+            end = time.monotonic() + 10
+            while not (one := shown()) and time.monotonic() < end:
+                time.sleep(0.1)
+            self.assertIsNotNone(one, self.tmux("capture-pane", "-p", "-t", "work"))
+            stands(one, 3)
+            return one
+        one = both()
+        self.assertEqual(post("/v2/answer", hash=one["hash"], n=2), (200, {"version": 2, "result": "sent"}))
+        two = shown()
+        self.assertNotEqual((two or one)["hash"], one["hash"], "the other one waits still")
+        self.assertNotEqual(two["title"] + str(two["detail"]) + str(two["command"]), one["title"] + str(one["detail"]) + str(one["command"]))
+        stands(two, 3)
+        self.assertEqual(self.status(), ["waiting"])
+        self.tmux("send-keys", "-t", "work", "Escape")
+        end = time.monotonic() + 5
+        while shown() and time.monotonic() < end:
+            time.sleep(0.1)
+        self.assertIsNone(shown())
+        self.until("idle")
+        both()   # and now the first of them is answered at the computer, by a person who may read this file
+        screen = self.tmux("capture-pane", "-p", "-t", "work").partition("Do you want")[0][-400:]
+        first, second = sorted(("one.txt", "two.txt"), key=lambda name: name not in screen)   # either can be the first on the screen
+        self.assertIn(first, screen)
+        self.assertNotIn(second, screen)
+        self.tmux("send-keys", "-t", "work", "1")
+        end = time.monotonic() + 5
+        while second not in str(shown()) and time.monotonic() < end:
+            time.sleep(0.1)
+        two = shown()
+        self.assertIn(second, str(two), "the dead one stands before the living one")
+        stands(two, 3)
+        self.assertEqual(self.status(), ["waiting"])
+        self.assertEqual(post("/v2/answer", hash=two["hash"], n=2), (200, {"version": 2, "result": "sent"}))
 
 
 if __name__ == "__main__":

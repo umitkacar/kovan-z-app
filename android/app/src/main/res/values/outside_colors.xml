@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Those of the hive (Theme.kt), for the home screen, which cannot ask it. -->
+<resources>
+    <color name="outside_ground">#FBF6EC</color>
+    <color name="outside_edge">#C5A36B</color>
+    <color name="outside_first">#2C2113</color>
+    <color name="outside_second">#6B573C</color>
+</resources>

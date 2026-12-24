@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -49,8 +50,10 @@ import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.Worker
 import io.github.umitkacar.kovanz.contract.Pane
+import io.github.umitkacar.kovanz.hasLargeLetters
 import io.github.umitkacar.kovanz.hive.CellBee
 import io.github.umitkacar.kovanz.hive.PaneLook
+import io.github.umitkacar.kovanz.hive.Pulled
 
 @get:StringRes internal val Song.title get() = when (this) {
     Song.EVENING -> R.string.song_evening
@@ -132,11 +135,11 @@ private val voices = listOf(
 )
 
 @Composable
-internal fun Page(@StringRes title: Int, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun Page(@StringRes title: Int, close: () -> Unit, /** For whoever pulls it down. */ refresh: (suspend () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     BackHandler(onBack = close)
     val colors = LocalPalette.current
-    Box(Modifier.fillMaxSize().background(colors.background), Alignment.TopCenter) {
-        Column(Modifier.verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing).widthIn(max = 560.dp).padding(horizontal = 16.dp)) {
+    Pulled(refresh, Modifier.fillMaxSize().background(colors.background)) {
+        Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing).widthIn(max = 560.dp).padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth().heightIn(56.dp), verticalAlignment = Alignment.CenterVertically) {
                 val back = stringResource(R.string.back)
                 Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = close).semantics { contentDescription = back }, Alignment.Center) {
@@ -172,13 +175,19 @@ internal fun Toggle(@StringRes words: Int, isOn: Boolean, turn: (Boolean) -> Uni
 @Composable
 private fun Choice(title: String, note: String?, isChosen: Boolean, isHeard: Boolean, choose: () -> Unit) {
     val colors = LocalPalette.current
-    Row(Modifier.fillMaxWidth().selectable(isChosen, role = Role.RadioButton, onClick = choose).heightIn(56.dp).padding(16.dp, 7.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    val row = Modifier.fillMaxWidth().selectable(isChosen, role = Role.RadioButton, onClick = choose).heightIn(56.dp).padding(16.dp, 7.dp)
+    @Composable fun Cell() {
         val shape = Hexagon(5.dp)
         Box(Modifier.size(38.dp, 42.dp).background(colors.cellLight, shape).border(if (isChosen) 2.dp else 1.dp, if (isChosen) colors.accent else colors.cellStroke, shape), Alignment.Center) {
             Icon(painterResource(if (isHeard) R.drawable.ic_sound else R.drawable.ic_note), null, Modifier.size(18.dp), if (isChosen) colors.accent else colors.textSecondary)
         }
-        Text(title, Modifier.weight(1f), colors.textPrimary, fontSize = 17.sp, fontWeight = if (isChosen) FontWeight.SemiBold else FontWeight.Normal)
-        note?.let { Text(it, color = colors.textSecondary, fontSize = 15.sp) }
-        Box(Modifier.size(20.dp)) { if (isChosen) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp), colors.accent) }
     }
+    @Composable fun Name(place: Modifier) = Text(title, place, colors.textPrimary, fontSize = 17.sp, fontWeight = if (isChosen) FontWeight.SemiBold else FontWeight.Normal)
+    @Composable fun Note() { note?.let { Text(it, color = colors.textSecondary, fontSize = 15.sp) } }
+    @Composable fun Mark() = Box(Modifier.size(20.dp)) { if (isChosen) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp), colors.accent) }
+    // Side by side the largest letters would break the words in the middle.
+    if (hasLargeLetters()) Column(row, Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { Cell(); Mark() }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { Name(Modifier); Note() }
+    } else Row(row, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Cell(); Name(Modifier.weight(1f)); Note(); Mark() }
 }

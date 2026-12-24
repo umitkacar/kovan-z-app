@@ -9,6 +9,8 @@ import io.github.umitkacar.kovanz.contract.ChangedFile
 import io.github.umitkacar.kovanz.contract.Changes
 import io.github.umitkacar.kovanz.contract.Refusal
 import io.github.umitkacar.kovanz.contract.Reply
+import io.github.umitkacar.kovanz.link.Notice
+import io.github.umitkacar.kovanz.link.fault
 import kotlinx.coroutines.delay
 
 /** Why there is nothing to read. Each has its own sentence. */
@@ -26,8 +28,8 @@ sealed interface ChangesRead<out T> {
     data object Reading : ChangesRead<Nothing>
     data class There<T>(val value: T) : ChangesRead<T>
     data class Failed(val why: ChangesNo) : ChangesRead<Nothing>
-    /** The computer did not answer, or nobody could read what it said. */
-    data object Broken : ChangesRead<Nothing>
+    /** [fault]: what came in the place of a reading. Null: the computer did not answer. */
+    data class Broken(val fault: Notice? = null) : ChangesRead<Nothing>
 
     companion object {
         /** [read] may find that the answer is not one of the contract: the asking side catches that. */
@@ -39,7 +41,7 @@ sealed interface ChangesRead<out T> {
             Refusal.Kind.TOO_SLOW -> Failed(ChangesNo.TOO_SLOW)
             Refusal.Kind.AGENT_ENDED, Refusal.Kind.CHANGED, Refusal.Kind.REFUSED -> Failed(ChangesNo.GONE)
             Refusal.Kind.BUSY -> Failed(ChangesNo.BUSY)
-            else -> Broken
+            else -> Broken(fault(reply))
         }
     }
 }

@@ -6,6 +6,9 @@
     <string name="waits_for_a_draft">Waits: somebody is writing at the computer</string>
     <string name="waits_for_a_reader">Waits: somebody is looking back at the computer</string>
     <string name="goes_when_ready">Goes when she is ready</string>
+    <string name="keep_this_talk_open">Keep this talk open until then.</string>
+    <string name="send_now">Send now</string>
+    <string name="she_breaks_off">She breaks off her sentence and reads your message. A command that runs goes on in the background.</string>
     <string name="on_its_way">On its way</string>
     <string name="may_have_arrived">Not sure yet whether it arrived</string>
     <string name="look_before_sending_again">It may have arrived. Look at the terminal before you send it again.</string>

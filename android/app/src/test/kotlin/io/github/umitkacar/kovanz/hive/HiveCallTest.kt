@@ -7,7 +7,9 @@ import io.github.umitkacar.kovanz.contract.Question
 import io.github.umitkacar.kovanz.contract.Reach
 import io.github.umitkacar.kovanz.contract.Session
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -57,4 +59,38 @@ class HiveCallTest {
     }
 
     @Test fun aSessionThatCannotBeReadCallsNobody() = assertNull(HiveCall.next(null, listOf(session("work", pane("%1", State.BLOCKED), isUnavailable = true))))
+
+    // ---- "unknown" with a reason that says enough. The words are those of KOVAN.
+
+    private fun failed(id: String) = pane(id, State.UNKNOWN).copy(detail = "last_turn_failed")
+    private fun draft(id: String) = pane(id, State.UNKNOWN).copy(detail = "composer_has_text")
+
+    @Test fun whoseTurnHasFailedWaitsAndTheHiveDoesNotCallForHer() {
+        val all = listOf(session("work", pane("%1", State.WORKING), failed("%2")), session("home", pane("%3", State.BLOCKED, "Delete it?")))
+        assertEquals(listOf("%2", "%3"), HiveCall.waiting(all).map { it.second.id })
+        assertTrue("everybody is known", HiveCall.isWhole(all))
+        val call = HiveCall.next(null, all)
+        assertEquals("the headline is that of the iPhone", "%3" to 0, call?.run { pane to others })
+        assertNull(HiveCall.next(null, all.take(1)))
+        assertEquals("the reason alone is none", emptyList<Any>(), HiveCall.waiting(listOf(session("work", pane("%1", State.IDLE).copy(detail = "last_turn_failed")))))
+        assertEquals("nor is one without an agent", emptyList<Any>(), HiveCall.waiting(listOf(session("work", failed("%1").copy(agent = null)))))
+    }
+
+    @Test fun whoHoldsADraftWasReadAndWaitsForNobody() {
+        val all = listOf(session("work", draft("%1"), pane("%2", State.WORKING)))
+        assertEquals(emptyList<Any>(), HiveCall.waiting(all))
+        assertTrue(HiveCall.isWhole(all))
+        for (reason in listOf(null, "", "no_match", "pane in mode", "Composer_has_text", "a word of tomorrow"))
+            assertFalse("$reason", HiveCall.isWhole(listOf(session("work", pane("%1", State.UNKNOWN).copy(detail = reason)))))
+    }
+
+    /** The story remembers for one reading, and as long as her session cannot be read. */
+    @Test fun nobodyIsCountedTwiceAndNobodyIsLost() {
+        val asks = listOf(session("work", pane("%1", State.BLOCKED, "A?")))
+        val story = HiveStory().read(asks, 0)
+        val fails = listOf(session("work", failed("%1")))
+        assertEquals("she who asked has failed now", 1, HiveCall.count(fails, story.read(fails, 3_000).tally))
+        val away = listOf(session("work", isUnavailable = true))
+        assertEquals(1, HiveCall.count(away, story.read(away, 3_000).tally))
+    }
 }

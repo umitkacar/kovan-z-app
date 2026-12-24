@@ -1,7 +1,6 @@
 package io.github.umitkacar.kovanz
 
 import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,7 +30,6 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -47,24 +45,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.umitkacar.kovanz.hive.AgentRow
-import io.github.umitkacar.kovanz.hive.PaneLook
-import io.github.umitkacar.kovanz.hive.RowOfTheHive
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
-
-@Composable
-fun Comb(agents: List<SampleAgent>, language: String) {
-    if (!hasLargeLetters()) return Honeycomb { agents.forEach { Cell(it, language) } }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { for (agent in agents) RowOfTheHive { look(agent.state).let { AgentRow(it, Worker.of(agent.name), agent.name, stringResource(it.word), agent.task[language], open = null) } } }
-}
-
-private fun look(state: AgentState) = when (state) {
-    AgentState.WORKING -> PaneLook.WORKING
-    AgentState.NEEDS_YOU -> PaneLook.NEEDS_YOU
-    AgentState.DONE -> PaneLook.DONE
-    AgentState.STANDBY -> PaneLook.STANDBY
-}
 
 /** Where the cells of a pointy-top honeycomb in offset rows lie: for the cells themselves and for the bees over them. */
 internal class CombMap(private val columns: Int, width: Float) {
@@ -95,27 +77,6 @@ internal fun Honeycomb(modifier: Modifier = Modifier, content: @Composable () ->
     }
 }
 
-@StringRes
-private fun word(state: AgentState) = when (state) {
-    AgentState.WORKING -> R.string.state_working
-    AgentState.NEEDS_YOU -> R.string.state_needs_you
-    AgentState.DONE -> R.string.state_done
-    AgentState.STANDBY -> R.string.state_standby
-}
-
-@Composable
-private fun Cell(agent: SampleAgent, language: String) {
-    val worker = Worker.of(agent.name)
-    val calls = agent.state == AgentState.NEEDS_YOU
-    val picture = when (agent.state) {
-        AgentState.NEEDS_YOU -> worker.calling
-        AgentState.STANDBY -> worker.resting
-        AgentState.WORKING, AgentState.DONE -> worker.still
-    }
-    val spoken = listOf(agent.name, stringResource(word(agent.state)), agent.task[language]).joinToString(", ")
-    CombCell(agent.name, stringResource(if (calls) R.string.cell_needs_you else word(agent.state)), agent.task[language], spoken, LocalPalette.current.of(agent.state), calls, picture, agent.state == AgentState.DONE)
-}
-
 /**
  * One cell: her bee, her name, how she is, and what she works on. [spoken] is all of it for whoever hears the page. Without a
  * [picture] nobody is in it, and it is pale. A cell that leads somewhere takes the touch inside its six sides alone: the corners of two cells lie over each other.
@@ -131,7 +92,7 @@ internal fun CombCell(
     val light = if (picture == null) 0.5f else 1f
     BoxWithConstraints(
         Modifier.testTag("cell").clearAndSetSemantics { contentDescription = spoken; if (open != null) { role = Role.Button; onClick { open(); true } } }
-            .then(if (open == null) Modifier else Modifier.clip(shape).clickable(onClick = open))
+            .then(if (open == null) Modifier else Modifier.clip(shape).clickable(role = Role.Button, onClick = open))
             // Lit from above; the light ends where the words begin, because they need the plain colour.
             .background(Brush.verticalGradient(0f to (if (picture == null) colors.cellFill else colors.cellLight).copy(alpha = light), 0.42f to colors.cellFill.copy(alpha = light)), shape)
             .background(Brush.verticalGradient(0f to tone.copy(alpha = if (calls) 0.45f else 0f), 0.42f to tone.copy(alpha = 0f)), shape)

@@ -17,6 +17,7 @@ enum class PaneLook(@param:StringRes val word: Int, val tone: Tone, val bee: Bee
     NEEDS_YOU(R.string.state_needs_you, Tone.CORAL, Bee.CALLING),
     DONE(R.string.state_done, Tone.LEAF, Bee.LANDED),
     STANDBY(R.string.state_standby, Tone.WAX, Bee.RESTING),
+    BACKGROUND(R.string.state_background, Tone.WAX, Bee.RESTING),
     DOWN(R.string.state_down, Tone.DIM, Bee.NONE),
     UNKNOWN(R.string.state_unknown, Tone.GRAY, Bee.NONE);
 
@@ -28,7 +29,7 @@ val Pane.look: PaneLook get() = when (state) {
     Pane.State.WORKING -> PaneLook.WORKING
     Pane.State.BLOCKED -> PaneLook.NEEDS_YOU
     Pane.State.DONE -> PaneLook.DONE
-    Pane.State.IDLE -> PaneLook.STANDBY
+    Pane.State.IDLE -> if (isBackground) PaneLook.BACKGROUND else PaneLook.STANDBY
     Pane.State.DOWN -> PaneLook.DOWN
     Pane.State.UNKNOWN -> PaneLook.UNKNOWN
 }

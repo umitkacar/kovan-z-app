@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
@@ -43,6 +44,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import io.github.umitkacar.kovanz.BeforeWords
 import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.Worker
@@ -79,11 +81,12 @@ internal fun HappenedPage(room: HappenedRoom, reading: HiveReading, /** Whose pa
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { looked() }
     DisposableEffect(room) { onDispose { looked() } }
     val colors = LocalPalette.current
+    val shown = reading.beside(room.phase == HappenedRoom.Phase.OLD, room.fault, room.readAtMs)
     Box(Modifier.testTag("happened").fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.safeDrawing), Alignment.TopCenter) {
         Pulled(room::refresh, Modifier.widthIn(max = 560.dp).fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 16.dp)) {
                 item { Bar(stringResource(R.string.what_happened), close) }
-                if (reading.link == HiveReading.Link.UNREACHABLE || room.phase == HappenedRoom.Phase.OLD) item { OldReading(reading.readAtMs) }
+                if (shown.isOld) item { OldReading(shown) }
                 when (room.phase) {
                     HappenedRoom.Phase.STARTING -> item { Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp).clearAndSetSemantics {}, colors.accent, 2.dp) } }
                     HappenedRoom.Phase.OLD_HOST -> item { Said(R.string.what_happened, R.string.the_kovan_app_on_the_computer, R.drawable.queen_asleep) }
@@ -132,18 +135,17 @@ private fun Head(span: HappenedRoom.Span) = Column(Modifier.testTag("since").pad
 private fun HappenedRow(row: Happened.Row, name: String, worker: Worker, /** Her page stands beside the list. */ isOpen: Boolean, open: (() -> Unit)?) {
     val colors = LocalPalette.current
     Row(
-        Modifier.testTag("did").fillMaxWidth().then(if (open == null) Modifier else Modifier.clickable(onClick = open)).padding(16.dp, 14.dp).semantics(mergeDescendants = true) { if (isOpen) selected = true },
+        Modifier.testTag("did").fillMaxWidth().then(if (open == null) Modifier else Modifier.clickable(role = Role.Button, onClick = open)).padding(16.dp, 14.dp).semantics(mergeDescendants = true) { if (isOpen) selected = true },
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
-        CellBee(row.look, worker)
-        Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+        BeforeWords({ CellBee(row.look, worker) }, Modifier.weight(1f)) { place -> Column(place, Arrangement.spacedBy(3.dp)) {
             Text(name, color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = if (hasLargeLetters()) 3 else 1, overflow = TextOverflow.Ellipsis)
             @Composable fun often(count: Int, lastMs: Long?, once: Int, more: Int): String { val last = lastMs?.let { timeText(it) } ?: "–"; return if (count == 1) stringResource(once, last) else stringResource(more, count, last) }
             if (row.finished > 0) Did(often(row.finished, row.finishedMs, R.string.her_turn_ended_once, R.string.her_turn_ended_times_last), R.drawable.ic_check, colors.leaf)
             if (row.asked > 0) Did(often(row.asked, row.askedMs, R.string.she_asked_once, R.string.she_asked_times_last), R.drawable.ic_asked, colors.textSecondary)
             row.beganMs?.let { Did(stringResource(R.string.began, timeText(it)), R.drawable.ic_began, colors.textSecondary) }
             row.endedMs?.let { Did(stringResource(R.string.closed, timeText(it)), R.drawable.ic_clear, colors.textSecondary) }
-        }
+        } }
         if (open != null) Icon(painterResource(R.drawable.ic_arrow), null, Modifier.size(16.dp), colors.textSecondary.copy(alpha = 0.5f))
     }
 }

@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -110,12 +111,19 @@ private fun styled(text: String, ground: Color, honey: Color, ask: (WebAddress) 
     for (found in WebAddress.all(toAnnotatedString().text)) addLink(LinkAnnotation.Clickable("address", look) { ask(found.address) }, found.range.first, found.range.last + 1)
 }
 
+/** Before a command, as in the terminal. It is no part of it, so it is not read out. */
+@Composable
+internal fun Prompt() = Text("$", Modifier.clearAndSetSemantics { testTag = "prompt" }, Color(0xFFFFC247), fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+
 /** Code on dark ink by day and by night, as in the terminal. It scrolls sideways and never wraps. */
 @Composable
-internal fun CodeCard(text: String) {
+internal fun CodeCard(text: String, isCommand: Boolean = false) {
     val shape = RoundedCornerShape(14.dp)
     Box(Modifier.testTag("code").fillMaxWidth().background(Color(0xFF0E0B07), shape).border(1.dp, LocalPalette.current.cellStroke.copy(alpha = 0.5f), shape).horizontalScroll(rememberScrollState())) {
-        Text(text, Modifier.padding(14.dp, 12.dp), Color(0xFFF5EBD6), fontSize = 13.sp, fontFamily = FontFamily.Monospace, softWrap = false)
+        Row(Modifier.padding(14.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
+            if (isCommand) Prompt()
+            Text(text, color = Color(0xFFF5EBD6), fontSize = 13.sp, fontFamily = FontFamily.Monospace, softWrap = false)
+        }
     }
 }
 
@@ -138,7 +146,7 @@ internal fun WorkLine(work: Work) {
     val hint = stringResource(if (open) R.string.hides_the_steps else R.string.shows_the_steps)
     Column(Modifier.fillMaxWidth().background(colors.cellFill, shape).border(1.dp, colors.cellStroke.copy(alpha = 0.6f), shape)) {
         Row(
-            Modifier.testTag("work").fillMaxWidth().then(if (work.steps.isEmpty()) Modifier else Modifier.clickable(onClickLabel = hint) { open = !open }).heightIn(48.dp).padding(16.dp, 10.dp),
+            Modifier.testTag("work").fillMaxWidth().then(if (work.steps.isEmpty()) Modifier else Modifier.clickable(onClickLabel = hint, role = Role.Button) { open = !open }).heightIn(48.dp).padding(16.dp, 10.dp),
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
             val (sign, color) = if (work.failed > 0) R.drawable.ic_failed to colors.danger else if (work.refused > 0) R.drawable.ic_denied to colors.textSecondary else R.drawable.ic_check to colors.leaf

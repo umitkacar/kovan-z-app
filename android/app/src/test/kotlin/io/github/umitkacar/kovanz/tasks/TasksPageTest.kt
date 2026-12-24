@@ -2,7 +2,11 @@ package io.github.umitkacar.kovanz.tasks
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -21,9 +25,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleRegistry
 import io.github.umitkacar.kovanz.HiveTheme
 import io.github.umitkacar.kovanz.InTheLanguageOfTheTexts
+import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.allCanBeHit
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.FileKind
@@ -39,21 +48,28 @@ import io.github.umitkacar.kovanz.hive.HiveReading
 import io.github.umitkacar.kovanz.isWhole
 import io.github.umitkacar.kovanz.link.LocalComputerName
 import io.github.umitkacar.kovanz.link.LocalSameProject
+import io.github.umitkacar.kovanz.link.Notice
 import io.github.umitkacar.kovanz.link.SameProject
+import io.github.umitkacar.kovanz.talk.FileBasket
 import io.github.umitkacar.kovanz.talk.FileWay
 import io.github.umitkacar.kovanz.talk.LimitsRead
 import io.github.umitkacar.kovanz.talk.Picked
 import io.github.umitkacar.kovanz.talk.PutResult
+import io.github.umitkacar.kovanz.talk.TalkMemory
+import java.io.File
 import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -96,13 +112,21 @@ class TasksPageTest {
         if (desk.read is TasksRead.Page) desk.read = TasksRead.Page(tasks.toList(), projects)
         turns.setContent {
             // A new one when Android has ended the app, as in the model.
-            room = remember { TaskRoom(desk, desk, pauseMs = 1, computer = "studio") }
-            InTheLanguageOfTheTexts { HiveTheme { CompositionLocalProvider(LocalComputerName provides ownName, LocalSameProject provides alsoOn) { TasksPage(room, reading, mayGive, last, { chosen += it }, { _, pane, name -> opened += "${pane.id} $name" }) { closed += 1 } } } }
+            key(starts) {
+                room = remember { newRoom() }
+                InTheLanguageOfTheTexts { HiveTheme { CompositionLocalProvider(LocalComputerName provides ownName, LocalSameProject provides alsoOn) { TasksPage(room, reading, mayGive, last, { chosen += it }, { _, pane, name -> opened += "${pane.id} $name" }) { closed += 1 } } } }
+            }
         }
         settle()
     }
     private val turns = StateRestorationTester(phone)
     private lateinit var room: TaskRoom
+    @get:Rule val place = TemporaryFolder()
+    /** Files that another app hands over come in beside the page. */
+    private var works: CoroutineScope? = null
+    private fun newRoom() = TaskRoom(desk, desk, pauseMs = 1, scope = works, memory = TalkMemory(File(place.root, "talk")))
+    /** Another number: the app begins anew, and Android has kept nothing of the page. */
+    private var starts by mutableIntStateOf(0)
     private fun attach(name: String) { phone.runOnIdle { runBlocking { room.bring(listOf(Picked(name))) } }; settle() }
     private var ownName: String? = null
     private var alsoOn: (ProjectWord?) -> List<Pair<String, SameProject>> = { emptyList() }
@@ -135,6 +159,17 @@ class TasksPageTest {
     private fun texts(tag: String) = phone.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().map { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString("|") { it.text } }
     private fun press(words: String) { phone.onNodeWithText(words).performClick(); settle() }
 
+    /** Long before it reads by itself again. */
+    @Test fun aPullReadsTheListOfNow() {
+        draw()
+        val before = desk.reads
+        desk.read = TasksRead.Page(listOf(task("n", Task.State.NEEDS_YOU)), projects)
+        phone.onNodeWithTag("tasks").performTouchInput { swipeDown(startY = height * 0.2f, endY = height * 0.9f) }
+        settle()
+        assertEquals(1, desk.reads - before)
+        phone.onNodeWithText("text of n").assertExists()
+    }
+
     @Test fun theGroupsStandInTheOrderInWhichAPersonNeedsThem() {
         draw(task("d", Task.State.DONE, result = "all\ngood"), task("w", Task.State.WAITING, Task.Why.BUSY, agent = null), task("n", Task.State.NEEDS_YOU), task("o", Task.State.WORKING), task("u", Task.State.UNKNOWN, Task.Why.ENDED))
         assertEquals(listOf("Waiting for you", "At work", "Next in line", "Finished"), texts("head"))
@@ -155,6 +190,25 @@ class TasksPageTest {
         phone.onNodeWithText("What shall be done?").assertExists()
     }
 
+    /** A sentence is asked for only where there is a button for it. */
+    @Test fun withoutAProjectThePageSaysWhatComesFirst() {
+        desk.read = TasksRead.Page(emptyList(), emptyList())
+        turns.setContent {
+            room = remember { TaskRoom(desk, desk, pauseMs = 1) }
+            InTheLanguageOfTheTexts { HiveTheme { TasksPage(room, HiveReading().read(emptyList(), 1), true, null, {}, { _, _, _ -> }) {} } }
+        }
+        settle()
+        val asks = "Write one sentence, choose a project, and an agent begins."
+        phone.onNodeWithText("No agent has worked in a folder here yet. Start the first one at the computer.", substring = true).assertExists()
+        phone.onNodeWithText(asks, substring = true).assertDoesNotExist()
+        phone.onNodeWithTag("new").assertDoesNotExist()
+        desk.read = TasksRead.Page(emptyList(), projects)
+        phone.runOnIdle { runBlocking { room.refresh() } }
+        settle()
+        phone.onNodeWithText(asks, substring = true).assertExists()
+        phone.onNodeWithTag("new").assertExists()
+    }
+
     @Test fun whoMayNotWriteOnlyReads() {
         draw(task("w", Task.State.WAITING, Task.Why.FULL), mayGive = false)
         phone.onNodeWithText("New task").assertDoesNotExist()
@@ -169,6 +223,23 @@ class TasksPageTest {
         draw()
         phone.onNodeWithText("The computer is not ready for tasks").assertExists()
         phone.onNodeWithText("New task").assertDoesNotExist()
+    }
+
+    /** The hive is live, and the page's own call has failed: with an error, or without an answer. */
+    @Test fun onlyAComputerThatIsSilentIsCalledUnreachable() {
+        desk.read = TasksRead.Lost(Notice(R.string.server_error, "503: busy"))
+        draw()
+        fun old() = phone.onAllNodesWithTag("old").fetchSemanticsNodes().map { node -> node.config[SemanticsProperties.Text].joinToString("|") { it.text } }
+        assertEquals(listOf("Server error 503: busy|No data yet."), old())
+        phone.onNodeWithText("What can I do?").assertDoesNotExist()
+        desk.read = TasksRead.Lost()
+        phone.runOnIdle { runBlocking { room.refresh() } }
+        settle()
+        assertEquals(listOf("Computer unreachable|No data yet."), old())
+        desk.read = TasksRead.Page(emptyList(), projects)
+        phone.runOnIdle { runBlocking { room.refresh() } }
+        settle()
+        assertEquals(emptyList<String>(), old())
     }
 
     @Test fun aSilentComputerIsNamedOnEachPage() {
@@ -227,6 +298,8 @@ class TasksPageTest {
         phone.allCanBeHit()
     }
 
+    private val couldNotSign = "The phone could not sign, so nothing was sent. Unlock it and try again. If it stays so, unpair in Settings and pair again."
+
     @Test fun whatWasNotTakenIsSaidAndTheTextStays() {
         draw(task("d", Task.State.DONE))
         press("New task")
@@ -234,7 +307,7 @@ class TasksPageTest {
         for ((why, words) in listOf(GiveResult.NoProject to "This folder is not there any more.", GiveResult.BadText to "The computer cannot take this text.",
             GiveResult.NoClaude to "Claude Code was not found on the computer, so no agent was started. Install it there, or start kovan-app from a terminal that knows it.",
             GiveResult.TooMany to "Too many tasks are open. Take some back, or wait until some are finished.", GiveResult.Clock to "The clocks of the phone and the computer are too far apart.",
-            GiveResult.NotAllowed to "The computer does not allow it from this phone.")) {
+            GiveResult.NotAllowed to "The computer does not allow it from this phone.", GiveResult.Unsigned to couldNotSign)) {
             desk.answer = { why }
             press("Give the task")
             assertEquals(listOf(words), texts("refusal"))
@@ -331,6 +404,26 @@ class TasksPageTest {
         assertEquals("the one that was marked, and not that of the last time", listOf("give b Look at it") to listOf(ids), desk.done to desk.went)
     }
 
+    /** Wiped away: Android keeps nothing of the page then. */
+    @Test fun aTaskThatWasBeingWrittenIsThereAfterTheAppWasWipedAway() {
+        draw(last = "a")
+        press("New task")
+        phone.onAllNodesWithTag("project")[1].performClick()
+        phone.onNodeWithTag("text").performTextInput("Ten lines")
+        settle()
+        assertEquals("not with each letter", "", newRoom().text)
+        phone.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        assertEquals("when the app leaves the front", "Ten lines" to "b", newRoom().run { text to chosen })
+        phone.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        phone.runOnIdle { starts++ }
+        settle()
+        phone.onNodeWithTag("tasks").assertIsDisplayed()
+        press("New task")
+        phone.onNodeWithText("Ten lines").assertExists()
+        phone.onAllNodesWithTag("project")[1].assertIsSelected()
+        phone.onNodeWithTag("unsaved").assertDoesNotExist()
+    }
+
     /** What the phone was still reading is lost with the app. Nobody may believe that it went along. */
     @Test fun whatHadNotArrivedIsSaidAfterTheAppWasEnded() {
         draw()
@@ -367,6 +460,49 @@ class TasksPageTest {
         press("Send again")
         phone.waitUntil(20_000) { settle(); ids.size > before }
         assertEquals("one task", 1, ids.distinct().size)
+    }
+
+    /** Shared from another app while nobody knows whether the last task was made: that is said first, and the words come when it is settled. */
+    @Test fun wordsFromAnotherAppWaitUntilADoubtIsOver() {
+        draw()
+        press("New task")
+        phone.onNodeWithTag("text").performTextInput("one")
+        press("Give the task")
+        phone.waitUntil(20_000) { settle(); room.giving == TaskRoom.Giving.Unsure }
+        assertEquals(emptyList<String>(), texts("behind"))
+        phone.runOnIdle { room.takes("two", emptyList(), 0) }
+        settle()
+        assertEquals(listOf("What you shared waits until this task is settled."), texts("behind"))
+        assertEquals(listOf("The computer did not answer. Sending again is safe: it is one task only."), texts("refusal"))
+        assertEquals("one", room.text)
+        desk.answer = { GiveResult.Given(task(it.toString(), Task.State.WAITING, Task.Why.STARTING, agent = null)) }
+        press("Send again")
+        phone.waitUntil(20_000) { settle(); room.text == "two" }
+        phone.onNodeWithText("two").assertExists("the page stands there for the next one")
+        assertEquals("nothing waits any more", emptyList<String>(), texts("behind"))
+        assertEquals(listOf("give a one"), desk.done.distinct())
+    }
+
+    /** Files alone wait too. The page closes behind the task that arrived, and opens again for them. */
+    @Test fun filesFromAnotherAppWaitUntilADoubtIsOver() {
+        works = MainScope()
+        draw()
+        press("New task")
+        phone.onNodeWithTag("text").performTextInput("one")
+        press("Give the task")
+        phone.waitUntil(20_000) { settle(); room.giving == TaskRoom.Giving.Unsure }
+        phone.runOnIdle { room.takes("", listOf(Picked("a.txt")), 0) }
+        settle()
+        assertEquals(listOf("What you shared waits until this task is settled."), texts("behind"))
+        assertEquals("it would stop the second try", 0, room.files.size)
+        desk.answer = { GiveResult.Given(task(it.toString(), Task.State.WAITING, Task.Why.STARTING, agent = null)) }
+        press("Send again")
+        phone.waitUntil(20_000) { settle(); room.files.singleOrNull()?.state == FileBasket.Attachment.State.There }
+        phone.onNodeWithTag("writing").assertExists()
+        phone.onNodeWithText("a.txt").assertExists()
+        assertEquals(emptyList<String>(), texts("behind"))
+        assertEquals("the task went without it", listOf(emptyList<UUID>()), desk.went.distinct())
+        works!!.cancel()
     }
 
     @Test fun whatWasNotTakenBesideATaskIsSaid() {
@@ -430,11 +566,42 @@ class TasksPageTest {
         settle()
         assertEquals(listOf("She has begun already."), texts("trouble"))
         press("OK")
+        desk.removal = RemoveResult.UNSIGNED
+        phone.onNodeWithTag("remove").performClick()
+        settle()
+        assertEquals(listOf(couldNotSign), texts("trouble"))
+        press("OK")
         phone.onNodeWithTag("one").assertIsDisplayed()
     }
 
     @Test fun aTimeIsSaidInOneUnit() {
         assertEquals(listOf("0 sec", "59 sec", "1 min", "2 hr"), listOf(-5L, 59_999L, 60_000L, 7_300_000L).map { duration(it, Locale.US) })
         assertEquals("5 dk.", duration(300_000, Locale.forLanguageTag("tr")))
+    }
+
+    /** The last key and the way back can come in the same moment. */
+    @Test fun whatWasTypedRightBeforeLeavingStays() {
+        draw()
+        press("New task")
+        phone.onNodeWithTag("text").performTextInput("Ten lines")
+        // Without a look at the glass in between: that would wait until the field has said it.
+        phone.runOnUiThread { phone.activity.onBackPressedDispatcher.onBackPressed() }
+        settle()
+        phone.onNodeWithTag("text").assertDoesNotExist()
+        assertEquals("Ten lines", room.text)
+        press("New task")
+        phone.onNodeWithText("Ten lines").assertExists()
+    }
+
+    /** Android ends an app that has left the front, and nobody hears of that end. What is not on the disk then is lost. */
+    @Test fun whatWasTypedRightBeforeTheAppLeavesTheFrontIsOnTheDisk() {
+        draw()
+        press("New task")
+        phone.onNodeWithTag("text").performTextInput("Ten lines")
+        fun goes(event: Lifecycle.Event) = phone.runOnUiThread { (phone.activity.lifecycle as LifecycleRegistry).handleLifecycleEvent(event) }
+        goes(Lifecycle.Event.ON_STOP)
+        assertEquals("Ten lines", newRoom().text)
+        goes(Lifecycle.Event.ON_RESUME)
+        phone.onNodeWithText("Ten lines").assertExists()
     }
 }

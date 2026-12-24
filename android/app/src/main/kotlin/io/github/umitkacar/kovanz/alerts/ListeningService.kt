@@ -11,14 +11,19 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import android.content.res.Configuration
+import android.graphics.drawable.Icon
+import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
+import android.text.format.DateFormat
 import androidx.annotation.StringRes
 import io.github.umitkacar.kovanz.MainActivity
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.link.Listener
 import io.github.umitkacar.kovanz.link.PairedComputer
+import io.github.umitkacar.kovanz.link.Touch
 import io.github.umitkacar.kovanz.link.networks
+import io.github.umitkacar.kovanz.outside.Board
 import io.github.umitkacar.kovanz.settings.LanguageStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,35 +43,84 @@ internal enum class Quiet(@StringRes val words: Int) {
 }
 
 /** The two notices. Neither names a computer, an agent, a folder or an address, on whatever screen: the app says who, behind its door. */
-internal class Notices(context: Context) {
-    // Before Android 13 the phone does not know which language the person chose in the app.
-    private val phone: Context = LanguageStore(context).own?.let { context.createConfigurationContext(Configuration(context.resources.configuration).apply { setLocale(it) }) } ?: context
+internal class Notices(private val phone: Context) {
+    /** Asked anew for each notice: the service lives for weeks. */
+    private val texts: Context get() = LanguageStore(phone).speaks(phone)
     private val manager = phone.getSystemService(NotificationManager::class.java)
+    private val hour = QuietHour(phone)
 
     init {
         manager.createNotificationChannels(listOf(
-            NotificationChannel(LISTENS, phone.getString(R.string.listens_for_agents), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) },
-            NotificationChannel(WAITS, phone.getString(R.string.alerts), NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel(LISTENS, texts.getString(R.string.listens_for_agents), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) },
+            NotificationChannel(WAITS, texts.getString(R.string.alerts), NotificationManager.IMPORTANCE_HIGH),
         ))
     }
 
-    /** Stands as long as the phone listens, and follows without a sound. */
-    fun standing(quiet: Quiet): Notification = notice(LISTENS, quiet.words).setOngoing(true).setCategory(Notification.CATEGORY_SERVICE).build()
+    /** Stands as long as the phone listens, and follows without a sound. In a quiet hour it says until when. */
+    fun standing(quiet: Quiet): Notification {
+        says = quiet
+        val left = hour.leftMs()?.also(hour::callsAfter)
+        return notice(LISTENS, quiet.words).setOngoing(true).setCategory(Notification.CATEGORY_SERVICE)
+            .setContentText(left?.let { texts.getString(R.string.quiet_until, DateFormat.getTimeFormat(texts).format(System.currentTimeMillis() + it)) }).build()
+    }
     fun stand(quiet: Quiet) = manager.notify(STANDING, standing(quiet))
-    /** It rings once, however often it is said while it stands there. */
-    fun alert() = manager.notify(ALERT, notice(WAITS, R.string.alert_needs_you).setOnlyAlertOnce(true).setAutoCancel(true).setCategory(Notification.CATEGORY_MESSAGE).build())
-    fun clear() = manager.cancel(ALERT)
+    /** It rings once, however often it is said while it stands there. In a quiet hour it is owed until the end. */
+    fun alert() {
+        isOwed = hour.leftMs() != null
+        if (!isOwed) manager.notify(ALERT, notice(WAITS, R.string.alert_needs_you, Touch.on(Touch.From.ALERT, phone)).setOnlyAlertOnce(true).setAutoCancel(true).setCategory(Notification.CATEGORY_MESSAGE).addAction(quietButton()).build())
+    }
+    /** Seen in the app, or nobody waits any more. */
+    fun clear() { isOwed = false; manager.cancel(ALERT) }
 
-    private fun notice(channel: String, words: Int) = Notification.Builder(phone, channel).setSmallIcon(R.drawable.ic_hexagon).setContentTitle(phone.getString(words))
+    /** Before Android 12 the phone cannot ask for its unlocking here. */
+    private fun quietButton() = Notification.Action.Builder(Icon.createWithResource(phone, R.drawable.ic_hexagon), texts.getString(R.string.quiet_for_an_hour), hour.intent(QuietHour.BEGINS))
+        .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setAuthenticationRequired(true) }.build()
+
+    fun quiet() {
+        hour.begin()
+        clear()
+        isOwed = true
+        says?.let(::stand)
+    }
+
+    /** The hour is over: whoever still waits, and was not seen in the app, is said now. */
+    fun over() {
+        val now = says ?: return hour.end()
+        if (hour.leftMs() == null) hour.end()
+        stand(now)
+        if (isOwed && !Listening.isAppInFront) alert()
+    }
+
+    /** What stands there says the same in the language of now, and nothing rings for it. The two channels have their names since this was made. */
+    fun speakAnew() {
+        says?.let(::stand)
+        if (manager.activeNotifications.any { it.id == ALERT }) alert()
+    }
+
+    /** Nobody listens any more. */
+    fun end() { says = null; clear() }
+
+    /** The phone's own notice, by the way of a real one, so that the person sees and hears how it comes. It says who has made it. */
+    fun trial() = manager.notify(TRIAL, notice(WAITS, R.string.trial_of_this_phone).setContentText(texts.getString(R.string.trial_not_from_computer))
+        .setStyle(Notification.BigTextStyle().bigText(texts.getString(R.string.trial_not_from_computer))).setAutoCancel(true).build())
+    /** Whether the phone shows it now. */
+    val showsTrial: Boolean get() = manager.activeNotifications.any { it.id == TRIAL }
+
+    /** [touch]: without one it opens the app as a tap on its sign does. Both go through its door, when it has one. */
+    private fun notice(channel: String, words: Int, touch: PendingIntent? = null) = Notification.Builder(phone, channel).setSmallIcon(R.drawable.ic_hexagon).setContentTitle(texts.getString(words))
         .setVisibility(Notification.VISIBILITY_PUBLIC)
-        // Opens the app as a tap on its sign does: through its door, when it has one.
-        .setContentIntent(PendingIntent.getActivity(phone, 0, Intent(phone, MainActivity::class.java).setAction(Intent.ACTION_MAIN), PendingIntent.FLAG_IMMUTABLE))
+        .setContentIntent(touch ?: PendingIntent.getActivity(phone, 0, Intent(phone, MainActivity::class.java).setAction(Intent.ACTION_MAIN), PendingIntent.FLAG_IMMUTABLE))
 
     companion object {
         const val STANDING = 1
         const val ALERT = 2
+        const val TRIAL = 3
         const val LISTENS = "listens"
         const val WAITS = "waits"
+        /** What the standing notice says, while it stands. */
+        private var says: Quiet? = null
+        /** Somebody waits, and the quiet hour has kept the sound back. */
+        private var isOwed = false
     }
 }
 
@@ -75,6 +129,8 @@ internal class Ears(private val scope: CoroutineScope, private val listen: suspe
     private class Running(val paired: PairedComputer, val job: Job)
     private val running = mutableMapOf<String, Running>()
     private val waiting = mutableSetOf<String>()
+    /** Where somebody waits, the first one first. */
+    val calling: List<String> get() = waiting.toList()
     private val away = mutableSetOf<String>()
 
     /** These and no others. One that listens already goes on, unless its computer has other addresses now. */
@@ -124,7 +180,7 @@ class ListeningService : Service() {
     }
 
     /** The quiet notice tells everybody who looks. */
-    private fun stands(now: Quiet) { if (now != quiet) { quiet = now; notices.stand(now) } }
+    private fun stands(now: Quiet) { Listening.waiting = ears.calling; if (now != quiet) { quiet = now; notices.stand(now) } }
 
     /** Whoever has the app before them sees it there and hears nothing, now or later. */
     private fun tells(waits: Boolean) {
@@ -151,13 +207,18 @@ class ListeningService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
-        notices.clear()
+        notices.end()
+        Listening.waiting = emptyList()
+        Listening.heardMs.clear()
         super.onDestroy()
     }
 
     companion object {
         /** Another one only for a test that has no computer. */
-        internal var listen: suspend (Context, Listening.Ear, hears: (Boolean) -> Unit, reaches: (Boolean) -> Unit) -> Unit = { context, ear, hears, reaches -> Listener(ear.paired, ear.open).listen(networks(context), reaches, hears) }
+        internal var listen: suspend (Context, Listening.Ear, hears: (Boolean) -> Unit, reaches: (Boolean) -> Unit) -> Unit = { context, ear, hears, reaches ->
+            Listener(ear.paired, ear.open, heard = { Listening.heardMs[ear.paired.key] = SystemClock.elapsedRealtime(); Board.heard(context, ear.paired.key, it, Listening.isAppInFront) })
+                .listen(networks(context), { if (!it) Board.unheard(context, ear.paired.key, Listening.isAppInFront); reaches(it) }, hears)
+        }
     }
 }
 

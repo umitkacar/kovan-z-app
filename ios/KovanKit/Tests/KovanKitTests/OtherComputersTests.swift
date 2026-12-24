@@ -58,6 +58,62 @@ final class OtherComputersTests: XCTestCase {
     private var a: Pairing { pairing("a") }
     private var b: Pairing { pairing("b") }
 
+    private func sessions(_ words: [ProjectWord?]) -> ReadingParts {
+        let panes: [[String: Any]] = words.enumerated().map { n, word in
+            var reach: [String: Any] = ["pin": "1.1.0.0.0.\(n)", "process": "\(n).1", "talk": true]
+            if let word { reach["project"] = ["same": word.same, "branch": word.branch ?? NSNull(), "open": word.open ?? NSNull()] as [String: Any] }
+            return ["id": "%\(n)", "name": "a secret name", "window": "w", "state": "idle", "active": true, "kind": "agent", "agent": "claude", "reach": reach]
+        }
+        let data = try! JSONSerialization.data(withJSONObject: [["session": "main", "id": "$1", "unavailable": false, "panes": panes]])
+        return (.success(try! JSONDecoder().decode([SessionGroup].self, from: data)), .failure(.unreachable("")))
+    }
+
+    func testTheSameProjectOnAnotherComputer() async throws {
+        let garden = String(repeating: "g", count: 22), letters = String(repeating: "l", count: 22)
+        let first = Desk("a", sessions([ProjectWord(same: garden, branch: "main", open: false), ProjectWord(same: letters, branch: "main", open: true), nil]))
+        let second = Desk("b", sessions([ProjectWord(same: garden, branch: "bees", open: true), ProjectWord(same: garden, branch: "main", open: true)]))
+        let others = OtherComputers { $0.computer == self.a.computer ? first : second }
+        let mine = ProjectWord(same: garden, branch: "main", open: true)
+        XCTAssertEqual(others.same(as: mine), [], "nobody was asked yet")
+        await others.look(at: [a, b])
+        let found = others.same(as: mine)
+        XCTAssertEqual(found.map(\.computer), [b.computer, a.computer], "what matters most stands first")
+        XCTAssertEqual(found.map(\.bothOpen), [true, false])
+        XCTAssertEqual(found.map(\.isSameBranch), [true, true])
+        XCTAssertEqual(others.same(as: ProjectWord(same: garden, branch: "third", open: true)).map(\.isSameBranch), [false, false])
+        XCTAssertEqual(others.same(as: ProjectWord(same: garden, branch: nil, open: true)).map(\.isSameBranch), [false, false], "no branch is not the same branch")
+        XCTAssertEqual(others.same(as: ProjectWord(same: garden, branch: "main", open: nil)).map(\.bothOpen), [false, false], "nobody can tell")
+        XCTAssertEqual(others.same(as: nil), [])
+        XCTAssertFalse("\(others.glances)".contains("secret"))
+
+        XCTAssertEqual(others.same(as: mine, now: .now + .seconds(89)).count, 2)
+        XCTAssertEqual(others.same(as: mine, now: .now + .seconds(91)), [], "an old word says nothing")
+        second.set(failure(.unreachable("")))
+        await others.look(at: [a, b])
+        XCTAssertEqual(others.same(as: mine).count, 2, "silent for a moment")
+        second.set(failure(.unauthorized))
+        await others.look(at: [a, b])
+        XCTAssertEqual(others.same(as: mine).map(\.computer), [a.computer], "it does not know this phone any more")
+        first.set(sessions([ProjectWord(same: letters, branch: "main", open: true)]))
+        await others.look(at: [a, b])
+        XCTAssertEqual(others.same(as: mine), [], "she has gone there")
+        first.set(sessions([mine]))
+        await others.look(at: [a, b])
+        XCTAssertEqual(others.same(as: mine).count, 1)
+        await others.look(at: [b])
+        XCTAssertEqual(others.same(as: mine), [], "taken off, and its words with it")
+    }
+
+    func testTheWordOfAProjectAsAComputerSendsIt() throws {
+        func word(_ text: String) -> ProjectWord? {
+            let reach = #"{"pin":"1.1","process":"2.1","talk":true,"project":"# + text + "}"
+            return try! JSONDecoder().decode(AgentReach.self, from: Data(reach.utf8)).project
+        }
+        XCTAssertEqual(word(#"{"same":"TTNCqQHpNMHIhg7HbzFdgg","branch":"main","open":true}"#), ProjectWord(same: "TTNCqQHpNMHIhg7HbzFdgg", branch: "main", open: true))
+        XCTAssertEqual(word(#"{"same":"TTNCqQHpNMHIhg7HbzFdgg","branch":null,"open":null}"#), ProjectWord(same: "TTNCqQHpNMHIhg7HbzFdgg"))
+        for none in ["null", "5", "{}", #"{"same":"short"}"#, #"{"same":"TTNCqQHpNMHIhg7HbzFdg!"}"#, #"{"same":"TTNCqQHpNMHIhg7HbzFdgş"}"#] { XCTAssertNil(word(none), none) }
+    }
+
     func testOnlyTheCountIsKept() async throws {
         let desk = Desk("a", try inbox(waiting: 2, done: 3)), others = OtherComputers { _ in desk }
         XCTAssertFalse(others.somebodyWaits)

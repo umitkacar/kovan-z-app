@@ -514,6 +514,26 @@ public struct ComputerSource: AgentSource {
         try data(of: Self.changed(try await callOfHers("v2/change", agent, [URLQueryItem(name: "id", value: file)])))
     }
 
+    public func board() async throws -> Board { try data(of: Self.listed(try await call("v2/board"))) }
+    public func feed(_ part: FeedPart) async throws -> Feed {
+        let place = switch part {
+        case .newest: [URLQueryItem]()
+        case .after(let cursor): [URLQueryItem(name: "after", value: cursor)]
+        case .before(let message): [URLQueryItem(name: "before", value: message)]
+        }
+        return try data(of: Self.listed(try await call("v2/feed", query: place)))
+    }
+
+    static func listed(_ answer: Answer) throws -> Answer {
+        switch answer.status {
+        case 404: throw BoardError.none
+        case 409: throw BoardError.unreadable
+        case 503: throw BoardError.busy
+        case 400: throw BoardError.noPlace
+        default: return answer
+        }
+    }
+
     private struct Machines: Decodable {
         struct One: Decodable { let name: String }
         let machines: [One]

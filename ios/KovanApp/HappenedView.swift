@@ -62,7 +62,7 @@ struct HappenedView: View {
                     HappenedRow(row: row, name: row.name)
                 }
             }
-        } header: { head } footer: {
+        } header: { head } footer: { Quiet {
             VStack(alignment: .leading, spacing: 6) {
                 if told.hasMore { Text("Older ones are left out.") }
                 if !told.rows.isEmpty {
@@ -70,7 +70,7 @@ struct HappenedView: View {
                     Text("Only Claude Code tells this so far.")
                 }
             }
-        }
+        } }
         .waxRows()
     }
 

@@ -70,7 +70,7 @@ import io.github.umitkacar.kovanz.timeText
 
 private const val WEB = "https://github.com/umitkacar/kovan-z-app/blob/main/docs/"
 
-private enum class Place { SETTINGS, COMPUTERS, CONNECTION, CHECK, SOUNDS, VOICES, HELP }
+private enum class Place { SETTINGS, COMPUTERS, CONNECTION, CHECK, SOUNDS, VOICES, HELP, LICENCES }
 
 /**
  * Settings and the pages behind it (SettingsView of the iPhone app). [mayType]: this phone may write to the agents, so it can have a
@@ -92,6 +92,7 @@ fun SettingsPages(
         place == Place.SOUNDS -> SoundPage(choosing, { place = Place.VOICES }, ::home)
         place == Place.VOICES -> VoicesPage(choosing) { place = Place.SOUNDS }
         place == Place.HELP -> HelpPage(mayType, ::home)
+        place == Place.LICENCES -> LicencesPage(::home)
         else -> Home(computer, reading, mayType, settings, owner, choosing, rehearse, language, choose, { place = it }, name, count.takeIf { computers != null }, close)
     }
 }
@@ -136,6 +137,7 @@ private fun Home(
     Section(null, null) {
         Leads(stringResource(R.string.help)) { go(Place.HELP) }
         Leads(stringResource(R.string.privacy_policy)) { web.openUri(WEB + "privacy.md") }
+        Leads(stringResource(R.string.open_source_licences)) { go(Place.LICENCES) }
         Value(R.string.version, listOf("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", BuildConfig.COMMIT).filter { it.isNotEmpty() }.joinToString(" · "))
     }
 }

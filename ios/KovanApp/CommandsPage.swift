@@ -23,15 +23,15 @@ struct CommandsPage: View {
                                 dismiss()
                             } label: { CommandRow(command: one) }
                         }
-                    } header: { Self.title(group.origin) } footer: {
+                    } header: { Quiet { Self.title(group.origin) } } footer: { Quiet {
                         if group.origin == .project { Text("These come with the project. Some let her do things without asking.") }
-                    }
+                    } }
                     .waxRows()
                 }
                 if found.isEmpty {
                     Section { Text("Nothing found").foregroundStyle(Theme.textSecondary) }.waxRows()
                 } else {
-                    Section {} footer: { Text("A tap puts it into the field. You send it yourself.") }
+                    Section {} footer: { Quiet { Text("A tap puts it into the field. You send it yourself.") } }
                 }
             }
             .hiveGround()

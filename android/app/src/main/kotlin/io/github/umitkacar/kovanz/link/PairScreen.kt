@@ -156,7 +156,7 @@ internal fun Unpair(unpair: () -> Unit) {
 }
 
 @Composable
-private fun PlainButton(words: String, press: () -> Unit) {
+internal fun PlainButton(words: String, press: () -> Unit) {
     Box(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = press).heightIn(48.dp), contentAlignment = Alignment.Center) {
         Text(words, color = LocalPalette.current.honey, fontSize = 17.sp)
     }

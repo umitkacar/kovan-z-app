@@ -50,9 +50,9 @@ struct ChangesView: View {
                     FileRow(file: file)
                 }
             }
-        } header: {
+        } header: { Quiet {
             if !changes.files.isEmpty { Text("\(changes.files.count) files") + Text(verbatim: " · ") + Text("not committed yet") }
-        } footer: {
+        } } footer: { Quiet {
             VStack(alignment: .leading, spacing: 8) {
                 if changes.hasMore { Text("Only the first \(changes.files.count) files are shown.").foregroundStyle(Theme.warning) }
                 if changes.base != nil {
@@ -61,7 +61,7 @@ struct ChangesView: View {
                     Text("There is no commit yet, so every file is new. You only read here; nothing is changed on the computer.")
                 }
             }
-        }
+        } }
         .waxRows()
     }
 

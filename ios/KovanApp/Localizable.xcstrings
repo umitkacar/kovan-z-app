@@ -169,7 +169,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld adım reddedildi, çalışmadı"
+            "value" : "%lld adım reddedildi, çalıştırılmadı"
           }
         }
       }
@@ -501,7 +501,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reddedildi, çalışmadı"
+            "value" : "Reddedildi, çalıştırılmadı"
           }
         }
       }
@@ -7170,6 +7170,46 @@
         }
       }
     },
+    "The same project and the same branch are open on %@. Both have changes that are not committed." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aynı proje ve aynı dal %@ bilgisayarında da açık. İkisinde de commit edilmemiş değişiklik var."
+          }
+        }
+      }
+    },
+    "The same project and the same branch are open on %@." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aynı proje ve aynı dal %@ bilgisayarında da açık."
+          }
+        }
+      }
+    },
+    "The same project is open on %@, branch %@." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aynı proje %1$@ bilgisayarında da açık, dal: %2$@."
+          }
+        }
+      }
+    },
+    "The same project is open on %@." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aynı proje %@ bilgisayarında da açık."
+          }
+        }
+      }
+    },
     "Known to %@" : {
       "localizations" : {
         "tr" : {
@@ -7511,6 +7551,278 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Telefon imzalayamadı, bu yüzden hiçbir şey gönderilmedi. Kilidini açıp yeniden deneyin. Böyle kalırsa Ayarlar'da eşleştirmeyi kaldırıp yeniden eşleştirin."
+          }
+        }
+      }
+    },
+    "The agents' board" : {
+      "comment" : "Head of a page: the tasks of the agents and what they write to each other",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajanların panosu"
+          }
+        }
+      }
+    },
+    "Messages" : {
+      "comment" : "Side of the agents' board: what they write to each other",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mesajlar"
+          }
+        }
+      }
+    },
+    "Nothing stands on the board." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panoda bir şey yok."
+          }
+        }
+      }
+    },
+    "Not shown here: %lld" : {
+      "comment" : "How many rows of a list the computer keeps to itself or cannot read",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Burada gösterilmeyen: %lld"
+          }
+        }
+      }
+    },
+    "“%@”, written %@" : {
+      "comment" : "Under a list: its name, and when it was written at the computer",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@”, yazıldığı an: %2$@"
+          }
+        }
+      }
+    },
+    "A program of your own writes this list. Nothing can be changed here." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu listeyi sizin bir programınız yazıyor. Buradan hiçbir şey değiştirilemez."
+          }
+        }
+      }
+    },
+    "Being checked" : {
+      "comment" : "Head over the tasks that somebody looks over",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontrol ediliyor"
+          }
+        }
+      }
+    },
+    "In another state" : {
+      "comment" : "Head over tasks with a state that this app does not know",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Başka bir durumda"
+          }
+        }
+      }
+    },
+    "The list was begun anew. Something may be missing." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liste baştan başlatılmış. Eksik bir şey olabilir."
+          }
+        }
+      }
+    },
+    "Nobody has written anything." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kimse bir şey yazmadı."
+          }
+        }
+      }
+    },
+    "New messages come here by themselves." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yeni mesajlar buraya kendiliğinden gelir."
+          }
+        }
+      }
+    },
+    "Earlier ones" : {
+      "comment" : "Button under a list of messages",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daha eskiler"
+          }
+        }
+      }
+    },
+    "The seal means: the program that writes this list has checked who sent the message. KOVAN has not." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mühür şu demek: mesajı kimin gönderdiğini bu listeyi yazan program kontrol etti. KOVAN kontrol etmedi."
+          }
+        }
+      }
+    },
+    "Nothing can be written from here." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buradan bir şey yazılamaz."
+          }
+        }
+      }
+    },
+    "This list is not here any more." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu liste artık burada değil."
+          }
+        }
+      }
+    },
+    "The computer does not show it to this phone." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar onu bu telefona göstermiyor."
+          }
+        }
+      }
+    },
+    "The computer cannot read this list." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar bu listeyi okuyamıyor."
+          }
+        }
+      }
+    },
+    "At the computer, `kovan-app board` says why." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nedenini bilgisayarda `kovan-app board` söyler."
+          }
+        }
+      }
+    },
+    "Looked over by %@" : {
+      "comment" : "The argument is the name of whoever checks a task",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kontrol eden: %@"
+          }
+        }
+      }
+    },
+    "%@ to %@" : {
+      "comment" : "Head of a message: who wrote it, and to whom",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ → %2$@"
+          }
+        }
+      }
+    },
+    "Sender checked" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gönderen kontrol edildi"
+          }
+        }
+      }
+    },
+    "Answers: %@" : {
+      "comment" : "The argument is the beginning of the message that this one answers",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yanıtladığı: %@"
+          }
+        }
+      }
+    },
+    "Nobody has checked who sent this." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bunu kimin gönderdiği kontrol edilmedi."
+          }
+        }
+      }
+    },
+    "This message woke nobody." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu mesaj kimseyi uyandırmadı."
+          }
+        }
+      }
+    },
+    "Show less" : {
+      "comment" : "Button under a long message",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daha az göster"
+          }
+        }
+      }
+    },
+    "Show all of it" : {
+      "comment" : "Button under a long message",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tamamını göster"
           }
         }
       }

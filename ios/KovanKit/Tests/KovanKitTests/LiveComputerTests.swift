@@ -307,6 +307,72 @@ final class LiveComputerTests: XCTestCase {
         XCTAssertEqual(room.phase, .failed(.not(.noName)))
     }
 
+    /// The two lists of the owner, read by a real host from real files. KOVAN_APP_E2E_BOARD is the state folder of that host: this
+    /// test writes there what the owner's own program would write.
+    @MainActor
+    func testTheListsOfTheOwner() async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let link = env["KOVAN_APP_E2E_LINK2"], let state = env["KOVAN_APP_E2E_BOARD"] else {
+            throw XCTSkip("KOVAN_APP_E2E_LINK2 and KOVAN_APP_E2E_BOARD not set: no live computer for this run")
+        }
+        let folder = URL(fileURLWithPath: state), key = PhoneKey(P256.Signing.PrivateKey())
+        func write(_ name: String, _ lines: [[String: Any]], mode: Int = 0o600) throws {
+            var data = Data()
+            for line in lines { data += try JSONSerialization.data(withJSONObject: line, options: .sortedKeys) + Data("\n".utf8) }
+            let file = folder.appendingPathComponent(name)
+            try data.write(to: file, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: file.path)
+        }
+        func name(_ phones: [String]) throws {
+            try write("boards.json", [["name": "Garden", "tasks": folder.path + "/tasks", "messages": folder.path + "/messages", "phones": phones]])
+        }
+        func task(_ id: Int, _ state: String) -> [String: Any] {
+            ["id": "\(id)", "title": "Task \(id)", "state": state, "owner": "ada", "checker": NSNull(), "changed_ms": 1_797_801_000_000 + id]
+        }
+        func message(_ id: Int) -> [String: Any] {
+            ["id": "m\(id)", "from": "ada", "to": "ben", "text": "Text \(id)", "sent_ms": 1_797_801_000_000 + id, "answers": id > 0 ? "m\(id - 1)" : NSNull(), "checked": id % 2 == 0, "reaches": NSNull()]
+        }
+        let pair = try await KovanClient.pair(offer: PairingOffer.parse(link), deviceName: "My iPhone", key: (key, Data("test".utf8)), every: .milliseconds(200), limit: .seconds(30))
+        let source = ComputerSource(first: pair.firstAddress, fingerprint: pair.fp, device: pair.deviceID, key: key), room = BoardRoom(source)
+        await room.refresh()
+        XCTAssertEqual([room.boardPhase, room.feedPhase], [.none, .none], "nothing is named yet")
+
+        let head: [String: Any] = ["count": 3, "written_ms": 1_797_801_000_500]
+        try write("tasks", [head, task(1, "done"), task(2, "working"), task(3, "waiting")])
+        try write("messages", (0..<70).map(message))
+        try name(["somebody else"])
+        await room.refresh()
+        XCTAssertEqual([room.boardPhase, room.feedPhase], [.none, .none], "it is named for another phone")
+        try name([pair.deviceID])
+        await room.refresh()
+        XCTAssertEqual([room.boardPhase, room.feedPhase], [.live, .live])
+        XCTAssertEqual(room.board?.groups.map(\.state), [.working, .waiting, .done])
+        XCTAssertEqual([room.messages.first?.id, room.messages.last?.id], ["m40", "m69"])
+        XCTAssertEqual(room.messages.last.flatMap(room.answered)?.id, "m68")
+        await room.readEarlier()
+        await room.readEarlier()
+        XCTAssertEqual(room.messages.map(\.id), (0..<70).map { "m\($0)" })
+        XCTAssertFalse(room.hasEarlier)
+
+        try write("messages", (0..<330).map(message))
+        await room.refresh()
+        XCTAssertEqual(room.messages.count, 330, "more than one answer holds")
+        try write("tasks", [head, task(1, "done")])   // half a list
+        await room.refresh()
+        XCTAssertEqual([room.boardPhase, room.feedPhase], [.live, .live])
+        XCTAssertEqual(room.board?.rows.count, 3, "what is shown stays")
+        try write("tasks", [head, task(1, "done"), task(2, "working"), task(3, "waiting")], mode: 0o666)
+        try write("messages", [message(500)])
+        await room.refresh()
+        XCTAssertEqual(room.boardPhase, .unreadable, "others can write it")
+        XCTAssertEqual(room.messages.map(\.id), ["m500"])
+        XCTAssertTrue(room.hasGap, "the list was begun anew")
+        try name([])
+        await room.refresh()
+        XCTAssertEqual([room.boardPhase, room.feedPhase], [.none, .none])
+        XCTAssertEqual(room.messages, [])
+    }
+
     /// The changes in the folder of a real agent, read by a real host from a real git. KOVAN_APP_E2E_FOLDER is that folder, with the
     /// files that the script beside this run has made; the test itself changes one while the page is open.
     @MainActor

@@ -1,4 +1,4 @@
-Your coding agents work on your computer. Hive-Z shows them on your iPhone as bees in one hive. No computer at hand? A sample hive shows you around.
+Your coding agents work on your computer. Hive-Z shows them on your iPhone and iPad as bees in one hive. You need a Mac or Linux computer with KOVAN, which is free. No computer at hand? A sample hive shows you around.
 
 ONE LOOK AT THE QUEEN
 Open the app and you know: she is calm when nobody waits, she calls when an agent needs you, and she sleeps when the computer is out of reach. She calls while the app is open; there are no notifications yet. Every worker bee is one of your agents: out flying while it works, home with honey when it is done.
@@ -10,13 +10,13 @@ THE REAL TERMINAL
 Tap a bee and look into its terminal, live and in full colour. Type there, with Enter, the arrows, Esc and Ctrl on the glass. Turn the phone on its side for the whole width.
 
 TALK TO YOUR AGENT
-With Claude Code you also read the talk itself: what you wrote, what it answered, and its work in one line. Write the next message, send a photo or a PDF with it, stop it with one tap, or have the answer read aloud. Search the talk and the older lines of the terminal; what you look for stays on the phone. What you have not sent is kept.
+With Claude Code you also read the talk itself: what you wrote, what it answered, and its work in one line. Write the next message, send a photo or a PDF with it, stop it with one tap, or have the answer read aloud. Search the talk and the older lines of the terminal; what you look for stays on the phone. What you have not sent is kept. Speak a message instead of typing it: the phone itself turns your words into text. A file that your agent made for you opens in the talk, and you can read which files it has changed.
 
 GIVE A TASK
-Write one sentence and choose a project. A Claude Code begins there, and you see when it is done or needs you.
+Write one sentence and choose a project. A Claude Code begins there, and you see when it is done or needs you. Were you away? One page says who finished, who asked and when.
 
-NOBODY IN BETWEEN
-The phone talks to your own computer, over your Wi-Fi at home or Tailscale outside. No account, no server of ours, no ads, no tracking. A phone is paired once, with a code and six digits that you compare. Hive-Z can ask for Face ID when it opens. A lost phone is cut off with one command.
+WE ARE NOT IN BETWEEN
+The phone talks to your own computer, over your Wi-Fi at home or Tailscale outside. No account, no server of ours, no ads, no tracking. A phone is paired once, with a code and six digits that you compare. Hive-Z can ask for Face ID when it opens. A lost phone is cut off with one command. More than one computer? Pair each, and change between them with a tap.
 
 WHAT YOU NEED
 A Mac or Linux computer with KOVAN, which is free and open source, and the small server that comes with this app's source code. Both run on your computer. For Allow and Deny, you add one setting to Claude Code; the server prints it for you. The guide takes you through it step by step.

@@ -217,7 +217,7 @@ public final class SwiftTermEngine: TerminalEngine {
 
     /// What a pane may ask of the phone is a picture made of text. Pictures, links and the clipboard stay out:
     /// memory for them would be chosen by whoever prints into the pane.
-    private static func options(columns: Int, rows: Int, scrollback: Int) -> TerminalOptions {
+    static func options(columns: Int, rows: Int, scrollback: Int) -> TerminalOptions {
         TerminalOptions(
             cols: columns, rows: rows, scrollback: scrollback, enableSixelReported: false,
             kittyGraphics: .init(storageLimitBytesPerScreen: 0, maximumImageDimension: 0, maximumImageBytes: 0),

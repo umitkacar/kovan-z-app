@@ -1,6 +1,7 @@
 package io.github.umitkacar.kovanz.link
 
 import java.io.ByteArrayOutputStream
+import org.json.JSONObject
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 
@@ -36,6 +37,14 @@ class Offer private constructor(val address: Address, val fingerprint: String, v
             // The last word has the parser that is asked when the phone calls there.
             val address = Address(host, port).also { if (it.url() == null) throw Invalid(Fault.HOST) }
             return Offer(address, fingerprint, code, said["name"]?.atMost(64)?.ifEmpty { null })
+        }
+
+        /** The same five fields from a computer that introduces another one, read as strictly. Null: no offer. An address outside the home and the tailnet is none: nobody has seen it on a screen. */
+        fun introduced(body: JSONObject): Offer? {
+            val address = Address(body.opt("host") as? String ?: return null, body.opt("port") as? Int ?: return null)
+            val (fingerprint, code) = (body.opt("fingerprint") as? String ?: return null) to (body.opt("code") as? String ?: return null)
+            if (address.kind == Address.Kind.OTHER || address.port !in 1..65535 || !FINGERPRINT.matches(fingerprint) || !CODE.matches(code)) return null
+            return Offer(address, fingerprint, code, (body.opt("name") as? String)?.atMost(64)?.ifEmpty { null })
         }
 
         /** A name, an IPv4 or an IPv6 address: no port, no path, no user. */

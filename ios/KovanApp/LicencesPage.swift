@@ -15,11 +15,11 @@ struct LicencesPage: View {
 
     var body: some View {
         Form {
-            Section {} footer: { Text("Hive-Z carries the work of others. These are their names and their terms, in their own words.") }
+            Section {} footer: { Quiet { Text("Hive-Z carries the work of others. These are their names and their terms, in their own words.") } }
             ForEach(parts) { part in
                 Section {
                     Text(verbatim: part.words).font(.footnote).foregroundStyle(Theme.textSecondary).textSelection(.enabled).environment(\.locale, Locale(identifier: "en"))
-                } header: { Text(verbatim: part.id) }
+                } header: { Quiet { Text(verbatim: part.id) } }
                 .waxRows()
             }
         }

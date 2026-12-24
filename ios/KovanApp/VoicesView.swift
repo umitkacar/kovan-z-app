@@ -32,9 +32,9 @@ struct VoicesView: View {
                     }
                     .buttonStyle(.plain)
                 }
-            } footer: {
+            } footer: { Quiet {
                 Text("Every agent has a pitch of her own. Tap a row to hear it.")
-            }
+            } }
             .waxRows()
         }
         .hiveGround()

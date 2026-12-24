@@ -35,4 +35,5 @@
     <string name="close_not_possible">Nothing was closed. The computer does not allow it here.</string>
     <string name="close_this_agent">Close this agent</string>
     <string name="more">More</string>
+    <string name="no_claude_code_there">Claude Code was not found on the computer, so no agent was started. Install it there, or start kovan-app from a terminal that knows it.</string>
 </resources>

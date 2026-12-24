@@ -379,6 +379,57 @@ class Given(test_say.Disturbed):
             time.sleep(0.05)
         self.assertEqual(log.read_bytes(), b"")
 
+    def test_another_terminal_server_gives_her_number_to_somebody_else(self):
+        """She waited for trust when the computer was started anew. The person has begun KOVAN again and then this host, and an agent
+        of their own rests in the pane with her number."""
+        self.pane("other", "exec cat")
+        self.known()
+        self.starter(status="waiting")
+        id = self.new()[1]["task"]["id"]
+        self.task(id, "waiting", why="trust", wait=12)
+        hers = self.tasks.book.tasks()[0]["pane"]
+        self.tasks.close()
+        time.sleep(0.5)
+        with self.tasks.book.open() as data:   # an older host wrote down the pane alone
+            self.assertIn("server", data["tasks"][0])
+            del data["tasks"][0]["server"]
+        self.tmux("kill-server")
+        self.pane("other", "exec cat")
+        self.worker()
+        self.assertEqual(self.tmux("display-message", "-p", "-t", "work", "#{pane_id}"), hers, "the numbers begin anew")
+        again = tasks.Tasks(self.tmp / "phones", self.store.clock, self.kovan, self.store, say.Turns(), self.tasks.files)
+        again.start()
+        self.addCleanup(again.close)
+        self.assertEqual(self.task(id, "unknown", "working", wait=12)["why"], "ended")
+        self.assertEqual(self.log(), b"")
+
+    def test_the_agent_of_another_task_in_her_old_pane(self):
+        """The same, but the pane with her number belongs to an agent that a task has started: the older one, which had no agent yet."""
+        self.pane("other", "exec cat")
+        self.known()
+        self.starter(status="waiting")
+        self.addCleanup(setattr, tasks, "AT_WORK_MAX", tasks.AT_WORK_MAX)
+        tasks.AT_WORK_MAX = 0
+        older = self.new("The older one.")[1]["task"]["id"]
+        self.task(older, "waiting", why="full")
+        self.tasks.close()   # from here on each look is made by hand
+        time.sleep(0.5)
+        tasks.AT_WORK_MAX = 3
+        younger = self.new("The younger one.")[1]["task"]["id"]
+        self.tasks._give(next(t for t in self.tasks.book.tasks() if t["id"] == younger))
+        hers = next(t for t in self.tasks.book.tasks() if t["id"] == younger)["pane"]
+        self.tmux("kill-server")
+        self.pane("other", "exec cat")
+        self.starter()
+        again = tasks.Tasks(self.tmp / "phones", self.store.clock, self.kovan, self.store, say.Turns(), self.tasks.files)
+        again.claude = self.tasks.claude
+        again.start()
+        self.addCleanup(again.close)
+        self.task(older, "working", wait=12)
+        self.assertEqual(next(t for t in again.book.tasks() if t["id"] == older)["pane"], hers, "the numbers begin anew")
+        self.assertEqual(self.task(younger, "unknown", "working", wait=12)["why"], "ended")
+        self.assertNotIn(b"younger", (self.garden / "log").read_bytes())
+
     def test_five_tasks_at_once_and_three_new_agents(self):
         self.pane("other", "exec cat")
         self.known()

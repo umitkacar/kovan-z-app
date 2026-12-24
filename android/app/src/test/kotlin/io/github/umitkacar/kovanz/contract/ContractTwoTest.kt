@@ -1,5 +1,7 @@
 package io.github.umitkacar.kovanz.contract
 
+import io.github.umitkacar.kovanz.link.Address
+import io.github.umitkacar.kovanz.link.IntroduceResult
 import java.io.File
 import java.math.BigInteger
 import java.security.AlgorithmParameters
@@ -303,6 +305,15 @@ class ContractTwoTest {
 
     // ---- projects and tasks
 
+    @Test fun aSecondComputerIsIntroduced() {
+        assertCall("machines", Call.machines())
+        assertCall("introduce", Call.introduce("6D708192-A3B4-4C5D-8E9F-0A1B2C3D4E5F", "studio"))
+        val offer = (IntroduceResult.of(reply("introduce")) as IntroduceResult.Introduced).offer
+        assertEquals(listOf(Address("100.64.0.9", 8765), "ab".repeat(32), "A".repeat(43), "studio-mac"), listOf(offer.address, offer.fingerprint, offer.code, offer.name))
+        for (why in vector("not-introduced").getJSONArray("why").texts()) assertEquals(IntroduceResult.Not(Refusal.Why.valueOf(why.uppercase())), IntroduceResult.of(reply("not-introduced") { it.put("why", why) }))
+        assertEquals("every reason has its own words", IntroduceResult.REASONS.map { it.name.lowercase() }.toSet(), vector("not-introduced").getJSONArray("why").texts().toSet())
+    }
+
     @Test fun projects() {
         assertCall("projects", Call.projects())
         assertEquals(
@@ -448,8 +459,8 @@ class ContractTwoTest {
 
     private val refusals = mapOf(
         "agent-ended" to Refusal.Kind.AGENT_ENDED, "bad-file" to Refusal.Kind.BAD_FILE, "bad-request" to Refusal.Kind.BAD_REQUEST, "bad-text" to Refusal.Kind.BAD_TEXT, "busy" to Refusal.Kind.BUSY, "changed" to Refusal.Kind.CHANGED,
-        "clock" to Refusal.Kind.CLOCK, "kovan-failed" to Refusal.Kind.KOVAN_FAILED, "no-file" to Refusal.Kind.NO_FILE, "no-project" to Refusal.Kind.NO_PROJECT, "no-room" to Refusal.Kind.NO_ROOM, "no-talk" to Refusal.Kind.NO_TALK, "not-found" to Refusal.Kind.NOT_FOUND,
-        "not-ready" to Refusal.Kind.NOT_READY, "question-changed" to Refusal.Kind.QUESTION_CHANGED, "refused" to Refusal.Kind.REFUSED,
+        "clock" to Refusal.Kind.CLOCK, "kovan-failed" to Refusal.Kind.KOVAN_FAILED, "no-claude" to Refusal.Kind.NO_CLAUDE, "no-file" to Refusal.Kind.NO_FILE, "no-project" to Refusal.Kind.NO_PROJECT, "no-room" to Refusal.Kind.NO_ROOM, "no-talk" to Refusal.Kind.NO_TALK, "not-found" to Refusal.Kind.NOT_FOUND,
+        "not-introduced" to Refusal.Kind.NOT_INTRODUCED, "not-ready" to Refusal.Kind.NOT_READY, "question-changed" to Refusal.Kind.QUESTION_CHANGED, "refused" to Refusal.Kind.REFUSED,
         "pair-refused" to Refusal.Kind.PAIRING_REFUSED, "repeated" to Refusal.Kind.REPEATED, "too-long" to Refusal.Kind.TOO_LONG, "too-many" to Refusal.Kind.TOO_MANY, "unauthorized" to Refusal.Kind.UNAUTHORIZED,
     )
 
@@ -460,7 +471,7 @@ class ContractTwoTest {
             assertThrows("$name is no yes", NotTheContract::class.java) { reply(name).isSent }
         }
         assertEquals(1797801049282, reply("clock").refusal!!.nowMs)
-        for (name in listOf("not-ready", "refused")) {
+        for (name in listOf("not-introduced", "not-ready", "refused")) {
             val words = vector(name).getJSONArray("why").texts()
             assertEquals(words.map { it.uppercase() }, words.map { why -> reply(name) { it.put("why", why) }.refusal!!.why!!.name })
         }
@@ -528,11 +539,11 @@ class ContractTwoTest {
 
     /** A new file of the contract fails here until this app reads it, or until it is named among those that it reads later. */
     @Test fun noFileOfTheContractIsLeftOut() {
-        val read = refusals.keys + setOf("agent-close", "agent-new", "agents", "alert", "alerts", "answer", "check", "file", "file-limits", "lines", "pair-claim", "pair-paired", "projects", "say", "say-files", "signature", "stop", "talk", "talk-files", "task-drop", "task-files", "task-new", "tasks", "terminal")
-        val later = setOf("change", "changes", "commands", "given", "happened", "introduce", "machines", "no-change", "no-claude", "no-repository", "not-introduced", "too-slow")
+        val read = refusals.keys + setOf("agent-close", "agent-new", "agents", "alert", "alerts", "answer", "check", "file", "file-limits", "introduce", "lines", "machines", "pair-claim", "pair-paired", "projects", "say", "say-files", "signature", "stop", "talk", "talk-files", "task-drop", "task-files", "task-new", "tasks", "terminal")
+        val later = setOf("board", "change", "changes", "commands", "feed", "given", "happened", "listen", "no-board", "no-change", "no-repository", "pass", "too-often", "too-slow")
         assertEquals(emptySet<String>(), read intersect later)
         assertEquals(folder.listFiles()!!.map { it.nameWithoutExtension }.toSet(), read + later)
-        assertEquals(45 to 12, read.size to later.size)
+        assertEquals(49 to 14, read.size to later.size)
     }
 
     private companion object {

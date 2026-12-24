@@ -27,7 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -66,7 +68,19 @@ internal fun closesBehind(isTurning: Boolean, isAsking: Boolean, asksOnAPageOfIt
 
 /** What a person sees while the door is closed (DoorView of the iPhone app): the queen sleeps, and one button wakes her. */
 @Composable
-internal fun DoorPage(isAsking: Boolean, open: () -> Unit) {
+internal fun DoorPage(isAsking: Boolean, open: () -> Unit) = AsleepPage(R.string.the_hive_is_closed, R.string.agents_go_on_working) {
+    HoneyButton(stringResource(R.string.open_the_hive), !isAsking, press = open)
+}
+
+/** The phone keeps its only pairing back: at first words alone, as on the iPhone. When it [stays] so, what a person can do. */
+@Composable
+internal fun UnreadPage(stays: Boolean, again: () -> Unit) = AsleepPage(R.string.one_moment, if (stays) R.string.pairing_not_readable else R.string.pairing_not_given_yet, isSpoken = true) {
+    if (stays) HoneyButton(stringResource(R.string.try_again), press = again)
+}
+
+/** [isSpoken]: the words change by themselves, and whoever does not see them hears it. */
+@Composable
+private fun AsleepPage(title: Int, words: Int, isSpoken: Boolean = false, button: @Composable () -> Unit) {
     val colors = LocalPalette.current
     Column(
         Modifier.fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.safeDrawing).padding(28.dp, 24.dp),
@@ -77,9 +91,9 @@ internal fun DoorPage(isAsking: Boolean, open: () -> Unit) {
             Box(Modifier.widthIn(max = 300.dp).fillMaxWidth().aspectRatio(0.87f).background(Brush.verticalGradient(listOf(colors.cellLight, colors.cellFill)), Hexagon(24.dp)), Alignment.Center) {
                 Image(painterResource(R.drawable.queen_asleep), null, Modifier.padding(28.dp).fillMaxSize())
             }
-            Text(stringResource(R.string.the_hive_is_closed), Modifier.padding(top = 28.dp).semantics { heading() }, colors.textPrimary, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            Text(stringResource(R.string.agents_go_on_working), Modifier.padding(top = 10.dp), colors.textSecondary, fontSize = 17.sp, lineHeight = 23.sp, textAlign = TextAlign.Center)
+            Text(stringResource(title), Modifier.padding(top = 28.dp).semantics { heading() }, colors.textPrimary, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text(stringResource(words), Modifier.padding(top = 10.dp).semantics { if (isSpoken) liveRegion = LiveRegionMode.Polite }, colors.textSecondary, fontSize = 17.sp, lineHeight = 23.sp, textAlign = TextAlign.Center)
         }
-        Box(Modifier.widthIn(max = 464.dp).padding(top = 16.dp)) { HoneyButton(stringResource(R.string.open_the_hive), !isAsking, press = open) }
+        Box(Modifier.widthIn(max = 464.dp).padding(top = 16.dp)) { button() }
     }
 }

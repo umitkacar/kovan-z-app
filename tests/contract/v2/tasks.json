@@ -106,7 +106,8 @@
    "ended",
    "late",
    "uncertain",
-   "refused"
+   "refused",
+   "no_file"
   ],
   "waiting": [
    "busy",

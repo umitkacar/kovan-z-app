@@ -19,6 +19,15 @@
 				<string>CA92.1</string>
 			</array>
 		</dict>
+		<!-- The terminal's library can ask for the size of a picture's file, and iOS gives it none outside the app's own folder. -->
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>C617.1</string>
+			</array>
+		</dict>
 	</array>
 </dict>
 </plist>

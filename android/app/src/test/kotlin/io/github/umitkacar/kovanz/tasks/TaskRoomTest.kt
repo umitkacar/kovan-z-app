@@ -212,6 +212,7 @@ class TaskRoomTest {
         assertTrue(GiveResult.of(reply("task-new")) is GiveResult.Given)
         assertEquals(GiveResult.NoProject, GiveResult.of(reply("no-project")))
         assertEquals(GiveResult.TooMany, GiveResult.of(reply("too-many")))
+        assertEquals("it did answer: nothing was kept", GiveResult.NoClaude, GiveResult.of(reply("no-claude")))
         assertEquals(GiveResult.BadText, GiveResult.of(reply("bad-text")))
         assertEquals("nothing was kept, and asking again does not help", GiveResult.BadText, GiveResult.of(reply("bad-request")))
         assertEquals(GiveResult.Clock, GiveResult.of(reply("clock")))

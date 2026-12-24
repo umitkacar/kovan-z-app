@@ -23,12 +23,7 @@ struct InboxView: View {
                     }
                     // Below whoever waits, and above the rest: the first question of somebody who was away.
                     if model.canBegin, let source = model.source {
-                        Section {
-                            NavigationLink { HappenedView(source: source).heardOpening() } label: {
-                                Label("What happened", systemImage: "clock.arrow.circlepath")
-                                    .font(.system(.body, design: .rounded).weight(.semibold)).foregroundStyle(Theme.textPrimary).frame(minHeight: 44)
-                            }
-                        }
+                        LooksBack(source: source).id(source.computer)
                     }
                     if !news.isEmpty {
                         let ends = news.compactMap { $0.pane(in: model.sessions) }.filter(SeenEnds.canMark)
@@ -44,7 +39,7 @@ struct InboxView: View {
                                             .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
-                                    .foregroundStyle(Theme.accent)
+                                    .foregroundStyle(Theme.color(.honey)) // the accent has 3:1 as letters by day
                                 }
                             }
                         }

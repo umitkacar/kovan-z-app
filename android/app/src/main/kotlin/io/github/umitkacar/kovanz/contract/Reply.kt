@@ -9,7 +9,7 @@ data class Refusal(val kind: Kind, val why: Why? = null, val by: By? = null, val
     enum class Kind(val status: Int) {
         BAD_REQUEST(400), BAD_TEXT(400), BAD_FILE(400), UNAUTHORIZED(401), CLOCK(401), REPEATED(401), PAIRING_REFUSED(403), NOT_FOUND(404),
         AGENT_ENDED(409), CHANGED(409), NO_TALK(409), NOT_READY(409), QUESTION_CHANGED(409), REFUSED(409),
-        NO_PROJECT(409), TOO_MANY(409), BEGUN(409), OPEN(409), NO_FILE(409),
+        NO_PROJECT(409), TOO_MANY(409), BEGUN(409), OPEN(409), NO_FILE(409), NOT_INTRODUCED(409), NO_CLAUDE(409),
         TOO_LONG(413), NO_ROOM(507),
         KOVAN_FAILED(502), BUSY(503), UNKNOWN(0),
     }
@@ -17,9 +17,10 @@ data class Refusal(val kind: Kind, val why: Why? = null, val by: By? = null, val
     /**
      * Why she takes no message, why nobody can type to her from here, or ([OVER]) that the turn to stop has ended by itself.
      * [LATE]: the call was too long on its way, and nothing was done.
+     * [NO_NAME] to [ITSELF]: why another computer cannot be introduced.
      * For a file: none of the kinds that a computer takes, a photo that says its [PLACE], or not the bytes that were signed.
      */
-    enum class Why { QUESTION, WORKING, DRAFT, SCROLLED, SPLIT, MANAGED, NO_PROCESS, OLD_CORE, TOO_MANY, OVER, LATE, KIND, PLACE, BROKEN, UNKNOWN }
+    enum class Why { QUESTION, WORKING, DRAFT, SCROLLED, SPLIT, MANAGED, NO_PROCESS, OLD_CORE, TOO_MANY, OVER, LATE, KIND, PLACE, BROKEN, NO_NAME, NO_WAY, NO_HOST, OFF, ITSELF, UNKNOWN }
 
     /** Who was faster with an answer. */
     enum class By { DESK, PHONE }

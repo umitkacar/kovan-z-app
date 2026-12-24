@@ -24,11 +24,11 @@ struct SoundPage: View {
                         }
                     }
                 }
-            } header: {
+            } header: { Quiet {
                 Text("Music")
-            } footer: {
+            } } footer: { Quiet {
                 Text("Touch a piece to hear it. The one with the mark plays once when the app opens.")
-            }
+            } }
             .waxRows()
             Section {
                 Toggle("The hive calls when an agent needs you", isOn: $calls)
@@ -44,11 +44,11 @@ struct SoundPage: View {
                         }
                     }
                 }
-            } header: {
+            } header: { Quiet {
                 Text("Sounds")
-            } footer: {
+            } } footer: { Quiet {
                 Text("Every set says the same with another instrument. The silent switch of the phone counts.")
-            }
+            } }
             .waxRows()
             Section {
                 NavigationLink { VoicesView() } label: { Text("What the bees say") }

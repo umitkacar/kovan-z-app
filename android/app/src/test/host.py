@@ -1,7 +1,7 @@
 """A computer of its own for the Android tests: the real kovan-app of this checkout, with a KOVAN session made for the test.
 
     python3 host.py KOVAN        serves on 127.0.0.1, prints one JSON line for each thing that happens
-    in: pair | ask | y | n | devices | revoke | odd WHAT | now | heard | agent | tells WORDS | stop
+    in: pair | introduced | ask | y | n | devices | revoke | odd WHAT | now | heard | agent | tells WORDS | stop
 
 `pair` prints the link that the QR code would hold; `y` and `n` are the answer of the person at the computer. `odd` opens
 a second door with the same certificate that behaves badly: `moved` sends the phone elsewhere, `older` knows no contract 2,
@@ -152,6 +152,9 @@ def main(kovan):
         while word := sys.stdin.readline().strip():
             if word == "pair":
                 code, _ = store.new_code(store.make_code())
+                say(link=cli.pairing_link(endpoint, code))
+            elif word == "introduced":   # as another computer brings it: confirmed from the start, and nobody is asked here
+                code, _ = store.new_code(by={"name": "first", "fingerprint": "cd" * 32})
                 say(link=cli.pairing_link(endpoint, code))
             elif word == "ask":   # the person looks at the computer: which six digits stand there?
                 asked = store.pending(code) or {}

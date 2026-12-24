@@ -14,6 +14,7 @@ import json
 import os
 import secrets
 import stat
+import sys
 import time
 from pathlib import Path
 
@@ -63,6 +64,7 @@ class Store:
         self.file = self.dir / "devices.json"
         self.lock_file = self.dir / "devices.lock"
         self.clock = clock
+        self.unkept = False   # the last use could not be written down, and that was said
 
     @contextlib.contextmanager
     def _locked(self):
@@ -232,19 +234,57 @@ class Store:
             return None
         return next((d for d in self._read()["devices"] if d["id"] == device_id and d.get("key")), None)
 
+    def listen(self, device_id: str, key: str | None) -> dict | None:
+        """The key with which this phone listens while it is locked, or none any more. It lies in the entry of the phone, so whoever takes
+        the phone off takes it away with the same writing. The phone as it is then, None when it is not on the list."""
+        with self._locked():
+            data = self._read()
+            device = next((d for d in data["devices"] if d["id"] == device_id and d.get("key")), None)
+            if device is None:
+                return None
+            if key is None:
+                device.pop("listens", None)
+            else:
+                device["listens"] = {"key": key, "since_ms": self.clock(), "heard_ms": None}
+            self._write(data)
+            return device
+
+    def listened(self, device_id: str, every_ms: int = 60_000) -> None:
+        """Its last call to listen. That is no use of the phone by a person, so `last_seen_ms` stays as it is."""
+        with self._only_a_help(), self._locked():
+            data = self._read()
+            its = next((d["listens"] for d in data["devices"] if d["id"] == device_id and d.get("listens")), None)
+            if its and (its["heard_ms"] or 0) + every_ms <= self.clock():
+                its["heard_ms"] = self.clock()
+                self._write(data)
+                self.unkept = False
+
     def touch(self, device_id: str, every_ms: int = 60_000) -> None:
         """Record last use, at most once per `every_ms`, so reads do not rewrite the file each time."""
-        with self._locked():
+        with self._only_a_help(), self._locked():
             data = self._read()
             now = self.clock()
             for device in data["devices"]:
                 if device["id"] == device_id and (device["last_seen_ms"] or 0) + every_ms <= now:
                     device["last_seen_ms"] = now
                     self._write(data)
-                    return
+                    self.unkept = False
+                    break
+
+    @contextlib.contextmanager
+    def _only_a_help(self):
+        """A time that is written down for the owner, and no more: a disk that is full must not make this computer silent for its phones."""
+        try:
+            yield
+        except OSError as error:
+            if not self.unkept:   # once, and not with every call
+                print(f"kovan-app: nothing can be written in {self.dir}: {error.strerror or error}. Phones can look, and a message cannot be "
+                      "sent before there is room again", file=sys.stderr, flush=True)
+            self.unkept = True
 
     def devices(self) -> list[dict]:
-        return [{**{k: d[k] for k in ("id", "name", "paired_ms", "last_seen_ms")}, **({"introduced_by": d["by"]} if d.get("by") else {})}
+        return [{**{k: d[k] for k in ("id", "name", "paired_ms", "last_seen_ms")}, **({"introduced_by": d["by"]} if d.get("by") else {}),
+                 **({"listens": {k: d["listens"][k] for k in ("since_ms", "heard_ms")}} if d.get("listens") else {})}
                 for d in self._read()["devices"]]
 
     def revoke(self, device_id: str) -> bool:

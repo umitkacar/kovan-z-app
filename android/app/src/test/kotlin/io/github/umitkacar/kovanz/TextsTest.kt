@@ -19,7 +19,7 @@ class TextsTest {
     private val iPhone = iPhoneTexts(File(System.getProperty("kovanz.texts")!!).readText())
 
     /** What the iPhone app has no words for: its camera, its key store and its two pairings are others, and it can hold several computers. */
-    private val onlyHere = setOf("language", "screen_not_certain", "this_phone_can_write_now", "pair_command", "pair_step_scan", "pairing_replaces", "items_may_be_missing", "waits_for_network", "key_lost", "needs_screen_lock", "unlock_once", "could_not_sign", "computer_too_old", "could_not_unpair", "only_a_sample", "every_set_says_the_same", "finger_face_or_screen_lock", "no_lock_no_door", "when_the_bees_dance", "another_app_draws_over", "stop_not_sent", "does_my_keyboard_learn", "keyboard_is_asked", "i_cannot_take_a_screenshot", "no_screenshots_while_paired", "files_left_out.one", "files_left_out.other", "code_is_on_the_screen", "no_voice_without_the_net", "who_reads_aloud", "the_speech_app_reads", "cannot_read_now")
+    private val onlyHere = setOf("language", "screen_not_certain", "this_phone_can_write_now", "pair_command", "pair_step_scan", "pairing_replaces", "pairing_not_readable", "items_may_be_missing", "waits_for_network", "key_lost", "needs_screen_lock", "unlock_once", "could_not_sign", "computer_too_old", "could_not_unpair", "only_a_sample", "every_set_says_the_same", "finger_face_or_screen_lock", "no_lock_no_door", "when_the_bees_dance", "another_app_draws_over", "stop_not_sent", "does_my_keyboard_learn", "keyboard_is_asked", "i_cannot_take_a_screenshot", "no_screenshots_while_paired", "files_left_out.one", "files_left_out.other", "code_is_on_the_screen", "no_voice_without_the_net", "who_reads_aloud", "the_speech_app_reads", "cannot_read_now")
 
     /** Name, or name and plural form, to text, of every file in the folder; as written there, before Android can fall back to English. */
     private fun texts(folder: String): Map<String, String> {
@@ -49,7 +49,14 @@ class TextsTest {
                 else -> mapOf("" to side.value())
             }
         }
-        fun android(text: String) = text.replace("lld", "d").replace('@', 's')
+        // Several arguments stand in their order there. Android wants the number of each one written down.
+        fun android(text: String): String {
+            val plain = text.replace("lld", "d").replace('@', 's')
+            val bare = Regex("%[sd]")
+            if (bare.findAll(plain).count() < 2) return plain
+            var number = 0
+            return bare.replace(plain) { "%" + ++number + '$' + it.value.last() }
+        }
         return strings.keys().asSequence().flatMap { key ->
             val sides = strings.getJSONObject(key).optJSONObject("localizations")
             val tr = forms(sides?.optJSONObject("tr"), key)

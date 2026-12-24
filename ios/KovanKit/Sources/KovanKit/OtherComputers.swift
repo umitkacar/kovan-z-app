@@ -1,7 +1,8 @@
 import Combine
 import Foundation
 
-/// What the phone knows of a computer that is not open. Two things and no more: no name of an agent, no question, no folder.
+/// What the phone knows of a computer that is not open: this, and in which projects its agents work (`ProjectWord`). No name of an
+/// agent, no question, no folder.
 public enum Glance: Equatable, Sendable {
     /// How many agents wait for the person there. Nil: it answers, and nobody could count.
     case answers(waiting: Int?)
@@ -11,15 +12,20 @@ public enum Glance: Equatable, Sendable {
     case unclear
 }
 
-/// Looks at the computers that are not open, now and then. Of each reading only the count is kept.
+/// Looks at the computers that are not open, now and then. Of each reading only the count is kept, and the words of the projects; in
+/// memory alone.
 @MainActor
 public final class OtherComputers: ObservableObject {
     public static let interval = Duration.seconds(30)
+    /// A word that is older says nothing any more.
+    public static let fresh = Duration.seconds(90)
 
     /// By computer. One that is not in it was not asked yet.
     @Published public private(set) var glances: [String: Glance] = [:]
     /// Somebody waits on one of them.
     public var somebodyWaits: Bool { glances.values.contains { if case .answers(let count?) = $0 { count > 0 } else { false } } }
+
+    @Published private var projects: [String: (words: Set<ProjectWord>, at: ContinuousClock.Instant)] = [:]
 
     private struct Known { let device: String, source: any AgentSource }
     private let connect: (Pairing) -> (any AgentSource)?
@@ -35,6 +41,7 @@ public final class OtherComputers: ObservableObject {
         let wanted = Dictionary(uniqueKeysWithValues: others.map { ($0.computer, $0.deviceID) })
         known = known.filter { wanted[$0.key] == $0.value.device }
         glances = glances.filter { known[$0.key] != nil }
+        projects = projects.filter { known[$0.key] != nil }
         for one in others where known[one.computer] == nil {
             guard let source = connect(one) else {
                 glances[one.computer] = .unclear
@@ -50,10 +57,21 @@ public final class OtherComputers: ObservableObject {
     private func ask(_ computer: String) async {
         guard let known = known[computer], asked.insert(computer).inserted else { return }
         defer { asked.remove(computer) }
-        let glance = Self.glance(await known.source.readParts())
+        let parts = await known.source.readParts(), glance = Self.glance(parts)
         // The same pairing still stands there: not opened, not taken off and not paired anew meanwhile.
         guard self.known[computer]?.device == known.device, !Task.isCancelled else { return }
         glances[computer] = glance
+        if case .success(let sessions) = parts.sessions {
+            projects[computer] = (Set(sessions.flatMap(\.panes).compactMap(\.reach?.project)), .now)
+        } else if glance == .unclear {
+            projects[computer] = nil   // it does not know this phone any more, for example
+        }
+    }
+
+    /// Where else this project is open. A computer that is silent for a moment keeps its word until it is too old.
+    public func same(as mine: ProjectWord?, now: ContinuousClock.Instant = .now) -> [SameProject] {
+        guard let mine else { return [] }
+        return SameProject.found(mine, among: projects.filter { now - $0.value.at <= Self.fresh }.mapValues(\.words))
     }
 
     static func glance(_ parts: ReadingParts) -> Glance {

@@ -20,7 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / "server"))
 sys.path.insert(0, str(Path(__file__).parent))
 import test_terminal  # noqa: E402
-from kovan_app import ask, cli, say, talk  # noqa: E402
+from kovan_app import ask, cli, kovan, say, talk  # noqa: E402
 from kovan_app.store import Store  # noqa: E402
 
 RULE = "\x1b[38;5;244m" + "─" * 40
@@ -226,6 +226,41 @@ class Disturbed(test_terminal.Live):
         first.join()
         sent = (200, {"version": 2, "result": "sent"})
         self.assertEqual((got, self.say(who, "hello", id)), ([sent], sent))
+        self.assertEqual(self.log(), b"\x1b[200~hello\x1b[201~\r")
+
+    def test_kovan_does_not_answer_before_the_first_key(self):
+        """It is certain that nothing was typed, so the phone hears that and waits; the same message goes a moment later, once."""
+        who, id = self.agent(), str(uuid.uuid4())
+        self.addCleanup(setattr, kovan, "TIMEOUT_S", kovan.TIMEOUT_S)
+        old, kovan.TIMEOUT_S = kovan.TIMEOUT_S, 0.001
+        self.refused(self.say(who, "hello", id), "unknown")
+        turn = self.phone.ask("POST", "/v2/stop", {"id": str(uuid.uuid4()), "pin": who[0], "process": who[1], "turn": "1"})
+        self.assertEqual(turn, (502, {"version": 2, "error": "kovan_failed"}), "only of a message")
+        kovan.TIMEOUT_S = old
+        self.assertEqual(self.say(who, "hello", id), (200, {"version": 2, "result": "sent"}))
+        self.assertEqual(self.log(), b"\x1b[200~hello\x1b[201~\r")
+
+    @unittest.skipIf(os.getuid() == 0, "NOT RUN: root writes everywhere")
+    def test_no_room_for_the_id_of_a_message(self):
+        who, id, folder = self.agent(), str(uuid.uuid4()), self.tmp / "phones"
+        self.assertIsNone(self.server.RequestHandlerClass.said.known("nobody", id))   # its lock is there, as on a disk that has become full
+        self.addCleanup(os.chmod, folder, 0o700)
+        os.chmod(folder, 0o500)
+        self.refused(self.say(who, "hello", id), "unknown")
+        os.chmod(folder, 0o700)
+        self.assertEqual(self.say(who, "hello", id), (200, {"version": 2, "result": "sent"}))
+        self.assertEqual(self.log(), b"\x1b[200~hello\x1b[201~\r")
+
+    @unittest.skipIf(os.getuid() == 0, "NOT RUN: root reads everything")
+    def test_a_book_that_cannot_be_read_does_not_say_that_nothing_was_typed(self):
+        """The answer to the first try was lost. Nobody can look it up now, and "not typed" would bring the same words a second time."""
+        who, id, lock = self.agent(), str(uuid.uuid4()), self.tmp / "phones" / "said.lock"
+        self.assertEqual(self.say(who, "hello", id)[1].get("result"), "sent")
+        self.addCleanup(os.chmod, lock, 0o600)
+        os.chmod(lock, 0)
+        self.assertEqual(self.say(who, "hello", id), (502, {"version": 2, "error": "kovan_failed"}))
+        os.chmod(lock, 0o600)
+        self.assertEqual(self.say(who, "hello", id), (200, {"version": 2, "result": "sent"}))
         self.assertEqual(self.log(), b"\x1b[200~hello\x1b[201~\r")
 
     def test_somebody_at_the_computer_types_in_between(self):

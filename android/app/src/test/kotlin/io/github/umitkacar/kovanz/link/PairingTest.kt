@@ -227,7 +227,7 @@ class PairingTest {
         val pairing = async(Dispatchers.Default) { try { pairer().pair(offer, "p") { asked.complete(Unit) } } catch (e: Throwable) { ending = e; throw e } }
         asked.await()
         fun isWriting() = Thread.getAllStackTraces().any { (thread, stack) -> thread.state == Thread.State.BLOCKED && stack.any { it.className == PairedStore::class.java.name && it.methodName == "write" } }
-        synchronized(store) {
+        synchronized(store.lock) {
             host("y")
             val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
             while (!isWriting()) { assertTrue("it comes to the writing", System.nanoTime() < end); Thread.sleep(5) }

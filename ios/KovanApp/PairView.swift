@@ -12,6 +12,8 @@ struct PairView: View {
     @State private var error: String?
     /// The code of the last attempt cannot work again. Its card goes, and the reason stays until the person goes on.
     @State private var usedUp = false
+    /// A link opens this card under a finger that was somewhere else a moment ago.
+    @State private var card = FreshCard()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var textSize
 
@@ -135,7 +137,7 @@ struct PairView: View {
         .readableColumn()
         .padding(.top, 10)
         .padding(.bottom, model.pairing == nil ? 0 : 10)
-        .background(Theme.background.opacity(0.94).ignoresSafeArea())
+        .background(Theme.background.ignoresSafeArea())   // the page behind it showed through its words
     }
 
     /// A code by any way, scanned, pasted or opened by another app: the person sees whose it is and decides. A code from a
@@ -156,7 +158,7 @@ struct PairView: View {
                 let arrival = model.computers.arrival(of: offer)
                 arrivalText(arrival)?.font(.footnote).foregroundStyle(arrival == .new || arrival == .known ? Theme.textSecondary : Theme.warning)
                     .fixedSize(horizontal: false, vertical: true)
-                if arrival != .noRoom { Button("Pair") { start(link) }.buttonStyle(HoneyButtonStyle()) }
+                if arrival != .noRoom { Button("Pair") { if card.takes() { start(link) } }.buttonStyle(HoneyButtonStyle()) }
                 Button(role: .cancel) {
                     model.cancelPairing()
                     model.pendingLink = nil
@@ -168,6 +170,8 @@ struct PairView: View {
         }
         .foregroundStyle(Theme.textPrimary)
         .waxCard()
+        .onAppear { card.comes() }
+        .onChange(of: model.pendingLink) { card.comes() }
     }
 
     /// What this code would do to the computers that are here already.

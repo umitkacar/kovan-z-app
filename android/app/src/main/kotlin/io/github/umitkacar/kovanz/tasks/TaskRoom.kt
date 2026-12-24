@@ -20,6 +20,8 @@ sealed interface GiveResult {
     data object NoProject : GiveResult
     data object BadText : GiveResult
     data object TooMany : GiveResult
+    /** Nobody could begin it, and nothing was kept: the computer has found no Claude Code. */
+    data object NoClaude : GiveResult
     data object NotAllowed : GiveResult
     data object Clock : GiveResult
     /** The line broke before the word came. The same id may be sent again: it makes one task only. */
@@ -31,6 +33,7 @@ sealed interface GiveResult {
             Refusal.Kind.NO_PROJECT -> NoProject
             Refusal.Kind.BAD_TEXT, Refusal.Kind.BAD_REQUEST -> BadText
             Refusal.Kind.TOO_MANY -> TooMany
+            Refusal.Kind.NO_CLAUDE -> NoClaude
             Refusal.Kind.CLOCK -> Clock
             Refusal.Kind.REFUSED, Refusal.Kind.PAIRING_REFUSED, Refusal.Kind.UNAUTHORIZED, Refusal.Kind.NOT_FOUND -> NotAllowed
             else -> NoAnswer

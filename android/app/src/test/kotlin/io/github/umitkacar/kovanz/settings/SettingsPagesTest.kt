@@ -136,6 +136,16 @@ class SettingsPagesTest {
         row("Tailscale").assertExists()
     }
 
+    /** Also without a computer: the package is the same. Nothing is opened in the web. */
+    @Test fun theLicencesLieInTheApp() {
+        show(paired = null)
+        row("Open source licences").performClick()
+        screen.onNodeWithText("Hive-Z carries the work of others. These are their names and their terms, in their own words.").assertExists()
+        screen.onNodeWithContentDescription("Back").performClick()
+        row("Open source licences").assertExists()
+        assertEquals(emptyList<String>(), opened)
+    }
+
     @Test fun theComputersLieBehindTheirCount() {
         show(name = "desk of mine")
         row("desk of mine").assertExists()

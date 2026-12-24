@@ -182,6 +182,7 @@ class TasksPageTest {
         press("New task")
         phone.onNodeWithTag("text").performTextInput("x")
         for ((why, words) in listOf(GiveResult.NoProject to "This folder is not there any more.", GiveResult.BadText to "The computer cannot take this text.",
+            GiveResult.NoClaude to "Claude Code was not found on the computer, so no agent was started. Install it there, or start kovan-app from a terminal that knows it.",
             GiveResult.TooMany to "Too many tasks are open. Take some back, or wait until some are finished.", GiveResult.Clock to "The clocks of the phone and the computer are too far apart.",
             GiveResult.NotAllowed to "The computer does not allow it from this phone.")) {
             desk.answer = { why }

@@ -19,10 +19,14 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import io.github.umitkacar.kovanz.MainActivity
+import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.Keys
 import io.github.umitkacar.kovanz.contract.NoSignature
 import io.github.umitkacar.kovanz.contract.PhoneKey
+import io.github.umitkacar.kovanz.contract.Phone
+import io.github.umitkacar.kovanz.contract.Refusal
+import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.hive.HiveReading
 import io.github.umitkacar.kovanz.joy.Joy
 import io.github.umitkacar.kovanz.joy.OpeningRun
@@ -34,10 +38,12 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -63,6 +69,7 @@ class SeveralComputersTest {
     private val keys = SoftKeys()
     /** As in the key store of a phone: a key that was opened before signs no more when it is gone. */
     private val phoneKeys = object : Keys by keys {
+        override fun make() = keys.make().also { made += it }
         override fun forget(name: String) { keys.forget(name); onGone.getAndSet(null)?.invoke() }
         override fun open(name: String): PhoneKey {
             val key = keys.open(name)
@@ -71,6 +78,7 @@ class SeveralComputersTest {
     }
     /** Runs once, when the next key is gone and nobody has heard of it yet. */
     private val onGone = AtomicReference<(() -> Unit)?>()
+    private val made = CopyOnWriteArrayList<String>()
     /** Every call that was signed: for which certificate, and its path. */
     private val calls = CopyOnWriteArrayList<Pair<String, String>>()
     init { Joy.opening = { OpeningRun.Kind.NONE }; SettingsStore(app).wasOffered = true }
@@ -257,6 +265,139 @@ class SeveralComputersTest {
         screen.waitForIdle()
         assertFalse("the page has done its work", has("Pair with your computer"))
         waitsUntil { isOpen(second) }
+    }
+
+    /** The first one stands in for its real call to the second one: the code that it brings is a real one, confirmed from the start. */
+    @Test fun theOpenOneBringsThePhoneToAnotherWithoutACode() {
+        pair(first, null)
+        val link = Offer.read(second.ask("introduced").getString("link"))
+        val asked = mutableListOf<Int>()
+        var says = false
+        var isLockable = false
+        shown!!.onActivity { model().phone = object : Phone { override val isInFront = true; override val isLocked = false; override val hasScreenLock get() = isLockable } }
+        val owner = object : io.github.umitkacar.kovanz.joy.Owner {
+            override val asksOnAPageOfItsOwn = false
+            override fun ask(answer: (Boolean) -> Unit) = answer(true)
+            override fun askFor(why: Int, answer: (Boolean) -> Unit) { asked += why; answer(says) }
+        }
+        var brought = 0
+        val hands = model().handsFor(owner)
+        val room = IntroductionRoom(first.id, object : IntroductionRoom.Hands by hands {
+            // The real host stands at an address that no computer may name.
+            override suspend fun pair(offer: Offer): PairedComputer { assertEquals(link.fingerprint to link.code, offer.fingerprint to offer.code); return hands.pair(link) }
+        }, { brought++; Reply.read(200, JSONObject(mapOf("version" to 2, "introduced" to JSONObject(mapOf("host" to "100.64.0.9", "port" to link.address.port, "fingerprint" to link.fingerprint, "code" to link.code, "name" to "test-host")))).toString().toByteArray()) })
+        val scope = MainScope()
+        scope.launch { room.begin("studio") }
+        waitsUntil { room.phase == IntroductionRoom.Phase.Failed(IntroductionRoom.Failure.NoLock) }
+        assertEquals("without a lock there is no owner to ask", emptyList<Int>() to 0, asked to brought)
+        isLockable = true
+        scope.launch { room.begin("studio") }
+        waitsUntil { room.phase == IntroductionRoom.Phase.Failed(IntroductionRoom.Failure.NotYou) }
+        assertEquals("a no of the owner: nobody was called", 0, brought)
+        says = true
+        scope.launch { room.begin("studio") }
+        waitsUntil { room.phase is IntroductionRoom.Phase.SameName }
+        assertEquals("a known name waits, and nothing was paired", 1 to 1, brought to Computers(app).all().size)
+        scope.launch { room.goOn() }
+        waitsUntil { room.phase is IntroductionRoom.Phase.Done }
+        assertEquals(listOf(R.string.to_add_a_computer, R.string.to_add_a_computer), asked)
+        assertEquals("the open one stays open until the person goes", first.id to first.id, model().computer!!.id to Computers(app).open()!!.id)
+        assertEquals(setOf(first.id, second.id), model().paired.map { it.id }.toSet())
+        assertEquals("both keys stay", 2, keys.pairs.size)
+        shown!!.onActivity { model().goTo(second.id) }
+        waitsUntil { isOpen(second) }
+        scope.cancel()
+    }
+
+    /** From the list to the page and back to the list; the real host is asked, and it knows nobody of that name. */
+    @Test fun thePageOfTheIntroductionStandsInTheList() {
+        pair(first, null)
+        pair(second, SAME_NAME)
+        toTheList()
+        val owner = object : io.github.umitkacar.kovanz.joy.Owner { override val asksOnAPageOfItsOwn = false; override fun ask(answer: (Boolean) -> Unit) = answer(true) }
+        shown!!.onActivity { model().phone = object : Phone { override val isInFront = true; override val isLocked = false; override val hasScreenLock = true }; model().introduce("studio", owner) }
+        press("Add studio")
+        waitsUntil { model().introduction!!.room.phase is IntroductionRoom.Phase.Failed }
+        assertEquals(IntroductionRoom.Phase.Failed(IntroductionRoom.Failure.Not(Refusal.Why.NO_NAME)), model().introduction!!.room.phase)
+        assertTrue(has("${name(second)} does not know studio any more."))
+        assertFalse("the same wish would end the same way", has("Add studio"))
+        press("Close")
+        waitsUntil { has("Pair another computer") }
+        assertNull(model().introduction)
+    }
+
+    private val yes = object : io.github.umitkacar.kovanz.joy.Owner {
+        override val asksOnAPageOfItsOwn = false
+        override fun ask(answer: (Boolean) -> Unit) = answer(true)
+        override fun askFor(why: Int, answer: (Boolean) -> Unit) = answer(true)
+    }
+
+    /** The open one is asked to bring the phone to a third one, and its answer is on the way. */
+    private fun asksTheOpenOne(answer: CompletableDeferred<Reply>): IntroductionRoom {
+        shown!!.onActivity {
+            model().phone = object : Phone { override val isInFront = true; override val isLocked = false; override val hasScreenLock = true }
+            model().introduce("studio", yes) { answer.await() }
+            model().works.launch { model().introduction!!.room.begin("studio") }
+        }
+        val room = model().introduction!!.room
+        waitsUntil { room.phase == IntroductionRoom.Phase.Calls }
+        return room
+    }
+    private fun bringsToAThirdOne() = Reply.read(200, JSONObject(mapOf("version" to 2, "introduced" to JSONObject(mapOf("host" to "100.64.0.9", "port" to 9, "fingerprint" to "ab".repeat(32), "code" to "A".repeat(43), "name" to "studio")))).toString().toByteArray())
+    private fun aWhile() = repeat(50) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10)); Thread.sleep(5) }
+
+    /** Whoever takes a computer off does not trust it any more: what it says from then on brings the phone nowhere. */
+    @Test fun oneThatIsTakenOffBringsNobodyAnywhere() {
+        pair(first, null)
+        pair(second, SAME_NAME)
+        val answer = CompletableDeferred<Reply>()
+        val room = asksTheOpenOne(answer)
+        val before = made.size
+        val goesOn = CountDownLatch(1)
+        // It answers while it is being taken off: its key is gone, and the app shows it still.
+        onGone.set { answer.complete(bringsToAThirdOne()); goesOn.await(20, TimeUnit.SECONDS) }
+        shown!!.onActivity { model().unpair() }
+        waitsUntil { answer.isCompleted }
+        aWhile()
+        assertEquals("the wish has ended", IntroductionRoom.Phase.Idle, room.phase)
+        goesOn.countDown()
+        waitsUntil { model().computer?.id == first.id }
+        aWhile()
+        assertEquals("no key was made for the third one", before, made.size)
+        assertTrue("and it was not called", calls.none { it.first == "ab".repeat(32) })
+        assertNull(model().introduction)
+        assertEquals(listOf(first.id), Computers(app).all().map { it.id })
+    }
+
+    /** The page went with the change, so nobody would see what became of the wish. */
+    @Test fun oneThatIsNotOpenAnyMoreBringsNobodyAnywhere() {
+        pair(first, null)
+        pair(second, SAME_NAME)
+        val answer = CompletableDeferred<Reply>()
+        val room = asksTheOpenOne(answer)
+        val before = made.size
+        shown!!.onActivity { model().goTo(first.id) }
+        waitsUntil { model().computer?.id == first.id }
+        answer.complete(bringsToAThirdOne())
+        aWhile()
+        assertEquals("the wish has ended", IntroductionRoom.Phase.Idle, room.phase)
+        assertEquals("no key was made for the third one", before, made.size)
+        assertTrue("and it was not called", calls.none { it.first == "ab".repeat(32) })
+        assertNull(model().introduction)
+    }
+
+    /** A code that is being used is used to its end. The only computer was taken off meanwhile: the new one must not be on the phone unseen. */
+    @Test fun whoComesWhenNobodyIsLeftOpens() {
+        pair(first, null)
+        val link = Offer.read(second.ask("introduced").getString("link"))
+        val hands = model().handsFor(yes)
+        shown!!.onActivity { model().unpair() }
+        waitsUntil { model().computer == null && Computers(app).all().isEmpty() }
+        val pairs = model().works.launch { hands.pair(link) }
+        waitsUntil { pairs.isCompleted }
+        assertFalse("it was paired", pairs.isCancelled)
+        waitsUntil { isOpen(second) }
+        assertEquals(listOf(second.id), model().paired.map { it.id })
     }
 
     @Test fun oneMoreFromTheListAndBack() {

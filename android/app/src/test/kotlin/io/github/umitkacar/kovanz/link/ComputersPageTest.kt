@@ -36,15 +36,16 @@ class ComputersPageTest {
     private fun one(n: Int) = PairedComputer(listOf(Address("192.168.0.$n", 8765)), "%064x".format(n), "0123456789abcdef", "computer $n", "key-$n")
     private val done = mutableListOf<String>()
     private var all by mutableStateOf(emptyList<PairedComputer>())
+    private var further by mutableStateOf(emptyList<String>())
     private var glances by mutableStateOf(emptyMap<String, Glance>())
 
     private fun show(count: Int) {
         all = (1..count).map(::one)
         screen.setContent {
-            ComputersPage(all, all.associate { it.id to it.name }, one(1).id, glances, { done += "look" }, { done += "go ${it.last()}" }, { id, name -> done += "name ${id.last()} $name" }, { done += "unpair ${it.key}" }, { done += "another" }, { done += "close" })
+            ComputersPage(all, all.associate { it.id to it.name }, one(1).id, glances, { done += "look" }, { done += "go ${it.last()}" }, { id, name -> done += "name ${id.last()} $name" }, { done += "unpair ${it.key}" }, { done += "another" }, { done += "close" }, further, { done += "further" }, { done += "introduce $it" })
         }
         screen.waitForIdle()
-        assertEquals("it looks as soon as it opens", listOf("look"), done)
+        assertEquals("it looks as soon as it opens", listOf("look", "further"), done)
         done.clear()
     }
     private fun more(name: String, what: String) { screen.onNodeWithContentDescription("$name · More").performScrollTo().performClick(); screen.onNodeWithText(what).performClick() }
@@ -103,6 +104,20 @@ class ComputersPageTest {
         all = (1..8).map(::one)
         screen.onNodeWithTag("another").performScrollTo().assertIsNotEnabled()
         screen.onNodeWithText("Eight computers are the most. Take one off first.").assertExists()
+    }
+
+    /** Whom the open one can introduce stands below the list, and only where there is room for one more. */
+    @Test fun whomTheOpenOneKnowsIsOffered() {
+        show(7)
+        screen.onNodeWithText("Known to computer 1").assertDoesNotExist()
+        further = listOf("studio", "garden-pc")
+        screen.onNodeWithText("Known to computer 1").performScrollTo().assertExists()
+        screen.onNodeWithText("It can bring this phone there without a code to scan.").assertExists()
+        screen.onNodeWithText("garden-pc").performScrollTo().performClick()
+        assertEquals(listOf("introduce garden-pc"), done)
+        all = (1..8).map(::one)
+        screen.waitForIdle()
+        screen.onNodeWithText("garden-pc").assertDoesNotExist()
     }
 
     @Test fun theNameOverTheHiveLeadsToThemAndSaysThatSomebodyWaits() {

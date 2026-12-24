@@ -8,7 +8,8 @@ class NotInThisVersion(call: Call) : Exception("${call.method} ${call.path}")
 /**
  * All that this version may ask a computer: it pairs, reads the agents, their talks and what stood in their terminals, opens a terminal, and
  * does what the page of an agent offers: a message, a file with it, the answer to a question, a stop, her end. It starts an agent. It reads, gives and
- * removes tasks, and asks how the connection is. The two lines look here before anything is signed or sent. A call comes in together with the page that needs it.
+ * removes tasks, asks how the connection is, and lets the open computer bring the phone to another one. The two lines look here before anything
+ * is signed or sent. A call comes in together with the page that needs it.
  */
 internal object ThisVersion {
     private val may = setOf(
@@ -17,6 +18,7 @@ internal object ThisVersion {
         "GET /v2/projects", "GET /v2/tasks", "POST /v2/tasks", "POST /v2/tasks/drop", "POST /v2/tasks/forget",
         "POST /v2/agents/new", "POST /v2/agents/close",
         "GET /v2/check",
+        "GET /v2/machines", "POST /v2/machines/introduce",
     )
 
     fun check(call: Call) { if ("${call.method} ${call.path}" !in may) throw NotInThisVersion(call) }

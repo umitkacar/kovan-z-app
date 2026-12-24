@@ -217,6 +217,45 @@ class Owner(unittest.TestCase):
             self.assertEqual(self.why(), "no_key", text)
 
 
+class Looks(unittest.TestCase):
+    """How often the host looks for somebody who waits, when a look ends in an error: a computer under load answers late."""
+
+    def looks(self, errors: int, seconds: float) -> list[float]:
+        """When it looked, with so many errors at the beginning."""
+        at = []
+
+        class Late(alerts.Alerts):
+            def look(self):
+                at.append(time.monotonic())
+                if len(at) <= errors:
+                    raise RuntimeError("late")
+        its = tempfile.TemporaryDirectory(prefix="kv2-")
+        self.addCleanup(its.cleanup)
+        for name, value in (("PACE_S", 0.05), ("AGAIN_S", 0.8)):
+            self.addCleanup(setattr, alerts, name, getattr(alerts, name))
+            setattr(alerts, name, value)
+        late = Late(Path(its.name), time.time, None, None, None)
+        with contextlib.redirect_stderr(io.StringIO()) as said:
+            late.start()
+            time.sleep(seconds)
+            late.close()
+            time.sleep(0.1)
+        self.assertEqual(said.getvalue().count("RuntimeError: late"), min(errors, len(at)))
+        return at
+
+    def test_one_slow_answer_does_not_silence_it(self):
+        at = self.looks(errors=1, seconds=0.7)
+        self.assertGreater(len(at), 4)
+        self.assertLess(at[1] - at[0], 0.4, "somebody may have begun to wait")
+
+    def test_one_that_never_answers_is_asked_more_and_more_seldom(self):
+        at = self.looks(errors=99, seconds=2.6)
+        gaps = [b - a for a, b in zip(at, at[1:], strict=False)]
+        self.assertLess(len(at), 9)
+        self.assertGreater(gaps[-1], 0.7)
+        self.assertLess(max(gaps), 1.2)
+
+
 class Told(test_ask.Asking):
     locals().update(without_tests(test_ask.Asking))
 
@@ -256,7 +295,7 @@ class Told(test_ask.Asking):
         return (phone or self.phone).ask("POST", "/v2/alerts", {"address": self.address, "app": APP, "key": self.key, "key_id": self.key_id, **more})
 
     def state(self, state, why=None):
-        return 200, {"version": 2, "alerts": {"state": state, "why": why}}
+        return 200, {"version": 2, "alerts": {"state": state, "why": why, "passes": why not in ("no_key", "refused"), "by": None}}
 
     def now(self):
         return self.phone.ask("GET", "/v2/alerts")
@@ -360,6 +399,18 @@ class Told(test_ask.Asking):
         self.assertIsNotNone(self.question())
         time.sleep(1.5)
         self.comes(1)
+
+    def test_whoever_switches_it_on_is_not_woken_at_once_for_what_stands_there(self):
+        self.on()
+        self.agent(test_ask.bash("x"))
+        self.assertIsNotNone(self.question())
+        self.comes(1)
+        self.assertEqual(self.phone.ask("POST", "/v2/alerts/off", {}), self.state("off"))
+        time.sleep(1.2)   # longer than anybody has to wait
+        self.on()
+        time.sleep(0.5)
+        self.assertEqual(len(self.apple.got), 1, "the person holds the phone in the hand and sees the question")
+        self.comes(2)
 
     def test_what_is_no_address(self):
         for wrong in ({"address": "0F" * 32}, {"address": "0f" * 31}, {"address": "0f" * 101}, {"address": "0f" * 32 + '"\nurl="x'}, {"address": None},
@@ -481,9 +532,11 @@ class Told(test_ask.Asking):
     def test_not_more_than_so_many_in_an_hour(self):
         self.addCleanup(setattr, alerts, "AN_HOUR", alerts.AN_HOUR)
         alerts.AN_HOUR = 2
-        self.on()
         for n in range(3):
             self.agent(test_ask.bash(f"n{n}"), name=f"a{n}")
+        for n in range(3):   # all three wait before the first alert goes: on a computer under load the third asked too late to be counted
+            self.question(f"a{n}")
+        self.on()
         self.assertEqual({text["agent"] for _, text in self.comes(2)} - {"a0", "a1", "a2"}, set())
         self.assertEqual(self.apple.got[-1]["body"]["aps"]["badge"], 3)
 

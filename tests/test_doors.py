@@ -296,6 +296,25 @@ class Command(unittest.TestCase):
             os.kill(serve.pid, signal.SIGINT)
             self.assertEqual(serve.wait(10), 0)
 
+    def test_serve_says_that_a_firewall_is_on(self):
+        """Where another computer has brought the phone nobody runs `pair`: only this window, or the journal, can say it."""
+        with tempfile.TemporaryDirectory(dir="/tmp") as name:
+            for on in ("no", "yes"):
+                Path(name, on).write_text(f"ENABLED={on}\n")
+                with self.subTest(on=on):
+                    child = f"import sys; from pathlib import Path; from kovan_app import cli; cli.WALL = Path({str(Path(name, on))!r}); sys.exit(cli.main(sys.argv[1:]))"
+                    serve = subprocess.Popen([sys.executable, "-B", "-c", child, "--state-dir", f"{name}/state-{on}", "serve", "--host", "192.168.255.254",
+                                              "--host", "127.0.0.1", "--port", "0", "--kovan", shutil.which("true")], stdout=subprocess.PIPE,
+                                             stderr=subprocess.STDOUT, text=True, env={"PATH": "/usr/bin:/bin", "HOME": name, "PYTHONPATH": str(ROOT / "server")})
+                    self.addCleanup(serve.communicate)
+                    self.addCleanup(serve.kill)
+                    said = ""
+                    while "Ctrl-C stops" not in said:   # its last line
+                        line = serve.stdout.readline()
+                        self.assertTrue(line, said)
+                        said += line
+                    self.assertEqual("This computer's firewall is on." in said, on == "yes", said)
+
 
 if __name__ == "__main__":
     unittest.main()

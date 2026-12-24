@@ -33,11 +33,11 @@ struct ConnectionCheckPage: View {
                             Text(verbatim: way.address.text).font(.caption.monospaced()).foregroundStyle(Theme.textSecondary)
                         }
                     }
-                } header: {
+                } header: { Quiet {
                     Text("Ways to the computer")
-                } footer: {
+                } } footer: { Quiet {
                     Text("At home the Wi-Fi answers, outside only Tailscale.")
-                }
+                } }
                 .waxRows()
                 if case .checks(_, let kovan) = report.word {
                     Section {
@@ -49,9 +49,9 @@ struct ConnectionCheckPage: View {
                             CheckRow(isGood: true) { Text("Allow and Deny come to the phone. Sessions that began before the setting do not use it.") }
                         }
                         if let kovan { LabeledContent("Version") { Text(verbatim: kovan).foregroundStyle(Theme.textSecondary) } }
-                    } header: {
+                    } header: { Quiet {
                         Text("On the computer")
-                    }
+                    } }
                     .waxRows()
                 }
             }

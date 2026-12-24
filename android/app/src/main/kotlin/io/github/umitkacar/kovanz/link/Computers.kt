@@ -152,7 +152,7 @@ class Computers(private val folder: File, private val kept: SharedPreferences) :
                 for ((which, word) in listOf(Folder.TASK to "project", Folder.AGENT to "agent")) tasks.getString(word, null)?.let { if (last(which, paired.id) == null) last(which, paired.id, it) }
                 old.forget(paired.key)
             }
-            if (!old.isThere) tasks.edit { clear() }
+            if (old.isGone) tasks.edit { clear() }
         } catch (_: IOException) { }
     }
 
@@ -163,10 +163,13 @@ class Computers(private val folder: File, private val kept: SharedPreferences) :
         if (!oldTalk.deleteRecursively()) throw IOException()
     }
 
-    /** What nobody is paired with any more: an earlier Unpair could not remove it. False: it is still there. */
+    /**
+     * What nobody is paired with any more: an earlier Unpair could not remove it, or the pairing is damaged. Such a one is in no list, so no
+     * person can take it off, and what was written there would stay for ever. False: something of it is still there.
+     */
     @Synchronized fun sweep(): Boolean {
-        val left = homes().filter { !store(it.name).isThere }
-        return left.map { clear(it.name) }.all { it } && (old.isThere || !oldTalk.exists() || TalkMemory(oldTalk).clear())
+        val left = homes().filter { store(it.name).isGone }
+        return left.map { clear(it.name) }.all { it } && (!old.isGone || (!oldTalk.exists() || TalkMemory(oldTalk).clear()) && old.clearDamaged())
     }
 
     companion object {

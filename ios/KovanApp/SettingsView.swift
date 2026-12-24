@@ -17,7 +17,7 @@ struct SettingsView: View {
                 Section {
                     ComputerCard(pairing: p)
                     NavigationLink { ConnectionDetails().heardOpening() } label: { Text("Connection details") }
-                    NavigationLink { ComputersPage(others: model.others).heardOpening() } label: { LabeledContent("Computers") { Text(verbatim: "\(model.paired.count)") } }
+                    NavigationLink { ComputersPage(others: model.others).heardOpening() } label: { LabeledContent("Computers") { Quiet { Text(verbatim: "\(model.paired.count)") } } }
                 }
                 .waxRows()
             }
@@ -28,39 +28,31 @@ struct SettingsView: View {
                         // Only the owner takes the door away.
                         Task { if await Owner.isThere() { asks = false } }
                     }))
-                } footer: {
+                } footer: { Quiet {
                     Text("Face ID or the passcode of this phone. So a phone that somebody else picks up writes nothing on your computer.")
-                }
+                } }
                 .waxRows()
             }
             if let alerts = model.alerts { AlertsSection(alerts: alerts) }
             Section {
                 NavigationLink { SoundPage().heardOpening() } label: {
-                    LabeledContent("Music and sounds", value: hasMusic ? song.title : String(localized: "No music", comment: "Settings, beside Music and sounds"))
+                    LabeledContent("Music and sounds") { Quiet { Text(verbatim: hasMusic ? song.title : String(localized: "No music", comment: "Settings, beside Music and sounds")) } }
                 }
             }
             .waxRows()
             Section {
                 Toggle("Dance for finished work", isOn: $dances)
                     .onChange(of: dances) { _, on in if on { Dance.shared.rehearse() } }
-            } footer: {
+            } footer: { Quiet {
                 Text("When an agent has finished, the bees dance under fireworks. Not with Reduce Motion or in Low Power Mode.")
-            }
+            } }
             .waxRows()
             Section {
-                Picker("Language", selection: $language.language) {
-                    Text("As the phone").tag(AppLanguage.phone)
-                    // Each language by its own name, so that a person finds it in any other.
-                    Text(verbatim: "English").tag(AppLanguage.english)
-                    Text(verbatim: "Türkçe").tag(AppLanguage.turkish)
-                }
-                Picker(selection: $appearance) {
-                    Text("Automatic").tag(Appearance.phone)
-                    Text("Day").tag(Appearance.day)
-                    Text("Night").tag(Appearance.night)
-                } label: {
-                    Text("Appearance")
-                }
+                // Each language by its own name, so that a person finds it in any other.
+                RoomyPicker(title: Text("Language"), selection: $language.language, choices: [
+                    (.phone, Text("As the phone")), (.english, Text(verbatim: "English")), (.turkish, Text(verbatim: "Türkçe"))])
+                RoomyPicker(title: Text("Appearance"), selection: $appearance, choices: [
+                    (.phone, Text("Automatic")), (.day, Text("Day")), (.night, Text("Night"))])
             }
             .onChange(of: language.language) { Sounds.shared.touch() }
             .onChange(of: appearance) { Sounds.shared.touch() }
@@ -85,7 +77,7 @@ private struct AlertsSection: View {
         if alerts.isOffered {
             Section {
                 NavigationLink { AlertsPage(alerts: alerts).heardOpening() } label: {
-                    LabeledContent("Alerts", value: alerts.isWanted ? String(localized: "On", comment: "Settings, beside Alerts") : String(localized: "Off", comment: "Settings, beside Alerts"))
+                    LabeledContent("Alerts") { Quiet { Text(verbatim: alerts.isWanted ? String(localized: "On", comment: "Settings, beside Alerts") : String(localized: "Off", comment: "Settings, beside Alerts")) } }
                 }
             }
             .waxRows()
@@ -141,29 +133,29 @@ struct ConnectionDetails: View {
             if let p = model.pairing {
                 Group {
                     Section {
-                        LabeledContent("Address", value: model.way?.text ?? p.address)
+                        LabeledContent("Address") { Quiet { Text(verbatim: model.way?.text ?? p.address) } }
                         if let way = model.way {
                             LabeledContent("Way") { way.kind.words.foregroundStyle(Theme.textSecondary) }
                         }
                         LabeledContent("Certificate") {
-                            Text(verbatim: Fingerprint.beginning(p.fp) + " …").font(.caption.monospaced())
+                            Quiet { Text(verbatim: Fingerprint.beginning(p.fp) + " …").font(.caption.monospaced()) }
                         }
-                        LabeledContent("Device ID", value: clean(p.deviceID))
-                        LabeledContent("Connection", value: model.linkText)
+                        LabeledContent("Device ID") { Quiet { Text(verbatim: clean(p.deviceID)) } }
+                        LabeledContent("Connection") { Quiet { Text(verbatim: model.linkText) } }
                         if let t = model.lastGood {
-                            LabeledContent("Last reading", value: t.momentText(.standard))
+                            LabeledContent("Last reading") { Quiet { Text(verbatim: t.momentText(.standard)) } }
                         }
                     }
                     Section {
                         NavigationLink { ConnectionCheckPage().heardOpening() } label: { Text("Connection check") }
-                    } footer: {
+                    } footer: { Quiet {
                         Text("Something does not work? It looks at each way and at the computer.")
-                    }
+                    } }
                     Section {
                         Button("Unpair this phone", role: .destructive) { confirm = true }
-                    } footer: {
+                    } footer: { Quiet {
                         Text("To cut this phone off on the computer as well, run `kovan-app revoke` there.")
-                    }
+                    } }
                 }
                 .waxRows()
             }

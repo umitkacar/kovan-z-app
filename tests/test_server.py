@@ -36,7 +36,8 @@ from urllib.parse import parse_qs, urlsplit
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "server"))
 
-from kovan_app import tls  # noqa: E402
+from kovan_app import cli, tls  # noqa: E402
+from kovan_app import http as web  # noqa: E402
 from kovan_app.cli import (  # noqa: E402
     CODE_LENGTH,
     fit_name,
@@ -262,6 +263,55 @@ class StoreRules(unittest.TestCase):
         os.chmod(open_dir, 0o755)
         with self.assertRaises(PermissionError):
             Store(open_dir)
+
+
+class NoRoomLeft(unittest.TestCase):
+    """The owner's disk is full. A folder that takes nothing new stands for it: the same error at the same place."""
+
+    @unittest.skipIf(os.getuid() == 0, "NOT RUN: root writes everywhere")
+    def test_a_phone_is_known_all_the_same(self):
+        folder = short_tmp("kafull-")
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        self.addCleanup(os.chmod, folder, 0o700)
+        store = Store(folder)
+        code, _ = store.new_code()
+        claim = store.redeem(code, "phone")["claim"]
+        store.answer(code, True)
+        paired = store.redeem(code, claim=claim)
+        os.chmod(folder, 0o500)
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said):
+            for _ in range(3):
+                phone = store.authenticate(paired["token"])
+                store.touch(phone["id"])
+        self.assertEqual(said.getvalue().count("nothing can be written"), 1, "said once, and not with every call")
+        self.assertIsNone(store.devices()[0]["last_seen_ms"])
+        os.chmod(folder, 0o700)
+        store.touch(phone["id"])
+        self.assertIsNotNone(store.devices()[0]["last_seen_ms"], "there is room again")
+
+    @unittest.skipIf(os.getuid() == 0, "NOT RUN: root writes everywhere")
+    def test_a_second_phone_that_has_nothing_to_write(self):
+        """It was here a moment ago. That nothing had to be written for it does not say that there is room again."""
+        folder, now = short_tmp("kafull-"), [1_000_000]
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        self.addCleanup(os.chmod, folder, 0o700)
+        store, ids = Store(folder, clock=lambda: now[0]), []
+        for _ in range(2):
+            code, _ = store.new_code()
+            claim = store.redeem(code, "phone")["claim"]
+            store.answer(code, True)
+            ids.append(store.redeem(code, claim=claim)["device_id"])
+        store.touch(ids[0])
+        now[0] += 59_000
+        store.touch(ids[1])
+        now[0] += 2_000
+        os.chmod(folder, 0o500)
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said):
+            for n in range(40):
+                store.touch(ids[n % 2])
+        self.assertEqual(said.getvalue().count("nothing can be written"), 1)
 
 
 class BindAddress(unittest.TestCase):
@@ -528,10 +578,44 @@ class PairCtrlCBeforeTheLoop(unittest.TestCase):
         self.interrupt_at("confirm_phone", "call")
 
 
+WALLED = """
+import sys
+from pathlib import Path
+from kovan_app import cli
+cli.WALL = Path(sys.argv[1])   # Ubuntu's own file is root's; the test writes one that looks the same
+sys.exit(cli.main(sys.argv[2:]))
+"""
+
+
+class Wall(unittest.TestCase):
+    """A firewall that drops a phone makes no noise at this end: the phone says 'Computer unreachable', and here nothing is said."""
+
+    def said(self, text, hosts):
+        folder = short_tmp("kapf-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        if text is not None:
+            (folder / "ufw.conf").write_text(text)
+        there, cli.WALL = cli.WALL, folder / "ufw.conf"
+        self.addCleanup(setattr, cli, "WALL", there)
+        return cli.behind_a_wall(hosts, 18765)
+
+    def test_it_is_named_when_it_is_on_and_only_for_the_network_at_home(self):
+        ubuntu = "# /etc/ufw/ufw.conf\n#\n\n# Set to yes to start on boot.\nENABLED={}\n\nLOGLEVEL=low\n"
+        for text, hosts, lines in ((ubuntu.format("yes"), ["192.168.0.20"], 1), (ubuntu.format('"YES"'), ["10.0.0.7"], 1),
+                                   (ubuntu.format("yes"), ["100.101.102.103", "192.168.0.20"], 1),
+                                   (ubuntu.format("no"), ["192.168.0.20"], 0), ("# ENABLED=yes\nENABLED=no\n", ["192.168.0.20"], 0),
+                                   (None, ["192.168.0.20"], 0), (ubuntu.format("yes"), ["100.101.102.103"], 0),
+                                   (ubuntu.format("yes"), ["127.0.0.1"], 0), (ubuntu.format("yes"), [], 0)):
+            with self.subTest(text=text, hosts=hosts):
+                said = self.said(text, hosts)
+                self.assertEqual(len(said), lines)
+                self.assertTrue(all("port 18765," in line for line in said), "the port of this server, not the usual one")
+
+
 class PairNeedsRoom(unittest.TestCase):
     """Seen on a new Ubuntu: a window of 80 x 24 showed the lower half of the code, and nothing said so."""
 
-    def pair(self, columns, lines, server=True):
+    def pair(self, columns, lines, server=True, wall=None):
         tmp = short_tmp("kapw-")
         self.addCleanup(shutil.rmtree, tmp, True)
         self.store = Store(tmp / "state")
@@ -542,8 +626,10 @@ class PairNeedsRoom(unittest.TestCase):
         self.master, slave = pty.openpty()
         self.addCleanup(os.close, self.master)
         self.size(columns, lines)
-        proc = subprocess.Popen([sys.executable, "-B", str(ROOT / "server" / "kovan-app"), "--state-dir", str(tmp / "state"), "pair"],
-                                stdin=slave, stdout=slave, stderr=slave, close_fds=True, env={"PATH": "/usr/bin:/bin", "HOME": str(tmp)})
+        program = [str(ROOT / "server" / "kovan-app")] if wall is None else ["-c", WALLED, str(wall)]
+        proc = subprocess.Popen([sys.executable, "-B", *program, "--state-dir", str(tmp / "state"), "pair"],
+                                stdin=slave, stdout=slave, stderr=slave, close_fds=True,
+                                env={"PATH": "/usr/bin:/bin", "HOME": str(tmp), "PYTHONPATH": str(ROOT / "server")})
         os.close(slave)
         self.addCleanup(proc.wait, 10)
         self.addCleanup(lambda: proc.poll() is None and proc.kill())
@@ -563,6 +649,21 @@ class PairNeedsRoom(unittest.TestCase):
                     break
         self.assertIn(text, out.decode(errors="replace"))
         return out.decode()
+
+    def test_the_line_about_the_firewall_has_its_room_too(self):
+        """It stands below the code from the start: a line that came later would push the top of the code out of the window."""
+        folder = short_tmp("kapf-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        heights = {}
+        for on in ("no", "yes"):
+            (folder / on).write_text(f"ENABLED={on}\n")
+            self.pair(80, 24, wall=folder / on)
+            heights[on] = int(re.search(r"wide and (\d+) high", self.read("Now 80 x 24"))[1])
+            self.size(80, heights[on])
+            shown = self.read("(Ctrl-C cancels)")
+            self.assertIn("\u2580", shown)
+            self.assertEqual("This computer's firewall is on. If the phone does not reach port 8765," in shown.replace("\r\n", " "), on == "yes", shown[-600:])
+        self.assertGreater(heights["yes"], heights["no"])
 
     def test_it_says_how_large_and_draws_it_when_it_fits(self):
         proc = self.pair(80, 24)
@@ -665,6 +766,57 @@ class SessionErrorStaysOnTheComputer(unittest.TestCase):
                          [("work", True, SESSION_UNAVAILABLE)])
         self.assertNotIn("someone", json.dumps(rows))
         self.assertIn("session work: kovan: cannot read /Users/someone/private/socket", err.getvalue())
+
+
+class RefusedCalls(unittest.TestCase):
+    """A body that nobody reads must not be taken for the next call. Real TLS, no KOVAN: these calls end before it is asked."""
+
+    def setUp(self):
+        folder = short_tmp("kaline-")
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        store = Store(folder / "phones")
+        self.server = Server(("127.0.0.1", 0), make_handler(store, Kovan("/nowhere/kovan"), "x"),
+                             tls.server_context(*tls.ensure_certificate(store.dir)))
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        serve_in_thread(self.server)
+
+    def two(self, path: str, body: bytes) -> tuple[int, str, int]:
+        """This call, the word of its answer, and what a good call gets that the client sends behind it."""
+        context = ssl.create_default_context()
+        context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
+        line = http.client.HTTPSConnection(*self.server.server_address, context=context, timeout=10)
+        self.addCleanup(line.close)
+        line.request("POST", path, body)
+        first = line.getresponse()
+        word = json.loads(first.read())["error"]
+        line.request("GET", "/v1/health")
+        behind = line.getresponse()
+        self.assertEqual(json.loads(behind.read())["error"], "unauthorized")
+        return first.status, word, behind.status
+
+    def test_a_call_of_a_newer_phone(self):
+        self.assertEqual(self.two("/v2/of-tomorrow", b'{"id":"x"}'), (404, "not_found", 401))
+
+    def test_a_body_that_is_too_long(self):
+        self.assertEqual(self.two("/v2/stop", b"x" * 200_000), (400, "bad_request", 401))
+
+    def test_a_body_that_never_comes(self):
+        """It is not waited for as long as for a phone on a slow way."""
+        self.addCleanup(setattr, web, "UNWANTED_S", web.UNWANTED_S)
+        web.UNWANTED_S = 0.5
+        context = ssl.create_default_context()
+        context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
+        begun = time.monotonic()
+        with socket.create_connection(self.server.server_address, 20) as plain, context.wrap_socket(plain) as line:
+            line.sendall(b"POST /v2/of-tomorrow HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\n")
+            self.assertTrue(line.recv(65_536).startswith(b"HTTP/1.1 404"))
+        self.assertLess(time.monotonic() - begun, 10)
+
+    def test_a_text_that_is_too_long_is_called_so(self):
+        """The phone says then that nothing was sent. With any other word it asks twenty times and says that it may have arrived."""
+        for path in ("/v2/say", "/v2/tasks"):
+            self.assertEqual(self.two(path, json.dumps({"text": "x" * 200_000}).encode()), (400, "bad_text", 401), path)
 
 
 class TlsCertificate(unittest.TestCase):
@@ -796,8 +948,8 @@ class LiveBase(unittest.TestCase):
         if raw is not None:
             headers["Content-Type"] = "application/json"
         conn.request(method, path, body=raw, headers=headers)
+        presented = hashlib.sha256(conn.sock.getpeercert(binary_form=True)).hexdigest()   # a refused call ends the line with its answer
         response = conn.getresponse()
-        presented = hashlib.sha256(conn.sock.getpeercert(binary_form=True)).hexdigest()
         self.assertEqual(presented, self.fingerprint, "the presented certificate is the pinned one")
         data = json.loads(response.read() or b"null")
         conn.close()

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="known_to">Known to %s</string>
+    <string name="without_a_code">It can bring this phone there without a code to scan.</string>
+    <string name="add_a_computer">Add a computer</string>
+    <string name="add_this_one">Add %s</string>
+    <string name="whom_you_trust">You trust %1$s because %2$s says that it is %3$s. If you are not sure of %4$s, scan the code at %5$s instead.</string>
+    <string name="waits_for_the_owner">Waiting for you…</string>
+    <string name="one_calls_the_other">%1$s calls %2$s…</string>
+    <string name="from_one_to_the_other">From %1$s to %2$s</string>
+    <string name="is_on_this_phone">%s is on this phone.</string>
+    <string name="same_signs_there">On that computer, kovan-app devices shows the same signs. That is a help and no proof.</string>
+    <string name="open_its_hive">Open its hive</string>
+    <string name="no_lock_nobody_brought">Set a passcode for this phone first. Without one it cannot tell that it is you. The code at %s can be scanned all the same.</string>
+    <string name="nothing_was_asked">The phone did not recognise you. Nothing was asked.</string>
+    <string name="does_not_know_it_any_more">%1$s does not know %2$s any more.</string>
+    <string name="no_way_there">%1$s could not reach %2$s without a question. Look whether SSH works between them without a password.</string>
+    <string name="no_host_there">No KOVAN app server answers on %s, or it is an older one. Start it there, then try again.</string>
+    <string name="introductions_are_off">Introductions are switched off on %s. Scan its code instead.</string>
+    <string name="the_same_computer">That is the same computer.</string>
+    <string name="brings_somebody_else">%s is bringing somebody else at the moment. Try again shortly.</string>
+    <string name="phone_may_not">%s does not allow this phone to do that.</string>
+    <string name="named_one_did_not_answer">%s did not answer.</string>
+    <string name="known_nothing_changed">This computer is paired already. Nothing was changed.</string>
+    <string name="out_of_reach">%s is ready, but this phone cannot reach it from here. It may stand in another network.</string>
+    <string name="out_of_reach_perhaps_listed">%s is ready, but this phone cannot reach it from here. It may stand in another network. If kovan-app devices names this phone there, take it off.</string>
+    <string name="time_was_over">%s did not take the phone: the time was over. Try again.</string>
+    <string name="not_kept">This phone could not keep the pairing. On %s, take the phone off again: kovan-app revoke</string>
+    <string name="to_add_a_computer">To add another computer to this phone.</string>
+</resources>

@@ -58,6 +58,8 @@ public struct AgentReach: Equatable, Sendable, Decodable {
     public let background: Bool
     /// Where she works, as a person writes it: "~/work/garden".
     public let folder: String?
+    /// Nil: nobody can tell in which project she works, or the computer is older.
+    public let project: ProjectWord?
 
     /// When she had her last word, by the computer's clock, while she is done. Another number is another end. Nil: she is not done,
     /// or the computer cannot say it.
@@ -68,7 +70,7 @@ public struct AgentReach: Equatable, Sendable, Decodable {
 
     public init(agent: AgentID, talk: Bool, refusal: Refusal? = nil, asks: Bool = false, question: Question? = nil, screen: [String] = [],
                 turn: String? = nil, moment: String? = nil, closes: Bool = false, background: Bool = false, folder: String? = nil,
-                doneMS: Int64? = nil) {
+                project: ProjectWord? = nil, doneMS: Int64? = nil) {
         self.agent = agent
         self.talk = talk
         self.refusal = refusal
@@ -80,11 +82,12 @@ public struct AgentReach: Equatable, Sendable, Decodable {
         self.closes = closes && moment != nil
         self.background = background
         self.folder = folder
+        self.project = project
         self.doneMS = doneMS
     }
 
     enum CodingKeys: String, CodingKey {
-        case pin, process, talk, refusal, question, screen, turn, closes, background, moment, folder
+        case pin, process, talk, refusal, question, screen, turn, closes, background, moment, folder, project
         case doneMS = "done_ms"
     }
 
@@ -105,7 +108,32 @@ public struct AgentReach: Equatable, Sendable, Decodable {
         closes = (try? c.decodeIfPresent(Bool.self, forKey: .closes)) == true && moment != nil
         background = (try? c.decodeIfPresent(Bool.self, forKey: .background)) == true
         folder = ((try? c.decodeIfPresent(String.self, forKey: .folder)) ?? nil).map(Display.clean).flatMap { $0.isEmpty ? nil : $0 }
+        project = (try? c.decodeIfPresent(ProjectWord.self, forKey: .project)) ?? nil
         doneMS = (try? c.decodeIfPresent(Int64.self, forKey: .doneMS)) ?? nil
+    }
+}
+
+/// In which project an agent works, as the computer says it: a word made out of the address of its remote, which leads nobody
+/// back to the address. Two computers with the same word have the same project.
+public struct ProjectWord: Equatable, Hashable, Sendable, Decodable {
+    public let same: String
+    /// Nil: none is checked out.
+    public let branch: String?
+    /// Something is not committed. Nil: the computer cannot tell.
+    public let open: Bool?
+
+    public init(same: String, branch: String? = nil, open: Bool? = nil) { (self.same, self.branch, self.open) = (same, branch, open) }
+
+    enum CodingKeys: String, CodingKey { case same, branch, open }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        same = try c.decode(String.self, forKey: .same)
+        guard same.utf8.count == 22, same.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "-_".contains($0)) }) else {
+            throw DecodingError.dataCorruptedError(forKey: .same, in: c, debugDescription: "no word of a project")
+        }
+        branch = ((try? c.decodeIfPresent(String.self, forKey: .branch)) ?? nil).map(Display.clean).flatMap { $0.isEmpty ? nil : $0 }
+        open = (try? c.decodeIfPresent(Bool.self, forKey: .open)) ?? nil
     }
 }
 

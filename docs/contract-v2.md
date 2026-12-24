@@ -67,6 +67,8 @@ A computer that a phone is paired with can enter another one by SSH. Then it can
 | `GET /v2/lines?pin&process` | what stood in her terminal, oldest line first (`lines.json`); `409` as for `refused.json`; `503 busy` while the same phone still reads. An older host says `404` |
 | `GET /v2/talk?pin&process`, with `after` a cursor or `before` an item | a page of the talk, oldest first (`talk.json`); `409 changed` when it is another talk now, `409 no_talk` when none is hers for certain |
 | `GET /v2/happened`, with `after` a cursor | what the agents did since then, one row for each (`happened.json`); `400 bad_request` for a cursor that is none. An older host says `404` |
+| `GET /v2/board` | the tasks of a list that the owner names, the newest first (`board.json`); `409 no_board`, `503 busy`. An older host says `404`, and so does this one without such a list or for a phone that is not named |
+| `GET /v2/feed`, with `after` a cursor or `before` a message | the messages of a list that the owner names, the oldest first (`feed.json`); as `board`, and `400 bad_request` for a place that is none |
 | `POST /v2/say` | `sent`, or `unknown` when the computer stopped between the id and the key (`say.json`). `409 not_ready` with `why`; `400 bad_text`. The same id never types twice |
 | `POST /v2/stop` | `stopped`, or `unknown` (`stop.json`). `409 not_ready` with `why`; `400 bad_request`; `503 busy` |
 | `POST /v2/answer` | `sent`, or `unknown` (`answer.json`). `409 question_changed` with `by`; `409 not_ready`, `late`; `400 bad_request`; `503 busy` |
@@ -79,6 +81,8 @@ A computer that a phone is paired with can enter another one by SSH. Then it can
 **A KOVAN without any session is no failure.** After each start of the computer it is so: `sessions` is empty then, and `502 kovan_failed` is not said. A person can start the first agent from the phone.
 
 **Too late** is a stop, a closing, a new agent or an answer that was more than 2 seconds on its way: `409 not_ready`, `late`. The seconds count from the signature of each try and not from the tap. A phone that got no answer asks again with the same id, signed anew, for up to half a minute, and shows that it still tries. That can hit nothing else: the wish is bound to the turn, the moment or the question that the person saw, and its id counts once.
+
+**Not typed, for certain.** When KOVAN is too slow, or the disk is full, before the first key of a message has gone out, `say` answers `409 not_ready`, `unknown`, and the phone sends it again by itself. It says so only of an id that the computer has just looked up and not found; where it cannot look, it stays with `502`, since an earlier try may have been typed.
 
 `502 kovan_failed` means that KOVAN does not answer on the computer, `404 not_found` a call that this host does not know.
 
@@ -231,6 +235,39 @@ For a phone that has not looked for a while. Every five seconds the host looks a
 - **Never in it:** a word of a talk, a question, a command, a task, a title, a path.
 - **What is kept:** names, states and times, for seven days and at most 5,000 changes, on the computer alone, for its owner only (0600), in the state folder of `kovan-app`.
 
+## A board and a feed
+
+A person whose agents keep a list of tasks and a list of messages reads both on the phone. **The host reads two files and runs nothing.** A small program of the person's own writes them. Kovan's own tasks and talks are something else and are not mixed in.
+
+`boards.json` in the state folder of `kovan-app`, written by hand, 0600:
+
+```json
+{"name": "Garden", "tasks": "/path/of/tasks", "messages": "/path/of/messages", "phones": ["<id>"], "never": ["<name>"]}
+```
+
+- **Only the phones that are named there see it.** Every other one gets the `404` of an older host. `kovan-app devices` prints the ids. Without `phones` nobody sees anything.
+- It is read anew for every call. When it is broken, a link, not the owner's own, can be written by others, or has a key that nobody knows, it counts as none, for every phone. The last good one does not live on. `tasks` or `messages` may be missing.
+- `kovan-app board` says at the computer what is wrong, and which phones see it. A phone never hears it.
+
+**The files.** One JSON object a line, UTF-8, every line ended.
+
+| File | Fields |
+| --- | --- |
+| tasks, the first line | `count`, how many lines follow; `written_ms` |
+| tasks, each other line | `id`, `title`, `state` (`waiting`, `working`, `checking`, `done`), `owner`, `checker` or null, `changed_ms` |
+| messages | `id`, `from`, `to`, `text`, `sent_ms`, `answers` (an id) or null, `checked`, `reaches` (true, false, or null for not known) |
+
+- **Tasks are written anew as a whole:** a new file beside the old one, finished, then renamed over it. When the number of lines is not `count`, or the last one has no end, it is half a list: `503 busy`, the phone keeps what it shows and asks again. When it stays so for a minute it is `409 no_board`.
+- **Messages are only added at the end.** A line without its end is not there yet.
+- **`checked` is the word of the program that writes the list**, not of KOVAN: true only when it looked at a signature and that was good. The phone says it so. Anything but `true` is false. `reaches: false` means that the message woke nobody.
+- **Each file is looked at where it is read:** opened without following a link, then owner, kind, rights and size are asked of the open file. "Others" are also a group that may write it, unless nobody but the owner is in that group, as Ubuntu makes one for every person. 1 MB of tasks at most; of the messages the last 4 MB.
+- **What does not fit is not guessed at.** It is left out and counted in `left_out`: a field that is missing or of another kind, an id a second time.
+- **`never`** holds names that do not leave this computer. A row in which one of them stands is left out as a whole and counted, wherever it stands. Capitals, other forms of a letter and letters that look like it count as the same, and so do I, ı, İ and i. Whatever follows the name, it counts, also an ending without an apostrophe; a word that only has it inside or at its end does not. A last letter that changes before an ending (`Irmak`, `Irmağın`) is another name: write both.
+- At most 200 tasks, `more` says that there are others. 30 messages a page, at most 200 behind a cursor; then the next call goes on from the new `cursor`. A title has 200 letters and a text 4,000 at most, `cut` says that it was longer. `look_alikes` as for a question, only when there are any.
+- **`complete: false`:** the cursor is of another file, of an older one, or from before the last start of `kovan-app`. The newest page comes.
+- Only these fields leave the computer. The host cannot see that a word in a text is a secret: its writer has to keep it out.
+- A text is shown as it is. No link in it opens, and nothing in it runs.
+
 ## A question
 
 Claude Code asks before she does something that needs a permission. She tells it to a hook at the same moment as she shows it at the computer (`kovan-app hook`, which the owner of the computer adds to her settings; without it there is no `question`, and `screen` has the last lines). Whoever answers first counts. The answer goes to her as her hook's word, never as a key.
@@ -264,7 +301,54 @@ An agent asks, and nobody is at the computer. The person's own computer tells th
 - **What Apple can read** (`alert.json`): the phone's address, the app, the team, the number of agents that wait, when, whether it makes a sound, which alert takes the place of which, and the network address of the computer. No name, no folder, no command, also not their length: what is sealed is always filled up to 2,048 bytes. The words in the open say "An agent needs you" and stand in the app.
 - **The seal** is ChaCha20-Poly1305 (RFC 8439) with the key that the phone made, twelve random bytes for each alert, and `kovan-app-alert-1`, a line end and `key_id` as the data that is bound to it. `key` opens alerts and does nothing else: it signs no call. The phone makes another one each time it switches alerts on. Whoever can read the computer's disk can read this key, and there also what the alerts are about.
 - **What is in it:** `kind` (`question`, `waiting`, `stopped`, `over`, `hello`), the agent's name, `pin`, `process` (not in `hello`, nor in `stopped` with a `count`), `at_ms`, and for a question its `hash`, `title`, `command` and `choices` as in `agents.json`. What does not fit is cut, `command_cut` is true, and no choice allows. `detail`, her own words, is not in it. A phone that cannot open it, or finds a kind that it does not know, shows the words in the open and no button.
+- **`passes` and `by`** in `alerts` are for a person with several computers, see the next part. An older host sends neither.
 - **An answer goes by `/v2/answer`, signed, and by nothing else.** An alert proves nothing and permits nothing: the computer looks at the question again, as always. The key that signs can be read only while the phone is unlocked, so Allow and Deny both ask for Face ID or the code first. Allow stands there only when the whole command can be seen; else the alert opens the app. When the computer is out of reach the alert says that nothing was sent.
+
+## An alert by way of another computer
+
+One computer of a person has a key of Apple's push service, another one has none. The key is never copied. The one without seals the alert for the phone as always and hands it to the one with the key, which brings it to Apple. The phone, paired with both, introduces them (`pass.json`).
+
+| Call | Answer |
+| --- | --- |
+| `POST /v2/pass/slip` with `for`, `name`, `slip`, `address`, `app`, to the one with the key | `passing` with `state` and `why`. `for` is the fingerprint of the other computer, `slip` 32 random bytes of the phone. The same again is no harm; another slip for the same `for` ends the one before |
+| `POST /v2/alerts` with `by`, to the one without | `alerts` as always, and `by` in it names the computer by whose way they go. In the call `by` has `fingerprint`, `name`, `addresses` (at most four) and `slip` |
+| `POST /v2/pass` with `slip` alone | between the computers: `passing`, and nothing is sent |
+| `POST /v2/pass` with `slip`, `id`, `place`, `count`, `quiet`, `sealed` | between the computers: `sent`, or `unknown` when Apple did not answer. `403 no_slip`, `409 not_ready` with `why`, `503 busy`, `400 bad_request` |
+| `GET /v2/pass` | `passes_for`: for whom this computer passes on, one row for each slip |
+| `POST /v2/pass/end` with `for`, or with an `id` of the list | `ended`, also when it was not there any more |
+
+- **`POST /v2/pass` is the one call without a signature.** The slip is its only right, and it can wake one phone and nothing else. The computer with the key builds all that Apple gets; from the other one come a number, whether it makes a sound, and a sealed text of exactly the one length. The place on the phone is made out of the slip and `place`, so an alert of another computer is never replaced. `place` stands in no answer and in no list.
+- **Of a slip only the SHA-256 is kept**, with the phone, its address, the app and `for`. It ends when the phone is taken off the list, which is looked up each time, when the phone or the owner ends it, when Apple does not know the address any more, and when the phone has not called this computer for 14 days.
+- **What a person has ended stays ended.** The app gives its slip again at each start. One that somebody has ended by its `id`, on a phone or at the computer, is not taken again: `passing` says `no_slip`. Only a new slip, when the person switches the alerts off and on, begins anew.
+- **Limits:** 30 calls with one slip in a minute, 30 alerts with a sound in an hour, two at a time, four of all slips. The body has five seconds. A place is taken only behind a slip that is known, so whoever has none holds nobody up.
+- **One step only.** A computer without a key of its own passes nothing on.
+- **How it is reached.** Only at private IPv4 addresses, never at one of the computer itself. The certificate is compared with the fingerprint that the phone has brought, and only then the first byte goes out. Whatever goes wrong before that is `silent`, after the same time, so that nobody finds out by this computer what stands at an address.
+- **The computer uses `by` only when its own key cannot serve.** With a key of its own it answers `by: null`, and the phone ends the slip. Each phone has one way and never two.
+- **Not twice.** While no certain answer has come, the same alert is brought again with the same `id`, and what Apple has is not sent again for an hour. The `id` is random: the place of the alert about the stopped is always the same. An `unknown` is sent again: better twice than never.
+- **The number on the app** is that of all computers of this phone, as the one with the key has heard it within the hour. Its own count goes in when this phone wants its alerts.
+- **When the other computer sleeps** the alert waits, for as long as she does, and is tried again every 30 seconds. Nobody can tell a phone that sleeps that the way is closed: the page of settings says it.
+- **`why`, two words more:** `silent` nobody with this certificate was reached; `no_slip` the slip is not known there (any more), and the phone brings a new one at its next start. `closed` is the owner's own word: `kovan-app passing off`. With `by` beside it every `why` is that of the other computer.
+- **At the computer** `kovan-app devices` says for whom a phone lets it pass on, when last and how to end it, and at the other one by whose way the alerts go. `kovan-app passing off` ends both kinds there: nothing is passed on, and nothing is handed over.
+- **What the computer with the key learns:** how many wait at the other one, when, and whether it makes a sound. It cannot open the text: the phone has another key for each computer.
+
+## A phone that listens by itself
+
+For a phone that no push service wakes. It keeps one call open to the person's own computer and hears one digit. Nobody stands in between, and nothing leaves the two devices.
+
+| Call | Answer |
+| --- | --- |
+| `POST /v2/listen/on` with `listen_key`, signed with the key of the pairing | `listens` is true (`listen.json`). A new key takes the place of the old one. `400 bad_request`: no key of P-256, or the key of the pairing itself |
+| `GET /v2/listen?turn=W`, signed with the key that listens | `turn` and `waits`, when the state is no longer the one of `W`, or after 240 seconds with the same `W`. The first call sends no `turn` |
+| `POST /v2/listen/off`, signed with the key of the pairing | `listens` is false: the key is gone from the computer |
+
+- **Two keys.** The key of the pairing signs only on an unlocked phone, and that stays so. The other one works while the phone is locked, and so it opens this one door: the first line of its signed text is `kovan-app-listen-1` in place of `kovan-app-v2`, and the computer looks it up for `GET /v2/listen` alone. Neither key can stand in for the other. The random words of the two are kept apart, so whoever holds the one cannot use up those of the other.
+- **What it hears.** `waits` is 1 when somebody has waited for ten seconds by a question or at something that only the terminal can answer, by the very rule of an alert, else 0. No number, no name, no folder, no command and no time, and the answer is as long in one state as in the other. **An agent that has stopped at an error does not make it 1:** one digit cannot say two things, and an agent that fails again and again would cover the question of another one. The app shows the error when it is opened.
+- **`turn` is the name of a state**, 16 random bytes, base64url. It is compared and nothing else: it does not count, so it does not tell how often somebody has waited. A `turn` that the computer does not know gets the present state at once.
+- **Refusals** are those of every signed call. `401 clock` counts for this line alone: the phone takes nothing from it for its other key. `401 unauthorized` means that the listening is over; the phone deletes its key. `503 busy` with `why`: `full`, eight phones listen already, or `late`, KOVAN has not answered; a word that the phone does not know is none. `429 too_often`: more than twenty calls of one phone in a minute.
+- **One call for each phone.** A second one ends the first without an answer. A phone that hangs up leaves its place within a second.
+- **How it ends:** `off`, `kovan-app revoke --listening ID`, which leaves the pairing as it is, or `kovan-app revoke ID`. A call that is open then hears `401 unauthorized` within a second or two. `kovan-app devices` says since when a phone listens and when it was last heard. The computer cannot know that a phone was paired anew: the old entry stands on the list until the person takes it off, and the phone deletes its old key by itself.
+- **It is no sign of life.** Alerts of Apple stop for a phone from which nothing else has come for 14 days, whether it listens or not.
+- **It proves nothing and permits nothing.** Whoever holds an unlocked phone's key learns that somebody waits, and nothing that can be used. Somebody in the same network sees that the phone keeps a line to this computer, and roughly when an answer comes.
 
 ## Changes
 
@@ -286,6 +370,20 @@ Both: `409 no_repository`, `409 too_slow`, `503 busy` while the same phone still
 - **A kind of file that often holds a secret** is named, with `secret` true and without a line: `.env`, `.env.*`, `.netrc`, `.npmrc`, `.pypirc`, `.pgpass`, `.htpasswd`, `.git-credentials`, `*.pem`, `*.key`, `*.p8`, `*.p12`, `*.ppk`, `*.jks`, `*.keystore`, `*.kdbx`, `id_*` and `credentials*`, in any folder and in small or capital letters. It is no lock, since the terminal shows such a file; it keeps a secret off the glass when somebody only scrolls.
 - **Lines** are data and stand there as in a question: a control sign or a mark that turns the writing is written out, and then `altered` is true; `look_alikes` names words of the new lines that read as something else. `crlf` says once that every line shown ends as on Windows; when only some do, the sign stands behind those. A link shows where it leads and is not followed. A `binary` file has no lines.
 - **Limits:** 300 files, and `more` is true when there are others; of one file 2,000 lines, 2,000 letters of each and 256 KB in all, and `cut` is true. All of git's work has 10 seconds. `too_slow` is also the word when there is a repository and git cannot come to an end with it, as in a clone that has only a part.
+
+## The same project on two computers
+
+A person can have one project on two computers, with an agent in each, and nobody sees it until git refuses. The phone is the one place that knows both, so it can say so. It holds nobody back.
+
+`reach.project` in `GET /v2/agents` is `{"same", "branch", "open"}` or null (`agents.json`). It is about the folder that Claude Code names for herself, as with `/v2/changes`.
+
+- **`same`** is a word made out of the address of the project's remote: `origin`, else the only one there is. Equal words mean the same project. It is the first 16 bytes, base64url without `=`, of SHA-256 over `kovan-app-project-1`, a line end and `host/path`. User, password, port, query, slashes around the path and a `.git` at its end are taken away, and all is in small letters. A short name of the owner's (`insteadOf`) counts as what it stands for.
+- **The address never leaves the computer**, not to a phone, not into a log and not into a file. The word is no secret: whoever knows the address can make it too.
+- **`branch`** is null when none is checked out. **`open`** is true when a file that git knows differs from the last commit; new files are not looked for. It is null when git was not done in time.
+- **Null, or no such field from an older host, means that nobody can tell**: no repository, no remote, several and none named `origin`, a remote that is a folder, or not looked at yet. The phone says nothing then, and it never says that nobody else works on a project.
+- **No reading waits for git.** The host looks beside it, one folder at a time, at most 5 seconds each and every 30 seconds, or every ten minutes where git itself had to work for longer than one, two times in a row; a busy computer does not count. What it saw of the files more than 90 seconds ago it calls null. When no phone has asked for two minutes it looks no more. git runs as for the changes: nothing of the project is started, locked or written.
+- **On the phone** the words of the computers that are not open come with the reading that it does every 30 seconds anyway, and stand in its memory alone.
+- **What it misses:** a computer that is off, another agent than Claude Code, a fork, and a host that one of the two writes by a name of its own from its ssh settings. A server that tells large letters from small ones in a path would be taken for one project.
 
 ## The terminal
 

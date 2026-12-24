@@ -56,6 +56,14 @@ class Delegate(unittest.TestCase):
             self.assertIn("withCompletionHandler done: @escaping", head)
             self.assertNotIn(" async", head)
 
+    def test_a_tap_gives_the_word_back_once_at_the_end_on_the_main_actor(self):
+        """The form of the head alone would let a word through that is missing, doubled, too early or on another thread."""
+        its = (IOS / "KovanApp" / "AlertPost.swift").read_text()
+        tap = re.search(r"func userNotificationCenter\([^{}]*didReceive response:[^{}]*\{\n(.*?)\n    \}\n", its, re.S)
+        body = re.sub(r"//[^\n]*", "", tap.group(1))
+        self.assertRegex(body, r"Task \{ @MainActor in\s+defer \{ done\(\) \}")
+        self.assertEqual(len(re.findall(r"\bdone\(", body)), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

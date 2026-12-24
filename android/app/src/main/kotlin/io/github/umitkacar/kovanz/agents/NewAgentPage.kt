@@ -154,6 +154,7 @@ private fun Foot(beginning: Beginning, start: () -> Unit) = Column(Modifier.padd
     is Beginning.Phase.Failed -> when (why) {
         BeginResult.NoProject -> R.string.this_folder_is_not_there_any
         BeginResult.TooMany -> R.string.too_many_agents_run
+        BeginResult.NoClaude -> R.string.no_claude_code_there
         BeginResult.Clock -> R.string.file_clocks
         BeginResult.Late -> R.string.too_late_nobody_started
         BeginResult.OldHost -> R.string.needs_newer_kovan_app

@@ -3,7 +3,9 @@
   kovan-app serve [--host IP]... [--port N] [--kovan PATH] [-L NAME | -S SOCKET] [--name NAME]
   kovan-app pair [--png FILE]        one-time QR for a phone; you say here whether it may connect (serve must run)
   kovan-app devices [--json]         paired phones
+  kovan-app board                    the lists that you show on a phone: who sees them, and what is wrong
   kovan-app revoke DEVICE_ID         unpair one phone; its next request is refused
+  kovan-app passing [on | off]       whether alerts of a computer without a key may go by way of one that has it
   kovan-app hook --print claude      the settings that let a phone answer the questions of Claude Code
   kovan-app give FILE...             for an agent: puts a file into her talk on the phone (--print claude: how she learns it)
 
@@ -15,6 +17,7 @@ import argparse
 import ipaddress
 import json
 import os
+import re
 import shlex
 import socket
 import ssl
@@ -25,7 +28,7 @@ import time
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
-from . import alerts, ask, files, given, machines, of_a_session, say, tls
+from . import alerts, ask, board, files, given, machines, of_a_session, passing, say, tls
 from .doors import Doors, OneServer, is_home
 from .http import address_is_here, check_bind_address, lan_address, make_handler, more_files, open_desk, tailnet_address
 from .kovan import Kovan, KovanError
@@ -33,6 +36,8 @@ from .qr import QR, version_for
 from .store import Store, default_state_dir, private_dir
 
 DEFAULT_PORT = 8765
+WALL = Path("/etc/ufw/ufw.conf")   # Ubuntu's firewall. `ufw status` needs root; this file everybody may read
+LET_IN = "https://github.com/umitkacar/kovan-z-app/blob/main/docs/troubleshooting.md#on-the-computer"
 
 
 def _write_private(path: Path, text: str) -> None:
@@ -73,6 +78,17 @@ def named_hosts(asked: list[str] | None) -> list[str]:
                 raise ValueError("--host lan: this computer is in no private network now")
         hosts.append(check_bind_address(host))
     return hosts
+
+
+def behind_a_wall(hosts: list[str], port: int) -> list[str]:
+    """The line for a computer that no phone will reach: Ubuntu's firewall drops what comes from the home network, and
+    nothing here hears of it. Whether it lets this port in only root can read, so the line is true either way. It is about
+    the network at home: Tailscale lets its own in. Nobody changes a firewall from here."""
+    try:
+        on = any(map(is_home, hosts)) and re.search(r"^\s*ENABLED=[\"']?yes\b", WALL.read_text(encoding="utf-8", errors="replace"), re.I | re.M)
+    except OSError:
+        on = None   # another system, or no such firewall
+    return [f"This computer's firewall is on. If the phone does not reach port {port}, one line lets it in: {LET_IN}"] if on else []
 
 
 CODE_LENGTH = 43   # a pairing code: b64url of 32 random bytes (Store.new_code)
@@ -145,6 +161,8 @@ def _serve(args, state: Path, hosts: list[str], kovan: Kovan) -> int:
         print(f"kovan-app: serving https://{host}:{doors.port} (certificate SHA-256 {pin})" if host in doors.hosts()
               else f"kovan-app: {host} is not an address of this computer now; "
                    + ("start serve again when it is" if is_home(host) else "it opens when it is"), flush=True)
+    for line in behind_a_wall(hosts, doors.port):
+        print(f"kovan-app: {line}", flush=True)
     if name != wanted:
         print(f"kovan-app: the name is shortened to \"{name}\" so that the pairing QR can hold it", flush=True)
     if kovan.empty():
@@ -159,7 +177,9 @@ def _serve(args, state: Path, hosts: list[str], kovan: Kovan) -> int:
         handler.desk.close()
         handler.tasks.close()
         handler.happened.close()
+        handler.projects.close()
         handler.alerts.close()
+        handler.listening.close()
         machines.take_program(state)
     return 0
 
@@ -216,7 +236,8 @@ def cmd_pair(args, state: Path) -> int:
         def below(minutes: int) -> list[str]:
             return [f"Scan with the KOVAN app. Valid once, for {minutes} minutes. Server: {endpoint['name']} "
                     f"https://{endpoint['host']}:{endpoint['port']}",
-                    f"Certificate SHA-256: {endpoint['fingerprint']}", "Waiting for the phone... (Ctrl-C cancels)"]
+                    f"Certificate SHA-256: {endpoint['fingerprint']}", *behind_a_wall([endpoint["host"]], endpoint["port"]),
+                    "Waiting for the phone... (Ctrl-C cancels)"]
         if not args.png:
             wait_for_room(symbol, below(5))
         code, expires = store.new_code(code)   # its minutes begin when it can be seen
@@ -289,6 +310,14 @@ def confirm_phone(store: Store, code: str, poll_s: float = 0.3) -> int:
 
 def cmd_devices(args, state: Path) -> int:
     devices = Store(state).devices()
+    rows, ways = {}, {}
+    try:   # who only looks may stand before a folder that takes nothing new
+        its = passes(state)
+        rows, ways = {d["id"]: its.of(d["id"]) for d in devices}, its.alerts.ways_of_phones()
+    except OSError:
+        print("kovan-app: whose alerts go by way of whom cannot be read now", file=sys.stderr)
+    devices = [{**d, "passes_for": [{k: v for k, v in one.items() if k not in ("phone", "mine")} for one in rows.get(d["id"], [])],
+                "alerts_by": {k: ways[d["id"]][k] for k in ("name", "fingerprint")} if d["id"] in ways else None} for d in devices]
     if args.json:
         print(json.dumps(devices))
         return 0
@@ -299,7 +328,47 @@ def cmd_devices(args, state: Path) -> int:
         paired = time.strftime("%Y-%m-%d %H:%M", time.localtime(d["paired_ms"] / 1000))
         by = d.get("introduced_by")
         print(f"{d['id']}  {d['name']}  paired {paired}  last seen {seen}" + (f"  introduced by {by['name']} ({in_fours(by['fingerprint'])})" if by else ""))
+        if its := d.get("listens"):
+            at = {k: time.strftime("%Y-%m-%d %H:%M", time.localtime(its[k] / 1000)) if its[k] else "never" for k in its}
+            print(f"    listens since {at['since_ms']}, also while it is locked, whether somebody waits; last heard {at['heard_ms']}  (end that alone: kovan-app revoke --listening {d['id']})")
+        for one in d["passes_for"]:
+            print(f"    passes alerts on for {one['name']} ({in_fours(one['for'])}), last {moment_of(one['used_ms'])}. To end it: kovan-app passing end {one['id']}")
+        if d["alerts_by"]:
+            print(f"    its alerts go by way of {d['alerts_by']['name']} ({in_fours(d['alerts_by']['fingerprint'])})")
     return 0
+
+
+def moment_of(ms: int | None) -> str:
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(ms / 1000)) if ms else "never"
+
+
+def passes(state: Path) -> passing.Passing:
+    store = Store(state)
+    return passing.Passing(store.dir, store.clock, store, alerts.Alerts(store.dir, store.clock, None, store, None))
+
+
+def cmd_passing(args, state: Path) -> int:
+    its = passes(state)
+    if args.word == "end":
+        if not args.id or not passing.ROW.fullmatch(args.id) or not its.end_by_hand(args.id):
+            print("kovan-app: nothing is passed on under this id: see kovan-app devices", file=sys.stderr)
+            return 1
+        print(f"kovan-app: ended {args.id}")
+        return 0
+    if args.word == "off":
+        its.off.touch(mode=0o600)
+        its.alerts.forget_ways()
+    elif args.word == "on":
+        its.off.unlink(missing_ok=True)
+    print("kovan-app: this computer passes no alerts on for others, and hands none of its own to another one." if its.off.exists()
+          else "kovan-app: a phone may let the alerts of a computer without a key of its own go by way of one that has it. kovan-app devices says for whom.")
+    return 0
+
+
+def cmd_board(args, state: Path) -> int:
+    good, said = board.Board(state).report(Store(state).devices())
+    print("\n".join(said))
+    return 0 if good else 1
 
 
 def in_fours(fingerprint: str) -> str:
@@ -312,6 +381,15 @@ def cmd_revoke(args, state: Path) -> int:
     if sum((args.device_id is not None, args.introduced_by is not None, args.introduced)) != 1:
         print("kovan-app: name one phone, or --introduced-by a computer, or --introduced for all that no person here has confirmed", file=sys.stderr)
         return 2
+    if args.listening:
+        if args.device_id is None:
+            print("kovan-app: --listening goes with one phone: kovan-app revoke --listening DEVICE_ID", file=sys.stderr)
+            return 2
+        if store.listen(args.device_id, None) is None:
+            print(f"kovan-app: no paired phone {args.device_id}", file=sys.stderr)
+            return 1
+        print(f"kovan-app: {args.device_id} listens no more; it stays paired")
+        return 0
     if args.introduced:
         found = [d["id"] for d in store.devices() if d.get("introduced_by")]
         if not found:
@@ -333,6 +411,7 @@ def revoke_one(store: Store, state: Path, id: str) -> int:
         if not store.devices():   # nobody is left who could look at them
             given.Given(store.dir, store.clock).clear()
         alerts.Alerts(store.dir, store.clock, None, store, None).forget(id)
+        passes(state).drop(lambda _, one: one["phone"] == id)
         print(f"kovan-app: revoked {id}")
         for name in machines.stands_at(state, id):
             print(f"kovan-app: this computer has introduced it to {name}; it may stand there. On {name}: kovan-app devices, then kovan-app revoke ID")
@@ -432,13 +511,18 @@ def main(argv=None) -> int:
     pair.add_argument("--png")
     devices = sub.add_parser("devices")
     devices.add_argument("--json", action="store_true")
+    sub.add_parser("board", help="the lists that you show on a phone (docs/contract-v2.md, A board and a feed)")
     revoke = sub.add_parser("revoke")
     revoke.add_argument("device_id", nargs="?")
+    revoke.add_argument("--listening", action="store_true", help="the phone stays paired and hears no more, while it is locked, whether somebody waits")
     revoke.add_argument("--introduced-by", metavar="NAME", help="all phones that a computer which calls itself so has introduced")
     revoke.add_argument("--introduced", action="store_true", help="all phones that no person has confirmed here, whoever brought them")
     sub.add_parser("introduce", help="for another kovan-app, over SSH")
     introductions = sub.add_parser("introductions", help="whether another computer of yours may introduce a phone here")
     introductions.add_argument("word", nargs="?", choices=["on", "off"])
+    passes_on = sub.add_parser("passing", help="whether alerts of one computer may go by way of another one")
+    passes_on.add_argument("word", nargs="?", choices=["on", "off", "end"])
+    passes_on.add_argument("id", nargs="?")
     hook = sub.add_parser("hook")
     hook.add_argument("agent", choices=["claude"])
     hook.add_argument("--print", action="store_true", dest="show")
@@ -451,8 +535,8 @@ def main(argv=None) -> int:
     except PermissionError as error:
         print(f"kovan-app: {error}", file=sys.stderr)
         return 2
-    return {"serve": cmd_serve, "pair": cmd_pair, "devices": cmd_devices, "revoke": cmd_revoke, "hook": cmd_hook,
-            "give": cmd_give, "introduce": cmd_introduce, "introductions": cmd_introductions}[args.command](
+    return {"serve": cmd_serve, "pair": cmd_pair, "devices": cmd_devices, "board": cmd_board, "revoke": cmd_revoke, "hook": cmd_hook,
+            "give": cmd_give, "introduce": cmd_introduce, "introductions": cmd_introductions, "passing": cmd_passing}[args.command](
         args, state)
 
 

@@ -99,7 +99,7 @@ struct NewAgentView: View {
             ForEach(beginning.projects) { one in
                 ProjectRow(project: one, isChosen: one.id == beginning.chosen) { beginning.choose(one.id) }
             }
-        } header: { Text("In which project?") } footer: { Text("Claude Code starts there, with your own settings.") }
+        } header: { Quiet { Text("In which project?") } } footer: { Quiet { Text("Claude Code starts there, with your own settings.") } }
         .waxRows()
         .disabled(beginning.isBusy)
     }

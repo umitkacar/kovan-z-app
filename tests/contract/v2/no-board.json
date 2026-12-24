@@ -1,0 +1,10 @@
+{
+ "reply": {
+  "body": {
+   "error": "no_board",
+   "version": 2
+  },
+  "status": 409
+ },
+ "when": "board, feed: a list is named for this phone and cannot be read: it is missing, a link, too long, not the owner's own, or others can write it"
+}

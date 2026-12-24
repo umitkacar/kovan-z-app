@@ -20,6 +20,8 @@ sealed interface BeginResult {
     /** Nothing was started. */
     data object NoProject : BeginResult
     data object TooMany : BeginResult
+    /** Nothing was started: the computer has found no Claude Code. */
+    data object NoClaude : BeginResult
     data object NotAllowed : BeginResult
     data object Clock : BeginResult
     /** Nothing was started: the tap was too old when it arrived. */
@@ -37,6 +39,7 @@ sealed interface BeginResult {
             Refusal.Kind.NOT_READY -> if (reply.refusal.why == Refusal.Why.LATE || reply.refusal.why == Refusal.Why.OVER) Late else NotAllowed
             Refusal.Kind.NO_PROJECT -> NoProject
             Refusal.Kind.TOO_MANY -> TooMany
+            Refusal.Kind.NO_CLAUDE -> NoClaude
             Refusal.Kind.NOT_FOUND -> OldHost
             Refusal.Kind.REFUSED, Refusal.Kind.BAD_REQUEST, Refusal.Kind.PAIRING_REFUSED, Refusal.Kind.UNAUTHORIZED -> NotAllowed
             Refusal.Kind.CLOCK -> Clock

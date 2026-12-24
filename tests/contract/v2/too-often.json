@@ -1,0 +1,10 @@
+{
+ "reply": {
+  "body": {
+   "error": "too_often",
+   "version": 2
+  },
+  "status": 429
+ },
+ "when": "A phone that listens has called more than twenty times within a minute. It waits before it calls again."
+}

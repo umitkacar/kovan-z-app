@@ -1,0 +1,36 @@
+# The app under a name of its own beside a program that walks through it with Apple's audit for accessibility (scripts/audit-ios.sh).
+# It is another app for the phone, so no pairing of the real one is touched, and it cannot receive alerts.
+name: KovanAudit
+include: [project.yml]
+targets:
+  KovanApp:
+    settings:
+      base:
+        KOVAN_APP_ID: dev.kovan.audit
+        KOVAN_ENTITLEMENTS: ""
+        INFOPLIST_KEY_CFBundleDisplayName: Hive-Z audit
+  KovanAlert:
+    settings:
+      base:
+        KOVAN_APP_ID: dev.kovan.audit
+        CODE_SIGN_ENTITLEMENTS: ""
+  KovanAudit:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [KovanAudit]
+    dependencies:
+      - target: KovanApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.kovan.audit.walk
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: KovanApp
+        TARGETED_DEVICE_FAMILY: "1,2"
+schemes:
+  KovanAudit:
+    build:
+      targets:
+        KovanApp: all
+        KovanAudit: [test]
+    test:
+      targets: [KovanAudit]

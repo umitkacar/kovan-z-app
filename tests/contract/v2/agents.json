@@ -1,10 +1,10 @@
 {
  "look_alikes": [
   {
-   "letters": "ра",
+   "letters": "\u0440\u0430",
    "reads": "paypal",
    "script": "Cyrillic",
-   "word": "раypal"
+   "word": "\u0440\u0430ypal"
   }
  ],
  "questions": [
@@ -318,6 +318,11 @@
          "moment": "9f86d081884c7d65",
          "pin": "4242.1797800000.0.0.0.4250",
          "process": "4260.1797800100000000",
+         "project": {
+          "branch": "main",
+          "open": true,
+          "same": "TTNCqQHpNMHIhg7HbzFdgg"
+         },
          "question": null,
          "refusal": null,
          "rows": 50,
@@ -355,6 +360,7 @@
          "moment": "60303ae22b998861",
          "pin": "4242.1797800000.0.1.1.4251",
          "process": "4271.1797800200000000",
+         "project": null,
          "question": {
           "answerable": true,
           "choices": [
@@ -386,7 +392,7 @@
          "screen": [
           "Do you want to run this command?",
           "  swift test",
-          "❯ 1. Yes",
+          "\u276f 1. Yes",
           "  2. No"
          ],
          "talk": false,
@@ -422,6 +428,7 @@
          "moment": null,
          "pin": "4242.1797800000.0.2.2.4252",
          "process": null,
+         "project": null,
          "question": null,
          "refusal": "no_process",
          "rows": 50,

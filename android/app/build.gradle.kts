@@ -1,3 +1,10 @@
+import groovy.json.JsonOutput
+import java.util.zip.ZipInputStream
+import javax.xml.parsers.DocumentBuilderFactory
+import org.gradle.maven.MavenModule
+import org.gradle.maven.MavenPomArtifact
+import org.w3c.dom.Element
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -44,6 +51,109 @@ android {
     }
 
     testOptions { unitTests.isIncludeAndroidResources = true }
+}
+
+/**
+ * Everything in the package that others made, with its version and its terms, word for word: the page "Open source licences" shows it.
+ * The parts are those that the build really takes, so nobody keeps a list, and a part whose terms are not known builds no app.
+ */
+abstract class Licences : DefaultTask() {
+    /** "group:name:version", a tab, and the file. */
+    @get:Internal abstract val parts: ListProperty<String>
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NONE) abstract val files: ConfigurableFileCollection
+    /** A file for every licence, with its short name: what a part says in one word stands there in full. */
+    @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val terms: DirectoryProperty
+    @get:OutputDirectory abstract val out: DirectoryProperty
+
+    /** What lies in a part of another's and is not under its terms: the file, what it is, its licence, and where it comes from. */
+    private val inside = mapOf("PublicSuffixDatabase.list" to listOf("Public Suffix List", "MPL-2.0", "https://publicsuffix.org/list/"))
+
+    private fun short(name: String) = name.lowercase().replace(Regex("""\b(the|software|licen[sc]e|version)\b|[^a-z0-9.]+"""), " ").trim().replace(Regex(" +"), " ")
+    private fun flat(text: String) = text.trim().replace(Regex("\\s+"), " ")
+    private fun Element.child(name: String) = (0 until childNodes.length).map { childNodes.item(it) }.filterIsInstance<Element>().firstOrNull { it.tagName == name }
+    private fun Element.word(name: String) = child(name)?.textContent?.trim().orEmpty()
+
+    /**
+     * What a part says about itself. Gradle has read it to find the part, and keeps both in one place: group, name, version, and a folder
+     * for each file. There it is looked for first, because a build without a network gets no answer when it asks for it by name.
+     */
+    private fun pom(group: String, name: String, version: String): Element {
+        val places = files.files.mapNotNull { it.parentFile?.parentFile?.parentFile?.parentFile?.parentFile }.distinct()
+        val kept = places.flatMap { it.resolve("$group/$name/$version").listFiles().orEmpty().toList() }.map { it.resolve("$name-$version.pom") }.filter { it.isFile }.maxByOrNull { it.lastModified() }
+        return DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(kept ?: asked(group, name, version)).documentElement
+    }
+
+    private fun asked(group: String, name: String, version: String): File {
+        val answers = project.dependencies.createArtifactResolutionQuery().forModule(group, name, version).withArtifacts(MavenModule::class.java, MavenPomArtifact::class.java).execute().components
+        val files = answers.filterIsInstance<ComponentArtifactsResult>().flatMap { it.getArtifacts(MavenPomArtifact::class.java) }
+        files.filterIsInstance<ResolvedArtifactResult>().firstOrNull()?.let { return it.file }
+        val why = answers.filterIsInstance<UnresolvedComponentResult>().map { it.failure } + files.filterIsInstance<UnresolvedArtifactResult>().map { it.failure }
+        error("$group:$name:$version does not say its licence: no pom. " + why.flatMap { failure -> generateSequence(failure) { it.cause }.mapNotNull { it.message } }.distinct().joinToString(" "))
+    }
+
+    /** The licences by name: its own, or those of the one it belongs to. */
+    private fun licences(pom: Element): List<String> {
+        val own = pom.child("licenses")?.getElementsByTagName("license")
+        if (own != null && own.length > 0) return (0 until own.length).map { (own.item(it) as Element).word("name") }
+        val parent = pom.child("parent") ?: return emptyList()
+        return licences(pom(parent.word("groupId"), parent.word("artifactId"), parent.word("version")))
+    }
+
+    /** Every file in a part, also in the jar of an aar: its name and what it says. */
+    private fun read(file: ZipInputStream, seen: (String, ByteArray) -> Unit) {
+        generateSequence { file.nextEntry }.filterNot { it.isDirectory }.forEach { entry ->
+            val name = entry.name.substringAfterLast('/')
+            if (name.endsWith(".jar")) read(ZipInputStream(file.readBytes().inputStream()), seen)
+            else if (name in inside || Regex("(?i)(licen[sc]e|notice|copying)([.-].*)?").matches(name) && !name.endsWith(".class")) seen(name, file.readBytes())
+        }
+    }
+
+    @TaskAction fun write() {
+        val known = terms.get().asFile.listFiles()!!.filter { it.extension == "txt" }.associate { short(it.nameWithoutExtension) to (it.nameWithoutExtension to it.readText()) }
+        val texts = mutableListOf<String>()
+        fun known(id: String, licence: String) = known[short(licence)] ?: error("$id is under \"$licence\": put its text into android/licences")
+        fun number(text: String) = texts.indexOf(text).takeIf { it >= 0 } ?: texts.size.also { texts += text }
+        // All that is missing is named at once, and not one part in each build.
+        val wrong = mutableListOf<String>()
+        val found = parts.get().distinct().flatMap { line -> try {
+            val (id, file) = line.split('\t')
+            val (group, artifact, version) = id.split(':')
+            val own = mutableListOf<String>()
+            val others = mutableListOf<List<String>>()
+            ZipInputStream(File(file).inputStream().buffered()).use { zip -> read(zip) { name, bytes -> inside[name]?.let { others += it } ?: String(bytes).let { if (it.isNotBlank() && it !in own) own += it } } }
+            val pom = pom(group, artifact, version)
+            val named = licences(pom).map { known(id, it) }
+            if (named.isEmpty()) error("$id does not say its licence")
+            // A part that brings the text itself is shown with its own, not with ours beside it.
+            val missing = named.map { it.second }.filter { text -> own.none { flat(it).startsWith(flat(text).take(120)) } }
+            val name = pom.word("name").takeUnless { it.isEmpty() || "\${" in it } ?: artifact
+            listOf(mapOf("name" to name, "id" to "$group:$artifact", "version" to version, "licence" to named.joinToString(", ") { it.first }, "from" to pom.word("url"), "texts" to (missing + own).map(::number))) +
+                others.map { (what, licence, from) -> known("$what in $id", licence).let { mapOf("name" to what, "id" to "$group:$artifact", "version" to version, "licence" to it.first, "from" to from, "texts" to listOf(number(it.second))) } }
+        } catch (e: IllegalStateException) { wrong += e.message.orEmpty(); emptyList<Map<String, Any>>() } }.sortedBy { "${it["name"]} ${it["id"]}".lowercase() }
+        if (wrong.isNotEmpty()) error(wrong.joinToString("\n"))
+        out.get().asFile.run { deleteRecursively(); mkdirs(); resolve("licences.json").writeText(JsonOutput.toJson(mapOf("texts" to texts, "parts" to found))) }
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val name = variant.name.replaceFirstChar(Char::uppercase)
+    val taken = variant.runtimeConfiguration.incoming
+    val licences = tasks.register<Licences>("write${name}Licences") {
+        parts = taken.artifacts.resolvedArtifacts.map { all -> all.map { "${it.id.componentIdentifier.displayName}\t${it.file}" } }
+        files.from(taken.artifacts.artifactFiles)
+        terms = rootDir.resolve("licences")
+    }
+    variant.sources.assets!!.addGeneratedSourceDirectory(licences, Licences::out)
+    // The same question on another road, for LicencesPageTest: what was chosen, not which files came. A name that only points to another one has nothing in it.
+    val chosen = provider {
+        taken.resolutionResult.allComponents.filter { it.id is ModuleComponentIdentifier && it.variants.none { v -> v.externalVariant.isPresent || v.attributes.keySet().any { a -> a.name == "org.gradle.category" && "${v.attributes.getAttribute(a)}".endsWith("platform") } } }
+            .map { it.id.displayName }.sorted().joinToString(" ")
+    }
+    tasks.withType<Test>().configureEach {
+        if (this.name != "test${name}UnitTest") return@configureEach
+        inputs.property("parts", chosen)
+        doFirst { systemProperty("kovanz.parts", chosen.get()) }
+    }
 }
 
 dependencies {

@@ -60,6 +60,10 @@ public protocol AgentSource: Sendable {
     /// One file of that list by its id.
     func change(_ file: ChangedFile.ID, of agent: AgentID) async throws -> Change
 
+    /// The two lists that the owner names for this phone. Both throw `BoardError`.
+    func board() async throws -> Board
+    func feed(_ part: FeedPart) async throws -> Feed
+
     /// The names of the computers to which this one can bring the phone. None with an older one, or where the owner named none.
     func machines() async throws -> [String]
     /// `id` belongs to one wish: the same id gives the same answer, and never a second code.
@@ -118,6 +122,8 @@ extension AgentSource {
     public func begin(in project: String, id: UUID) async -> BeginResult { .oldHost }
     public func changes(of agent: AgentID) async throws -> Changes { throw ChangesError.oldHost }
     public func change(_ file: ChangedFile.ID, of agent: AgentID) async throws -> Change { throw ChangesError.oldHost }
+    public func board() async throws -> Board { throw BoardError.none }
+    public func feed(_ part: FeedPart) async throws -> Feed { throw BoardError.none }
     public func machines() async throws -> [String] { [] }
     public func introduce(_ name: String, id: UUID) async -> IntroduceResult { .notAllowed }
     public func close(_ agent: AgentID, seen: String, id: UUID) async -> CloseResult { .notPossible }

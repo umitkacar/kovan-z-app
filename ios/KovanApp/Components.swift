@@ -117,6 +117,14 @@ struct RoomyLabelStyle: LabelStyle {
     }
 }
 
+/// Words beside the matter: the head and the foot of a list, what stands behind a name. The grey of iOS is made for white; on our cream
+/// it has 3:1, and small letters need 4.5:1.
+struct Quiet<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View { content.foregroundStyle(Theme.textSecondary) }
+}
+
 /// The same for a name and what is said about it: two narrow columns are no reading.
 struct RoomyContentStyle: LabeledContentStyle {
     @Environment(\.dynamicTypeSize) private var textSize
@@ -127,6 +135,40 @@ struct RoomyContentStyle: LabeledContentStyle {
         } else {
             LabeledContent(configuration)
         }
+    }
+}
+
+/// A choice in a list. iOS keeps what is chosen on one line, and with the largest letters it cuts its middle out. Then name and choice
+/// stand one above the other, and both may break.
+struct RoomyPicker<Value: Hashable>: View {
+    let title: Text
+    @Binding var selection: Value
+    let choices: [(value: Value, name: Text)]
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        if textSize.isAccessibilitySize {
+            Menu { picker.pickerStyle(.inline) } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    title.foregroundStyle(Theme.textPrimary)
+                    HStack(alignment: .firstTextBaseline) {
+                        choices.first { $0.value == selection }?.name
+                        Image(systemName: "chevron.up.chevron.down").imageScale(.small).accessibilityHidden(true)
+                    }
+                    .foregroundStyle(Theme.color(.honey))
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .accessibilityElement(children: .combine)
+            }
+        } else {
+            picker
+        }
+    }
+
+    private var picker: some View {
+        Picker(selection: $selection) { ForEach(choices, id: \.value) { $0.name.tag($0.value) } } label: { title }
     }
 }
 

@@ -186,6 +186,11 @@ def last_ms(note: dict) -> int:
     return max((note[k] for k in ("statusUpdatedAt", "promptedAt") if type(note.get(k)) is int), default=-1)
 
 
+def place(row: dict) -> tuple[str, str]:
+    """The terminal server and the pane. A server that begins anew gives the same numbers to other panes."""
+    return ".".join(row["pin_text"].split(".")[:2]), row["pane"]
+
+
 def running(data: dict, server: str, there: set[str], now_ms: int) -> int:
     """How many agents that a task or a phone has started still run, with those that are being started in this moment."""
     data["started"] = [one for one in data["started"] if one["server"] == server and one["pane"] in there]
@@ -467,15 +472,19 @@ class Tasks:
         reserved = {t["pane"] for t in others}   # started for another task, which has not reached her yet
         if task["pane"]:
             return self._started(task)
-        with self.book.open(write=False) as data:
-            started = {(one["server"], one["pane"]) for one in data["started"]}
+        started = self._by_tasks()
         for row, process, note in self.agents():
-            if (".".join(row["pin_text"].split(".")[:2]), row["pane"]) in started and note.get("cwd") == task["folder"] \
+            if place(row) in started and note.get("cwd") == task["folder"] \
                     and note.get("status") in say.READY and process not in taken and row["pane"] not in reserved \
                     and row.get("state") != "blocked" and self._only_tasks(process):
                 return {"pin": row["pin_text"], "process": process, "name": str(row.get("session", ""))}
         self._start(task)
         return None
+
+    def _by_tasks(self) -> set[tuple[str, str]]:
+        """Where tasks have started an agent: the terminal server and the pane."""
+        with self.book.open(write=False) as data:
+            return {(one["server"], one["pane"]) for one in data["started"]}
 
     def _only_tasks(self, process: str) -> bool:
         """Whether the last word in her talk came from a task, or nobody has said anything yet."""
@@ -488,7 +497,12 @@ class Tasks:
 
     def _started(self, task: dict) -> dict | None:
         """The agent that was started for this task, once she can take it."""
-        rows = [row for row in self.kovan.panes() if row["pane"] == task["pane"]]
+        if "server" in task:
+            hers = {(task["server"], task["pane"])}
+        else:   # begun by an older host, which wrote down the pane alone
+            others = {t["pane"] for t in self.book.tasks() if t["state"] in OPEN and t["id"] != task["id"]}
+            hers = {one for one in self._by_tasks() if one[1] == task["pane"] and one[1] not in others}
+        rows = [row for row in self.kovan.panes() if place(row) in hers]
         if not rows:
             self.book.change(task["id"], ("waiting",), state="unknown", why="ended")
             return None
@@ -527,7 +541,7 @@ class Tasks:
             if mine is None:
                 return
             pane = self._launch(task["folder"])
-            mine.update(pane=pane, why="starting")
+            mine.update(pane=pane, server=server, why="starting")
             data["started"].append({"server": server, "pane": pane})
 
     def _follow(self, task: dict) -> None:

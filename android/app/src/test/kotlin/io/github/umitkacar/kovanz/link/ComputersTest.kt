@@ -10,6 +10,9 @@ import io.github.umitkacar.kovanz.talk.TalkMemory
 import java.io.File
 import java.io.IOException
 import java.net.URLEncoder
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -228,6 +231,84 @@ class ComputersTest {
         assertTrue(file.renameTo(File(file.path + ".bak")))
         assertTrue(computers.sweep())
         assertEquals(listOf(one(1)), computers.all())
+    }
+
+    /**
+     * An answer names an address, and the line that brought it writes it down with a store of its own. [other] comes just between its reading and
+     * its writing, where the named addresses are walked through. True: [other] had to wait.
+     */
+    private fun whileAnAddressIsLearned(other: () -> Unit): Boolean {
+        val isBetween = CountDownLatch(1)
+        val goesOn = CountDownLatch(1)
+        val named = object : AbstractList<Address>() {
+            override val size = 1
+            override fun get(index: Int): Address { isBetween.countDown(); goesOn.await(20, TimeUnit.SECONDS); return Address("192.168.0.77", 8765) }
+        }
+        val learner = thread(isDaemon = true) { computers.store(id(1)).learn("key-1", named) }
+        assertTrue("the addresses are looked at", isBetween.await(20, TimeUnit.SECONDS))
+        val late = thread(isDaemon = true) { other() }
+        fun waits() = late.state == Thread.State.BLOCKED && late.stackTrace.any { it.className == PairedStore::class.java.name }
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
+        while (late.isAlive && !waits()) { assertTrue("it ends or it waits", System.nanoTime() < end); Thread.yield() }
+        val waited = late.isAlive
+        goesOn.countDown()
+        for (one in listOf(learner, late)) one.join(20_000)
+        assertFalse("both came to their end", learner.isAlive || late.isAlive)
+        return waited
+    }
+
+    @Test fun whoIsTakenOffWhileItLearnsStaysOff() {
+        computers.write(one(1))
+        writes(computers.memory(id(1)), "words")
+        var isOff = false
+        whileAnAddressIsLearned { isOff = computers.forget(one(1)) && computers.clear(id(1)) }
+        assertEquals("nobody comes back without a key", emptyList<PairedComputer>(), computers.all())
+        assertFalse("nor its folder", File(place.root, "computers/${id(1)}").exists())
+        assertTrue(isOff)
+    }
+
+    @Test fun aNewPairingWhileTheOlderOneLearnsStands() {
+        computers.write(one(1))
+        whileAnAddressIsLearned { computers.write(one(1, key = "anew")) }
+        assertEquals("the newer key", listOf("anew"), computers.all().map { it.key })
+    }
+
+    /** Android 10 puts the old file back when somebody reads while the new one is written. */
+    @Test fun nobodyReadsWhileItIsWritten() {
+        computers.write(one(1))
+        var seen = emptyList<PairedComputer>()
+        assertTrue("the reading waits", whileAnAddressIsLearned { seen = computers.all() })
+        assertEquals(listOf(listOf("192.168.0.1", "192.168.0.77")), seen.map { one -> one.addresses.map { it.host } })
+    }
+
+    /** It is in no list, so nobody can take it off: its words would stay for ever, and with them every key that is of no use. */
+    @Test fun aDamagedOneIsSweptWithAllThatWasWritten() {
+        for (n in 1..2) { computers.write(one(n)); writes(computers.memory(id(n)), "words $n"); computers.last(Folder.TASK, id(n), "folder $n") }
+        File(place.root, "computers/${id(1)}/computer.json").writeText("{")
+        assertNull("until then no key may go", computers.keys())
+        assertTrue(computers.sweep())
+        assertFalse("nothing of the damaged one stays", File(place.root, "computers/${id(1)}").exists())
+        assertEquals("" to null, draft(computers.memory(id(1))) to computers.last(Folder.TASK, id(1)))
+        assertEquals("the keys can be told apart again", setOf("key-2"), computers.keys())
+        assertEquals("the other one keeps everything", Triple(listOf(one(2)), "words 2", "folder 2"), Triple(computers.all(), draft(computers.memory(id(2))), computers.last(Folder.TASK, id(2))))
+    }
+
+    @Test fun aDamagedOneInTheOldPlaceIsSweptToo() {
+        computers.write(one(2))
+        val file = File(place.root, "computer.json")
+        val words = TalkMemory(File(place.root, "talk"))
+        writes(words, "half a sentence")
+        tasks.edit { putString("project", "garden") }
+        fun starts() { computers.moveOld(tasks); assertTrue(computers.sweep()) }
+        assertTrue(file.mkdir())
+        starts()
+        assertEquals("one that cannot be read now keeps everything", Triple("half a sentence", 1, null), Triple(draft(words), tasks.all.size, computers.keys()))
+        assertTrue(file.delete())
+        file.writeText("{")
+        starts()
+        assertFalse("nothing of the damaged one stays", File(place.root, "talk").exists() || file.exists())
+        assertTrue("nor the folders that were used last", tasks.all.isEmpty())
+        assertEquals("the keys can be told apart again", setOf("key-2"), computers.keys())
     }
 
     @Test fun whoIsTakenOffTakesNothingOfAnotherAlong() {

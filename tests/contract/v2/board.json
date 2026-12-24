@@ -1,0 +1,51 @@
+{
+ "about": "The list of tasks that the owner names in boards.json, the newest first. A computer without one, or a phone that is not named there, gets not-found.json.",
+ "busy": "busy.json while the list is being written, no-board.json when it stays half written for a minute",
+ "cut": {
+  "about": "A title longer than 200 letters is cut, and says so. `look_alikes` stands there only when letters look like others.",
+  "row": {
+   "changed_ms": 1797793849282,
+   "checker": null,
+   "cut": true,
+   "id": "15",
+   "owner": "ada",
+   "state": "waiting",
+   "title": "Write down every plant in the house, with the place where it stands"
+  }
+ },
+ "reply": {
+  "body": {
+   "captured_ms": 1797801049282,
+   "data": {
+    "left_out": 1,
+    "more": false,
+    "name": "Garden",
+    "tasks": [
+     {
+      "changed_ms": 1797800989282,
+      "checker": null,
+      "id": "17",
+      "owner": "ada",
+      "state": "working",
+      "title": "Water the tomatoes before noon"
+     },
+     {
+      "changed_ms": 1797797449282,
+      "checker": "ada",
+      "id": "16",
+      "owner": "ben",
+      "state": "checking",
+      "title": "Count the seeds"
+     }
+    ],
+    "written_ms": 1797801045282
+   },
+   "version": 2
+  },
+  "status": 200
+ },
+ "request": {
+  "method": "GET",
+  "path": "/v2/board"
+ }
+}

@@ -340,7 +340,7 @@ class BeginningAndEndTest {
     @Test fun theWordsOfTheComputer() {
         fun no(status: Int, error: String, why: String? = null) = reply(status, """"error":"$error"${why?.let { ""","why":"$it"""" }.orEmpty()}""")
         for ((said, means) in listOf(
-            no(409, "no_project") to BeginResult.NoProject, no(409, "too_many") to BeginResult.TooMany, no(404, "not_found") to BeginResult.OldHost, no(401, "clock") to BeginResult.Clock,
+            no(409, "no_project") to BeginResult.NoProject, no(409, "too_many") to BeginResult.TooMany, no(409, "no_claude") to BeginResult.NoClaude, no(404, "not_found") to BeginResult.OldHost, no(401, "clock") to BeginResult.Clock,
             no(409, "not_ready", "late") to BeginResult.Late, no(409, "not_ready", "over") to BeginResult.Late, no(409, "not_ready", "a new word") to BeginResult.NotAllowed,
             no(409, "refused") to BeginResult.NotAllowed, no(400, "bad_request") to BeginResult.NotAllowed, no(401, "unauthorized") to BeginResult.NotAllowed,
             no(503, "busy") to BeginResult.NoAnswer, no(502, "kovan_failed") to BeginResult.NoAnswer, no(500, "tomorrow") to BeginResult.NoAnswer,

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="known_to">%s bunları tanıyor</string>
+    <string name="without_a_code">Kod okutmadan bu telefonu onlarla da eşleştirebilir.</string>
+    <string name="add_a_computer">Bilgisayar ekle</string>
+    <string name="add_this_one">Ekle: %s</string>
+    <string name="whom_you_trust">%1$s adlı bilgisayara, %2$s onun %3$s olduğunu söylediği için güveniyorsunuz. %4$s konusunda emin değilseniz bunun yerine %5$s ekranındaki kodu okutun.</string>
+    <string name="waits_for_the_owner">Sizi bekliyor…</string>
+    <string name="one_calls_the_other">%1$s, %2$s ile konuşuyor…</string>
+    <string name="from_one_to_the_other">%1$s üzerinden %2$s</string>
+    <string name="is_on_this_phone">%s artık bu telefonda.</string>
+    <string name="same_signs_there">O bilgisayarda kovan-app devices aynı işaretleri gösterir. Bu bir yardımdır, kanıt değildir.</string>
+    <string name="open_its_hive">Kovanını aç</string>
+    <string name="no_lock_nobody_brought">Önce bu telefona bir parola koyun. Parola olmadan sizi tanıyamaz. %s ekranındaki kod yine de okutulabilir.</string>
+    <string name="nothing_was_asked">Telefon sizi tanımadı. Hiçbir şey sorulmadı.</string>
+    <string name="does_not_know_it_any_more">%1$s artık %2$s adını tanımıyor.</string>
+    <string name="no_way_there">%1$s, %2$s bilgisayarına soru sorulmadan ulaşamadı. Aralarında SSH\'nin parolasız çalışıp çalışmadığına bakın.</string>
+    <string name="no_host_there">%s üzerinde KOVAN uygulama sunucusu yanıt vermiyor ya da eski bir sürüm. Orada başlatın, sonra yeniden deneyin.</string>
+    <string name="introductions_are_off">%s üzerinde bu yol kapatılmış. Bunun yerine kodunu okutun.</string>
+    <string name="the_same_computer">Bu aynı bilgisayar.</string>
+    <string name="brings_somebody_else">%s şu anda başka bir telefonla ilgileniyor. Birazdan yeniden deneyin.</string>
+    <string name="phone_may_not">%s bu telefona bunun için izin vermiyor.</string>
+    <string name="named_one_did_not_answer">%s yanıt vermedi.</string>
+    <string name="known_nothing_changed">Bu bilgisayar zaten eşleştirilmiş. Hiçbir şey değişmedi.</string>
+    <string name="out_of_reach">%s hazır, ama bu telefon buradan ona ulaşamıyor. Başka bir ağda olabilir.</string>
+    <string name="out_of_reach_perhaps_listed">%s hazır, ama bu telefon buradan ona ulaşamıyor. Başka bir ağda olabilir. Orada kovan-app devices bu telefonu gösteriyorsa listeden çıkarın.</string>
+    <string name="time_was_over">%s telefonu kabul etmedi: süre dolmuştu. Yeniden deneyin.</string>
+    <string name="not_kept">Bu telefon eşleştirmeyi saklayamadı. %s üzerinde telefonu listeden çıkarın: kovan-app revoke</string>
+    <string name="to_add_a_computer">Bu telefona bir bilgisayar daha eklemek için.</string>
+</resources>

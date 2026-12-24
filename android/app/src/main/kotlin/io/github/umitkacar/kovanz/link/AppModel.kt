@@ -22,6 +22,7 @@ import io.github.umitkacar.kovanz.contract.NotTheContract
 import io.github.umitkacar.kovanz.contract.Phone
 import io.github.umitkacar.kovanz.contract.PhoneKeys
 import io.github.umitkacar.kovanz.contract.Refusal
+import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.contract.Session
 import io.github.umitkacar.kovanz.hive.HiveCall
 import io.github.umitkacar.kovanz.hive.HiveReading
@@ -43,6 +44,8 @@ import io.github.umitkacar.kovanz.terminal.LiveTerminal
 import io.github.umitkacar.kovanz.terminal.TerminalStore
 import io.github.umitkacar.kovanz.terminal.Terminals
 import java.util.Locale
+import kotlin.coroutines.resume
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +61,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -81,6 +85,12 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
 
     /** False until the stores were read: nobody knows yet, and nothing is said. */
     var isKnown by mutableStateOf(false); private set
+    /** What the page says while the only pairing cannot be read. Null at first: a start as usual shows nothing of it. */
+    enum class Unread { A_MOMENT, STAYS }
+    var unread by mutableStateOf<Unread?>(null); private set
+    private val wishes = Channel<Unit>(Channel.CONFLATED)
+    /** The person does not want to wait for the next second. */
+    fun readAgain() { wishes.trySend(Unit) }
     /** What the person chose, and the door. Both are there when [isKnown] says so. */
     lateinit var choices: Choices; private set
     lateinit var gate: AppGate; private set
@@ -141,6 +151,11 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
     /** The folder of the last start, which is not that of the last task. */
     var beganIn by mutableStateOf<String?>(null); private set
     val works: CoroutineScope get() = viewModelScope
+    /** The computers to which the open one can bring this phone, by the names of its owner. */
+    var further by mutableStateOf(emptyList<String>()); private set
+    /** The page on which it does so. [name]: where to. */
+    class Introduction(val name: String, val room: IntroductionRoom)
+    var introduction by mutableStateOf<Introduction?>(null); private set
 
     private val habits by lazy { TerminalStore(app) }
     /** The live terminals of the computer. */
@@ -190,11 +205,15 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
 
     /** Waits for a pairing that cannot be read yet: a phone with one must not look like a phone without. Beside others that can be read, not for long. */
     private suspend fun found(): List<PairedComputer> {
-        var tries = 0
+        var besideOthers = 0
+        var seconds = 0
         while (true) {
             val found = computers.look()
-            if (found.isWhole || found.all.isNotEmpty() && ++tries > 3) return found.all
-            delay(READ_AGAIN_MS)
+            if (found.isWhole || found.all.isNotEmpty() && ++besideOthers > 3) return found.all
+            if (found.all.isNotEmpty()) { delay(BESIDE_OTHERS_MS); continue }
+            unread = if (seconds == 0) null else if (seconds < STAYS_AFTER) Unread.A_MOMENT else Unread.STAYS
+            // A press looks at once, and the page begins anew: so it is seen that something was done.
+            seconds = if (withTimeoutOrNull(READ_AGAIN_MS) { wishes.receive() } == null) seconds + 1 else 1
         }
     }
 
@@ -218,6 +237,8 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
             beganIn = paired?.let { computers.last(Computers.Folder.AGENT, it.id) }
             tasks = line?.let { TaskRoom(ComputerWays(it::ask)) }
             beginning = line?.let { Beginning(ComputerWays(it::ask)) }
+            further = emptyList()
+            leaveIntroduction()
             check = line?.let { line -> ConnectionCheck(viewModelScope) { try { line.check() } catch (e: NoSignature) { unsigned(e); null } } }
         }
         computer = paired
@@ -242,6 +263,45 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
     fun rename(id: String, to: String) { computers.rename(id, to); names = computers.names(paired) }
 
     suspend fun lookAtOthers() = others.look(paired.filter { it.id != computer?.id })
+
+    suspend fun lookFurther() {
+        val of = line ?: return
+        val names = ComputerWays(of::ask).machines()
+        if (line === of) further = names
+    }
+
+    /** Opens the page alone: nothing is asked before the person says so there. */
+    fun introduce(name: String, owner: Owner) {
+        val of = line ?: return
+        introduce(name, owner, of::ask)
+    }
+
+    internal fun introduce(name: String, owner: Owner, ask: suspend (Call) -> Reply) {
+        val from = computer ?: return
+        introduction = Introduction(name, IntroductionRoom(from.id, handsFor(owner), ask))
+    }
+
+    internal fun handsFor(owner: Owner) = object : IntroductionRoom.Hands {
+        override suspend fun owner() = when {
+            phone?.hasScreenLock != true -> IntroductionRoom.Owner.HAS_NO_LOCK
+            suspendCancellableCoroutine { next -> owner.askFor(R.string.to_add_a_computer) { if (next.isActive) next.resume(it) } } -> IntroductionRoom.Owner.IS_THERE
+            else -> IntroductionRoom.Owner.IS_NOT
+        }
+        override fun arrival(offer: Offer) = this@AppModel.arrival(offer)
+        /** The code is confirmed already and lasts ninety seconds: nobody is asked anywhere, and a long wait for a network helps nobody. */
+        override suspend fun pair(offer: Offer): PairedComputer {
+            val new = Pairer(keys, computers, patience = 30.seconds, network = 12.seconds).pair(offer, name()) {}
+            // It stands in the list. The person goes there by their own hand.
+            computer?.let { computers.choose(it.id) }
+            val all = withContext(Dispatchers.IO) { computers.all() }
+            knows(all)
+            // The one that brought it may have been taken off meanwhile, and it was the only one.
+            if (computer == null) belongsTo(computers.open(all)) else others.are(all.filter { it.id != computer?.id })
+            return new
+        }
+    }
+    /** The wish ends with its page. Without that the phone would still be brought to another computer by one that is not open any more. */
+    fun leaveIntroduction() { introduction?.room?.close(); introduction = null }
 
     /** What a pairing code would do to the computers that are here. */
     fun arrival(offer: Offer) = Computers.arrival(offer, paired, names)
@@ -324,6 +384,8 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
 
     /** Takes it off, and shows another one if there is any. False: it stands there still. */
     private suspend fun isGone(leaving: PairedComputer): Boolean {
+        // Before anything else: from now on nobody is trusted because this one says so.
+        if (computer?.key == leaving.key) leaveIntroduction()
         val (all, isClear) = withContext(NonCancellable + Dispatchers.IO) {
             if (!computers.forget(leaving)) return@withContext null
             // The key only after the pairing: a pairing without its key would be of no use to anybody.
@@ -459,7 +521,10 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
         const val DOUBT_MS = 5_000L
         /** Seldom: a list seldom changes back. Whoever comes to the app again is answered at once. */
         const val OFF_MS = 30_000L
-        const val READ_AGAIN_MS = 250L
+        const val BESIDE_OTHERS_MS = 250L
+        /** The page says that it asks again each second. */
+        const val READ_AGAIN_MS = 1_000L
+        const val STAYS_AFTER = 5
         /** For about two minutes, and more and more seldom. */
         val LOOKS_AGAIN_MS = listOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L, 32_000L, 64_000L)
     }

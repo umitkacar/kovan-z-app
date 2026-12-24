@@ -3,6 +3,7 @@ import UIKit
 #else
 import AppKit
 #endif
+import SwiftTerm
 import XCTest
 @testable import KovanTerminal
 
@@ -23,6 +24,25 @@ final class EngineTests: XCTestCase {
         let rows = ["old"] + (1...7).map { "line \($0)" } + ["────────", "  │ Run it? │ ", "", "❯ 1. Yes"]
         XCTAssertEqual(SwiftTermEngine.lastWords(of: rows), "line 2\nline 3\nline 4\nline 5\nline 6\nline 7\n│ Run it? │\n❯ 1. Yes")
         XCTAssertEqual(SwiftTermEngine.lastWords(of: ["", "───"]), "")
+    }
+
+    /// The library can show pictures, read them from a file of this very phone and take that file away. A pane asks for it with its
+    /// output, so whoever prints there would choose the file. Three doors stand before it, and each is held by itself: pictures are
+    /// switched off, no folder is trusted, and no answer about it goes back.
+    func testAPaneCannotMakeThePhoneReadOrRemoveAFile() throws {
+        let pictures = SwiftTermEngine.options(columns: 40, rows: 6, scrollback: 10).kittyGraphics
+        XCTAssertEqual(pictures.storageLimitBytesPerScreen, 0)
+        XCTAssertNil(pictures.trustedTemporaryDirectory)
+        for answer in ["OK", "EINVAL: bad path"] { XCTAssertNil(ViewAnswer.passed(ArraySlice("\u{1B}_Gi=7;\(answer)\u{1B}\\".utf8))) }
+
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("tty-graphics-protocol-\(UUID().uuidString)")
+        try Data(repeating: 0x7F, count: 4).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let path = Data(file.resolvingSymlinksInPath().path.utf8).base64EncodedString()
+        for way in ["t", "f"] { feed("\u{1B}_Ga=T,f=32,s=1,v=1,t=\(way),i=7;\(path)\u{1B}\\") }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "the file was taken away")
+        XCTAssertEqual(sent, [])
+        XCTAssertEqual(engine.rows.joined(), "")
     }
 
     func testTheFirstQuestionsOfTheViewAreAnsweredInOrder() {

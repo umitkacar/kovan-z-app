@@ -6,6 +6,7 @@ import android.hardware.biometrics.BiometricManager.Authenticators
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.CancellationSignal
+import androidx.annotation.StringRes
 import io.github.umitkacar.kovanz.R
 
 /** Asks whether the owner of the phone is there. */
@@ -14,6 +15,8 @@ interface Owner {
     val asksOnAPageOfItsOwn: Boolean
     /** [answer] comes once, on the main thread. */
     fun ask(answer: (Boolean) -> Unit)
+    /** For something else than the door; [why] stands in the question. False also without a lock: here nobody can say yes for the owner. */
+    fun askFor(@StringRes why: Int, answer: (Boolean) -> Unit) = ask(answer)
 }
 
 /** The question of the phone itself: finger or face, else PIN, pattern or password. */
@@ -23,8 +26,17 @@ class PhoneOwner(private val activity: Activity) : Owner {
 
     override fun ask(answer: (Boolean) -> Unit) {
         // A phone without a screen lock has no owner to ask: it is as open as its owner left it.
-        if (!activity.getSystemService(KeyguardManager::class.java).isDeviceSecure) return answer(true)
-        val prompt = BiometricPrompt.Builder(activity).setTitle(activity.getString(R.string.open_the_hive)).setDescription(activity.getString(R.string.opens_only_for_you))
+        if (!isLockable) return answer(true)
+        question(R.string.open_the_hive, R.string.opens_only_for_you, answer)
+    }
+
+    override fun askFor(why: Int, answer: (Boolean) -> Unit) { if (isLockable) question(why, null, answer) else answer(false) }
+
+    private val isLockable get() = activity.getSystemService(KeyguardManager::class.java).isDeviceSecure
+
+    private fun question(@StringRes title: Int, @StringRes more: Int?, answer: (Boolean) -> Unit) {
+        val prompt = BiometricPrompt.Builder(activity).setTitle(activity.getString(title))
+        more?.let { prompt.setDescription(activity.getString(it)) }
         // A face that only a camera has seen can be a picture, so it does not count here. Such a phone asks for the PIN.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) prompt.setAllowedAuthenticators(Authenticators.BIOMETRIC_STRONG or Authenticators.DEVICE_CREDENTIAL)
         else @Suppress("DEPRECATION") prompt.setDeviceCredentialAllowed(true)

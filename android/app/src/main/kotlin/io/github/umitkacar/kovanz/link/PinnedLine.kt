@@ -60,7 +60,7 @@ class PinnedLine(private val address: Address, fingerprint: String, timeoutMs: L
             })
             .build()
     }
-    /** A photo over a slow line takes longer than a word. */
+    /** For what takes longer than a word. */
     private val carrier by lazy {
         client.newBuilder().readTimeout(6 * timeoutMs, TimeUnit.MILLISECONDS).writeTimeout(6 * timeoutMs, TimeUnit.MILLISECONDS).callTimeout(12 * timeoutMs, TimeUnit.MILLISECONDS).build()
     }
@@ -87,7 +87,7 @@ class PinnedLine(private val address: Address, fingerprint: String, timeoutMs: L
     suspend fun send(call: Call, headers: Map<String, String> = emptyMap()): Answer = suspendCancellableCoroutine { waiting ->
         ThisVersion.check(call)
         val sent = Sent()
-        val going = (if (call.isFile) carrier else client).newCall(request(call, headers, sent))
+        val going = (if (call.isLong) carrier else client).newCall(request(call, headers, sent))
         waiting.invokeOnCancellation { going.cancel() }
         going.enqueue(object : Callback {
             override fun onFailure(call: okhttp3.Call, e: IOException) = waiting.resumeWith(Result.failure(NoAnswer(why(e, sent), e)))

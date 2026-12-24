@@ -26,6 +26,16 @@ def version(text: str) -> tuple[int, ...]:
     return tuple(int(part) for part in text.split("."))[:2]
 
 
+def release_floor(project: str, requested: str | None) -> str:
+    """Check at least the latest shipped version, even on a development build."""
+    versions = ["0.5.2", project]
+    if requested is not None:
+        versions.append(requested)
+    if not all(re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", value) for value in versions):
+        raise ValueError("expected a three-part release version")
+    return max(versions, key=lambda value: tuple(map(int, value.split("."))))
+
+
 def known_tests() -> set[tuple[str, str, str]]:
     """(side, class, test) of every test in the repository."""
     found = set()
@@ -77,8 +87,22 @@ def commands(text: str) -> set[str]:
 class Parity(unittest.TestCase):
     def setUp(self):
         self.table = rows(PAGE.read_text(encoding="utf-8"))
-        self.app = re.search(r'MARKETING_VERSION: "([\d.]+)"', (ROOT / "ios" / "project.yml").read_text(encoding="utf-8"))[1]
+        project = re.search(r'MARKETING_VERSION: "([\d.]+)"', (ROOT / "ios" / "project.yml").read_text(encoding="utf-8"))[1]
+        # The App Store archive overrides project.yml on the xcodebuild line.
+        # An older local project must never weaken the released feature floor.
+        self.app = release_floor(project, os.environ.get("KOVAN_TEST_RELEASE_VERSION"))
         self.tests = known_tests()
+
+    def test_release_floor_covers_features_shipped_after_the_project_default(self):
+        self.assertEqual(release_floor("0.2.0", None), "0.5.2")
+        self.assertEqual(release_floor("0.2.0", "0.4.1"), "0.5.2")
+        self.assertEqual(release_floor("0.6.0", None), "0.6.0")
+        self.assertEqual(release_floor("0.2.0", "0.10.1"), "0.10.1")
+        for wrong in ("", "release", "0.6", "0.8.7alpha"):
+            with self.assertRaises(ValueError):
+                release_floor("0.2.0", wrong)
+        recent = next(r for r in self.table if r["how"] == "OWN" and r["since"] == "0.5")
+        self.assertTrue(problems([recent | {"tests": "planned"}], self.app, self.tests))
 
     def test_every_row_that_is_out_names_a_real_test(self):
         self.assertGreater(len(self.table), 50)

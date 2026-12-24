@@ -1,0 +1,56 @@
+{
+ "about": "A phone that listens by itself, also while it is locked. It signs with a key of its own and the first line kovan-app-listen-1 in place of kovan-app-v2. turn is the word of the last answer; the first call sends none. The answer comes when the state is another one, or after a while with the same turn.",
+ "busy": {
+  "about": "`full`: eight phones listen already. `late`: KOVAN has not answered yet. A word that the phone does not know is none.",
+  "reply": {
+   "body": {
+    "error": "busy",
+    "version": 2,
+    "why": "full"
+   },
+   "status": 503
+  }
+ },
+ "off": {
+  "reply": {
+   "body": {
+    "listens": false,
+    "version": 2
+   },
+   "status": 200
+  },
+  "request": {
+   "body": {},
+   "method": "POST",
+   "path": "/v2/listen/off"
+  }
+ },
+ "on": {
+  "reply": {
+   "body": {
+    "listens": true,
+    "version": 2
+   },
+   "status": 200
+  },
+  "request": {
+   "body": {
+    "listen_key": "the public half of the key that listens, 65 bytes, base64url; not the key of the pairing"
+   },
+   "method": "POST",
+   "path": "/v2/listen/on"
+  }
+ },
+ "reply": {
+  "body": {
+   "turn": "Q1p6b3R0ZXN0d29yZHRlcw",
+   "waits": 1
+  },
+  "status": 200
+ },
+ "request": {
+  "method": "GET",
+  "path": "/v2/listen",
+  "query": "turn=AAECAwQFBgcICQoLDA0ODw"
+ }
+}

@@ -70,6 +70,7 @@ wants "build" "$(says CFBundleVersion Info.plist)" "$build"
 wants "name in English" "$(says CFBundleDisplayName en.lproj/InfoPlist.strings)" "Hive-Z"
 wants "name in Turkish" "$(says CFBundleDisplayName tr.lproj/InfoPlist.strings)" "Kovan-Z"
 [ -f "$app/PrivacyInfo.xcprivacy" ] || fail 5 "the privacy manifest is missing"
+python3 "$root/scripts/privacy-ios.py" "$app" || fail 5 "the privacy manifest leaves something out"
 # The store refuses an app in which two parts have one identity.
 twice=$(find "$app" -name Info.plist -exec plutil -extract CFBundleIdentifier raw -o - {} \; 2>/dev/null | sort | uniq -d)
 [ -z "$twice" ] || fail 5 "more than one part is called $twice"

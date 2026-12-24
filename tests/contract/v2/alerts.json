@@ -1,8 +1,10 @@
 {
- "about": "The phone switches its alerts on. address is what iOS gave the app, app its bundle id, key 32 random bytes and key_id 16, both made by the phone. A phone sends it again whenever the app starts.",
+ "about": "The phone switches its alerts on. address is what iOS gave the app, app its bundle id, key 32 random bytes and key_id 16, both made by the phone. A phone sends it again whenever the app starts. passes: this computer has a key and passes alerts on for others, see pass.json. by: the computer by whose way those of this one go. An older host sends neither.",
  "reply": {
   "body": {
    "alerts": {
+    "by": null,
+    "passes": true,
     "state": "on",
     "why": null
    },

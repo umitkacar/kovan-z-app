@@ -26,6 +26,39 @@ struct ComputerLine: View {
     }
 }
 
+/// Another computer has the same project open. A fact and no lock. Nothing here says that nobody else works on it.
+struct SameProjectLines: View {
+    let project: ProjectWord?
+    @ObservedObject var others: OtherComputers
+    let names: [String: String]
+    /// Where there is little room: only what a person should act on.
+    var onlyUrgent = false
+
+    var body: some View {
+        let found = others.same(as: project).filter { names[$0.computer] != nil && (!onlyUrgent || $0.bothOpen) }
+        if !found.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(found) { one in
+                    Label { Self.sentence(one, on: names[one.computer] ?? "") } icon: {
+                        Image(systemName: one.bothOpen ? "exclamationmark.triangle" : "arrow.triangle.branch")
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(one.bothOpen ? Theme.warning : Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    static func sentence(_ one: SameProject, on name: String) -> Text {
+        if one.bothOpen { return Text("The same project and the same branch are open on \(name). Both have changes that are not committed.") }
+        if one.isSameBranch { return Text("The same project and the same branch are open on \(name).") }
+        if let branch = one.branch { return Text("The same project is open on \(name), branch \(branch).") }
+        return Text("The same project is open on \(name).")
+    }
+}
+
 /// The name over the hive, and the way to another one.
 struct ComputerTitle: View {
     let name: String
@@ -103,20 +136,20 @@ struct ComputersPage: View {
             Section {
                 Button { model.pairsAnother = true } label: { Label("Pair another computer", systemImage: "qrcode.viewfinder").foregroundStyle(Theme.color(.honey)) }
                     .disabled(model.paired.count >= Computers.most)
-            } footer: {
+            } footer: { Quiet {
                 if model.paired.count >= Computers.most { Text("Eight computers are the most. Take one off first.") }
-            }
+            } }
             .waxRows()
             if !further.isEmpty, model.paired.count < Computers.most, let open = model.pairing {
                 Section {
                     ForEach(further, id: \.self) { one in
                         Button { wanted = Wanted(id: one) } label: { Label { Text(verbatim: clean(one)) } icon: { Image(systemName: "plus.circle") }.foregroundStyle(Theme.color(.honey)) }
                     }
-                } header: {
+                } header: { Quiet {
                     Text("Known to \(title(open))")
-                } footer: {
+                } } footer: { Quiet {
                     Text("It can bring this phone there without a code to scan.")
-                }
+                } }
                 .waxRows()
             }
         }

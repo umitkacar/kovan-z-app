@@ -13,9 +13,12 @@ class Call private constructor(val method: String, val path: String, val query: 
 
     /** The body is the file itself. Its SHA-256 goes along in a header: the computer checks the signature before it reads. */
     val isFile: Boolean get() = method == "POST" && path == FILE
+    /** The answer takes its time: a photo over a slow line, or a computer that calls another one, for which it has twelve seconds. */
+    val isLong: Boolean get() = isFile || path == INTRODUCE
 
     companion object {
         private const val FILE = "/v2/file"
+        private const val INTRODUCE = "/v2/machines/introduce"
 
         fun agents() = get("/v2/agents")
 
@@ -63,6 +66,11 @@ class Call private constructor(val method: String, val path: String, val query: 
         /** Her program is asked to end. [moment] is the [Reach.moment] that the person saw. The same [id] counts only once. */
         fun close(agent: AgentId, id: String, moment: String) =
             post("/v2/agents/close", "id" to id, "moment" to moment, "pin" to agent.pin, "process" to agent.process)
+
+        /** The computers that this one can introduce. An older one does not know the call. */
+        fun machines() = get("/v2/machines")
+        /** Brings the phone to the one of this [name]. The same [id] gets the same answer for a minute, and never a second code. */
+        fun introduce(id: String, name: String) = post(INTRODUCE, "id" to id, "name" to name)
 
         /** What the computer can say about itself. Only when the person asks. An older one does not know the call. */
         fun check() = get("/v2/check")

@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.contract.TalkText
 import io.github.umitkacar.kovanz.joy.Page
 import io.github.umitkacar.kovanz.joy.Section
 
@@ -91,11 +92,13 @@ internal fun ComputerTitle(name: String, somebodyWaits: Boolean, change: () -> U
 internal fun ComputersPage(
     all: List<PairedComputer>, names: Map<String, String>, open: String?, glances: Map<String, Glance>, look: suspend () -> Unit,
     goTo: (String) -> Unit, rename: (String, String) -> Unit, unpair: (PairedComputer) -> Unit, pairAnother: () -> Unit, close: () -> Unit,
+    /** To which the open one can bring this phone without a code. */ further: List<String> = emptyList(), lookFurther: suspend () -> Unit = {}, introduce: (String) -> Unit = {},
 ) = Page(R.string.computers, close) {
     val colors = LocalPalette.current
     var renaming by rememberSaveable { mutableStateOf<String?>(null) }
     var leaving by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { look() }
+    LaunchedEffect(open) { lookFurther() }
     fun title(one: PairedComputer) = names[one.id] ?: shownName(one.name, one.addresses.first())
     Section(null, null) {
         for (one in all) if (one.id == renaming) Naming(title(one), { renaming = null }) { rename(one.id, it); renaming = null }
@@ -107,6 +110,16 @@ internal fun ComputersPage(
             val tone = if (hasRoom) colors.honey else colors.textSecondary
             Icon(painterResource(R.drawable.ic_plus), null, Modifier.size(20.dp), tone)
             Text(stringResource(R.string.pair_another_computer), color = tone, fontSize = 17.sp)
+        }
+    }
+    val here = all.firstOrNull { it.id == open }
+    if (hasRoom && further.isNotEmpty() && here != null) {
+        Text(stringResource(R.string.known_to, title(here)), Modifier.padding(start = 16.dp, top = 24.dp).semantics { heading() }, colors.textSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Section(null, R.string.without_a_code) {
+            for (one in further) Row(Modifier.testTag("further").fillMaxWidth().clickable(role = Role.Button) { introduce(one) }.heightIn(56.dp).padding(16.dp, 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.ic_plus), null, Modifier.size(20.dp), colors.honey)
+                Text(TalkText.seen(one), color = colors.honey, fontSize = 17.sp)
+            }
         }
     }
     all.firstOrNull { it.id == leaving }?.let { one -> Leaving(title(one), all.size > 1, { leaving = null }) { leaving = null; unpair(one) } }

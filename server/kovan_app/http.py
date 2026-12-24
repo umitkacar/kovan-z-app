@@ -11,6 +11,7 @@ import json
 import re
 import resource
 import shutil
+import select
 import socket
 import ssl
 import subprocess
@@ -23,14 +24,18 @@ from urllib.parse import parse_qs, urlsplit
 
 from . import (
     alerts,
+    alike_projects,
     ask,
+    board,
     changes,
     check,
     files,
     fit,
     given,
     happened,
+    listening,
     machines,
+    passing,
     say,
     talk,
     tasks,
@@ -55,7 +60,12 @@ BODY_LIMIT = 4096
 SAY_LIMIT = 131_072   # a message of 16 KB, however its signs are written
 ID_RE = re.compile(r"[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}")
 TERMINALS_MAX = 4   # for one phone
+PASS_S = 5          # for the body of an alert of another computer
+UNWANTED_MAX, UNWANTED_S = 1_048_576, 5   # of a body that nobody wants: so much is taken from the line before the answer
 LINES_EACH, LINES_MAX = 32, 256   # open connections from one address, and from all
+LINE_S = 30        # so long a line may say nothing in the middle of a call
+KEPT_S = 12        # and between two calls of a phone that has just proven itself: the open computer is read every 3 seconds, the others
+                   # every 30, and a line that ended at the very moment of a call would cost that call
 ALLOWED_NETWORKS = [ipaddress.ip_network(n) for n in
                     ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10")]
 
@@ -170,11 +180,15 @@ class Handler(BaseHTTPRequestHandler):
     closed: say.Said
     tasks: tasks.Tasks
     happened: happened.Happened
+    projects: alike_projects.Projects
+    board: board.Board
     files: files.Files
     given: given.Given
     alerts: alerts.Alerts
+    listening: listening.Listening
     guests: Guests
     machines: machines.Machines
+    passing: passing.Passing
 
     @staticmethod
     def addresses() -> list[dict]:
@@ -186,6 +200,8 @@ class Handler(BaseHTTPRequestHandler):
         """The state of each kind of address that the owner serves; Doors sets it."""
         return {}
 
+    says_end = False   # the answer says that the line ends behind it
+
     def log_message(self, format, *args):   # noqa: A002 - the base class signature
         pass   # no request log: paths are harmless but a log is one more place a secret could leak later
 
@@ -195,6 +211,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("Cache-Control", "no-store")
+        if self.says_end:   # else the phone may put its next call on a line that is ending
+            self.send_header("Connection", "close")
         self.end_headers()
         self.wfile.write(raw)
 
@@ -221,21 +239,25 @@ class Handler(BaseHTTPRequestHandler):
         if key is None:
             phone = self.store.phone(self.headers.get("Kovan-Device"))
             key = raw(phone["key"]) if phone else None
-        try:
-            at = self.gate.check(phone["id"] if phone else None, key, self.headers, self.command, self.path,
-                                 digest or hashlib.sha256(body).hexdigest())
-        except Refused as refused:
-            more = {"now_ms": self.gate.clock()} if refused.word == "clock" else {}
-            self._error2(401, refused.word, **more)
-            return None
-        except Unsure:
-            print("kovan-app: a signature could not be checked; the phone tries again", file=sys.stderr, flush=True)
-            self._error2(503, "busy")
+        at = self._checked(self.gate, phone["id"] if phone else None, key, digest or hashlib.sha256(body).hexdigest())
+        if at is None:
             return None
         self.late = phone is not None and self.pace.late(phone["id"], self.gate.clock() - at)
         if phone:   # an answer from the lock screen is a sign of life as well as a reading
             self.store.touch(phone["id"])
         return phone, at
+
+    def _checked(self, gate: Gate, who: str | None, key: bytes | None, digest: str) -> int | None:
+        """The time that the phone gave, or None when it was refused (the answer has gone out)."""
+        try:
+            return gate.check(who, key, self.headers, self.command, self.path, digest)
+        except Refused as refused:
+            more = {"now_ms": gate.clock()} if refused.word == "clock" else {}
+            self._error2(401, refused.word, **more)
+        except Unsure:
+            print("kovan-app: a signature could not be checked; the phone tries again", file=sys.stderr, flush=True)
+            self._error2(503, "busy")
+        return None
 
     def _pair2(self, data: bytes, body: dict) -> None:
         key = None
@@ -254,13 +276,28 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(202, {"version": 2, "status": "waiting", **extra})
         return self._send(200, {"version": 2, "device_id": step["device_id"], "server_name": self.server_name})
 
+    def handle_one_request(self) -> None:
+        super().handle_one_request()
+        if not self.close_connection:
+            self.connection.settimeout(KEPT_S)   # behind the answer: a long one may take its time on a slow way
+
+    def parse_request(self) -> bool:
+        self.connection.settimeout(LINE_S)   # the next call has begun
+        return super().parse_request()
+
     def _get2(self) -> None:
         self.close_connection = True
+        if urlsplit(self.path).path == "/v2/listen":   # the one path of the key that listens, and no path of the one that acts
+            return self._listen()
         found = self._signed(b"")
         if found is None:
             return None
         phone, at = found
         url = urlsplit(self.path)
+        if url.path not in ("/v2/terminal", "/v2/file", "/v2/given") and not {"content-length", "transfer-encoding"} & {k.lower() for k in self.headers}:
+            # The next call of this phone needs no new handshake, which far from home takes longer than the answer. It is signed
+            # like every other. Whoever did not prove itself has no line left, and a stranger fills nothing.
+            self.close_connection = self.headers.get("Connection", "").lower() == "close"
         if url.path == "/v2/agents":
             try:
                 data = self.kovan.agents()
@@ -268,6 +305,7 @@ class Handler(BaseHTTPRequestHandler):
                     for pane in session["panes"]:
                         if "reach" in pane:
                             pane["reach"]["question"] = self.desk.of(pane["reach"]["process"])
+                            pane["reach"]["project"] = self.projects.of(pane["reach"]["process"])
             except KovanError as error:
                 print(f"kovan-app: {url.path}: {error}", file=sys.stderr, flush=True)
                 return self._error2(502, "kovan_failed")
@@ -277,6 +315,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._data(2, {"machines": [{"name": name} for name in self.machines.names()]})
         if url.path == "/v2/alerts":
             return self._send(200, {"version": 2, "alerts": self.alerts.state(phone["id"])})
+        if url.path == "/v2/pass":
+            return self._send(200, {"version": 2, "passes_for": self.passing.listed(phone["id"])})
         if url.path == "/v2/file":
             return self._send(200, {"version": 2, "limits": {k: files.TEXT_MAX if k == "text" else files.SIZE_MAX for k in files.ENDING},
                                     "with_words": files.WITH_WORDS, "with_tasks": True})
@@ -305,6 +345,8 @@ class Handler(BaseHTTPRequestHandler):
                 print(f"kovan-app: {url.path}: {error}", file=sys.stderr, flush=True)
                 return self._error2(502, "kovan_failed")
             return self._send(200, {"version": 2, "captured_ms": int(time.time() * 1000), "data": data})
+        if url.path in ("/v2/board", "/v2/feed"):
+            return self._board(phone["id"], url.path, query)
         if url.path not in ("/v2/terminal", "/v2/talk", "/v2/commands", "/v2/changes", "/v2/change"):
             return self._error2(404, "not_found")
         pin, process = query.get("pin", ""), query.get("process", "")
@@ -330,6 +372,23 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.flush()
         self._terminal(phone["id"], pin, process, size, self.gate.clock() - at, "shell" in query)
         return None
+
+    def _board(self, phone: str, path: str, query: dict) -> None:
+        """The lists that the owner names for this phone. Every other one hears what an older host says."""
+        try:
+            self.board.named(phone)
+            if set(query) - ({"after", "before"} if path == "/v2/feed" else set()):
+                return self._error2(400, "bad_request")
+            data = self.board.tasks(phone) if path == "/v2/board" else self.board.messages(phone, query.get("after"), query.get("before"))
+        except board.NotHere:
+            return self._error2(404, "not_found")
+        except board.NoBoard:   # why, and which file, says `kovan-app board` at the computer
+            return self._error2(409, "no_board")
+        except board.Busy:
+            return self._error2(503, "busy")
+        except ValueError:
+            return self._error2(400, "bad_request")
+        return self._send(200, {"version": 2, "captured_ms": int(time.time() * 1000), "data": data})
 
     def _say(self, data: bytes, body: dict) -> None:
         def wanted() -> tuple[str, object]:
@@ -513,7 +572,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._error2(400, "bad_request")
         except files.NoFile:
             return self._error2(409, "no_file")
-        begun = []
+        begun, new = [], False
 
         def begin():
             if not done.begin(phone, id, what, process):
@@ -526,6 +585,7 @@ class Handler(BaseHTTPRequestHandler):
                     if known["mark"] != say.mark(what):
                         return self._error2(400, "bad_request")
                     return self._send(200, {"version": 2, "result": word if known["result"] == "sent" else known["result"]})
+                new = True
                 if act(self.kovan.speaker(pin, process), begin):
                     done.sent(phone, id)
                     return self._send(200, {"version": 2, "result": word})
@@ -546,6 +606,10 @@ class Handler(BaseHTTPRequestHandler):
                         return self._error2(409, "refused", refusal=error.refusal)
                     return self._error2(409, "not_ready", why="unknown")
                 print(f"kovan-app: {self.path}: {error}", file=sys.stderr, flush=True)
+                if new and word == "sent":
+                    # The book has said that this message is new, and no key has gone out: it was not typed, for certain. Without the word
+                    # of the book nobody knows what became of an earlier try, and "not typed" would bring the same words again.
+                    return self._error2(409, "not_ready", why="unknown")
                 return self._error2(502, "kovan_failed")
             print(f"kovan-app: {self.path}: {error}", file=sys.stderr, flush=True)
         return self._send(200, {"version": 2, "result": "unknown"})
@@ -649,6 +713,46 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self._error2(400, "bad_request")
 
+    def _listen(self) -> None:
+        phone = self.headers.get("Kovan-Device")
+        key = self.listening.key(phone)
+        if self._checked(self.listening.gate, phone if key else None, raw(key) if key else None, hashlib.sha256(b"").hexdigest()) is None:
+            return None
+        turn = parse_qs(urlsplit(self.path).query).get("turn", [None])[0]
+        self.store.listened(phone)
+        try:
+            its = self.listening.hear(phone, key, turn, self._hung_up)
+        except listening.TooOften:
+            return self._error2(429, "too_often")
+        except listening.Busy as busy:
+            return self._error2(503, "busy", why=str(busy))
+        except Refused as refused:
+            return self._error2(401, refused.word)
+        if its is not None:   # two fields and a digit: the answer is as long in one state as in the other
+            self._send(200, its)
+
+    def _hung_up(self) -> bool:
+        """A phone that listens says nothing more. Whatever comes from it now is the end of the line."""
+        try:
+            return bool(select.select([self.connection], [], [], 0)[0])
+        except (OSError, ValueError):
+            return True
+
+    def _change_listening(self, data: bytes, body: dict, on: bool) -> None:
+        signed = self._signed(data)
+        if signed is None:
+            return None
+        phone, key = signed[0], body.get("listen_key") if on else None
+        # The key that acts signs only on an unlocked phone, and stays so. Compared as keys: one and the same can be spelled in more ways.
+        if on and (point(key) is None or point(key) == point(phone["key"])):
+            return self._error2(400, "bad_request")
+        if self.store.listen(phone["id"], key) is None:   # taken off the list meanwhile
+            return self._error2(401, "unauthorized")
+        if on and not phone.get("listens"):
+            print(f"kovan-app: \"{phone['name']}\" listens from now on, also while it is locked, whether somebody waits. "
+                  f"`kovan-app revoke --listening {phone['id']}` ends that alone", flush=True)
+        return self._send(200, {"version": 2, "listens": on})
+
     def _change_alerts(self, data: bytes, body: dict, verb: str) -> None:
         signed = self._signed(data)
         if signed is None:
@@ -662,13 +766,83 @@ class Handler(BaseHTTPRequestHandler):
         if verb == "off":
             self.alerts.forget(phone)
             return self._send(200, {"version": 2, "alerts": self.alerts.state(phone)})
+        if verb != "alerts":   # a word that nobody has thought of here must not switch anything on
+            return self._error2(404, "not_found")
         try:
-            its = self.alerts.switch_on(phone, *(body.get(name) for name in ("address", "app", "key", "key_id")))
+            its = self.alerts.switch_on(phone, *(body.get(name) for name in ("address", "app", "key", "key_id", "by")))
         except ValueError:
             return self._error2(400, "bad_request")
         if self.store.phone(phone) is None:   # taken off the list meanwhile
             self.alerts.forget(phone)
         return self._send(200, {"version": 2, "alerts": its})
+
+    def _slip(self, data: bytes, body: dict, path: str) -> None:
+        """The phone lets another computer wake it by way of this one, or takes that back."""
+        signed = self._signed(data)
+        if signed is None:
+            return None
+        phone = signed[0]["id"]
+        try:
+            if path == "/v2/pass/end":
+                self.passing.end(phone, body.get("for"), body.get("id"))
+                return self._send(200, {"version": 2, "result": "ended"})
+            its = self.passing.give(phone, body)
+        except ValueError:
+            return self._error2(400, "bad_request")
+        if self.store.phone(phone) is None:   # taken off the list meanwhile
+            self.passing.drop(lambda _, one: one["phone"] == phone)
+        return self._send(200, {"version": 2, "passing": its})
+
+    def _pass(self) -> None:
+        """From another computer, and unsigned: its slip is the only right it has. Whoever has none holds nobody up who has one."""
+        self.close_connection = True
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= BODY_LIMIT or self.headers.get("Transfer-Encoding"):
+                return self._unread(self._error2, 400, "bad_request")
+            data = self._read_in(length, PASS_S)
+            if data is None:
+                return None
+            body = json.loads(data)
+            if not isinstance(body, dict):
+                raise ValueError
+            if set(body) == {"slip"}:
+                more = {"passing": self.passing.ask(body["slip"])}
+            else:
+                more = {"result": "sent" if self.passing.bring(body) else "unknown"}
+        except passing.NoSlip:
+            self.passing.strange(self.client_address[0])
+            time.sleep(0.5)
+            return self._error2(403, "no_slip")
+        except passing.NotReady as not_ready:
+            return self._error2(409, "not_ready", why=str(not_ready))
+        except passing.Busy:
+            return self._error2(503, "busy")
+        except (ValueError, RecursionError):
+            return self._error2(400, "bad_request")
+        if addresses := self.addresses():   # so that the other computer finds this one at home and outside
+            more["addresses"] = addresses
+        return self._send(200, {"version": 2, **more})
+
+    def _read_in(self, length: int, seconds: float) -> bytes | None:
+        """All of the body within this time, however it comes. None: too slow, or gone."""
+        end, data = time.monotonic() + seconds, b""
+        try:
+            while len(data) < length:
+                left = end - time.monotonic()
+                if left <= 0:
+                    return None
+                self.connection.settimeout(left)
+                piece = self.rfile.read1(length - len(data))
+                if not piece:
+                    return None
+                data += piece
+        except OSError:
+            return None
+        finally:
+            with contextlib.suppress(OSError):
+                self.connection.settimeout(LINE_S)
+        return data
 
     def _end_task(self, data: bytes, body: dict, verb: str) -> None:
         """A task that is not there (any more) is what the person wants, so that is no error."""
@@ -827,20 +1001,38 @@ class Handler(BaseHTTPRequestHandler):
         token = header[7:] if header.startswith("Bearer ") else None
         return self.store.authenticate(token)
 
+    def _unread(self, answer, *args) -> None:
+        """The answer to a call whose body nobody reads. The line ends with it: what is left of the body would be taken for the next
+        call. And a line that is closed over unread bytes takes the answer back, so they go first."""
+        self.close_connection = self.says_end = True
+        end = time.monotonic() + UNWANTED_S
+        self.connection.settimeout(UNWANTED_S)   # also for a body that was promised and does not come
+        with contextlib.suppress(ValueError, OSError):
+            left = min(int(self.headers.get("Content-Length", "0")), UNWANTED_MAX)
+            while left > 0 and time.monotonic() < end and (piece := self.rfile.read1(min(left, 65_536))):
+                left -= len(piece)
+        answer(*args)
+
     def do_POST(self):  # noqa: N802 - http.server naming
         path = urlsplit(self.path).path
         if path == "/v2/file":
             return self._file()
+        if path == "/v2/pass":
+            return self._pass()
         if path not in ("/v1/pair", "/v2/pair", "/v2/say", "/v2/answer", "/v2/stop", "/v2/file/forget", "/v2/given/forget",
-                        "/v2/agents/new", "/v2/agents/close", "/v2/machines/introduce", "/v2/alerts", "/v2/alerts/off", "/v2/alerts/try",
+                        "/v2/agents/new", "/v2/agents/close", "/v2/machines/introduce", "/v2/alerts", "/v2/alerts/off", "/v2/alerts/try", "/v2/listen/on", "/v2/listen/off",
+                        "/v2/pass/slip", "/v2/pass/end",
                         "/v2/tasks", "/v2/tasks/drop", "/v2/tasks/forget"):
-            return self._error(404, "not_found")
+            return self._unread(self._error, 404, "not_found")
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             length = -1
-        if not 0 < length <= (SAY_LIMIT if path in ("/v2/say", "/v2/tasks") else BODY_LIMIT):
-            return self._error(400, "bad_request", "body size")
+        words = path in ("/v2/say", "/v2/tasks")
+        if not 0 < length <= (SAY_LIMIT if words else BODY_LIMIT):
+            if words and length > SAY_LIMIT:   # no text that can be typed is so long. "Nobody knows" would be wrong
+                return self._unread(self._error2, 400, "bad_text")
+            return self._unread(self._error, 400, "bad_request", "body size")
         try:
             data = self.rfile.read(length)
             body = json.loads(data)
@@ -864,6 +1056,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._new_agent(data, body)
         if path == "/v2/machines/introduce":
             return self._introduce(data, body)
+        if path in ("/v2/pass/slip", "/v2/pass/end"):
+            return self._slip(data, body, path)
+        if path.startswith("/v2/listen/"):
+            return self._change_listening(data, body, path == "/v2/listen/on")
         if path.startswith("/v2/alerts"):
             return self._change_alerts(data, body, path.rpartition("/")[2])
         if path == "/v2/agents/close":
@@ -945,7 +1141,9 @@ class Server(ThreadingHTTPServer):
     desk: ask.Desk | None = None
     tasks: tasks.Tasks | None = None
     happened: happened.Happened | None = None
+    projects: alike_projects.Projects | None = None
     alerts: alerts.Alerts | None = None
+    listening: listening.Listening | None = None
 
     def server_close(self) -> None:
         super().server_close()
@@ -953,8 +1151,12 @@ class Server(ThreadingHTTPServer):
             self.tasks.close()
         if self.happened:
             self.happened.close()
+        if self.projects:
+            self.projects.close()
         if self.alerts:
             self.alerts.close()
+        if self.listening:
+            self.listening.close()
         if self.desk:
             self.desk.close()
 
@@ -967,7 +1169,7 @@ class Server(ThreadingHTTPServer):
 
     def get_request(self):
         sock, address = super().get_request()
-        sock.settimeout(30)
+        sock.settimeout(LINE_S)
         # The handshake runs in the request's own thread (finish_request), so a slow client cannot hold accept().
         return self.context.wrap_socket(sock, server_side=True, do_handshake_on_connect=False), address
 
@@ -1024,8 +1226,14 @@ def make_handler(store: Store, kovan: Kovan, server_name: str, fingerprint: str 
     handler.desk.give = lambda family, paths: handler.given.from_agent(family, paths, kovan.panes)
     handler.tasks = tasks.Tasks(store.dir, store.clock, kovan, store, handler.turns, handler.files)
     handler.happened = happened.Happened(store.dir, store.clock, kovan)
+    handler.projects = alike_projects.Projects()
+    handler.board = board.Board(store.dir)
     handler.machines = machines.Machines(store.dir, store.clock, server_name, fingerprint)
     handler.alerts = alerts.Alerts(store.dir, store.clock, kovan, store, handler.desk)
+    handler.alerts.fingerprint, handler.alerts.is_here = fingerprint, address_is_here
+    handler.passing = passing.Passing(store.dir, store.clock, store, handler.alerts, fingerprint)
+    handler.alerts.others = handler.passing.others
+    handler.listening = listening.Listening(store, kovan, handler.desk, fingerprint, lambda: alerts.WAITED_S)
     return handler
 
 
@@ -1035,6 +1243,7 @@ def open_desk(handler: type[Handler]) -> None:
     handler.tasks.start()
     handler.happened.start()
     handler.alerts.start()
+    handler.listening.start()
     try:
         handler.desk.open()
     except OSError as error:   # the rest works without questions
@@ -1049,7 +1258,9 @@ def make_server(host: str, port: int, store: Store, kovan: Kovan, context: ssl.S
     open_desk(handler)
     server.tasks = handler.tasks
     server.happened = handler.happened
+    server.projects = handler.projects
     server.alerts = handler.alerts
+    server.listening = handler.listening
     server.desk = handler.desk   # the only address of this one: the desk goes with it
     return server
 

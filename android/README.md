@@ -39,6 +39,10 @@ Run it with the phone open and with the phone locked by a PIN: some tests need t
 
 `tools/pictures.py` makes the pictures and the icon out of those of the iPhone app. Its first lines say what it needs. Run it again when those change, and commit the result.
 
+## The work of others
+
+The build writes down every library that goes into the package, with its version and its terms, and the app shows them under Settings. Nobody keeps that list. A new library comes in by itself; when it is under a licence whose text is not in `licences/` yet, the build stops and names both. Put the text there word for word, under the short name of the licence.
+
 ## What it does not do yet
 
 No camera for the QR code: the link is opened or pasted. No alerts, no changes of files, and no speaking.

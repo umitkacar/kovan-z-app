@@ -14,6 +14,8 @@ import io.github.umitkacar.kovanz.contract.Refusal
 import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.contract.TalkPage
 import io.github.umitkacar.kovanz.contract.Task
+import io.github.umitkacar.kovanz.contract.needList
+import io.github.umitkacar.kovanz.contract.needText
 import io.github.umitkacar.kovanz.search.LinesRead
 import io.github.umitkacar.kovanz.search.LinesWay
 import io.github.umitkacar.kovanz.talk.AnswerResult
@@ -88,6 +90,11 @@ class ComputerWays(private val ask: suspend (Call) -> Reply) : TalkWay, FileWay,
             else -> FoldersRead.Lost
         }
     }
+    /** The computers that this one can introduce, each once, whatever the owner's file says. No answer is no list: the QR code is there all the same. */
+    suspend fun machines(): List<String> = said(Call.machines(), emptyList(), emptyList()) { reply ->
+        if (reply.refusal != null) emptyList() else reply.data.needList("machines").map { it.needText("name") }.filter { it.isNotEmpty() }.distinct()
+    }
+
     override suspend fun begin(project: String, id: UUID): BeginResult = said(Call.begin(id.toString(), project), BeginResult.NoAnswer, BeginResult.NoAnswer, BeginResult::of)
     override suspend fun close(agent: AgentId, seen: String, id: UUID): CloseResult =
         said(Call.close(agent, id.toString(), seen), CloseResult.NO_ANSWER, CloseResult.NO_ANSWER, CloseResult::of)

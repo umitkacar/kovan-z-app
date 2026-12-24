@@ -22,12 +22,12 @@ struct AlertsPage: View {
                         if let place = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(place) }
                     }
                 }
-            } footer: {
+            } footer: { Quiet {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("When the app is closed and an agent waits, this phone tells you.")
                     Text("Your own computer sends them through Apple. Apple sees that an agent waits, not what it asks.")
                 }
-            }
+            } }
             .waxRows()
             if alerts.phase == .on {
                 Section {

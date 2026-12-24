@@ -25,6 +25,7 @@ from pathlib import Path
 
 from .alerts import private
 from .store import Store, clean_name
+from .way import OURS
 
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,47}")
 WAY = re.compile(r"(?:[A-Za-z0-9][A-Za-z0-9._-]*@)?[A-Za-z0-9][A-Za-z0-9._-]*")
@@ -37,8 +38,6 @@ SSH = ("-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "Co
        "-o", "ServerAliveCountMax=2", "-o", "ForwardAgent=no", "-o", "ForwardX11=no", "-o", "ClearAllForwardings=yes",
        "-o", "PermitLocalCommand=no", "-o", "UpdateHostKeys=no", "-o", "RemoteCommand=none", "-o", "ControlMaster=no", "-o", "RequestTTY=no", "-o", "LogLevel=ERROR")
 LABEL = "kovan-app-introduce-1"
-# Where a phone looks for a computer: its own network at home, and Tailscale's.
-OURS = tuple(ipaddress.IPv4Network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10"))
 OFF = "introductions.off"
 
 

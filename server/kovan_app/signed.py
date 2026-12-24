@@ -64,8 +64,8 @@ def point(key: object) -> bytes | None:
     return data if x < P and y < P and (y * y - (x * x * x - 3 * x + B)) % P == 0 else None
 
 
-def signed_text(fingerprint: str, method: str, path: str, query: str, at: str, nonce: str, digest: str) -> bytes:
-    return "\n".join([PURPOSE, fingerprint, method, path, query, at, nonce, digest]).encode()
+def signed_text(fingerprint: str, method: str, path: str, query: str, at: str, nonce: str, digest: str, purpose: str = PURPOSE) -> bytes:
+    return "\n".join([purpose, fingerprint, method, path, query, at, nonce, digest]).encode()
 
 
 # A signature that is good, for certain: whoever says no to this one can say nothing about another. Its key was thrown away.
@@ -112,8 +112,8 @@ def asked(key: bytes, text: bytes, signature: bytes) -> int:
 class Gate:
     """Checks each request once: the phone, then the signature, then the time, then the random word."""
 
-    def __init__(self, fingerprint: str, clock=lambda: int(time.time() * 1000)):
-        self.fingerprint = fingerprint
+    def __init__(self, fingerprint: str, clock=lambda: int(time.time() * 1000), purpose: str = PURPOSE):
+        self.fingerprint, self.purpose = fingerprint, purpose
         self.clock = clock
         self.started = clock()
         self.lock = threading.Lock()
@@ -130,7 +130,7 @@ class Gate:
         if key is None or signature is None or word is None or len(word) != 16 or not re.fullmatch(r"[0-9]{1,15}", at):
             raise Refused()
         path, _, query = target.partition("?")
-        if not verify(key, signed_text(self.fingerprint, method, path, query, at, nonce, digest), signature):
+        if not verify(key, signed_text(self.fingerprint, method, path, query, at, nonce, digest, self.purpose), signature):
             raise Refused()
         now, given = self.clock(), int(at)
         if abs(now - given) > WINDOW_MS:

@@ -66,6 +66,7 @@ internal val Task.worker: Worker get() = Worker.of(agent?.name ?: id.uppercase(L
         GiveResult.NoProject -> R.string.this_folder_is_not_there_any
         GiveResult.BadText -> R.string.the_computer_cannot_take_this_text
         GiveResult.TooMany -> R.string.too_many_tasks_are_open_take
+        GiveResult.NoClaude -> R.string.no_claude_code_there
         GiveResult.Clock -> R.string.file_clocks
         GiveResult.NotAllowed, GiveResult.NoAnswer, is GiveResult.Given -> R.string.the_computer_does_not_allow_it
     }

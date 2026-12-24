@@ -165,6 +165,9 @@
     <string name="the_hive_is_closed">Kovan kapalı</string>
     <string name="agents_go_on_working">Ajanlarınız çalışmayı sürdürüyor. Onları görmek ve yazmak için kovanı açın.</string>
     <string name="open_the_hive">Kovanı aç</string>
+    <string name="one_moment">Bir saniye</string>
+    <string name="pairing_not_given_yet">Telefon eşleştirme bilgisini henüz vermiyor. Kovan-Z her saniye yeniden soruyor.</string>
+    <string name="pairing_not_readable">Telefon eşleştirme bilgisini şu anda okuyamıyor. Eşleştirmeniz silinmedi. Yeniden deneyin; düzelmezse telefonu yeniden başlatın.</string>
     <string name="opens_only_for_you">Kovan-Z yalnız size açılır.</string>
     <string name="your_agents_one_hive">Tüm ajanlarınız tek kovanda</string>
     <string name="skips_the_opening">Açılışı geçer</string>
@@ -218,6 +221,8 @@
     <string name="help">Yardım</string>
     <string name="what_can_i_do">Ne yapabilirim?</string>
     <string name="privacy_policy">Gizlilik politikası</string>
+    <string name="open_source_licences">Açık kaynak lisansları</string>
+    <string name="the_work_of_others">Kovan-Z başkalarının emeğini de taşıyor. Adları ve koşulları, kendi sözleriyle burada.</string>
     <string name="reads_and_types">Bu telefon okur ve yazar. Yazdıklarınız bilgisayarınızdaki ajana gider.</string>
     <string name="address">Adres</string>
     <string name="way">Yol</string>

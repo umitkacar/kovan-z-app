@@ -50,6 +50,11 @@ data class PairedComputer(val addresses: List<Address>, val fingerprint: String,
 
 /** One computer, in a file that no backup takes along: on another phone the key would not be there. */
 class PairedStore(private val file: File) : PairedPlace {
+    /**
+     * One for each place, however many stores are made of it: between a reading and the writing that follows from it nobody else comes. It
+     * holds for a reading alone too: Android 10 puts the old file back when somebody reads while the new one is written.
+     */
+    internal val lock: Any = locks.getOrPut(file.absolutePath) { Any() }
     /** Whether something stands there, also when nobody can read it. */
     val isThere: Boolean get() = file.exists() || File(file.path + ".bak").exists() // Android 10 writes with the old one aside, and an app that ends then leaves only that.
     override fun keys(): Set<String>? = read()?.let { setOf(it.key) }
@@ -58,29 +63,37 @@ class PairedStore(private val file: File) : PairedPlace {
     fun read(): PairedComputer? = try { readNow() } catch (_: IOException) { null }
 
     /** Null: none, or a damaged one, which no later try reads either. Thrown: one stands there, and it cannot be read now. */
-    @Throws(IOException::class) fun readNow(): PairedComputer? = if (!isThere) null else try {
+    @Throws(IOException::class) fun readNow(): PairedComputer? = synchronized(lock) { if (!isThere) null else try {
         JSONObject(String(AtomicFile(file).readFully())).run {
             PairedComputer(Address.all(getJSONArray("addresses")).ifEmpty { return null }, getString("fingerprint"), getString("device"), getString("name"), getString("key"))
         }
-    } catch (_: JSONException) { null } catch (_: IllegalArgumentException) { null }
+    } catch (_: JSONException) { null } catch (_: IllegalArgumentException) { null } }
 
-    @Synchronized override fun write(computer: PairedComputer) = AtomicFile(file).run {
+    /** Nobody stands there: none, or a damaged one. One that cannot be read now may stand there all the same. */
+    val isGone: Boolean get() = try { readNow() == null } catch (_: IOException) { false }
+
+    /** Takes a damaged one away. False: something stands there still. */
+    fun clearDamaged(): Boolean = synchronized(lock) { if (isGone) AtomicFile(file).delete(); !isThere }
+
+    override fun write(computer: PairedComputer): Unit = synchronized(lock) { AtomicFile(file).run {
         val stream = startWrite()
         try {
             stream.write(JSONObject().put("addresses", JSONArray(computer.addresses.map { JSONObject().put("host", it.host).put("port", it.port) })).put("fingerprint", computer.fingerprint)
                 .put("device", computer.device).put("name", computer.name).put("key", computer.key).toString().toByteArray())
             finishWrite(stream)
         } catch (e: Exception) { failWrite(stream); throw e }
-    }
+    } }
 
     /** For the pairing with this [key] only: a late answer of an older one changes nothing. */
-    @Synchronized fun learn(key: String, named: List<Address>) {
+    fun learn(key: String, named: List<Address>): Unit = synchronized(lock) {
         val now = read()?.takeIf { it.key == key } ?: return
         val next = now.knowing(named)
         if (next != now) write(next)
     }
 
-    @Synchronized fun forget(key: String) { if (read()?.key == key) AtomicFile(file).delete() }
+    fun forget(key: String): Unit = synchronized(lock) { if (read()?.key == key) AtomicFile(file).delete() }
+
+    private companion object { val locks = ConcurrentHashMap<String, Any>() }
 }
 
 /** The computer said no to a reading. */

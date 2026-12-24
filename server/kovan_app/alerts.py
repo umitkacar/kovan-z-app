@@ -1,6 +1,7 @@
 """An alert for a phone that sleeps: an agent has waited for a while, and nobody has answered.
 
-This computer tells Apple's push service, and that wakes the phone. What it is about is sealed for the phone, so Apple can
+This computer tells Apple's push service, and that wakes the phone. One that has no key for it hands the sealed alert to
+another computer of the same person that has one (way.py, passing.py). What it is about is sealed for the phone, so Apple can
 read a number and no word of it. The key of the push service belongs to the owner, who names a file for it. An alert proves
 nothing and permits nothing: an answer comes back as any other, signed."""
 
@@ -22,9 +23,10 @@ import threading
 import time
 from pathlib import Path
 
-from . import talk, tls
+from . import tls, way
 from .seal import seal
 from .signed import raw
+from .waiting import Waiting
 
 APPLE = "https://api.push.apple.com"   # the one address; a test puts its own stand-in here
 AUTHORITY: str | None = None           # and the certificate of that stand-in
@@ -36,6 +38,8 @@ AN_HOUR = 20             # alerts for one phone
 STOPS = 6                # so many of them may say that somebody has stopped: a loop that fails must not use up the place of a question
 PACE_S = 2.0
 AGAIN_S = 30.0           # after Apple was not reached, or was too busy
+ASKED_S = 60.0           # so long the good word of another computer counts
+BAD_S = 5.0              # and a bad one: the person may be waking it just now
 TRY_S = 10.0
 SILENT_MS = 14 * 86_400_000   # a phone that has asked for nothing for so long gets no more
 SIZE = 2_048             # each text is filled up to this, so its length says nothing
@@ -196,12 +200,37 @@ class Sender:
         return int(status or 0), reason
 
 
+@contextlib.contextmanager
+def opened(path: Path, lock: Path):
+    """What stands in a file of the state, for one program at a time. It is written anew when it has changed."""
+    fd = os.open(lock, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        try:
+            data = json.loads(path.read_text())
+        except FileNotFoundError:
+            data = {}
+        before = json.dumps(data)
+        yield data
+        if json.dumps(data) != before:
+            tmp = path.with_suffix(".tmp")
+            out = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(out, "w") as file:
+                json.dump(data, file)
+                file.flush()
+                os.fsync(out)
+            os.replace(tmp, path)
+    finally:
+        os.close(fd)
+
+
 class Alerts:
     """Who wants alerts, who waits, and who has been told."""
 
     def __init__(self, folder: Path, clock, kovan, store, desk):
         self.file, self.lock = folder / "alerts.json", folder / "alerts.lock"
         self.clock, self.kovan, self.store, self.desk = clock, kovan, store, desk
+        self.who = Waiting(kovan, desk, lambda: WAITED_S)
         self.sender = Sender()
         self.over = threading.Event()
         self.waits: dict[str, dict] = {}          # who waits now, by a name of the moment
@@ -209,53 +238,66 @@ class Alerts:
         self.halt: dict | None = None             # the one alert about all of them, while it stands
         self.began = clock()                      # what ended in an error before that is old, and nobody is woken for it
         self.stops: dict[str, list[tuple[float, bool]]] = {}   # when a phone was told of it, and whether with a sound
-        self.ends: dict[str, tuple] = {}          # what the end of a record said, as long as the file is the same
         self.sent: dict[str, list[float]] = {}    # when a phone got its last ones
         self.pause: dict[str, float] = {}
         self.tried: dict[str, float] = {}
+        # Of the alerts that go by way of another computer
+        self.fingerprint, self.is_here = "", lambda host: False   # what this computer is, to itself
+        self.off = folder / "passing.off"
+        self.ways = way.Ways()
+        self.words: dict[str, tuple[float, str | None]] = {}   # the last word of the other computer about this phone
+        self.unsure: dict[tuple[str, str], tuple[tuple, str]] = {}   # what was handed over without a certain answer, and by which id
+        self.others = lambda phone: 0             # how many wait at other computers, for the number on the app
 
-    @contextlib.contextmanager
     def _open(self):
-        fd = os.open(self.lock, os.O_RDWR | os.O_CREAT, 0o600)
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX)
-            try:
-                data = json.loads(self.file.read_text())
-            except FileNotFoundError:
-                data = {}
-            before = json.dumps(data)
-            yield data
-            if json.dumps(data) != before:
-                tmp = self.file.with_suffix(".tmp")
-                out = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-                with os.fdopen(out, "w") as file:
-                    json.dump(data, file)
-                    file.flush()
-                    os.fsync(out)
-                os.replace(tmp, self.file)
-        finally:
-            os.close(fd)
+        return opened(self.file, self.lock)
+
+    def _serves(self) -> bool:
+        """Whether this computer has a key that Apple takes."""
+        return self.sender.why not in ("no_key", "refused")
+
+    def _goes(self, one: dict) -> bool:
+        """Whether there is a way to this phone."""
+        return "slip" in one["by"] if "by" in one else "address" in one and self._serves()
+
+    def own(self, phone: str) -> int:
+        """How many wait here, for a phone that wants to hear of them."""
+        with self._open() as data:
+            return len(self.waits) + len(self.still) if self._goes(data.get(phone, {})) else 0
 
     # What a phone asks
 
-    def state(self, phone: str) -> dict:
+    def state(self, phone: str, ask: bool = True) -> dict:
+        """`passes`: this computer has a key and passes on for others. `by`: the computer by whose way the alerts of this one go; it is
+        asked before a phone hears that they come."""
         with self._open() as data:
             mine = data.get(phone)
-        if self.sender.why:
-            return {"state": "unavailable", "why": self.sender.why}
+        off = self.off.exists()
+        more = {"passes": self._serves() and not off, "by": None}
+        if mine and "by" in mine:
+            why = self._word(phone, mine, ask)
+            return {"state": "unavailable" if why else "on", "why": why, **more, "by": {"fingerprint": mine["by"]["fingerprint"]}}
+        why = self.sender.why
+        if why:
+            return {"state": "unavailable", "why": "closed" if off and why == "no_key" else why, **more}
         if mine is None:
-            return {"state": "off", "why": None}
-        return {"state": "on", "why": None} if "address" in mine else {"state": "unavailable", "why": "address"}
+            return {"state": "off", "why": None, **more}
+        return {"state": "on", "why": None, **more} if "address" in mine else {"state": "unavailable", "why": "address", **more}
 
-    def switch_on(self, phone: str, address: object, app: object, key: object, key_id: object) -> dict:
+    def switch_on(self, phone: str, address: object, app: object, key: object, key_id: object, by: object = None) -> dict:
         if not isinstance(address, str) or not ADDRESS.fullmatch(address) or not isinstance(app, str) or not APP.fullmatch(app) \
                 or len(raw(key) or b"") != 32 or len(raw(key_id) or b"") != 16:
             raise ValueError("no address or no key")
-        if self.sender.why in ("no_key", "refused"):
-            return self.state(phone)
-        if app != self.sender.app:
-            self.forget(phone)
-            return {"state": "unavailable", "why": "other_app"}
+        by = None if by is None else way.checked(by, self.fingerprint, self.is_here)
+        if not self._serves() or app != self.sender.app:
+            with self._open() as data:
+                if by and not self.off.exists():   # the other one has the address; here it is of no use
+                    data[phone] = {"key": key, "key_id": key_id, "by": by}
+                elif self._serves() or "by" in data.get(phone, {}):
+                    data.pop(phone, None)
+            self.words.pop(phone, None)
+            its = self.state(phone)
+            return its if its["by"] or not self._serves() else {**its, "state": "unavailable", "why": "other_app"}
         with self._open() as data:
             # The same app, paired anew: the phone that it was before would get each alert a second time.
             for other in [p for p, one in data.items() if p != phone and one.get("address") == address]:
@@ -267,10 +309,69 @@ class Alerts:
         with self._open() as data:
             data.pop(phone, None)
 
+    def forget_ways(self) -> None:
+        """The owner does not want that anything goes by another computer."""
+        with self._open() as data:
+            for phone in [p for p, one in data.items() if "by" in one]:
+                del data[phone]
+
+    def ways_of_phones(self) -> dict[str, dict]:
+        with self._open() as data:
+            return {phone: one["by"] for phone, one in data.items() if "by" in one}
+
+    def _word(self, phone: str, mine: dict, ask: bool) -> str | None:
+        """Why nothing comes by way of the other computer now. None: it comes."""
+        if "slip" not in mine["by"]:
+            return mine.get("why", "no_slip")
+        at, why = self.words.get(phone, (-1e9, "silent"))
+        if not ask or time.monotonic() - at < (BAD_S if why else ASKED_S):
+            return why
+        return self._told(phone, mine, {}, even=True)
+
+    def _told(self, phone: str, mine: dict, alert: dict, even: bool = False) -> str | None:
+        """One word to the other computer, and what it means here. `unheard`: it may have the alert."""
+        by = mine["by"]
+        try:
+            why = way.why(*self.ways.tell(by, {"slip": by["slip"], **alert}, even))
+        except way.Silent:
+            why = "silent"
+        except way.Unheard:
+            why = "unheard"
+        if why in ("silent", "unheard"):   # for everybody whose alerts go by it: one who takes the line and says nothing costs the most
+            self.pause[by["fingerprint"]] = time.monotonic() + AGAIN_S
+        else:
+            self.pause.pop(by["fingerprint"], None)
+        if why != "later":
+            self.words[phone] = (time.monotonic(), "silent" if why == "unheard" else why)
+        if why in ("address", "no_slip"):   # this slip is of no use any more. The phone brings another one
+            with self._open() as data:
+                if data.get(phone) == mine:
+                    data[phone] = {"by": {name: by[name] for name in ("fingerprint", "name")}, "why": why}
+        return why
+
+    def _hand_over(self, phone: str, mine: dict, about: dict, place: str, quiet: bool, even: bool) -> str | None:
+        """The sealed alert goes to the other computer. As long as nobody knows whether it has it, the same one keeps its id, and so it
+        does not come twice. The id is not made out of the place: that of the stopped is always the same."""
+        if not even and time.monotonic() < self.pause.get(mine["by"]["fingerprint"], 0):
+            return "silent"
+        what = (written(about), quiet)
+        before, id = self.unsure.pop((phone, place), (None, ""))
+        if before != what:
+            id = secrets.token_hex(16)
+        while len(self.unsure) >= 100:
+            self.unsure.pop(next(iter(self.unsure)))
+        self.unsure[phone, place] = (what, id)
+        count = len(self.waits) + len(self.still)
+        sealed = payload(mine, {**about, "at_ms": self.clock()}, count, quiet)["kovan"]
+        why = self._told(phone, mine, {"id": id, "place": place, "count": min(count, 999), "quiet": quiet, "sealed": sealed}, even)
+        if why is None:
+            self.unsure.pop((phone, place), None)
+        return why
+
     def hello(self, phone: str) -> bool:
         """One alert at once, for the page of settings. False: nobody knows whether Apple has it."""
-        its = self.state(phone)
-        if its["state"] != "on" and its["why"] != "no_way":
+        its = self.state(phone, ask=False)
+        if its["state"] != "on" and its["why"] not in ("no_way", "silent"):
             raise NotReady(its["why"] or "off")
         now = time.monotonic()
         if now - self.tried.get(phone, -1e9) < TRY_S:
@@ -280,8 +381,8 @@ class Alerts:
             mine = data.get(phone)
         if mine is None:
             raise NotReady("off")
-        why = self._send(phone, mine, {"kind": "hello"}, secrets.token_hex(16))
-        if why in ("refused", "address"):
+        why = self._send(phone, mine, {"kind": "hello"}, secrets.token_hex(16), even=True)
+        if why in ("refused", "address") or "by" in mine and why not in (None, "no_way", "later", "unheard"):
             raise NotReady(why)
         return why is None
 
@@ -294,37 +395,42 @@ class Alerts:
         self.over.set()
 
     def _run(self) -> None:
-        while not self.over.wait(PACE_S):
+        missed = 0   # looks in a row that ended in an error
+        while not self.over.wait(min(PACE_S * 2 ** min(missed, 10), AGAIN_S)):
             try:
                 self.look()
+                missed = 0
             except Exception as error:   # whatever it is: a dead thread would look like a quiet evening
+                # A computer under load answers late now and then. The next look comes soon: somebody may be waiting by now.
+                missed += 1
                 print(f"kovan-app: alerts: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
-                self.over.wait(AGAIN_S)
 
     def look(self) -> None:
-        if self.sender.why in ("no_key", "refused"):
+        if not self._serves() and not self.file.exists():   # nobody has ever asked for one here
             return
         with self._open() as data:
-            for phone in [p for p, one in data.items() if "address" in one and self._silent(p)]:
-                data[phone] = {}
-            phones = {p: one for p, one in data.items() if "address" in one}
+            for phone in [p for p, one in data.items() if self._goes(one) and self.silent(p)]:
+                by = data[phone].get("by")
+                data[phone] = {"by": {name: by[name] for name in ("fingerprint", "name")}, "why": "no_slip"} if by else {}
+            phones = {p: one for p, one in data.items() if self._goes(one)}
         if not phones:
             self.waits.clear()
+            self.who.forget()
             self.still.clear()
             self.halt = None
             return
         now, there = time.monotonic(), self._waiting()
         stopped = {name: there.pop(name) for name in [n for n, about in there.items() if about["kind"] == "stopped"]}
         self.still = {name: self.still.get(name, now) for name in stopped}
-        new = {name: about for name, about in stopped.items() if self.ends[name][3][1] >= self.began and now - self.still[name] >= WAITED_S}
+        new = {name: about for name, about in stopped.items() if self.who.ends[name][3][1] >= self.began and now - self.still[name] >= WAITED_S}
         # First all of them, then a word about any: the number on the app is that of those who still wait.
         for gone in [self.waits.pop(name) for name in [n for n in self.waits if n not in there]]:
             for phone in gone["told"] & phones.keys():
                 self._send(phone, phones[phone], {**gone["about"], "kind": "over"}, gone["place"], quiet=True)
         for name, about in there.items():
-            its = self.waits.setdefault(name, {"since": now, "place": secrets.token_hex(16), "told": set()})
+            its = self.waits.setdefault(name, {"place": secrets.token_hex(16), "told": set()})
             its["about"] = {k: v for k, v in about.items() if k != "question"}
-            if now - its["since"] < WAITED_S:
+            if not self.who.long(name):
                 continue
             for phone in phones.keys() - its["told"]:
                 last = [at for at in self.sent.get(phone, []) if now - at < 3_600]
@@ -334,7 +440,7 @@ class Alerts:
                 if why is None:
                     its["told"].add(phone)
                     self.sent[phone] = [*last, now]
-                elif why == "refused":
+                elif why == "refused" and "by" not in phones[phone]:
                     return
                 else:
                     self.pause[phone] = now + AGAIN_S
@@ -363,66 +469,28 @@ class Alerts:
                 self.stops[phone] = [*stops, (now, sound)]
                 if sound:
                     self.sent[phone] = [*last, now]
-            elif why == "refused":
+            elif why == "refused" and "by" not in phones[phone]:
                 return
             else:
                 self.pause[phone] = now + AGAIN_S
 
-    def _failed(self, process: str, note: dict) -> bool:
-        """Whether her last turn ended in an error that nobody has done anything about."""
-        if note.get("status") != "idle":
-            return False
-        known = self.ends.get(process)
-        try:
-            path = known[0] if known and known[1] == note["sessionId"] else talk.record(process)[0]
-            if path is None:
-                return False
-            its = os.stat(path)
-            mark = (its.st_ino, its.st_size, its.st_mtime_ns)
-            if not known or known[0] != path or known[2] != mark:
-                error = talk.failed(path)
-                known = self.ends[process] = (path, note["sessionId"], mark, error and (error[0], error[1] or its.st_mtime_ns // 1_000_000))
-        except (OSError, talk.NoTalk):
-            self.ends.pop(process, None)
-            return False
-        return known[3] is not None
-
-    def _silent(self, phone: str) -> bool:
+    def silent(self, phone: str) -> bool:
         """It may have been unpaired there while this computer was away. Then nobody would ever end its nameless alerts."""
         its = self.store.phone(phone)
         return its is not None and self.clock() - (its["last_seen_ms"] or its["paired_ms"]) > SILENT_MS
 
     def _waiting(self) -> dict[str, dict]:
-        """Everybody who waits for a person: with a question that her hook has brought, at something in her terminal, or since her
-        last turn ended in an error."""
-        found = {}
-        rows = list(self.kovan.panes())
-        for gone in self.ends.keys() - {row["process_text"] for row in rows}:
-            del self.ends[gone]
-        for row in rows:
-            process = row["process_text"]
-            if not process:
-                continue
-            question, status, since, failed = self.desk.of(process), None, None, False
-            with contextlib.suppress(talk.NoTalk):
-                note = talk.note(process)
-                status, since = note.get("status"), note.get("statusUpdatedAt")
-                failed = self._failed(process, note)
-            if question is None and not failed and status != "waiting" and not (status is None and row.get("state") == "blocked"):
-                continue
-            about = {"kind": "question" if question else "stopped" if failed else "waiting", "agent": str(row.get("session", ""))[:80],
-                     "pin": row["pin_text"], "process": process}
-            if question:
-                about["question"] = question
-            found[question["hash"] if question else process if failed else f"{process} {since}"] = about
-        return found
+        return self.who.look()
 
-    def _send(self, phone: str, mine: dict, about: dict, place: str, quiet: bool = False) -> str | None:
+    def _send(self, phone: str, mine: dict, about: dict, place: str, quiet: bool = False, even: bool = False) -> str | None:
         """The last look: is the phone still on the list, and does it still want alerts?"""
         with self._open() as data:
-            if self.store.phone(phone) is None or data.get(phone) != mine or "address" not in mine:
+            if self.store.phone(phone) is None or data.get(phone) != mine or not self._goes(mine):
                 return "off"
-        why = self.sender.send(mine["address"], payload(mine, {**about, "at_ms": self.clock()}, len(self.waits) + len(self.still), quiet), place, quiet)
+        if "by" in mine:
+            return self._hand_over(phone, mine, about, place, quiet, even)
+        count = len(self.waits) + len(self.still) + self.others(phone)
+        why = self.sender.send(mine["address"], payload(mine, {**about, "at_ms": self.clock()}, count, quiet), place, quiet)
         if why == "address":
             with self._open() as data:
                 if data.get(phone) == mine:   # and no new one has come meanwhile
@@ -467,6 +535,11 @@ def payload(mine: dict, about: dict, count: int, quiet: bool) -> dict:
     """What Apple carries: a number, and a sealed text."""
     nonce = os.urandom(12)
     sealed = seal(raw(mine["key"]), nonce, fitted(about), f"{PURPOSE}\n{mine['key_id']}".encode())
+    return carried({"v": 1, "k": mine["key_id"], "n": base64url(nonce), "s": base64url(sealed)}, count, quiet)
+
+
+def carried(sealed: dict, count: int, quiet: bool) -> dict:
+    """The open part is always built here, also around a text that another computer has sealed."""
     aps = {"alert": {"loc-key": "alert.needs_you"}, "badge": count, "mutable-content": 1}
     aps |= {"interruption-level": "passive"} if quiet else {"sound": "default"}
-    return {"aps": aps, "kovan": {"v": 1, "k": mine["key_id"], "n": base64url(nonce), "s": base64url(sealed)}}
+    return {"aps": aps, "kovan": sealed}

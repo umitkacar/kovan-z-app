@@ -71,11 +71,13 @@ import io.github.umitkacar.kovanz.joy.Opening
 import io.github.umitkacar.kovanz.joy.Owner
 import io.github.umitkacar.kovanz.joy.PageCover
 import io.github.umitkacar.kovanz.joy.PhoneOwner
+import io.github.umitkacar.kovanz.joy.UnreadPage
 import io.github.umitkacar.kovanz.joy.feels
 import io.github.umitkacar.kovanz.link.AppModel
 import io.github.umitkacar.kovanz.link.ComputersPage
 import io.github.umitkacar.kovanz.link.Glance
 import io.github.umitkacar.kovanz.link.HoneyButton
+import io.github.umitkacar.kovanz.link.IntroducePage
 import io.github.umitkacar.kovanz.link.LocalComputerName
 import io.github.umitkacar.kovanz.link.NoticeCard
 import io.github.umitkacar.kovanz.link.OffTheList
@@ -91,6 +93,7 @@ import io.github.umitkacar.kovanz.talk.SampleTalks
 import io.github.umitkacar.kovanz.tasks.TasksPage
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val model by viewModels<AppModel> { models ?: defaultViewModelProviderFactory }
@@ -161,7 +164,9 @@ private fun Covered(cover: PageCover, isPaired: Boolean?) {
  */
 @Composable
 private fun App(model: AppModel, owner: Owner) {
-    if (!model.isKnown) return Box(Modifier.fillMaxSize().background(LocalPalette.current.background))
+    if (!model.isKnown) return Box(Modifier.fillMaxSize().background(LocalPalette.current.background)) {
+        model.unread?.let { UnreadPage(it == AppModel.Unread.STAYS, model::readAgain) }
+    }
     val joy = model.joy
     val phone = LocalContext.current
     Box(Modifier.fillMaxSize()) {
@@ -220,7 +225,10 @@ private fun PairedHive(model: AppModel, computer: PairedComputer, owner: Owner) 
     /** [leave]: whoever goes to another computer, or pairs one, finds the hive there, and here again when they come back. */
     val computers: @Composable (leave: () -> Unit, close: () -> Unit) -> Unit = { leave, close ->
         val here = when (model.reading.link) { HiveReading.Link.LIVE -> Glance.Answers(model.story.tally.waiting); HiveReading.Link.UNREACHABLE -> Glance.Silent; else -> null }
-        ComputersPage(model.paired, model.names, computer.id, model.others.glances + listOfNotNull(here?.let { computer.id to it }), model::lookAtOthers, { leave(); model.goTo(it) }, model::rename, { model.unpair(it) }, { leave(); model.pairAnother() }, close)
+        val one = model.introduction
+        if (one != null) IntroducePage(one.room.phase, one.name, model.names[computer.id] ?: shownName(computer.name, computer.addresses.firstOrNull()), { model.names[it.id] ?: shownName(it.name, it.addresses.first()) },
+            { model.works.launch { one.room.begin(one.name) } }, { model.works.launch { one.room.goOn() } }, { leave(); model.leaveIntroduction(); model.goTo(it.id) }, model::leaveIntroduction)
+        else ComputersPage(model.paired, model.names, computer.id, model.others.glances + listOfNotNull(here?.let { computer.id to it }), model::lookAtOthers, { leave(); model.goTo(it) }, model::rename, { model.unpair(it) }, { leave(); model.pairAnother() }, close, model.further, model::lookFurther) { model.introduce(it, owner) }
     }
     var looksAtOthers by rememberSaveable(computer.key) { mutableStateOf(false) }
     CompositionLocalProvider(LocalComputerName provides model.nameBesideOthers(computer)) {

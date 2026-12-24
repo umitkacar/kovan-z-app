@@ -78,7 +78,7 @@ struct TasksView: View {
             .waxRows()
         }
         if !room.tasks.isEmpty {
-            Section {} footer: { Text("The computer keeps the text of your tasks.") }
+            Section {} footer: { Quiet { Text("The computer keeps the text of your tasks.") } }
         }
     }
 
@@ -283,6 +283,7 @@ struct TaskPage: View {
 /// One sentence, one project. Who does it, the computer decides.
 struct NewTaskView: View {
     @ObservedObject var room: TaskRoom
+    @EnvironmentObject var model: AppModel
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.dismiss) private var dismiss
     @AppStorage private var last: String
@@ -325,9 +326,9 @@ struct NewTaskView: View {
                     ForEach(room.projects) { one in
                         ProjectRow(project: one, isChosen: one.id == room.target?.id) { room.choose(one.id) }
                     }
-                } header: { Text("Project") } footer: {
+                } header: { Quiet { Text("Project") } } footer: { Quiet {
                     Text("A Claude Code of its own does it there. The sessions that you opened yourself are left alone.")
-                }
+                } }
                 .waxRows()
                 if textSize.isAccessibilitySize { Section { foot.listRowInsets(EdgeInsets()).listRowBackground(Color.clear) } }
             }
@@ -349,12 +350,20 @@ struct NewTaskView: View {
         }
     }
 
+    /// The computer says it for the folder of an agent; a project without anybody in it has no word.
+    private func word(of project: Project) -> ProjectWord? {
+        model.sessions.flatMap(\.panes).compactMap(\.reach).first { $0.folder == project.place && $0.project != nil }?.project
+    }
+
     /// With the largest letters it is the last thing of the list, else it would be a lid over it.
     private var foot: some View {
         VStack(spacing: 8) {
             // Beside the button, so that it is read before the task goes.
             ComputerLine()
-            if let project = room.target { ProjectWarning(project: project) }
+            if let project = room.target {
+                ProjectWarning(project: project)
+                SameProjectLines(project: word(of: project), others: model.others, names: model.names)
+            }
             if let sentence { Text(verbatim: sentence).font(.subheadline).foregroundStyle(Theme.danger).multilineTextAlignment(.center) }
             Button { give() } label: {
                 if room.giving == .sending { ProgressView() } else if room.giving == .unsure { Text("Send again") } else { Text("Give the task") }

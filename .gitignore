@@ -12,3 +12,4 @@ build/
 *.egg-info/
 build/
 dist/
+ios/KovanAudit.xcodeproj/

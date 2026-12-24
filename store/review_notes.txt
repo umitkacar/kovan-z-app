@@ -1,0 +1,29 @@
+HOW TO REVIEW WITHOUT A COMPUTER
+There is no account and no sign-in. On the first page tap "Look around without a computer". A sample hive opens with several prepared agents. It has the same pages as a real one, and nothing that you do in it reaches a computer. A bar at the top says that it is a sample.
+1. Hive: the queen says that one agent waits. Tap Allow or Deny on its card, and the agent goes on.
+2. Tap a bee: her live terminal, with keys on the glass, and the talk beside it. Write to "help-desk" and she answers.
+3. "docs-writer" has a file in her talk: tap it. The menu at the top shows "Changes in this folder" for "ios-builder".
+4. The + in the hive starts an agent. The Inbox shows who waits, and "What happened".
+5. Settings: language (English, Turkish), day and night, sounds, help, privacy policy.
+
+WHAT THE APP IS
+A client for developers whose coding agents (Claude Code, Codex and others) run on their own Mac or Linux computer. The person installs two free, open source programs there: KOVAN and kovan-app, the small server in the source code of this app. The app talks to that computer and to nothing else. We run no server.
+Guide: https://github.com/umitkacar/kovan-z-app/blob/main/docs/start.md
+
+WITH A COMPUTER
+"Scan pairing code" reads a QR code that kovan-app prints. Phone and computer show the same six digits, and the person confirms on the computer. The app then accepts only the certificate it saw at that moment. A phone that may type has a key in its Secure Enclave. The app then offers a lock: Face ID or the passcode when it opens. It is off until the person says yes; the switch is in Settings.
+
+NOT A REMOTE DESKTOP
+No screen is mirrored and no app is offered in it. It shows the text of terminals, as SSH clients do, and the state of the agents, drawn by the app itself. The app downloads and runs no code.
+
+PERMISSIONS
+Local network: to reach the person's own computer. Outside the home the person can use a VPN of their own.
+Camera: only for the pairing code.
+Microphone and speech: only while the person speaks a message. Recognition runs on the device (requiresOnDeviceRecognition); where the device cannot do that, the app does not listen.
+Face ID: for that lock, when the person has switched it on, and before the app adds a second computer.
+
+ALERTS
+The app can receive push notifications from the person's own computer when an agent waits. That needs the publisher's key on that computer, so today only our own computers can send them. For everybody else the switch does not appear, and the description says that there are none yet. The app works fully without them.
+
+LINKS
+An address in a talk is shown whole first and then opens in the browser of the device. There is no browser inside the app.

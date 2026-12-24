@@ -100,4 +100,4 @@ Bir arının dansı okuduğu gibi, siz de kovanı tek bakışta okursunuz.
 - Sunucuyu açık tutmak: [Mac'te](docs/tr/run-on-mac.md) ve [Linux'ta](docs/tr/run-on-linux.md) · [eşleştirme nasıl çalışır](docs/tr/pairing.md)
 - İngilizce: [geliştiriciler için](docs/develop.md)
 
-Lisans: KOVAN gibi Apache-2.0.
+Telif hakkı 2026 Dr. Ümit Kaçar. Lisans: KOVAN gibi Apache-2.0.

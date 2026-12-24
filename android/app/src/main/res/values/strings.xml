@@ -169,6 +169,9 @@
     <string name="the_hive_is_closed">The hive is closed</string>
     <string name="agents_go_on_working">Your agents go on working. Open it to see them and to write.</string>
     <string name="open_the_hive">Open the hive</string>
+    <string name="one_moment">One moment</string>
+    <string name="pairing_not_given_yet">The phone does not give out its pairing yet. Hive-Z asks again each second.</string>
+    <string name="pairing_not_readable">The phone cannot read its pairing at the moment. The pairing has not been removed. Try again; if it stays so, restart the phone.</string>
     <string name="opens_only_for_you">Hive-Z opens only for you.</string>
     <string name="your_agents_one_hive">Your agents, one hive</string>
     <string name="skips_the_opening">Skips the opening</string>
@@ -222,6 +225,8 @@
     <string name="help">Help</string>
     <string name="what_can_i_do">What can I do?</string>
     <string name="privacy_policy">Privacy policy</string>
+    <string name="open_source_licences">Open source licences</string>
+    <string name="the_work_of_others">Hive-Z carries the work of others. These are their names and their terms, in their own words.</string>
     <string name="reads_and_types">This phone reads and types. What you type goes to the agent on your computer.</string>
     <string name="address">Address</string>
     <string name="way">Way</string>

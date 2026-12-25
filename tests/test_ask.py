@@ -12,6 +12,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 import unittest
 import uuid
 from datetime import datetime, timezone
@@ -38,6 +39,53 @@ class Described(unittest.TestCase):
         self.assertEqual([(c["n"], c["role"]) for c in q["choices"]], [(1, "allow"), (2, "deny")])
         self.assertIn("dangerouslyDisableSandbox", ask.described(bash("ls", dangerouslyDisableSandbox=True))["command"])
 
+    def test_what_is_not_as_it_has_to_be_stands_as_it_came(self):
+        """A card without the command, or with a part of the change, and a yes below it: that is a yes for something that nobody has seen."""
+        edit = {"old_string": "a", "new_string": "b"}
+        for tool, given in (("Bash", {}), ("Bash", {"command": 17}), ("Bash", {"command": ["rm", "-r", "x"]}), ("Bash", "rm -r x"), ("Bash", {"command": " \n"}),
+                            ("Write", {"file_path": "/a", "content": 5}), ("Write", {"file_path": "/a"}), ("Write", {"content": "x"}), ("Write", {"file_path": "", "content": "x"}),
+                            ("Edit", {"file_path": "/a", "old_string": "a"}), ("Edit", {"file_path": "/a", "new_string": "b"}), ("Edit", edit), ("Edit", {"file_path": "", **edit}),
+                            ("MultiEdit", {"file_path": "/a", "edits": "x"}), ("MultiEdit", {"file_path": "/a", "edits": []}), ("MultiEdit", {"file_path": "/a"}),
+                            ("MultiEdit", {"file_path": "/a", "edits": [edit, "x"]}), ("MultiEdit", {"file_path": "/a", "edits": [edit, {"old_string": "c", "new_string": 9}]}),
+                            ("Write", {"file_path": "/a\n/b", "content": "x"}), ("Write", {"file_path": "  ", "content": "x"}), ("Edit", {"file_path": "/a\n- x\n+ y", **edit}),
+                            ("MultiEdit", {"file_path": "/a\n/b", "edits": [edit]}), ("", {"q": 1}), (" ", {"q": 1}), (["Bash"], {"command": "ls"}), (None, {"q": 1}),
+                            ("WebFetch", "https://a.example"), ("mcp__a__b", None)):
+            q = ask.described({"tool_name": tool, "tool_input": given})
+            self.assertEqual((q["command_altered"], [c["role"] for c in q["choices"]]), (True, ["deny"]), (tool, given))
+            self.assertEqual(json.loads(q["command"]), given, "as it came, and whole")
+
+    def test_a_tool_without_a_name(self):
+        self.assertEqual([c["role"] for c in ask.described({"tool_input": {"q": 1}})["choices"]], ["deny"])
+
+    def test_what_nobody_knows_is_said(self):
+        """She learns new things to set every week. The card names each one that it does not know how to say."""
+        edit = {"old_string": "a", "new_string": "b"}
+        for tool, given, shown in (
+                ("Bash", {"command": "ls", "timeout": 600000, "description": "Look"}, 'ls\n{"timeout": 600000}'),
+                ("Bash", {"command": "ls", "description": ["x"]}, 'ls\n{"description": ["x"]}'),
+                ("Write", {"file_path": "/a", "content": "x", "mode": "777"}, '/a\nx\n{"mode": "777"}'),
+                ("Edit", {"file_path": "/a", **edit, "also": "c"}, '/a\n- a\n+ b\n{"also": "c"}'),
+                ("Edit", {"file_path": "/a", **edit, "replace_all": "all"}, '/a\n- a\n+ b\n{"replace_all": "all"}'),
+                ("Edit", {"file_path": "/a", **edit, "replace_all": False}, "/a\n- a\n+ b"),
+                ("Edit", {"file_path": "/a", "old_string": "a\nb", "new_string": "", "replace_all": True}, "/a\n- a\n- b\n+ \n(everywhere in the file)"),
+                ("MultiEdit", {"file_path": "/a", "edits": [edit, {"old_string": "c", "new_string": "d\ne", "replace_all": True, "also": 1}], "then": "run"},
+                 '/a\n- a\n+ b\n- c\n+ d\n+ e\n(everywhere in the file)\n{"also": 1}\n{"then": "run"}')):
+            before = json.dumps(given)
+            q = ask.described({"tool_name": tool, "tool_input": given})
+            self.assertEqual((q["command"], q["command_altered"], [c["role"] for c in q["choices"]]), (shown, False, ["allow", "deny"]), (tool, given))
+            self.assertEqual(json.dumps(given), before, "her own words are not touched")
+        self.assertEqual(ask.described({"tool_name": "ExitPlanMode", "tool_input": {"plan": "First a.\nThen b.", "x": 1}})["command"], "First a.\nThen b.")
+        self.assertEqual(json.loads(ask.described({"tool_name": "ExitPlanMode", "tool_input": {"plan": 3}})["command"]), {"plan": 3})
+
+    def test_her_own_words_say_that_they_were_cut(self):
+        for words, shown in (("a" * 500, "a" * 500), ("a" * 501, "a" * 499 + "\u2026"), ("", None)):
+            self.assertEqual(ask.described(bash("ls", description=words))["detail"], shown)
+
+    def test_a_name_that_is_cut_or_written_out_has_no_yes(self):
+        for name, cut, altered in (("mcp__a__" + "x" * 112, False, False), ("mcp__a__" + "x" * 113, True, False), ("mcp__a__\u202eb", False, True)):
+            q = ask.described({"tool_name": name, "tool_input": {"q": 1}})
+            self.assertEqual((q["command_cut"], q["command_altered"], len(q["choices"])), (cut, altered, 2 if not cut and not altered else 1), ascii(name))
+
     def test_what_cannot_be_seen_whole_cannot_be_allowed(self):
         for command, cut, altered in (("x" * 8193, True, False), ("ls \u202e txt.sh", False, True), ("a\u200bb", False, True),
                                       ("a\rrm -r b", False, True), ("a\x1b[8mb", False, True), ("a\u2028b", False, True),
@@ -47,6 +95,53 @@ class Described(unittest.TestCase):
             json.dumps(q, ensure_ascii=False).encode()
         self.assertEqual(ask.described(bash("ls \u202e x"))["command"], "ls \\u202e x")
         self.assertEqual(ask.described(bash("a" + " " * 200 + "; rm b"))["command"], "a" + " " * 200 + "; rm b")
+
+    def test_no_sign_that_nobody_sees_is_left_out(self):
+        """The list is one of numbers. What Unicode calls a control, a format or for private use belongs into it, and so do some letters without ink."""
+        kinds = {"Cc", "Cf", "Cs", "Co", "Zl", "Zp"}
+        blank = [*map(chr, (0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180B, 0x180C, 0x180D, 0x180F, 0x2800, 0x3164, 0xFFA0, 0xFFFC, *range(0xFE00, 0xFE10)))]
+        for sign in [chr(n) for n in range(sys.maxunicode + 1) if unicodedata.category(chr(n)) in kinds and chr(n) not in "\n\t"] + blank:
+            if ask.written_out(f"a{sign}b") != f"a{ask.number(sign)}b":
+                self.fail(f"U+{ord(sign):04X} stands there as it is")
+
+    def test_a_heap_of_marks_covers_nothing(self):
+        """They are drawn over the lines around them: "rm" in the line between could not be read, and a yes stood below it."""
+        heap = "echo a" + "\u033f" * 30 + "\nrm -r x\necho b" + "\u0333" * 30
+        q = ask.described(bash(heap, description="Say a" + "\u0333" * 9))
+        self.assertEqual((q["command_altered"], [c["role"] for c in q["choices"]]), (True, ["deny"]))
+        self.assertTrue(q["command"].startswith("echo a\\u033f\\u033f") and "\nrm -r x\n" in q["command"])
+        self.assertEqual(q["detail"], "Say a" + "\\u0333" * 9, "her own words stand over nothing either")
+        for command, shown in (("a\u033f\u033fb", "a\\u033f\\u033fb"), ("-\u0338", "-\\u0338"), ("\u0301x", "\\u0301x"), ("a\n\u0301", "a\n\\u0301"),
+                               ("a\u20dd", "a\\u20dd"), ("a\u034fb", "a\\u034fb"), ("\u0e01" + "\u0e49" * 3, "\u0e01" + "\\u0e49" * 3),
+                               ("\u0e01" + "\u0e34" * 3, "\u0e01" + "\\u0e34" * 3), ("\u0e81" + "\u0eb4" * 3, "\u0e81" + "\\u0eb4" * 3),
+                               ("\u0f40" + "\u0f71" * 3, "\u0f40" + "\\u0f71" * 3),
+                               ("\u0f40\u0f77\u0f79\u0f71", "\u0f40\\u0f77\\u0f79\\u0f71"), ("\u1780" + "\u17d2\u1780" * 3, "\u1780" + "\\u17d2\u1780" * 3),
+                               ("\u0915" + "\u0e34" * 3, "\u0915" + "\\u0e34" * 3), ("\u1780" + "\u17d2\u1780\u17c9" * 3, "\u1780" + "\\u17d2\u1780\u17c9" * 3),
+                               ("\U00011107" + "\U00011133\U00011107" * 3, "\U00011107" + "\\U00011133\U00011107" * 3), ("\u1b13\u1b6d", "\u1b13\\u1b6d"),
+                               ("\u101c" + "\u102d" * 7, "\u101c" + "\\u102d" * 7),
+                               ("r\u0e49m", "r\\u0e49m"), ("rm \u0e49", "rm \\u0e49"), ("$\u064e", "$\\u064e"), ("\u0e34x", "\\u0e34x"), ("\u2014\u0e49", "\u2014\\u0e49"),
+                               ("\u0915\ua8f0", "\u0915\\ua8f0"), ("\u0915\u1cd0", "\u0915\\u1cd0"), ("a\U0001d11fb", "a\\U0001d11fb"),
+                               ("\ua995\ua9bd", "\ua995\\ua9bd"), ("a\u2dffb", "a\\u2dffb"), ("\U00012031", "\\U00012031"), ("\U00011cb2", "\\U00011cb2")):
+            q = ask.described(bash(command))
+            self.assertEqual((q["command"], q["command_altered"], [c["role"] for c in q["choices"]]), (shown, True, ["deny"]), ascii(command))
+
+    def test_a_heap_stops_nothing(self):
+        """To put them in order takes some Pythons the square of their number: 64,000 took 18 s, and nobody could stop her meanwhile."""
+        heap = "a" + "\u0345" * 100_000 + "\u0334" * 100_000
+        began = time.monotonic()
+        q = ask.described(bash(heap + "\nrm -r x"))
+        self.assertLess(time.monotonic() - began, 5)
+        self.assertTrue(q["command_altered"] and q["command_cut"])
+
+    def test_what_people_write_stays(self):
+        for words in ("\u015eu \u00e7\u0131\u011f gibi b\u00fcy\u00fcyen \u0130\u015f", "Ti\u1ebfng Vi\u1ec7t \u1ead \u1eef", "\u1eb9\u0301 \u1ecd\u0300", "\u0437\u0430\u0301\u043c\u043e\u043a",
+                      "\u05d1\u05b0\u05bc\u05e8\u05b5\u05d0\u05e9\u05b4\u05c1\u0596\u05d9\u05ea", "\u0625\u0650\u0646\u0651\u064e", "\u0e19\u0e49\u0e33\u0e17\u0e35\u0e48", "\u0e99\u0eb5\u0ec9", "\u179f\u17d2\u178f\u17d2\u179a\u17b8", "\u0f66\u0f92\u0fb2\u0f71\u0f74",
+                      "\u0939\u093f\u0928\u094d\u0926\u0940 \u090f\u0915\u094d\u0938\u094d\u091f\u094d\u0930\u093e",
+                      "\u1019\u103c\u1014\u103a\u1019\u102c \u1000\u103b\u103d\u1014\u103a\u102f\u1015\u103a \u101c\u103b\u103e\u102d\u102f\u1037", "\u304c\u304e\u3071", "\ud55c\uad6d\uc5b4", "\U0001f44d"):
+            for form in ("NFC", "NFD"):
+                text = unicodedata.normalize(form, words)
+                q = ask.described(bash(text))
+                self.assertEqual((q["command"], q["command_altered"], len(q["choices"])), (text, False, 2), ascii(text))
 
     def test_files_and_other_tools(self):
         q = ask.described({"tool_name": "Edit", "tool_input": {"file_path": "/w/a.py", "old_string": "a\nb", "new_string": "c", "replace_all": True}})

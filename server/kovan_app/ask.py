@@ -25,6 +25,7 @@ import struct
 import sys
 import threading
 import time
+import unicodedata
 import uuid
 from collections import OrderedDict, deque
 from pathlib import Path
@@ -35,6 +36,7 @@ from .alike import alikes
 SOCKET = "ask.sock"
 EVENT_MAX = 4 << 20
 COMMAND_MAX = 8_192
+NAME_MAX = 120        # of a tool's name
 WAIT_S = 43_200         # how long the hook waits for an answer; then the question stays at the computer alone
 DESK_S = 0.2            # she ends the hook about 0.1 s after an answer at the computer
 GIVEN_S = 3.0
@@ -42,55 +44,135 @@ TOLD_S = 0.5           # her note follows an answer within this time
 LOOK_S = 0.25          # between two looks at her note while a question waits
 SOON_MS = 1000         # her hook and her note begin within this time of each other (seen: 0.45 s at the most)
 REMEMBERED = 200
-# Signs that nobody sees, or that turn the text around them.
-HIDDEN = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u00ad\u061c\u115f\u1160\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2069"
-                    "\u3164\ufe00-\ufe0f\ufeff\uffa0\ud800-\udfff\U000e0000-\U000e0fff]")
+# Signs that nobody sees, that turn the text around them, or that no two computers draw alike (those for private use).
+HIDDEN = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u00ad\u034f\u0600-\u0605\u061c\u06dd\u070f\u0890\u0891\u08e2\u115f\u1160"
+                    "\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ud800-\uf8ff\ufe00-\ufe0f\ufeff"
+                    "\uffa0\ufff0-\ufffc\U000110bd\U000110cd\U00013430-\U0001343f\U0001bca0-\U0001bca3\U0001d173-\U0001d17a"
+                    "\U000e0000-\U000e0fff\U000f0000-\U0010ffff]")
+# One of these alone, or on its own letter, is drawn over the line beside it: measured in the fonts of macOS and Android. Most are signs of old
+# scripts, of chant and of music; Javanese, Cham, Lepcha, Batak and Mon are living ones, and what bears such a sign is answered at the computer.
+HIGH_RANGES = (
+    "08E8 1058-1059 105E-105F 1886 1B6B-1B73 1BE8 1BED-1BEE 1BF1 1C2F-1C32 1C36 1CD0-1CFF 2DE0-2DE1 2DE3-2DE6 "
+    "2DE8-2DE9 2DEB 2DEF-2DFF 302A-302D A8E0-A8FF A983 A988 A98A-A98B A98E A999 A9B8-A9BB A9BD-A9BE A9C0 A9C3-A9C5 "
+    "A9D2-A9D3 AA31 11180 111BD-111BE 114BF-114C0 115B2-115B5 115DC-115DD 11C92-11CA7 11CA9-11CB0 11CB2 12031 "
+    "1D100-1D1FF 1E8D0-1E8D6")
+HIGH = re.compile("[" + "".join("-".join(chr(int(end, 16)) for end in its.split("-")) for its in HIGH_RANGES.split()) + "]")
+# Marks are drawn over the sign before them, and many of them over the lines around it: a heap of strokes can cover what would run.
+MAY_BE_MARKS = re.compile("[\u0300-\U0010ffff]+")
+ANY_SCRIPT = re.compile("[\u0300-\u036f\u0483-\u0489\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]")   # made for a letter of any script
+# So many a letter can bear when it is put together: marks for any script; those with a class, which pile up above and below; and all of them,
+# with the ones that have a place of their own beside the letter (a word of everyday Burmese has five).
+MARKS_FOR_ANY, MARKS_PILED, MARKS_IN_ALL = 1, 3, 6
+THAI_AND_LAO = re.compile("[\u0e01-\u0eff]")          # their vowels have no class, and all stand in one place above the letter: two marks in all
+LONG_A = "\u0f71\u0f77\u0f79"   # of Tibetan, which goes down with each: two. The others hold one, and Unicode does not take them apart
+# Khmer and Chakma hang a consonant under the one before it. A true word hangs two there; six go over the next line, and each letter has one mark
+# alone. Other scripts that join consonants do not cover anything by it, and Hindi joins three in words of every day.
+CHAIN = re.compile("(?:[\u17d2\U00011133][\u1780-\u17b3\U00011103-\U00011126\U00011144\U00011147]"
+                   "[\u17b6-\u17d1\u17dd\U00011100-\U00011102\U00011127-\U00011132\U00011134\U00011145\U00011146]*){3,}")
+A_HEAP = 32             # more than Unicode puts together with any letter. To sort them takes some Pythons the square of their number
 
 
 class Gone(Exception):
     """This question does not wait any more. Nothing was answered. args: who was first (desk, phone), or None."""
 
 
+def number(sign: str) -> str:
+    return f"\\u{ord(sign):04x}" if ord(sign) < 0x10000 else f"\\U{ord(sign):08x}"
+
+
 def written_out(text: str) -> str:
-    return HIDDEN.sub(lambda sign: f"\\u{ord(sign[0]):04x}" if ord(sign[0]) < 0x10000 else f"\\U{ord(sign[0]):08x}", text)
+    """The text as a person can see it: what nobody sees, and what would be drawn over something else, stands there as its number."""
+    if text.isascii() and text.isprintable():
+        return text
+    text = HIGH.sub(lambda sign: number(sign[0]), HIDDEN.sub(lambda sign: number(sign[0]), text))
+    text = CHAIN.sub(lambda chain: re.sub("[\u17d2\U00011133]", lambda sign: number(sign[0]), chain[0]), text)
+    return MAY_BE_MARKS.sub(lambda run: marks_written_out(run[0], text[run.start() - 1:run.start()]), text)
+
+
+def may_bear(letter: str, marks: list[str]) -> bool:
+    left = unicodedata.normalize("NFC", letter + "".join(marks))[1 if letter else 0:]
+    for_any, piled = sum(bool(ANY_SCRIPT.match(sign)) for sign in left), sum(unicodedata.combining(sign) > 0 for sign in left)
+    if for_any > (MARKS_FOR_ANY if letter.isalnum() else 0) or piled > MARKS_PILED or len(left) > MARKS_IN_ALL:
+        return False
+    if sum(bool(THAI_AND_LAO.match(sign)) for sign in left) > 2 or sum(sign in LONG_A for sign in left) > 2:
+        return False
+    if len(left) > for_any and (letter.isascii() or not letter.isalpha()):   # the marks of a script stand on its own letters
+        return False
+    return not any(unicodedata.category(sign) == "Me" for sign in left)      # a ring around a letter
+
+
+def marks_written_out(run: str, before: str) -> str:
+    """A letter with the marks that languages put there stays: put together as Unicode does it, few or none of them are left."""
+    out: list[str] = []
+    marks: list[str] = []
+
+    def close() -> None:
+        if marks:
+            out.extend(marks if len(marks) <= A_HEAP and may_bear(before, marks) else map(number, marks))
+            marks.clear()
+    for sign in run:
+        if unicodedata.category(sign)[0] == "M":
+            marks.append(sign)
+        else:
+            close()
+            out.append(sign)
+            before = sign
+    close()
+    return "".join(out)
 
 
 def described(event: dict) -> dict:
     """What she wants, in full, for a person. No choice that allows something which cannot be seen whole."""
-    tool, given = str(event.get("tool_name", "")), event.get("tool_input")
-    given = given if isinstance(given, dict) else {}
+    name, given = event.get("tool_name", ""), event.get("tool_input")
+    tool, left = str(name), dict(given) if isinstance(given, dict) else {}   # `left`: what no line says yet
+    sound = isinstance(given, dict) and isinstance(name, str) and name.strip() != ""   # whether all is there that has to be
 
-    def text(name: str) -> str:
-        value = given.get(name)
+    def taken(name: str, source: dict) -> str:
+        nonlocal sound
+        value = source.pop(name, None)
+        sound = sound and isinstance(value, str)
         return value if isinstance(value, str) else ""
-    kind, title, detail, answerable = "permission", f"Use {tool}?", None, True
-    whole = json.dumps(given, ensure_ascii=False, indent=1)
+
+    def path() -> str:
+        """In a line of its own, so that it says where it ends."""
+        nonlocal sound
+        value = taken("file_path", left)
+        sound = sound and value.strip() != "" and "\n" not in value
+        return value
+    kind, title, detail, answerable, lines = "permission", f"Use {tool}?", None, True, None
+    raw = json.dumps(given, ensure_ascii=False, indent=1)
     if tool == "Bash":
-        # What else she would set (a longer time, no sandbox) belongs to what is allowed.
-        more = {k: v for k, v in given.items() if k not in ("command", "description")}
-        title, whole = "Run this command?", text("command") + (f"\n{json.dumps(more, ensure_ascii=False)}" if more else "")
-        detail = text("description") or None
+        title, lines = "Run this command?", [taken("command", left)]
+        sound = sound and lines[0].strip() != ""
+        if isinstance(left.get("description"), str):
+            detail = left.pop("description") or None
     elif tool == "Write":
-        title, whole = "Write this file?", f"{text('file_path')}\n{text('content')}"
+        title, lines = "Write this file?", [path(), taken("content", left)]
     elif tool in ("Edit", "MultiEdit"):
-        edits = given.get("edits") if tool == "MultiEdit" else [given]
-        lines = [text("file_path")]
-        for edit in edits if isinstance(edits, list) else []:
+        title, lines = "Change this file?", [path()]
+        edits = left.pop("edits", None) if tool == "MultiEdit" else [left]
+        sound = sound and isinstance(edits, list) and edits != [] and all(isinstance(edit, dict) for edit in edits)
+        for edit in edits if sound else []:
+            edit = edit if edit is left else dict(edit)
             for mark, name in (("- ", "old_string"), ("+ ", "new_string")):
-                value = edit.get(name) if isinstance(edit, dict) else None
-                lines += [mark + line for line in value.split("\n")] if isinstance(value, str) else []
-            if isinstance(edit, dict) and edit.get("replace_all"):
+                lines += [mark + line for line in taken(name, edit).split("\n")]
+            if isinstance(edit.get("replace_all"), bool) and edit.pop("replace_all"):
                 lines.append("(everywhere in the file)")
-        title, whole = "Change this file?", "\n".join(lines)
+            if edit and edit is not left:
+                lines.append(json.dumps(edit, ensure_ascii=False))
     elif tool == "ExitPlanMode":
-        kind, title, whole, answerable = "plan", "Go on with this plan?", text("plan") or whole, False
+        kind, title, answerable = "plan", "Go on with this plan?", False
+        lines = [left["plan"]] if isinstance(left.get("plan"), str) and left["plan"] else None
+        left = {}
     elif tool == "AskUserQuestion":
         kind, title, answerable = "choice", "She asks you something", False
-    shown = written_out(whole)
-    cut, altered = len(shown) > COMMAND_MAX, shown != whole
+    # What else she would set (a longer time, no sandbox, a word of tomorrow) belongs to what is allowed. What is not as it has to be stands as it came.
+    whole = raw if lines is None or not sound else "\n".join(lines + ([json.dumps(left, ensure_ascii=False)] if left else []))
+    shown, named, detail = written_out(whole), written_out(tool), written_out(detail) if detail else None
+    cut, altered = len(shown) > COMMAND_MAX or len(named) > NAME_MAX, shown != whole or named != tool or not sound
     allow = [{"n": 1, "label": "Yes", "role": "allow"}] if not cut and not altered else []
-    return {"kind": kind, "tool": written_out(tool)[:120], "title": written_out(title)[:200],
-            "detail": written_out(detail)[:500] if detail else None, "command": shown[:COMMAND_MAX], "command_cut": cut,
+    return {"kind": kind, "tool": named[:NAME_MAX], "title": written_out(title)[:200],
+            "detail": detail if detail is None or len(detail) <= 500 else detail[:499] + "…", "command": shown[:COMMAND_MAX], "command_cut": cut,
             "command_altered": altered, "look_alikes": alikes(f"{shown[:COMMAND_MAX]}\n{tool}", tool == "Bash"), "answerable": answerable, "source": "hook",
             "choices": [*allow, {"n": 2, "label": "No", "role": "deny"}] if answerable else []}
 

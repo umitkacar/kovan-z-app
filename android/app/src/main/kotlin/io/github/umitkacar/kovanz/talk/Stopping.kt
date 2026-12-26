@@ -5,9 +5,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.umitkacar.kovanz.contract.AgentId
+import io.github.umitkacar.kovanz.contract.NoSignature
 import io.github.umitkacar.kovanz.contract.NotTheContract
 import io.github.umitkacar.kovanz.contract.Refusal
 import io.github.umitkacar.kovanz.contract.Reply
+import io.github.umitkacar.kovanz.contract.SignedWay
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -51,7 +53,7 @@ enum class StopResult {
 }
 
 /** Carries one wish to the computer, and tries nothing again by itself. It throws nothing but the end of the page (cancellation). */
-fun interface StopWay { suspend fun stop(turn: String, agent: AgentId, id: UUID): StopResult }
+fun interface StopWay : SignedWay { suspend fun stop(turn: String, agent: AgentId, id: UUID): StopResult }
 
 /**
  * The turn she is in and the one wish to stop it (Stopping of the iPhone app at 38a59a30). It draws nothing and knows no words
@@ -76,6 +78,9 @@ class Stopping(private val nowMs: () -> Long = SystemClock::elapsedRealtime, pri
     var turn by mutableStateOf<String?>(null)
         private set
     var phase by mutableStateOf<Phase>(Phase.Ready)
+        private set
+    /** Why the last wish did not leave the phone, where that was the key and not the line. */
+    var noSignature: NoSignature.Why? = null
         private set
     private var sinceMs = 0L
     /** When the last word came. */
@@ -133,6 +138,7 @@ class Stopping(private val nowMs: () -> Long = SystemClock::elapsedRealtime, pri
         }
         if (!isStillAsked()) return true
         saidMs = nowMs()
+        noSignature = way.noSignature.takeIf { result == StopResult.NOT_SENT }
         phase = when (result) {
             StopResult.STOPPED -> Phase.Stopped
             StopResult.OVER -> Phase.Over

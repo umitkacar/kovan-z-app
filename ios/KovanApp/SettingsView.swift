@@ -61,12 +61,20 @@ struct SettingsView: View {
                 NavigationLink { HelpView().heardOpening() } label: { Text("Help") }
                 Link("Privacy policy", destination: Self.privacyPolicy)
                 NavigationLink { LicencesPage().heardOpening() } label: { Text("Open source licences") }
+            } footer: {
+                // Whoever asks for help is asked for it first.
+                if let version = Self.version { Quiet { Text("Version \(version.name) (\(version.build))") } }
             }
             .waxRows()
         }
         .hiveGround()
         .navigationTitle(String(localized: "Settings"))
         .task(id: model.pairing?.computer) { await model.alerts?.offer() }
+    }
+
+    private static var version: (name: String, build: String)? {
+        guard let info = Bundle.main.infoDictionary, let name = info["CFBundleShortVersionString"] as? String, let build = info["CFBundleVersion"] as? String else { return nil }
+        return (name, build)
     }
 }
 
@@ -90,11 +98,14 @@ private struct AlertsSection: View {
 private struct ComputerCard: View {
     @EnvironmentObject var model: AppModel
     let pairing: Pairing
+    @Environment(\.dynamicTypeSize) private var textSize
 
     private var isLive: Bool { model.link == .live }
 
     var body: some View {
-        HStack(spacing: 14) {
+        // Beside the queen the largest letters broke a word in the middle.
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 14))
+        layout {
             BeeCharacterView(character: isLive ? .queen : .queenAsleep, kind: .scout, still: true)
                 .frame(width: 84, height: 84)
                 .accessibilityHidden(true)

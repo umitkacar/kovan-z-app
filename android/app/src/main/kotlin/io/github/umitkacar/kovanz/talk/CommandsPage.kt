@@ -33,8 +33,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -74,32 +76,50 @@ import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.contract.HerCommand
 import io.github.umitkacar.kovanz.contract.HerCommand.Origin
+import io.github.umitkacar.kovanz.isShortOfRoom
+import io.github.umitkacar.kovanz.search.HidesTheKeyboard
+import kotlinx.coroutines.delay
 
 private val WIDEST = 720.dp
+private const val SAID_MS = 6_000L
+
+/** What the list holds, by its name. */
+@StringRes
+internal fun nameOfTheList(hasCommands: Boolean, hasSentences: Boolean) = if (!hasCommands) R.string.your_sentences else if (hasSentences) R.string.sentences_and_commands else R.string.her_commands
 
 /**
  * What the person can write to her with a "/" in front, so that nobody has to know it by heart (CommandsPage of the iPhone app).
- * [choose] writes it into the field of the talk and sends nothing.
+ * [choose] writes it into the field of the talk and sends nothing. Only Android: above them stand the [sentences] that the person
+ * keeps, and what stands [written] in the field can come to them. Null: a page without them.
  */
 @Composable
-internal fun CommandsPage(all: List<HerCommand>, choose: (HerCommand) -> Unit, close: () -> Unit) {
+internal fun CommandsPage(all: List<HerCommand>, choose: (HerCommand) -> Unit, sentences: OwnSentences? = null, written: () -> String = { "" }, chooseSentence: (String) -> Unit = {}, close: () -> Unit) {
     val colors = LocalPalette.current
     val activity = LocalActivity.current
     var query by rememberSaveable { mutableStateOf("") }
     val groups = remember(all, query) { HerCommands.groups(HerCommands.search(query, all)) }
+    val kept = sentences?.all.orEmpty()
+    val found = remember(kept, query) { OwnSentences.search(query, kept) }
+    val showsSentences = sentences != null && (query.isBlank() || found.isNotEmpty())
+    val name = stringResource(nameOfTheList(all.isNotEmpty() || sentences == null, kept.isNotEmpty()))
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (activity?.isChangingConfigurations != true) close() }
     BackHandler(onBack = close)
     Column(Modifier.testTag("commands-page").fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.safeDrawing), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.widthIn(max = WIDEST).fillMaxWidth().heightIn(56.dp), Alignment.Center) {
+        if (!isShortOfRoom()) Box(Modifier.widthIn(max = WIDEST).fillMaxWidth().heightIn(56.dp), Alignment.Center) {
             Press(R.drawable.ic_back, R.string.back, Modifier.align(Alignment.CenterStart).padding(start = 4.dp), close)
-            Text(stringResource(R.string.her_commands), Modifier.padding(horizontal = 56.dp).semantics { heading() }, colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Text(name, Modifier.padding(horizontal = 56.dp).semantics { heading() }, colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         }
-        Search(query) { query = it }
+        Search(query, if (sentences == null) R.string.find_a_command else R.string.search) { query = it }
+        if (sentences != null) SentenceNote(sentences)
         // Other letters begin at the top.
         val list = remember(query) { LazyListState() }
-        val focus = LocalFocusManager.current
-        LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) focus.clearFocus() }
+        HidesTheKeyboard(list)
         LazyColumn(Modifier.testTag("commands-list").weight(1f).widthIn(max = WIDEST).fillMaxWidth(), list, PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (sentences != null && showsSentences) {
+                item("sentences") { Head(R.string.your_sentences, if (kept.isEmpty()) R.string.stay_on_a_message_to_keep_it else null) }
+                if (query.isBlank()) item("written") { KeepWritten(sentences, written()) }
+                items(found, { "=$it" }) { one -> SentenceRow(one, { chooseSentence(one) }) { sentences.remove(one) } }
+            }
             for ((origin, commands) in groups) {
                 item(origin.name) { Head(origin) }
                 items(commands, { "/" + it.name }) { one ->
@@ -107,7 +127,7 @@ internal fun CommandsPage(all: List<HerCommand>, choose: (HerCommand) -> Unit, c
                 }
             }
             item("foot") {
-                if (groups.isEmpty()) Text(stringResource(R.string.nothing_found), Modifier.testTag("nothing").fillMaxWidth().padding(24.dp).semantics { liveRegion = LiveRegionMode.Polite }, colors.textSecondary, fontSize = 17.sp, textAlign = TextAlign.Center)
+                if (groups.isEmpty() && !showsSentences) Text(stringResource(R.string.nothing_found), Modifier.testTag("nothing").fillMaxWidth().padding(24.dp).semantics { liveRegion = LiveRegionMode.Polite }, colors.textSecondary, fontSize = 17.sp, textAlign = TextAlign.Center)
                 else Note(R.string.a_tap_puts_it_into_the_field)
             }
         }
@@ -116,14 +136,60 @@ internal fun CommandsPage(all: List<HerCommand>, choose: (HerCommand) -> Unit, c
 
 /** Whose they are. What a command of the project may do is said before the first one can be tapped. */
 @Composable
-private fun Head(origin: Origin) = Column(Modifier.padding(top = 12.dp), Arrangement.spacedBy(4.dp)) {
+private fun Head(origin: Origin) {
     val words = when (origin) {
         Origin.PROJECT -> R.string.from_this_project
         Origin.OWNER -> R.string.commands_of_yours
         Origin.OTHER -> R.string.from_plugins
     }
+    Head(words, if (origin == Origin.PROJECT) R.string.these_come_with_the_project else null)
+}
+
+@Composable
+private fun Head(@StringRes words: Int, @StringRes note: Int?) = Column(Modifier.padding(top = 12.dp), Arrangement.spacedBy(4.dp)) {
     Text(stringResource(words), Modifier.testTag("whose").padding(horizontal = 4.dp).semantics { heading() }, LocalPalette.current.honey, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-    if (origin == Origin.PROJECT) Note(R.string.these_come_with_the_project)
+    if (note != null) Note(note)
+}
+
+/** What stands in the field comes to the others, while it is not there yet. */
+@Composable
+private fun KeepWritten(sentences: OwnSentences, words: String) {
+    val colors = LocalPalette.current
+    if (OwnSentences.isTooLong(words)) Text(stringResource(R.string.only_so_many_letters, OwnSentences.LETTERS), Modifier.testTag("too-long").padding(horizontal = 4.dp), colors.textSecondary, fontSize = 13.sp, lineHeight = 18.sp)
+    else if (sentences.wants(words)) Row(
+        Modifier.testTag("keep-written").fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { sentences.keep(words) }.heightIn(48.dp).padding(14.dp, 10.dp),
+        Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_plus), null, Modifier.size(18.dp), colors.honey)
+        Text(stringResource(R.string.keep_what_stands_in_the_field), color = colors.honey, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** The whole sentence, and beside it the way to take it off. */
+@Composable
+private fun SentenceRow(one: String, choose: () -> Unit, remove: () -> Unit) {
+    val colors = LocalPalette.current
+    val removes = stringResource(R.string.remove_this, one)
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.cellFill), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.testTag("sentence").weight(1f).clickable(role = Role.Button, onClick = choose).heightIn(48.dp).padding(14.dp, 10.dp), Alignment.CenterStart) { Text(one, color = colors.textPrimary, fontSize = 16.sp) }
+        Box(Modifier.testTag("remove-sentence").size(48.dp).clickable(role = Role.Button, onClick = remove).semantics { contentDescription = removes }, Alignment.Center) { Icon(painterResource(R.drawable.ic_clear), null, Modifier.size(20.dp), colors.textSecondary) }
+    }
+}
+
+/** What became of the last wish, for a moment, and never longer than the page on which it was made. */
+@Composable
+internal fun SentenceNote(sentences: OwnSentences) {
+    val said = sentences.said ?: return
+    LaunchedEffect(said) { delay(SAID_MS); sentences.said = null }
+    DisposableEffect(said) { onDispose { if (sentences.said === said) sentences.said = null } }
+    val words = when (said.what) {
+        OwnSentences.Said.What.KEPT -> stringResource(R.string.kept_in_your_sentences)
+        OwnSentences.Said.What.REMOVED -> stringResource(R.string.removed)
+        OwnSentences.Said.What.FULL -> stringResource(R.string.so_many_sentences_are_kept, OwnSentences.MOST)
+        OwnSentences.Said.What.NOT_SAVED -> stringResource(R.string.sentence_not_saved)
+        OwnSentences.Said.What.NOT_REMOVED -> stringResource(R.string.not_removed)
+    }
+    key(said) { Text(words, Modifier.testTag("sentence-note").fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }, LocalPalette.current.honey, fontSize = 13.sp) }
 }
 
 @Composable
@@ -136,10 +202,10 @@ private fun Press(@DrawableRes sign: Int, @StringRes name: Int, modifier: Modifi
 }
 
 @Composable
-private fun Search(query: String, type: (String) -> Unit) {
+private fun Search(query: String, @StringRes words: Int, type: (String) -> Unit) {
     val colors = LocalPalette.current
     val focus = LocalFocusManager.current
-    val name = stringResource(R.string.find_a_command)
+    val name = stringResource(words)
     Row(Modifier.padding(16.dp, 4.dp).widthIn(max = WIDEST).fillMaxWidth().background(colors.cellFill, RoundedCornerShape(12.dp)).heightIn(48.dp).padding(start = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Icon(painterResource(R.drawable.ic_search), null, Modifier.size(18.dp), colors.textSecondary)
         BasicTextField(
@@ -170,11 +236,12 @@ private fun CommandWords(one: HerCommand, isShort: Boolean = false) = Column(ver
     if (one.about.isNotEmpty()) Text(one.about, color = colors.textSecondary, fontSize = 14.sp, maxLines = if (isShort) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
 }
 
-/** Above the field while the name is being written. They take half of the room at most: the field below them always stands on the glass. */
+/** Above the field while the name is being written. They take half of the room at most, so that the talk stays in sight; where nothing of it is left anyway, all of it. */
 @Composable
 internal fun CommandHints(hints: List<HerCommand>, choose: (HerCommand) -> Unit) = LettersUpTo(BESIDE_THE_PAGE) {
+    val part = if (isShortOfRoom()) 1 else 2
     Column(Modifier.testTag("hints").layout { measurable, room ->
-        val words = measurable.measure(if (room.hasBoundedHeight) room.copy(minHeight = 0, maxHeight = room.maxHeight / 2) else room)
+        val words = measurable.measure(if (room.hasBoundedHeight) room.copy(minHeight = 0, maxHeight = room.maxHeight / part) else room)
         layout(words.width, words.height) { words.place(0, 0) }
     }.fillMaxWidth().background(LocalPalette.current.background).verticalScroll(rememberScrollState())) {
         for ((place, one) in hints.withIndex()) {

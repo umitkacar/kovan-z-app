@@ -7,12 +7,18 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.agents.Beginnings
 import io.github.umitkacar.kovanz.alerts.Listening
+import io.github.umitkacar.kovanz.alerts.ListeningService
+import io.github.umitkacar.kovanz.answers.MyAnswer
+import io.github.umitkacar.kovanz.answers.MyAnswers
+import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.Inbox
+import io.github.umitkacar.kovanz.contract.Kept
 import io.github.umitkacar.kovanz.contract.Keys
 import io.github.umitkacar.kovanz.contract.NoSignature
 import io.github.umitkacar.kovanz.contract.Pane
 import io.github.umitkacar.kovanz.contract.PhoneKey
 import io.github.umitkacar.kovanz.contract.PhoneKeys
+import io.github.umitkacar.kovanz.contract.Refusal
 import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.contract.Session
 import io.github.umitkacar.kovanz.happened.HappenedRoom
@@ -22,7 +28,12 @@ import io.github.umitkacar.kovanz.joy.Joy
 import io.github.umitkacar.kovanz.joy.OpeningRun
 import io.github.umitkacar.kovanz.settings.Chosen
 import io.github.umitkacar.kovanz.settings.SettingsStore
+import io.github.umitkacar.kovanz.several.SeveralMemory
+import io.github.umitkacar.kovanz.several.ToSeveral
+import io.github.umitkacar.kovanz.talk.AnswerResult
+import io.github.umitkacar.kovanz.talk.TalkMemory
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.security.cert.CertificateFactory
@@ -32,6 +43,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -40,6 +52,7 @@ import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -111,6 +124,52 @@ class HiveOfTheModelTest {
         assertTrue("and what is open is not opened anew", line === model.tasks)
     }
 
+    /** Through the app itself: the room of an agent writes into the list of the computer that is open, and unpairing takes that list and no other. */
+    @Test fun whatIsAnsweredBelongsToTheOpenComputer() {
+        fun one(n: Int) = PairedComputer(listOf(Address("127.0.0.1", 1)), "a$n".repeat(32), "0123456789abcdef", "home $n", keys.make()).also { Computers(app).write(it) }
+        val (first, second) = one(1) to one(2)
+        val model = AppModel(app, keys)
+        waitsUntil { model.isKnown }
+        model.hears(all, 1_000)
+        val pane = all.flatMap { it.panes }.single { it.id == "%1" }
+        val question = pane.reach!!.question!!
+        val answering = model.room(pane.reach!!.agent!!).answering
+        answering.show(question, pane.reach!!.agent!!)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        val scope = MainScope()
+        val gives = scope.launch { answering.answer(1, question.hash) { _, _, _, _, _ -> AnswerResult.SENT } }
+        waitsUntil { gives.isCompleted }
+        scope.cancel()
+        assertEquals(second.id, model.computer!!.id)
+        assertEquals(listOf(Triple("work %1", "Bash", MyAnswer.Fate.ARRIVED)), model.answers!!.all.map { Triple(it.name, it.tool, it.fate) })
+        model.goTo(first.id)
+        waitsUntil { model.computer?.id == first.id }
+        assertEquals("not at the other one", emptyList<MyAnswer>(), model.answers!!.all)
+        model.goTo(second.id)
+        waitsUntil { model.computer?.id == second.id }
+        assertEquals("there it is again", 1, model.answers!!.all.size)
+        model.unpair()
+        waitsUntil { model.computer?.id == first.id }
+        assertEquals("gone with its pairing", emptyList<MyAnswer>(), MyAnswers(Computers(app).memory(second.id)).all)
+    }
+
+    /** A computer that nobody opens has its list looked through too. */
+    @Test fun whoComesBackAfterAWeekFindsNoOldAnswerAtAnyComputer() {
+        fun one(n: Int) = PairedComputer(listOf(Address("127.0.0.1", 1)), "a$n".repeat(32), "0123456789abcdef", "home $n", keys.make()).also { Computers(app).write(it) }
+        val all = listOf(one(1), one(2))
+        val question = this.all.flatMap { it.panes }.single { it.id == "%1" }.reach!!.question!!
+        val old = System.currentTimeMillis() - 7 * 86_400_000L + 5_000
+        for (one in all) MyAnswers(Computers(app).memory(one.id)) { old }.of(AgentId("1", "2")) { "work" }.begins(question, question.choices.first())
+        fun left() = all.sumOf { one -> File(app.noBackupFilesDir, "computers/${one.id}/talk").listFiles().orEmpty().size }
+        val model = AppModel(app, keys)
+        waitsUntil { model.isKnown }
+        assertEquals("not a moment too early", 2, left())
+        Thread.sleep((old + 7 * 86_400_000L - System.currentTimeMillis()).coerceAtLeast(0) + 50)
+        model.comesBack()
+        waitsUntil { left() == 0 }
+        assertEquals(emptyList<MyAnswer>(), model.answers!!.all)
+    }
+
     private fun AppModel.sheFinishes() { hears(she(Pane.State.WORKING), 1_000); hears(she(Pane.State.DONE), 4_000) }
 
     @Test fun finishedWorkIsDancedFor() {
@@ -121,6 +180,30 @@ class HiveOfTheModelTest {
         model.sheFinishes()
         assertEquals(1, model.joy.dance.show!!.who.size)
         assertEquals(1, model.story.tally.done)
+    }
+
+    /**
+     * The settings of the phone had restricted the app, and Android has ended the listening. The person sets it right there and comes back to
+     * the open app: nobody makes the model anew then, and the switch has said "On" all the time.
+     */
+    @Test fun whoComesBackToTheOpenAppIsListenedForAgain() {
+        val before = Listening.makeKeys
+        Listening.makeKeys = { keys }
+        try {
+            val model = model()
+            val pairing = model.computer!!.key
+            fun begins(): Boolean {
+                repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)); Thread.sleep(5) }
+                return generateSequence { shadowOf(app).nextStartedService }.toList().any { it.component?.className == ListeningService::class.java.name }
+            }
+            model.isInFront(true)
+            assertEquals("without alerts nothing begins", false, begins())
+            Listening(app).run { prepare(pairing); assertTrue(begin(pairing)) }
+            model.isInFront(false)
+            assertEquals("whoever leaves begins nothing", false, begins())
+            model.isInFront(true)
+            assertEquals(true, begins())
+        } finally { Listening.makeKeys = before; Listening.isAppInFront = false }
     }
 
     /** What the page asks above the comb comes from each reading, and goes with the one who asked. */
@@ -134,6 +217,33 @@ class HiveOfTheModelTest {
         assertEquals("she keeps her place though another one waits too", "%0" to 1, model.call!!.let { it.pane to it.others })
         model.hears(she(Pane.State.WORKING), 7_000)
         assertNull(model.call)
+    }
+
+    /** Nothing is drawn anew, and yet the next news follows on a reading of now: a pause would let nobody move. */
+    @Test fun whileNothingIsNewTheStoryStaysTheSameAndIsOfNow() {
+        val model = model()
+        model.joy.opened()
+        model.hears(she(Pane.State.WORKING), 1_000, 1)
+        val (reading, story) = model.reading to model.story
+        for (n in 1..5) model.hearsNothingNew(1_000 + 10_000L * n, 10L * n)
+        assertSame(reading, model.reading)
+        assertSame(story, model.story)
+        assertEquals(51_000L to 50L, model.reading.readAtMs to model.reading.beganMs)
+        model.hears(she(Pane.State.DONE), 54_000)
+        assertEquals(1, model.joy.dance.show!!.who.size)
+    }
+
+    /** One reading that does not know how she is changes nothing. The second one takes her out of sight, also when it says no more than that. */
+    @Test fun whoIsInDoubtGoesThoughNothingIsNew() {
+        val model = model()
+        model.hears(she(Pane.State.WORKING), 1_000)
+        model.hears(she(Pane.State.UNKNOWN), 4_000)
+        assertEquals(1, model.story.workers.size)
+        model.hearsNothingNew(7_000)
+        assertEquals(0 to 1, model.story.workers.size to model.story.tally.unclear)
+        val gone = model.story
+        model.hearsNothingNew(10_000)
+        assertSame(gone, model.story)
     }
 
     @Test fun theInboxOfAReadingStaysUntilTheNextOne() {
@@ -337,6 +447,111 @@ class HiveOfTheModelTest {
         assertNull(model.check)
     }
 
+    /** They go with the pairing, and nobody may find that out later. What was only being written is no message. */
+    @Test fun aLostKeySaysWhatBecameOfTheMessages() {
+        val asked = TalkMemory.Outgoing("Good morning", tried = true)
+        fun kept(back: Kept.Why?) = TalkMemory.Note(kept = listOf(TalkMemory.AtTheComputer(asked, 1, back = back)))
+        fun several(tried: Boolean, end: ToSeveral.End?) = ToSeveral("Good morning", "[x]", 1, listOf(ToSeveral.One(AgentId("1.2.3", "70.99"), tried = tried, end = end)))
+        val (nothing, gone) = Notice(R.string.key_lost) to Notice(R.string.key_lost_with_messages)
+        for ((name, said, leaves) in listOf<Triple<String, Notice, (TalkMemory) -> Unit>>(
+            Triple("nothing", nothing) {},
+            Triple("a draft and a task", nothing) { it.save(TalkMemory.Note(draft = "Good"), "her"); it.save(TalkMemory.Note(outgoing = asked.copy(project = "p")), "new-task") },
+            Triple("it never left the phone", gone) { it.save(TalkMemory.Note(outgoing = asked.copy(tried = false)), "her") },
+            Triple("it came back", gone) { it.save(kept(Kept.Why.LATE), "her") },
+            Triple("no answer has come", nothing.copy(mayStillGo = true)) { it.save(TalkMemory.Note(outgoing = asked), "her") },
+            Triple("it waits at the computer", nothing.copy(mayStillGo = true)) { it.save(kept(null), "her") },
+            Triple("a doubt", nothing.copy(mayStillGo = true)) { it.save(kept(Kept.Why.UNCERTAIN), "her") },
+            Triple("one here and one there", gone.copy(mayStillGo = true)) { it.save(kept(Kept.Why.LATE), "her"); it.save(kept(null), "another") },
+            Triple("to several, here", gone) { SeveralMemory(it).save(several(tried = false, end = null)) },
+            Triple("to several, there", nothing.copy(mayStillGo = true)) { SeveralMemory(it).save(several(tried = true, end = ToSeveral.End.Waits(Refusal.Why.WORKING, 1))) },
+        )) {
+            val model = model()
+            val home = model.computer!!
+            leaves(Computers(app).memory(home))
+            loses(model, home)
+            assertEquals(name, said to null, model.notice to model.failure)
+            assertEquals("$name: and nothing is left", TalkMemory.Lying(), Computers(app).memory(home).lying())
+        }
+    }
+
+    /** Then nothing is promised, neither that there was nothing nor that it is over. */
+    @Test fun whatCannotBeReadIsNoNothing() {
+        val said = Notice(R.string.key_lost_perhaps_with_messages, mayStillGo = true)
+        for (isFolder in listOf(false, true)) {
+            val model = model()
+            val home = model.computer!!
+            Computers(app).memory(home).save(TalkMemory.Note(draft = "Good"), "her")
+            val talk = File(app.noBackupFilesDir, "computers/${home.id}/talk")
+            if (isFolder) { assertTrue(talk.deleteRecursively()); talk.writeText("no folder") }
+            else talk.listFiles()!!.single { it.extension == "json" }.let { note -> assertTrue(note.delete() && note.mkdirs()) }
+            loses(model, home)
+            assertEquals("the whole folder: $isFolder", said, model.notice)
+        }
+    }
+
+    /** The disk does not let go of them: so they are not called gone, beside another computer neither. */
+    @Test fun messagesThatStayAreNotCalledGone() {
+        for (isAlone in listOf(true, false)) {
+            val others = if (isAlone) emptyList() else listOf(one(1))
+            val home = one(2)
+            Computers(app).memory(home).save(TalkMemory.Note(outgoing = TalkMemory.Outgoing("Good morning")), "her")
+            var lost = ""
+            val model = AppModel(app, signsAllBut { lost })
+            waitsUntil { model.isKnown && model.paired.size == others.size + 1 }
+            val name = model.names[home.id].takeUnless { isAlone }
+            val talk = File(app.noBackupFilesDir, "computers/${home.id}/talk")
+            assertTrue(talk.setWritable(false))
+            try {
+                assumeFalse("for root every folder can be written", File(talk, "probe").run { try { createNewFile() } catch (_: IOException) { false } })
+                lost = home.key
+                follows(model, home) { model.computer?.key != home.key }
+                assertEquals("alone: $isAlone", Notice(R.string.key_lost, about = name, messagesStay = true), if (isAlone) model.notice else model.failure)
+                assertEquals("alone: $isAlone, said once", null, if (isAlone) model.failure else model.notice)
+            } finally { talk.setWritable(true) }
+        }
+    }
+
+    /** Another one is open right behind it, so the sentence names the one that it is about. */
+    @Test fun aLostKeyBesideAnotherComputerNamesIt() {
+        val (first, second) = one(1) to one(2)
+        Computers(app).memory(second).save(TalkMemory.Note(outgoing = TalkMemory.Outgoing("Good morning")), "her")
+        val model = AppModel(app, signsAllBut { second.key })
+        waitsUntil { model.isKnown && model.paired.size == 2 }
+        assertEquals("or this shows nothing", second.id, model.computer!!.id)
+        val name = model.names.getValue(second.id)
+        follows(model, second) { model.failure != null }
+        assertEquals(Notice(R.string.key_lost_with_messages, about = name) to null, model.failure to model.notice)
+        assertEquals(listOf(first.id), model.paired.map { it.id })
+    }
+
+    /** The app goes to the background in that moment. At the return the messages are gone, and nothing but this could still say so. */
+    @Test fun whoLeavesWhileTheKeyIsLostHearsOfTheMessages() {
+        val scope = MainScope()
+        val some = object : Keys by keys { override fun forget(name: String) { keys.forget(name); if (Thread.currentThread().stackTrace.any { it.className.startsWith(AppModel::class.java.name) }) scope.cancel() } }
+        val model = model(keys = some)
+        val home = model.computer!!
+        Computers(app).memory(home).save(TalkMemory.Note(outgoing = TalkMemory.Outgoing("Good morning")), "her")
+        keys.refusal = NoSignature.Why.LOST
+        scope.launch { model.follow(home) }
+        waitsUntil { !scope.isActive }
+        waitsUntil { model.computer == null }
+        assertEquals(Notice(R.string.key_lost_with_messages), model.notice)
+    }
+
+    private fun one(n: Int) = PairedComputer(listOf(Address("127.0.0.1", 1)), "a$n".repeat(32), "0123456789abcdef", "home $n", keys.make()).also { Computers(app).write(it) }
+    private fun signsAllBut(lost: () -> String) = object : Keys by keys { override fun open(name: String) = if (name == lost()) throw NoSignature(NoSignature.Why.LOST) else keys.open(name) }
+    private fun loses(model: AppModel, home: PairedComputer) {
+        keys.refusal = NoSignature.Why.LOST
+        follows(model, home) { model.computer == null }
+        keys.refusal = null
+    }
+    private fun follows(model: AppModel, home: PairedComputer, isOver: () -> Boolean) {
+        val scope = MainScope()
+        scope.launch { model.follow(home) }
+        waitsUntil(isOver)
+        scope.cancel()
+    }
+
     /** A key that is there and never signs ends no pairing by itself. The person can end it, and pair anew. */
     @Test fun whoCanNeverSignIsTakenOffByHand() {
         val model = model()
@@ -407,7 +622,7 @@ class HiveOfTheModelTest {
             waitsUntil { model.reading.link == HiveReading.Link.FAILING }
             assertEquals(Notice(R.string.check_clock), model.notice)
             // Whoever answers is not out of reach, whatever the answer is.
-            for ((answer, fault) in listOf("bad-request" to Notice(R.string.server_error, "400: bad request"), "busy" to Notice(R.string.server_error, "503: busy"), "not-found" to Notice(R.string.server_does_not_offer), "check" to Notice(R.string.unexpected_reply, "sessions"))) {
+            for ((answer, fault) in listOf("bad-request" to Notice(R.string.server_error, "400: bad request"), "busy" to Notice(R.string.computer_is_busy), "not-found" to Notice(R.string.server_does_not_offer), "check" to Notice(R.string.unexpected_reply, "sessions"))) {
                 file("answer").writeText(answer)
                 waitsUntil { model.reading.fault == fault }
                 assertEquals(answer, listOf(HiveReading.Link.FAILING, false, null), listOf(model.reading.link, model.reading.isNamed, model.notice))

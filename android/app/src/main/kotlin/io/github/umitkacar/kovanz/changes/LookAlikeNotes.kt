@@ -23,13 +23,15 @@ import io.github.umitkacar.kovanz.contract.LookAlikes
 /** Says in words which word is not what it seems (LookAlikeNotes of the iPhone app). It forbids nothing: nobody can tell from here what was meant. */
 @Composable
 internal fun LookAlikeNotes(look: LookAlikes, color: Color, modifier: Modifier = Modifier) = Column(modifier.testTag("alike").semantics(mergeDescendants = true) {}, Arrangement.spacedBy(6.dp)) {
-    for (one in look.known) {
-        // Both spellings look the same on the glass, so the letters themselves are named, each apart.
-        val apart = one.letters.codePoints().toArray().joinToString(" ") { String(Character.toChars(it)) }
-        Warning(stringResource(if (one.script == LookAlike.Script.OTHER) R.string.signs_that_look_alike else R.string.letters_of_another_alphabet, one.reads, apart), color)
-    }
-    if (look.hasUnreadable) Warning(stringResource(R.string.a_word_reads_as_something_else), color)
+    for (one in warningsOf(look)) Warning(one, color)
 }
+
+@Composable
+internal fun warningsOf(look: LookAlikes): List<String> = look.known.map { one ->
+    // Both spellings look the same on the glass, so the letters themselves are named, each apart.
+    val apart = one.letters.codePoints().toArray().joinToString(" ") { String(Character.toChars(it)) }
+    stringResource(if (one.script == LookAlike.Script.OTHER) R.string.signs_that_look_alike else R.string.letters_of_another_alphabet, one.reads, apart)
+} + if (look.hasUnreadable) listOf(stringResource(R.string.a_word_reads_as_something_else)) else emptyList()
 
 @Composable
 private fun Warning(words: String, color: Color) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

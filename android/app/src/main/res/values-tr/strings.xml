@@ -25,6 +25,7 @@
     <string name="state_standby">beklemede</string>
     <string name="state_background">arka planda</string>
     <string name="cell_needs_you">sizde</string>
+    <string name="cell_turn_failed">hata</string>
 
     <!-- The list of agents. -->
     <string name="list">Liste</string>
@@ -86,10 +87,14 @@
     <string name="what_you_wrote_is_kept">Burada yazdıklarınız duruyor. Telefonun kamerasıyla yeni bir kod okutun ya da eşleştirmeyi kaldırın.</string>
     <string name="unsent_messages_go_too">Ajanlarına göndermediğiniz mesajlar da silinir.</string>
     <string name="off_its_list">listeden çıkarıldı</string>
-    <string name="key_lost">Bu telefonun anahtarı kullanılamıyor. Telefonu bir kez daha eşleştirin. Eski kaydı bilgisayarda `kovan-app revoke` siler.</string>
+    <string name="key_lost">Bu telefon anahtarını kaybetti, bu yüzden eşleştirmesi kalktı. Telefonu yeniden eşleştirin. Bilgisayardaki eski kaydını ve orada bekleyenleri `kovan-app revoke` siler.</string>
+    <string name="key_lost_with_messages">Bu telefon anahtarını kaybetti, bu yüzden eşleştirmesi kalktı. Burada bekleyen mesajlar silindi. Telefonu yeniden eşleştirin. Bilgisayardaki eski kaydını ve orada bekleyenleri `kovan-app revoke` siler.</string>
+    <string name="key_lost_perhaps_with_messages">Bu telefon anahtarını kaybetti, bu yüzden eşleştirmesi kalktı. Burada bekleyen mesaj varsa silindi. Telefonu yeniden eşleştirin. Bilgisayardaki eski kaydını ve orada bekleyenleri `kovan-app revoke` siler.</string>
+    <string name="may_still_reach_them">Bilgisayarınıza ulaşmış mesajlar en çok iki saat daha ajanlara iletilebilir.</string>
     <string name="needs_screen_lock">Önce bu telefona bir ekran kilidi koyun: PIN, desen ya da parola. Sonra eşleştirin.</string>
     <string name="unlock_once">Telefonun kilidini bir kez PIN, desen ya da parolayla açın. Sonra yeniden deneyin.</string>
-    <string name="could_not_sign">Telefon imzalayamadı, bu yüzden hiçbir şey gönderilmedi. Kilidini açıp yeniden deneyin. Böyle kalırsa Ayarlar\'da eşleştirmeyi kaldırıp yeniden eşleştirin.</string>
+    <string name="could_not_sign">Telefon anahtarını kullanamadı, bu yüzden hiçbir şey gönderilmedi. Telefonu kilitleyin, PIN, desen ya da parolayla açın ve yeniden deneyin.</string>
+    <string name="cannot_sign_now">Telefon şu anda anahtarını kullanamıyor. Telefonu kilitleyin, sonra PIN, desen ya da parolayla açın. Bekleyenler sonra kendiliğinden gider.</string>
     <string name="computer_too_old">Bilgisayardaki kovan-app bu telefon için çok eski. Onu güncelleyin, sonra eşleştirme komutunu yeniden çalıştırın.</string>
 
     <!-- The talk with one agent. -->
@@ -106,8 +111,6 @@
     <string name="cannot_be_shown">Bu uygulamanın gösteremediği bir şey</string>
     <string name="new_items">Yeni</string>
     <string name="new_from_here">Buradan sonrası yeni</string>
-    <string name="hides_the_steps">Adımları gizler</string>
-    <string name="shows_the_steps">Adımları gösterir</string>
     <plurals name="files_read">
         <item quantity="one">%d dosya okudu</item>
         <item quantity="other">%d dosya okudu</item>
@@ -148,9 +151,12 @@
     <string name="answer_in_the_terminal">Terminalde yanıtla</string>
     <string name="open_the_terminal">Terminali aç</string>
     <string name="command_is_longer">Bu komutun tamamı telefona gelmedi. İzin yalnız bilgisayarda verilebilir.</string>
-    <string name="question_hides_something">Bu soruda gizli karakterler var. İzin yalnız bilgisayarda verilebilir.</string>
+    <string name="question_hides_something">Bu soruda burada güvenle gösterilemeyen karakterler var. İzin yalnız bilgisayarda verilebilir.</string>
     <string name="only_to_this_question">Yanıtınız yalnız bu soruya gider.</string>
     <string name="another_app_draws_over">Başka bir uygulama bu ekranın üzerini örtüyor. Onu kapatın, sonra izin verin.</string>
+    <string name="new_line">Yeni satır</string>
+    <string name="only_a_touch_does_it">Bu telefonda başka bir uygulama sayfayı örtüyor olabilir. Tuşla değil, dokunarak yanıtlayın.</string>
+    <string name="go_to_the_button_first">Bu tuş bir şey yapmadı. Tab ile düğmeden ayrılıp geri dönün, biraz bekleyin, sonra Enter\'a basın.</string>
     <string name="allow_from_now_on">Bundan sonra hep izin ver</string>
     <string name="she_will_not_ask_again">Bu konuda size bir daha sormaz.</string>
     <string name="sent">Gönderildi</string>
@@ -177,7 +183,6 @@
     <string name="pairing_not_readable">Telefon eşleştirme bilgisini şu anda okuyamıyor. Eşleştirmeniz silinmedi. Yeniden deneyin; düzelmezse telefonu yeniden başlatın.</string>
     <string name="opens_only_for_you">Kovan-Z yalnız size açılır.</string>
     <string name="your_agents_one_hive">Tüm ajanlarınız tek kovanda</string>
-    <string name="skips_the_opening">Açılışı geçer</string>
     <string name="has_finished">%s işini bitirdi</string>
     <string name="agents_have_finished">%d ajan işini bitirdi</string>
     <string name="music_and_sounds">Müzik ve sesler</string>
@@ -206,7 +211,7 @@
     <string name="set_felt">Keçe piyano</string>
     <string name="voice_working">İşinin başında: canlı bir vızıltı.</string>
     <string name="voice_idle">Dinleniyor, yeni işe hazır: sakin bir vızıltı.</string>
-    <string name="voice_blocked">Onayınızı ya da yanıtınızı bekliyor: yükselen iki vızıltı.</string>
+    <string name="voice_blocked">Onayınızı ya da yanıtınızı bekliyor ya da bir hatada durdu: yükselen iki vızıltı.</string>
     <string name="voice_done">İşini bitirdi: neşeli bir dönüş ve bir damla bal.</string>
     <string name="voice_down">Programı kapandı: kanatları yavaşlayıp durur.</string>
     <string name="voice_unknown">Durumu okunamıyor: kararsız bir vızıltı.</string>
@@ -230,7 +235,7 @@
     <string name="privacy_policy">Gizlilik politikası</string>
     <string name="open_source_licences">Açık kaynak lisansları</string>
     <string name="the_work_of_others">Kovan-Z başkalarının emeğini de taşıyor. Adları ve koşulları, kendi sözleriyle burada.</string>
-    <string name="reads_and_types">Bu telefon okur ve yazar. Yazdıklarınız bilgisayarınızdaki ajana gider.</string>
+    <string name="reads_and_types">Bu telefon okur ve yazar. Yazdıklarınız bilgisayardaki ajana gider.</string>
     <string name="address">Adres</string>
     <string name="way">Yol</string>
     <string name="certificate">Sertifika</string>
@@ -275,4 +280,17 @@
     <string name="i_cannot_take_a_screenshot">Ekran görüntüsü alamıyorum</string>
     <string name="no_screenshots_while_paired">Android\'in bu sürümünde Kovan-Z eşleştirilmişken ekran görüntüsü alınamaz. Böylece son uygulamalar listesinde sohbetleriniz görünmez.</string>
     <string name="the_code_text">Kod metni</string>
+    <string name="my_answers">Bu telefondan verdiğiniz yanıtlar</string>
+    <string name="allowed_for_good">Bundan sonrası için izin verildi</string>
+    <string name="answered_otherwise">Yanıtlandı</string>
+    <string name="answer_arrived">Ulaştı</string>
+    <string name="answer_did_not_arrive">Ulaşmadı</string>
+    <string name="answer_may_have_arrived">Ulaşıp ulaşmadığı bilinmiyor</string>
+    <string name="allowed_is_what_you_tapped">\"İzin verildi\", neye dokunduğunuzu söyler. Ne sonuç verdiğini söylemez.</string>
+    <string name="only_your_own_answers">Bilgisayarda verilen yanıtlar ve terminalde tuşlarla verdikleriniz burada yoktur. Bir ajanın sormadan yaptıkları da yoktur.</string>
+    <string name="answers_stay_seven_days">Liste yedi gün bu telefonda durur, komutlar içinde yoktur. Bu bilgisayarın eşleştirmesini kaldırınca silinir.</string>
+    <string name="forget_all">Hepsini unut</string>
+    <string name="forget_all_your_answers">Bütün yanıtlarınız unutulsun mu?</string>
+    <string name="the_list_goes_the_yes_stays">Liste bu telefondan silinir. Verdiğiniz izinler geri alınmaz.</string>
+    <string name="no_answers_yet">Bu telefondan verilmiş yanıt yok</string>
 </resources>

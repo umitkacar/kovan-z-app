@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What a touch does, for the ear alone. TalkBack puts it into its own sentence, "Double-tap to ...", so it begins small and has no full stop. Never drawn. -->
+<resources>
+    <string name="touch_show_the_steps">show the steps</string>
+    <string name="touch_hide_the_steps">hide the steps</string>
+    <string name="touch_show_your_computers">show your computers</string>
+    <string name="touch_show_this_place">show this place in the whole text</string>
+    <string name="touch_look_among_all">look among all</string>
+    <string name="touch_pair">pair with your computer</string>
+    <string name="touch_take_out_of_the_talk">take it out of the talk</string>
+    <string name="touch_take_back">take it back</string>
+    <string name="touch_delete">delete it</string>
+    <string name="touch_show_the_beginning">show where the command begins</string>
+    <string name="touch_show_the_question">show where the question begins</string>
+    <string name="touch_go_to_the_new">go to the first new message</string>
+    <string name="touch_interrupt">stop what she is doing now</string>
+    <string name="touch_skip_the_opening">skip the opening</string>
+</resources>

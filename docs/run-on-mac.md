@@ -22,7 +22,7 @@ caffeinate -is kovan-app serve -L kovan
 ```
 
 - `caffeinate -is` keeps the Mac from sleeping while the server runs (a sleeping Mac cannot answer the phone). Closing the window or Ctrl-C stops both.
-- Start it from a terminal of your own and not through an agent. When an agent has started it all the same, `serve` forgets what belongs to the session of that agent, so no agent that a phone starts gets it. Your own settings and your sign-in stay.
+- Start it from a terminal of your own and not through an agent. When an agent has started it all the same, `serve` forgets what it knows to belong to the session of that agent, so no agent that a phone starts gets it. What sounds like it and is not known stays, and `serve` names it at its start. Your own settings and your sign-in stay.
 - `-L kovan` is the server `kovan start` used above. The phone sees exactly the server `serve` names: use the same `-L NAME` or `-S /absolute/path/to/socket` as the `kovan` commands that list your sessions. Without `-L` or `-S`, `serve` reads tmux's default server, and the phone pairs but shows no sessions.
 - Before you pair, check that this server lists the sessions you expect: `kovan -L kovan inbox --all --json`.
 - Add `--kovan /absolute/path/to/kovan` if `kovan` is not on `PATH`.

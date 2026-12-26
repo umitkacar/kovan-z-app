@@ -226,11 +226,14 @@ def entries(said: bytes) -> tuple[list[dict], bytes]:
     """`--raw -z`: what has become of each file, and whatever stands behind it."""
     found = []
     while said.startswith(b":"):
-        two = said.split(b"\0", 1)[0].split(b" ")[4][:1] in (b"R", b"C")
+        head, whole, _ = said.partition(b"\0")
+        if not whole:
+            break   # cut in the middle
+        state = head.split(b" ")[4][:1].decode()
+        two = state in ("R", "C")
         words = said.split(b"\0", 2 + two)
         if len(words) < 3 + two:
-            break   # cut in the middle
-        state = words[0].split(b" ")[4][:1].decode()
+            break
         found.append({"path": words[1 + two], "was": words[1] if two else None, "state": STATES.get(state, "changed"),
                       "added": None, "removed": None, "binary": False})
         said = words[-1]

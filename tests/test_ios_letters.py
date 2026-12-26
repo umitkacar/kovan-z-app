@@ -48,7 +48,8 @@ class Letters(unittest.TestCase):
             for word in ("header", "footer"):
                 for line, inner in blocks(text, word):
                     seen += 1
-                    if not inner.startswith("Quiet {") and "foregroundStyle(" not in inner and not re.match(r"head\b", inner):
+                    inner = re.sub(r"\A(?://[^\n]*\n\s*)+", "", inner)   # what somebody says about it has no colour
+                    if not re.match(r"(?:if [^{\n]*\{ )?Quiet \{", inner) and "foregroundStyle(" not in inner and not re.match(r"head\b", inner):
                         pale.append(f"{name}:{line} {word}: {inner[:60]}")
         self.assertGreater(seen, 25)
         self.assertEqual(pale, [])

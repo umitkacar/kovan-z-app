@@ -3,6 +3,8 @@ package io.github.umitkacar.kovanz.contract
 import android.icu.lang.UCharacter
 import android.icu.lang.UCharacterCategory
 import android.icu.lang.UProperty
+import android.icu.text.Normalizer2
+import java.util.BitSet
 
 /**
  * What an agent wrote, made ready for the screen. Her text is data: it can carry signs that hide or turn words, and
@@ -15,8 +17,8 @@ object TalkText {
         /** [mark] is the bullet or the number as written; [level] counts the indentation from 0. */
         data class Item(val mark: String, val level: Int, val text: String) : Block
         data class Quote(val text: String) : Block
-        /** Code, and tables too: both need their columns, so they scroll sideways and never wrap. */
-        data class Code(val language: String?, val text: String) : Block
+        /** Code, and tables too: both need their columns, so they scroll sideways and never wrap. [table]: the same lines, where they can be drawn as one. */
+        data class Code(val language: String?, val text: String, val table: TalkTable? = null) : Block
         data object Line : Block
     }
 
@@ -29,27 +31,30 @@ object TalkText {
         val out = mutableListOf<Block>()
         val words = mutableListOf<String>() // the lines of the open paragraph
         val table = mutableListOf<String>()
+        var cellsLeft = TalkTable.MOST_CELLS
         var fence: Fence? = null
 
         fun closeParagraph() {
             if (words.isNotEmpty()) out += Block.Paragraph(words.joinToString("\n"))
             words.clear()
         }
-        fun closeTable() {
+        fun closeTable(isTheEnd: Boolean = false) {
             // One line with a bar in it is a sentence, not a table.
             if (table.size > 1) {
                 closeParagraph()
-                out += Block.Code(null, table.joinToString("\n"))
+                val drawn = TalkTable.of(table, isTheEnd, cellsLeft)
+                cellsLeft -= drawn?.cells ?: 0
+                out += Block.Code(null, table.joinToString("\n"), drawn)
             } else words += table
             table.clear()
         }
 
-        for (line in clean(raw.replace("\r\n", "\n").replace('\r', '\n')).split('\n')) {
+        for (line in clean(plainEnds(raw)).split('\n')) {
             val indent = line.takeWhile { it == ' ' }.length
             val text = line.trim()
             val open = fence
             if (open != null) {
-                if (text.startsWith(open.mark) && text.all { it == open.mark[0] }) {
+                if (closes(text, open.mark)) {
                     out += Block.Code(open.language, open.lines.joinToString("\n"))
                     fence = null
                 } else open.lines += line.drop(minOf(indent, open.indent))
@@ -83,7 +88,7 @@ object TalkText {
                 else -> words += text
             }
         }
-        closeTable()
+        closeTable(isTheEnd = true)
         // An answer that is still being written, or was cut, can end inside a code block.
         fence?.let { out += Block.Code(it.language, it.lines.joinToString("\n")) }
         closeParagraph()
@@ -98,6 +103,8 @@ object TalkText {
         }
         return null
     }
+
+    private fun closes(text: String, mark: String) = text.startsWith(mark) && text.all { it == mark[0] }
 
     private fun isLine(text: String): Boolean {
         val signs = text.filter { it != ' ' }
@@ -307,31 +314,150 @@ object TalkText {
     }
 
     /** [cleanLine] for text of many lines: line breaks stay, a tab becomes spaces, and the two joiners that belong to an emoji stay with it. */
-    fun clean(text: String): String = buildString(text.length) {
+    fun clean(text: String): String = clean(text, "    ")
+
+    /** Every kind of line break as one: what is left of another kind would be a blank at the end of the line. */
+    private fun plainEnds(text: String) = text.replace("\r\n", "\n").replace('\r', '\n')
+
+    /** [clean] for the clipboard. In a box of code a tab stays the tab that it was: a Makefile does not run with blanks. */
+    fun toCopy(text: String): String {
+        var mark: String? = null
+        return plainEnds(text).split('\n').joinToString("\n") { line ->
+            val seen = clean(line)
+            val words = seen.trim()
+            val open = mark
+            if (open == null) seen.also { mark = fenceMark(words) }
+            else if (closes(words, open)) seen.also { mark = null }
+            else clean(line, "\t")
+        }
+    }
+
+    /** The whole of a file for the clipboard. No box stands around it, so every tab counts. */
+    fun fileToCopy(text: String): String = clean(text, "\t")
+
+    private fun clean(text: String, tab: String): String = withoutPiles(buildString(text.length) {
         var before = 0
         text.codePoints().forEach { sign ->
             when {
                 sign == '\n'.code -> append('\n')
-                sign == '\t'.code -> append("    ")
+                sign == '\t'.code -> append(tab)
                 (sign == 0xFE0F || sign == 0x200D) && belongsToAnEmoji(before) -> appendCodePoint(sign)
                 isUnsafe(sign) -> append(' ')
                 else -> appendCodePoint(sign)
             }
             before = sign
         }
-    }
+    })
 
     private fun belongsToAnEmoji(before: Int) = before == 0xFE0F || (before > 0xFF && UCharacter.hasBinaryProperty(before, UProperty.EMOJI))
 
     /** One line for the screen, such as a name: every sign that is not seen, or that turns the order of the letters, becomes a space. */
-    fun cleanLine(text: String?): String = buildString {
+    fun cleanLine(text: String?): String = withoutPiles(buildString {
         text.orEmpty().codePoints().forEach { if (isUnsafe(it)) append(' ') else appendCodePoint(it) }
+    })
+
+    /**
+     * So many a letter can bear when it is put together, and the computer counts the same (server/kovan_app/ask.py): marks for any script;
+     * those with a class, which pile up above and below; and all of them, with those that have a place of their own beside the letter.
+     */
+    private const val MARKS_FOR_ANY = 1
+    private const val MARKS_PILED = 3
+    private const val MARKS_IN_ALL = 6
+    /** The vowels of Thai and Lao have no class and stand in one place above the letter, and the long a of Tibetan goes down with each. Two signs hold it with another. */
+    private const val MARKS_OF_THAI_OR_LAO = 2
+    private const val LONG_A_OF_TIBETAN = 2
+    /** Khmer and Chakma hang a letter under the one before it. A true word hangs two there. */
+    private const val LETTERS_HUNG = 2
+    /** More than Unicode puts together with any letter. */
+    private const val A_HEAP = 32
+
+    /**
+     * Marks on one letter stand one on the other, and the line beside it is where they end. A letter with more of them than people write
+     * loses them all: each one becomes a space, so that nobody takes it for the plain letter.
+     */
+    private fun withoutPiles(written: String): String {
+        if (written.none { it.code > 0x2FF && isMark(it.code) || it.isSurrogate() }) return written
+        val text = withoutChains(written)
+        val out = StringBuilder(text.length)
+        var at = 0
+        while (at < text.length) {
+            val start = at
+            // A mark without a letter before it stands on nothing.
+            if (!isMark(text.codePointAt(at))) at += Character.charCount(text.codePointAt(at))
+            val marks = at
+            while (at < text.length && isMark(text.codePointAt(at))) at += Character.charCount(text.codePointAt(at))
+            if (at == marks) { out.append(text, start, at); continue }
+            val letter = text.substring(start, at)
+            if (isAPile(letter)) letter.codePoints().forEach { if (isMark(it) && it != 0xFE0F) out.append(' ') else out.appendCodePoint(it) } else out.append(letter)
+        }
+        return out.toString()
     }
+
+    /** Each letter of such a chain has one mark alone, and still the chain goes over the next line. Without its hooks it stands side by side. */
+    private fun withoutChains(text: String): String {
+        if (text.none { it == '\u17D2' || it == '\uD804' }) return text
+        val signs = text.codePoints().toArray()
+        var at = 0
+        while (at < signs.size) {
+            val start = at
+            var hung = 0
+            while (at + 1 < signs.size && isHook(signs[at]) && isHung(signs[at + 1])) {
+                hung++
+                at += 2
+                while (at < signs.size && isMarkOfTheHung(signs[at])) at++
+            }
+            if (hung > LETTERS_HUNG) for (its in start until at) if (isHook(signs[its])) signs[its] = ' '.code
+            if (hung == 0) at++
+        }
+        return String(signs, 0, signs.size)
+    }
+
+    private fun isHook(sign: Int) = sign == 0x17D2 || sign == 0x11133
+
+    private fun isHung(sign: Int) = sign in 0x1780..0x17B3 || sign in 0x11103..0x11126 || sign == 0x11144 || sign == 0x11147
+
+    private fun isMarkOfTheHung(sign: Int) = sign in 0x17B6..0x17D1 || sign == 0x17DD ||
+        sign in 0x11100..0x11102 || sign in 0x11127..0x11132 || sign == 0x11134 || sign in 0x11145..0x11146
+
+    /** It is counted on the letter as Unicode puts it together: whoever types the same word in pieces has written the same. */
+    private fun isAPile(letter: String): Boolean {
+        val written = letter.codePoints().filter { isMark(it) && it != 0xFE0F }.count()
+        // Unicode is not asked about a heap: to sort it can take very long.
+        if (written > A_HEAP) return true
+        val signs = Normalizer2.getNFCInstance().normalize(letter).codePoints().toArray()
+        val marks = signs.filter { isMark(it) && it != 0xFE0F }
+        val forAny = marks.count(::isForAnyScript)
+        val isALetter = UCharacter.isLetter(signs[0])
+        return forAny > (if (isALetter || UCharacter.isDigit(signs[0])) MARKS_FOR_ANY else 0) || marks.count { UCharacter.getCombiningClass(it) > 0 } > MARKS_PILED || marks.size > MARKS_IN_ALL ||
+            marks.count { it in 0xE01..0xEFF } > MARKS_OF_THAI_OR_LAO || marks.count(::isALongA) > LONG_A_OF_TIBETAN ||
+            // The marks of a script stand on its own letters.
+            marks.size > forAny && (!isALetter || signs[0] < 0x80) || marks.any { UCharacter.getType(it).toByte() == UCharacterCategory.ENCLOSING_MARK }
+    }
+
+    private fun isALongA(sign: Int) = sign == 0x0F71 || sign == 0x0F77 || sign == 0x0F79
+
+    private fun isMark(sign: Int) = when (UCharacter.getType(sign).toByte()) {
+        UCharacterCategory.NON_SPACING_MARK, UCharacterCategory.COMBINING_SPACING_MARK, UCharacterCategory.ENCLOSING_MARK -> true
+        else -> false
+    }
+
+    private fun isForAnyScript(sign: Int) = sign in 0x300..0x36F || sign in 0x483..0x489 || sign in 0x1AB0..0x1AFF || sign in 0x1DC0..0x1DFF || sign in 0x20D0..0x20FF || sign in 0xFE20..0xFE2F
 
     /** A name as it looks: [cleanLine] with one blank where there are several. Two names are the same when this is the same. */
     fun seen(name: String?): String = cleanLine(name).trim().replace(blanks, " ")
 
     private val blanks = Regex("[\\s\\p{Z}]+")
+
+    /**
+     * One of these alone, or on its own letter, is drawn over the line beside it. The computer has the same list, word for word
+     * (server/kovan_app/ask.py), measured in the fonts of macOS and Android: old scripts, signs of chant and of music, and a few letters of living ones.
+     */
+    private const val HIGH_RANGES =
+        "08E8 1058-1059 105E-105F 1886 1B6B-1B73 1BE8 1BED-1BEE 1BF1 1C2F-1C32 1C36 1CD0-1CFF 2DE0-2DE1 2DE3-2DE6 " +
+        "2DE8-2DE9 2DEB 2DEF-2DFF 302A-302D A8E0-A8FF A983 A988 A98A-A98B A98E A999 A9B8-A9BB A9BD-A9BE A9C0 A9C3-A9C5 " +
+        "A9D2-A9D3 AA31 11180 111BD-111BE 114BF-114C0 115B2-115B5 115DC-115DD 11C92-11CA7 11CA9-11CB0 11CB2 12031 " +
+        "1D100-1D1FF 1E8D0-1E8D6"
+    private val HIGH = BitSet().apply { for (its in HIGH_RANGES.split(' ')) its.split('-').map { it.toInt(16) }.let { set(it.first(), it.last() + 1) } }
 
     /**
      * Unicode is asked, so no list of numbers grows old here. What it has not given out counts too: nobody knows how that looks.
@@ -341,7 +467,7 @@ object TalkText {
         when (UCharacter.getType(sign).toByte()) {
             UCharacterCategory.CONTROL, UCharacterCategory.FORMAT, UCharacterCategory.PRIVATE_USE, UCharacterCategory.SURROGATE, UCharacterCategory.UNASSIGNED,
             UCharacterCategory.LINE_SEPARATOR, UCharacterCategory.PARAGRAPH_SEPARATOR -> true
-            // An empty letter for the blind, and marks for notes and for objects that are not there.
-            else -> sign == 0x2800 || sign in 0xFFF9..0xFFFC
+            // An empty letter for the blind, marks for notes and for objects that are not there, and what alone is drawn over the line beside it.
+            else -> sign == 0x2800 || sign in 0xFFF9..0xFFFC || HIGH[sign]
         }
 }

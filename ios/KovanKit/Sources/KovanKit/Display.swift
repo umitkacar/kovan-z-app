@@ -12,7 +12,7 @@ public enum Display {
                 out.append(s)
             }
         }
-        return String(out)
+        return Marks.within(String(out))
     }
 
     /// The text as it looks: without what cannot be seen, and with one space where there are several.

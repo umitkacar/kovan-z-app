@@ -18,7 +18,6 @@ page	en	tr
 29-tasks	A task that an agent has finished, with its answer.	Bir ajanın bitirdiği iş ve yanıtı.
 32-agent-new	A new agent: choose the project in which it starts.	Yeni ajan: başlayacağı projeyi seçin.
 33-agent-close	Before an agent is closed, the app says what it does now and that the talk stays.	Bir ajan kapanmadan önce uygulama onun şimdi ne yaptığını ve sohbetinin silinmediğini söylüyor.
-28-terminal-ended	An agent that was closed, with the last picture of its terminal.	Kapanan bir ajan ve terminalinin son ekranı.
 35-settings	The settings: sounds, the dance of the bees, language and appearance.	Ayarlar: sesler, arıların dansı, dil ve görünüm.
 39-sounds	Music and sounds: choose what you hear, or nothing at all.	Müzik ve sesler: ne duyacağınızı seçin ya da hepsini kapatın.
 36-settings-lower	The end of the settings: help, the privacy policy and the licences.	Ayarların sonu: yardım, gizlilik politikası ve lisanslar.

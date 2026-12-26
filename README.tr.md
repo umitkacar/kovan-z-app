@@ -78,10 +78,10 @@ Bir arının dansı okuduğu gibi, siz de kovanı tek bakışta okursunuz.
 
 ## Başlayın
 
-1. Mac ya da Linux bilgisayarınızda [KOVAN](https://github.com/umitkacar/kovan-z)'ı ve ajanlarınızı çalıştırın.
-2. Orada küçük sunucuyu başlatın: `kovan-app serve -L kovan --host lan`
-3. Kodu gösterin: `kovan-app pair`
-4. iPhone ile okutun ve altı rakamı karşılaştırın.
+1. Mac ya da Linux bilgisayarınıza [KOVAN](https://github.com/umitkacar/kovan-z)'ı ve [küçük sunucuyu](docs/tr/start.md#1-küçük-sunucuyu-indirin) kurun, ajanınızı KOVAN içinde başlatın.
+2. Sunucuyu başlatın ve penceresini açık bırakın: `kovan-app serve -L kovan --host lan`
+3. İkinci bir pencerede kodu gösterin: `kovan-app pair`
+4. Kodu iPhone ile okutun. İki ekranda aynı altı rakam görünüyorsa bilgisayarda `y` yazın.
 
 [Bütün adımlar, kopyalanacak komutlarla](docs/tr/start.md) · içinde Claude Code'a ya da Codex'e verebileceğiniz bir metin de var; bilgisayardaki işi onlar yapar.
 

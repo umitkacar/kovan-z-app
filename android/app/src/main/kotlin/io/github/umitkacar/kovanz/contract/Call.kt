@@ -7,7 +7,10 @@ import org.json.JSONObject
 data class AgentId(val pin: String, val process: String)
 
 /** One call of contract version 2, exactly as it goes over the wire. What is sent must be what was signed. */
-class Call private constructor(val method: String, val path: String, val query: String, val body: ByteArray) {
+class Call private constructor(
+    val method: String, val path: String, val query: String, val body: ByteArray,
+    /** The tap without which this call may not go. Null: it can go at any time. */ val tap: Tap? = null,
+) {
     /** What stands after the address of the computer. */
     val target: String get() = if (query.isEmpty()) path else "$path?$query"
 
@@ -22,13 +25,19 @@ class Call private constructor(val method: String, val path: String, val query: 
     /** It waits for news, and is signed by the key that can do nothing else. */
     val listens: Boolean get() = method == "GET" && path == LISTEN
 
+    /** A stop, or a no to a question. It goes before all others, and it is never too late: whoever says it wants her to do nothing more. */
+    val holdsBack: Boolean get() = path == STOP || path == ANSWER && tap == null
+
     companion object {
+        private const val STOP = "/v2/stop"
+        private const val ANSWER = "/v2/answer"
         private const val FILE = "/v2/file"
         private const val INTRODUCE = "/v2/machines/introduce"
         private const val GIVEN = "/v2/given"
         private const val LISTEN = "/v2/listen"
 
-        fun agents() = get("/v2/agents")
+        /** [state]: the word of the last answer ([Reply.state]). When it still holds, the computer says no more than that. */
+        fun agents(state: String? = null) = if (state == null) get("/v2/agents") else get("/v2/agents", "state" to state)
 
         fun talk(agent: AgentId) = get("/v2/talk", *agent.pairs())
         fun talkAfter(agent: AgentId, cursor: String) = get("/v2/talk", "after" to cursor, *agent.pairs())
@@ -55,14 +64,22 @@ class Call private constructor(val method: String, val path: String, val query: 
 
         /**
          * The same [id] never types twice. [files] are ids of files that the computer has already; it takes [FileLimits.withWords] at most.
-         * [now]: also in the middle of her work, only where [Reach.takesNow] says so. An older computer hears what it has always heard.
+         * [now]: the tap for the middle of her work, only where [Reach.takesNow] says so. An older computer hears what it has always heard.
+         * [keep]: the computer may keep it for her, only where [Reach.keeps] says so.
          */
-        fun say(agent: AgentId, id: String, text: String, files: List<String> = emptyList(), now: Boolean = false): Call {
+        fun say(agent: AgentId, id: String, text: String, files: List<String> = emptyList(), now: Tap? = null, keep: Keep? = null): Call {
             val words = mutableListOf<Pair<String, Any>>("id" to id, "pin" to agent.pin, "process" to agent.process, "text" to text)
             if (files.isNotEmpty()) words += "files" to JSONArray(files)
-            if (now) words += "now" to true
-            return post("/v2/say", *words.toTypedArray())
+            if (now != null) words += "now" to true
+            if (keep != null) words += "keep" to JSONObject().put("line", keep.line).put("seen_ms", keep.seenMs).apply { if (keep.always) put("always", true); keep.talk?.let { put("talk", it) } }
+            return post("/v2/say", *words.toTypedArray(), tap = now)
         }
+
+        /** What this phone has given and what waits there or came back, for all agents. An older computer does not know the call. */
+        fun kept() = get("/v2/kept")
+
+        /** Takes back one that waits, or takes away the word that it came back. */
+        fun dropSaid(id: String) = post("/v2/say/drop", "id" to id)
 
         /** What this computer takes. An older one does not know the call. */
         fun fileLimits() = get(FILE)
@@ -79,20 +96,20 @@ class Call private constructor(val method: String, val path: String, val query: 
         /** Takes that copy out of the talk. Her own file stays. */
         fun forgetGiven(id: String) = post("$GIVEN/forget", "id" to id)
 
-        /** [hash] names the question that the person read, [n] the choice. The same [id] counts only once. */
-        fun answer(agent: AgentId, id: String, hash: String, n: Int) =
-            post("/v2/answer", "hash" to hash, "id" to id, "n" to n, "pin" to agent.pin, "process" to agent.process)
+        /** [hash] names the question that the person read, [n] the choice. The same [id] counts only once. [tap] is null for a no alone. */
+        fun answer(agent: AgentId, id: String, hash: String, n: Int, tap: Tap?) =
+            post(ANSWER, "hash" to hash, "id" to id, "n" to n, "pin" to agent.pin, "process" to agent.process, tap = tap)
 
         /** One Esc for the [turn] that the person saw, and for no later one. The same [id] presses nothing a second time. */
         fun stop(agent: AgentId, id: String, turn: String) =
-            post("/v2/stop", "id" to id, "pin" to agent.pin, "process" to agent.process, "turn" to turn)
+            post(STOP, "id" to id, "pin" to agent.pin, "process" to agent.process, "turn" to turn)
 
         /** Claude Code starts in the folder of this [project]. The same [id] never starts a second one. */
-        fun begin(id: String, project: String) = post("/v2/agents/new", "id" to id, "project" to project)
+        fun begin(id: String, project: String, tap: Tap) = post("/v2/agents/new", "id" to id, "project" to project, tap = tap)
 
         /** Her program is asked to end. [moment] is the [Reach.moment] that the person saw. The same [id] counts only once. */
-        fun close(agent: AgentId, id: String, moment: String) =
-            post("/v2/agents/close", "id" to id, "moment" to moment, "pin" to agent.pin, "process" to agent.process)
+        fun close(agent: AgentId, id: String, moment: String, tap: Tap) =
+            post("/v2/agents/close", "id" to id, "moment" to moment, "pin" to agent.pin, "process" to agent.process, tap = tap)
 
         /** The computers that this one can introduce. An older one does not know the call. */
         fun machines() = get("/v2/machines")
@@ -128,10 +145,12 @@ class Call private constructor(val method: String, val path: String, val query: 
         /**
          * For [agent] alone; null: the computer takes one of this project, or starts one. The same [id] gives one task only. [files] are
          * ids of files that the computer has already, and only for one whose [FileLimits] say so ([FileLimits.withTasks]).
+         * [tap]: only a task that names nobody holds for its moment, for that one can start an agent.
          */
-        fun give(id: String, project: String, text: String, agent: AgentId? = null, files: List<String> = emptyList()): Call {
+        fun give(id: String, project: String, text: String, agent: AgentId? = null, files: List<String> = emptyList(), tap: Tap?): Call {
             val words = arrayOf<Pair<String, Any>>("agent" to (agent?.let { JSONObject().put("pin", it.pin).put("process", it.process) } ?: JSONObject.NULL), "id" to id, "project" to project, "text" to text)
-            return if (files.isEmpty()) post("/v2/tasks", *words) else post("/v2/tasks", *words, "files" to JSONArray(files))
+            val holds = tap.takeIf { agent == null }
+            return if (files.isEmpty()) post("/v2/tasks", *words, tap = holds) else post("/v2/tasks", *words, "files" to JSONArray(files), tap = holds)
         }
 
         /** Takes back a task that nobody has begun. */
@@ -154,8 +173,8 @@ class Call private constructor(val method: String, val path: String, val query: 
 
         private fun query(vararg query: Pair<String, String>) = query.joinToString("&") { (name, value) -> "$name=${encoded(value)}" }
 
-        private fun post(path: String, vararg body: Pair<String, Any>) =
-            Call("POST", path, "", JSONObject().apply { body.forEach { (name, value) -> put(name, value) } }.toString().toByteArray())
+        private fun post(path: String, vararg body: Pair<String, Any>, tap: Tap? = null) =
+            Call("POST", path, "", JSONObject().apply { body.forEach { (name, value) -> put(name, value) } }.toString().toByteArray(), tap)
 
         /** Letters, digits and `-._~` stay, everything else is written as %XX. */
         private fun encoded(text: String) = text.toByteArray().joinToString("") { byte ->

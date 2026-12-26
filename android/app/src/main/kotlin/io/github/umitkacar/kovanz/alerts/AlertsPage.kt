@@ -2,12 +2,12 @@ package io.github.umitkacar.kovanz.alerts
 
 import android.Manifest
 import android.app.NotificationManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
-import android.text.format.DateFormat
-import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -40,12 +40,13 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import io.github.umitkacar.kovanz.LateYes
 import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.QuestionText
 import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.WhenLeft
+import io.github.umitkacar.kovanz.hourText
 import io.github.umitkacar.kovanz.joy.Page
 import io.github.umitkacar.kovanz.joy.Section
 import io.github.umitkacar.kovanz.joy.Toggle
@@ -61,12 +62,13 @@ internal fun AlertsPage(alerts: AlertSwitch, close: () -> Unit) = Page(R.string.
     val colors = LocalPalette.current
     val phone = LocalContext.current
     val manager = remember(phone) { phone.getSystemService(NotificationManager::class.java) }
-    var isAllowed by remember { mutableStateOf(true) }
+    var heldUp by remember { mutableStateOf<HeldUp?>(null) }
     var wanted by remember { mutableStateOf(false) }
-    // Both can have changed while the person was in the settings of the phone.
-    LifecycleResumeEffect(alerts) { isAllowed = manager.areNotificationsEnabled(); alerts.look(); alerts.passed.read(); onPauseOrDispose {} }
+    // It can have changed while the person was in the settings of the phone.
+    LifecycleResumeEffect(alerts) { heldUp = HeldUp.now(phone); alerts.look(); alerts.passed.read(); onPauseOrDispose {} }
     val asks = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { isYes ->
-        isAllowed = isYes && manager.areNotificationsEnabled()
+        val isAllowed = isYes && manager.areNotificationsEnabled()
+        heldUp = if (isAllowed) HeldUp.now(phone) else HeldUp.NOT_ALLOWED
         wanted = !isAllowed
         if (isAllowed) alerts.turn(true)
     }
@@ -77,19 +79,31 @@ internal fun AlertsPage(alerts: AlertSwitch, close: () -> Unit) = Page(R.string.
             if (!on || manager.areNotificationsEnabled()) alerts.turn(on)
             // Before Android 13 there is no question to ask: the person has switched them off for this app.
             else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) asks.launch(Manifest.permission.POST_NOTIFICATIONS)
-            else { isAllowed = false; wanted = true }
+            else { heldUp = HeldUp.NOT_ALLOWED; wanted = true }
         }
     }
     // An alert that nobody can see is none, whatever the switch says.
-    val word = if (!isAllowed && (wanted || alerts.isOn)) R.string.alerts_not_allowed else alerts.word
+    val said = heldUp?.takeIf { alerts.isOn || it == HeldUp.NOT_ALLOWED && (wanted || alerts.word == it.word) }
+    // Whether they are allowed the phone knows at each return, and not a word of before.
+    val word = said?.word ?: alerts.word?.takeIf { it != HeldUp.NOT_ALLOWED.word }
+    LifecycleResumeEffect(alerts, word) { if (word == R.string.computer_ended_alerts) alerts.isRead(); onPauseOrDispose {} }
     if (word != null) Text(stringResource(word), Modifier.testTag("alerts-word").padding(16.dp, 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, colors.danger, fontSize = 15.sp)
-    if (word == R.string.alerts_not_allowed) HoneyButton(stringResource(R.string.open_phone_settings)) {
-        phone.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, phone.packageName))
+    if (said == HeldUp.RESTRICTED) HoneyButton(stringResource(R.string.open_phone_settings)) {
+        // The battery stands on the page of the app. Some phones have no such page.
+        try { phone.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", phone.packageName, null))) }
+        catch (_: ActivityNotFoundException) { phone.startActivity(Intent(Settings.ACTION_SETTINGS)) }
+    }
+    else if (said != null) HoneyButton(stringResource(R.string.open_phone_settings)) {
+        val there = if (said == HeldUp.NOT_ALLOWED) Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS) else Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_CHANNEL_ID, Notices.WAITS)
+        phone.startActivity(there.putExtra(Settings.EXTRA_APP_PACKAGE, phone.packageName))
     }
     SendsOn(alerts.passed)
-    if (alerts.isOn) Trial(alerts.pairing)
+    // While the page is open a trial comes and the computer is heard, and both would be a false comfort.
+    if (alerts.isOn && heldUp != HeldUp.RESTRICTED) Trial(alerts.pairing)
     Column(Modifier.padding(16.dp, 8.dp)) {
-        for (words in listOf(R.string.alerts_name_nobody, R.string.alerts_without_errors, R.string.alerts_can_be_late, R.string.alerts_and_the_network, R.string.alerts_and_your_phone))
+        // Before Android 14 the notice of a service stands fast.
+        val ofTheNotice = R.string.notice_can_be_wiped_away.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE }
+        for (words in listOfNotNull(ofTheNotice, R.string.alerts_name_nobody, R.string.alerts_without_errors, R.string.alerts_sound_more_seldom, R.string.alerts_can_be_late, R.string.alerts_and_the_network, R.string.alerts_and_your_phone))
             Text(withCode(stringResource(words)), Modifier.padding(vertical = 6.dp), colors.textSecondary, fontSize = 15.sp, lineHeight = 21.sp)
     }
 }
@@ -99,9 +113,8 @@ internal fun AlertsPage(alerts: AlertSwitch, close: () -> Unit) = Page(R.string.
 private fun SendsOn(passed: PassedAlerts) {
     if (passed.all.isEmpty()) return
     val colors = LocalPalette.current
-    val activity = LocalActivity.current
     var ending by rememberSaveable { mutableStateOf<String?>(null) }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (activity?.isChangingConfigurations != true) ending = null }
+    WhenLeft { ending = null }
     Section(R.string.sends_alerts_on_for, R.string.these_have_no_key) {
         for (one in passed.all) Row(Modifier.testTag("passed").fillMaxWidth().heightIn(56.dp).padding(start = 16.dp, end = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(vertical = 8.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(2.dp)) {
@@ -119,7 +132,7 @@ private fun SendsOn(passed: PassedAlerts) {
         AlertDialog(
             onDismissRequest = { ending = null }, title = { Text(stringResource(R.string.end_the_alerts_of_it, one.nameBeside(passed.all)), fontSize = 20.sp) },
             text = if (one.isMine) null else ({ QuestionText { Text(stringResource(R.string.they_go_to_another_phone, one.phone), fontSize = 15.sp) } }),
-            confirmButton = { TextButton({ ending = null; passed.end(one) }) { Text(stringResource(R.string.end), color = colors.danger) } },
+            confirmButton = { LateYes({ ending = null; passed.end(one) }, one.id) { Text(stringResource(R.string.end), color = colors.danger) } },
             dismissButton = { TextButton({ ending = null }) { Text(stringResource(R.string.cancel), color = colors.textSecondary) } },
             containerColor = colors.background, titleContentColor = colors.textPrimary, textContentColor = colors.textSecondary,
         )
@@ -139,7 +152,7 @@ private fun Trial(pairing: String) {
     var quietUntil by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(phone) {
         val hour = QuietHour(phone)
-        while (true) { quietUntil = hour.leftMs()?.let { DateFormat.getTimeFormat(phone).format(System.currentTimeMillis() + it) }; delay(1_000) }
+        while (true) { quietUntil = hour.leftMs()?.let { hourText(phone, System.currentTimeMillis() + it) }; delay(1_000) }
     }
     LaunchedEffect(count) {
         if (count == 0) return@LaunchedEffect

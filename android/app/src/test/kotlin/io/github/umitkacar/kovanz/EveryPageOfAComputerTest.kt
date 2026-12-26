@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Application
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -20,26 +21,37 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.lifecycle.LifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import io.github.umitkacar.kovanz.alerts.AlertSwitch
 import io.github.umitkacar.kovanz.alerts.AlertsPage
 import io.github.umitkacar.kovanz.alerts.Listening
+import io.github.umitkacar.kovanz.answers.MyAnswers
+import io.github.umitkacar.kovanz.answers.MyAnswersPage
 import io.github.umitkacar.kovanz.board.BoardPage
 import io.github.umitkacar.kovanz.board.BoardRoom
 import io.github.umitkacar.kovanz.board.BoardWay
 import io.github.umitkacar.kovanz.board.ListRead
+import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.Board
 import io.github.umitkacar.kovanz.contract.Call
 import io.github.umitkacar.kovanz.contract.ComputerCheck
 import io.github.umitkacar.kovanz.contract.Feed
+import io.github.umitkacar.kovanz.contract.Keep
+import io.github.umitkacar.kovanz.contract.Kept
+import io.github.umitkacar.kovanz.contract.Refusal
 import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.contract.Session
+import io.github.umitkacar.kovanz.contract.TalkItem
+import io.github.umitkacar.kovanz.contract.TalkPage
+import io.github.umitkacar.kovanz.contract.Tap
 import io.github.umitkacar.kovanz.hive.HiveReading
 import io.github.umitkacar.kovanz.joy.DoorPage
 import io.github.umitkacar.kovanz.joy.LocalSounds
@@ -73,9 +85,20 @@ import io.github.umitkacar.kovanz.settings.DoorOffer
 import io.github.umitkacar.kovanz.settings.Settings
 import io.github.umitkacar.kovanz.settings.SettingsPages
 import io.github.umitkacar.kovanz.settings.SettingsStore
+import io.github.umitkacar.kovanz.several.SeveralMemory
+import io.github.umitkacar.kovanz.several.SeveralPage
+import io.github.umitkacar.kovanz.several.SeveralPlace
+import io.github.umitkacar.kovanz.several.SeveralRoom
 import io.github.umitkacar.kovanz.share.SharePage
 import io.github.umitkacar.kovanz.share.Shared
+import io.github.umitkacar.kovanz.talk.AnswerResult
+import io.github.umitkacar.kovanz.talk.SayResult
+import io.github.umitkacar.kovanz.talk.TalkMemory
+import io.github.umitkacar.kovanz.talk.TalkRead
+import io.github.umitkacar.kovanz.talk.TalkWay
 import java.io.File
+import java.time.Duration
+import java.util.UUID
 import kotlinx.coroutines.MainScope
 import org.json.JSONObject
 import org.junit.Rule
@@ -109,7 +132,7 @@ class EveryPageOfAComputerTest {
             phone.waitForIdle()
             way()
             check.look(name, isPage)
-        } catch (e: Throwable) { notReached += "$name: ${e.toString().lineSequence().first().take(300)}" }
+        } catch (e: Throwable) { notReached += "$name: ${e.withItsWay()}" }
     }
     private fun press(words: String) { phone.onAllNodes((hasText(words) or hasContentDescription(words)) and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick); phone.waitForIdle() }
     private fun say(words: Int) = phone.activity.getString(words)
@@ -152,6 +175,19 @@ class EveryPageOfAComputerTest {
         page("before the alerts of another phone end", isPage = false, way = { isRead(); press(phone.activity.getString(R.string.end_the_alerts_of, "garden-pc")) }) { AlertsPage(switch) {} }
     }
 
+    private fun answers() {
+        val asks = reading.sessions.flatMap { it.panes }.single { it.id == "%1" }.reach!!
+        fun list() = MyAnswers(TalkMemory(File(app.filesDir, UUID.randomUUID().toString())))
+        val answers = list()
+        val choices = asks.question!!.choices
+        // Every way that an answer can end, from her who is there and from one who has gone.
+        for ((agent, name) in listOf(asks.agent!! to "work %1", AgentId("1.2.3", "70.99") to "release-notes-for-the-web-shop-2")) for (result in listOf(AnswerResult.SENT, AnswerResult.NO_ANSWER, null))
+            answers.of(agent) { name }.run { ends(begins(asks.question!!, if (result == null) choices.last() else choices.first()), result) }
+        page("my answers") { MyAnswersPage(answers, reading, null, { _, _ -> }) {} }
+        page("before my answers are forgotten", isPage = false, way = { phone.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(say(R.string.forget_all))); press(say(R.string.forget_all)) }) { MyAnswersPage(answers, reading, null, { _, _ -> }) {} }
+        page("no answer of mine") { MyAnswersPage(list(), reading, null, { _, _ -> }) {} }
+    }
+
     private fun board() {
         val room = BoardRoom(object : BoardWay {
             override suspend fun board(): ListRead<Board> = ListRead.Page(Board.of(reply("board")))
@@ -162,6 +198,26 @@ class EveryPageOfAComputerTest {
         page("the messages of the board", way = { isRead(); press(say(R.string.messages)) }) { BoardPage(room, reading) {} }
     }
 
+    private fun several() {
+        val way = object : TalkWay {
+            override suspend fun latest(agent: AgentId): TalkRead = TalkRead.Page(TalkPage("r", "c", listOf(TalkItem("i", 5, TalkItem.Who.AGENT, "The tests are green.", false, null, null)), false, null))
+            override suspend fun newer(agent: AgentId, cursor: String) = latest(agent)
+            override suspend fun older(agent: AgentId, item: String) = latest(agent)
+            override suspend fun say(text: String, agent: AgentId, id: UUID, files: List<UUID>): SayResult = SayResult.NotSent
+            override suspend fun sayKept(text: String, agent: AgentId, id: UUID, files: List<UUID>, keep: Keep, now: Tap?): SayResult = SayResult.Taken(Kept.Waits(Refusal.Why.WORKING, 1797808249282))
+        }
+        fun place(memory: SeveralMemory = SeveralMemory(TalkMemory(File(app.filesDir, UUID.randomUUID().toString())))) = SeveralPlace(SeveralRoom(way, memory), memory, way, MainScope()) { false }.also { it.chooses(reading.sessions.map { session -> session to session.panes.filter { pane -> pane.agent != null } }) }
+        fun SeveralPlace.isRead() = phone.waitUntil(20_000) { choice!!.ticked.isNotEmpty() }
+        val first = place()
+        page("who gets a message to several", way = { first.isRead() }) { SeveralPage(first, reading, null, {}) { _, _ -> } }
+        val second = place()
+        page("the words to several", way = { second.isRead(); second.draft = "yes"; phone.runOnIdle { second.choice!!.write() }; phone.waitForIdle() }) { SeveralPage(second, reading, null, {}) { _, _ -> } }
+        val third = place()
+        page("a message to several once more", way = { third.isRead(); third.draft = "Commit what you have now."; phone.runOnIdle { third.choice!!.write(); third.choice!!.lookOnce() }; phone.mainClock.advanceTimeBy(700); phone.waitForIdle() }) { SeveralPage(third, reading, null, {}) { _, _ -> } }
+        val fourth = place()
+        page("what became of a message to several", way = { fourth.isRead(); fourth.draft = "Commit what you have now."; phone.runOnIdle { fourth.send("[Written at 14:38 to several agents at once]") }; phone.waitUntil(20_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10)); phone.waitForIdle(); fourth.room.message?.waiting?.isNotEmpty() == true && !fourth.room.isSending }; phone.mainClock.advanceTimeBy(700); phone.waitForIdle() }) { SeveralPage(fourth, reading, null, {}) { _, _ -> } }
+    }
+
     private fun others() {
         page("what another app hands over") { SharePage(Shared("Look at this address: https://example.com/a-page"), "computer 1", reading, null, {}, { _, _, _ -> }, {}) }
         page("the closed door") { DoorPage(false) {} }
@@ -169,7 +225,7 @@ class EveryPageOfAComputerTest {
         shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, true)
         shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
         val eye = object : Eye {
-            override fun open(owner: LifecycleOwner, seen: (String) -> Unit, broken: () -> Unit) {}
+            override fun open(owner: LifecycleOwner, looks: () -> Unit, seen: (String) -> Unit, broken: () -> Unit) {}
             override fun close() {}
             @Composable override fun Picture(modifier: Modifier) = Box(modifier)
         }
@@ -182,7 +238,7 @@ class EveryPageOfAComputerTest {
                 Box(Modifier.fillMaxSize().background(LocalPalette.current.background)) { shown?.let { (name, content) -> key(name) { content() } } }
             } } }
         }
-        settings(); check(); computers(); alerts(); board(); others()
+        settings(); check(); computers(); alerts(); answers(); board(); several(); others()
         check.isRight(onPurpose, notReached, texts = 100, steps = 100)
     }
 

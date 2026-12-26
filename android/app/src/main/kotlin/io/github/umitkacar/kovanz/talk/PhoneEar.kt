@@ -2,6 +2,11 @@ package io.github.umitkacar.kovanz.talk
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -22,9 +27,19 @@ import java.util.Locale
  */
 class PhoneEar(private val context: Context) : Ear {
     private var recognizer: SpeechRecognizer? = null
+    /** The one that has just said yes, until its answer is read. */
+    private var ready: SpeechRecognizer? = null
+    /** Who waits for the answer to a question that is still open, by its language. */
+    private val waiting = mutableMapOf<String, MutableList<(Hearing) -> Unit>>()
     /** The language of the app, and the one on the phone that stands for it: "en-GB" may be there where "en-US" is not. */
     private val installed = mutableMapOf<String, String>()
     private val main = Handler(Looper.getMainLooper())
+    private val audio = context.getSystemService(AudioManager::class.java)
+    /** Music gets quieter meanwhile. That somebody else takes the sound ends nothing here: it may be the recogniser, which is another app. */
+    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).build()
+    /** Null when nobody listens. */
+    private var unwatch: (() -> Unit)? = null
 
     override fun asks(language: String, told: (Hearing) -> Unit) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return told(Hearing.TOO_OLD)
@@ -34,16 +49,21 @@ class PhoneEar(private val context: Context) : Ear {
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private fun support(language: String, told: (Hearing) -> Unit) {
-        // One of its own: the question may come while nobody listens.
+        // Android gives every recogniser of an app the same service, and closes it with the end of any of them. So one question is open at a time,
+        // whoever touches twice waits for the same answer, and the recogniser that says yes is the one that listens.
+        waiting[language]?.let { it += told; return }
         val asked = try { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) } catch (_: UnsupportedOperationException) { return told(Hearing.NO_LANGUAGE) }
-        var isOpen = true
+        val all = mutableListOf(told)
+        waiting[language] = all
         lateinit var end: Runnable
         fun answer(hearing: Hearing) {
-            if (!isOpen) return
-            isOpen = false
+            if (waiting[language] !== all) return
+            waiting.remove(language)
             main.removeCallbacks(end)
-            asked.destroy()
-            told(hearing)
+            if (hearing == Hearing.YES) ready = asked
+            all.forEach { it(hearing) }
+            // Nobody listens with it: the language is not there, or the person has let go meanwhile.
+            if (hearing != Hearing.YES || ready === asked) { ready = null; asked.destroy() }
         }
         // Android tells a listener, and not this callback, when it cannot reach the service: then no answer ever comes, and it is closed again.
         end = Runnable { answer(Hearing.CANNOT_SAY) }
@@ -63,7 +83,10 @@ class PhoneEar(private val context: Context) : Ear {
     override fun listen(language: String, told: (Heard) -> Unit): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
         close()
-        val made = try { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) } catch (_: UnsupportedOperationException) { return false }
+        // Somebody is on the phone, or it rings.
+        if (audio.mode != AudioManager.MODE_NORMAL) return false
+        val made = ready ?: try { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) } catch (_: UnsupportedOperationException) { return false }
+        ready = null
         recognizer = made
         made.setRecognitionListener(object : RecognitionListener {
             private fun words(of: Bundle?, isPause: Boolean) { of?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { told(Heard.Words(it, isPause)) } }
@@ -77,8 +100,26 @@ class PhoneEar(private val context: Context) : Ear {
             override fun onEndOfSpeech() = Unit
             override fun onEvent(eventType: Int, params: Bundle?) = Unit
         })
-        made.startListening(intent(installed[language] ?: language))
+        audio.requestAudioFocus(focus)
+        watch { told(Heard.End()) }
+        // Full stops and commas. The quick way: the words are read while they are said, and the last ones are waited for only a moment.
+        // Only here and not in the question before: a phone that knows the language and sets none still listens.
+        made.startListening(intent(installed[language] ?: language).putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_LATENCY))
         return true
+    }
+
+    /** A headset takes its microphone along, and a call needs the person. What was said stands in the field, and nothing begins again by itself. */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun watch(isOver: () -> Unit) {
+        val headsets = setOf(AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_HEADSET)
+        val devices = object : AudioDeviceCallback() {
+            override fun onAudioDevicesRemoved(removed: Array<AudioDeviceInfo>) { if (removed.any { it.type in headsets }) isOver() }
+        }
+        // MODE_IN_COMMUNICATION is not one of them: a recogniser that hears through a headset may set it itself.
+        val calls = AudioManager.OnModeChangedListener { if (it == AudioManager.MODE_RINGTONE || it == AudioManager.MODE_IN_CALL) isOver() }
+        audio.registerAudioDeviceCallback(devices, main)
+        audio.addOnModeChangedListener(context.mainExecutor, calls)
+        unwatch = { audio.unregisterAudioDeviceCallback(devices); audio.removeOnModeChangedListener(calls) }
     }
 
     override fun finish() { recognizer?.stopListening() }
@@ -86,8 +127,11 @@ class PhoneEar(private val context: Context) : Ear {
     override fun close() {
         val old = recognizer ?: return
         recognizer = null
+        unwatch?.invoke()
+        unwatch = null
         old.cancel()
         old.destroy()
+        audio.abandonAudioFocusRequest(focus)
     }
 
     private fun intent(language: String) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)

@@ -12,6 +12,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -67,6 +69,29 @@ class AgentListTest {
         node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } + node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
     }
 
+    /** The owner of the app names folders in Turkish: over the first agent that was begun from a phone stood "kovan-Bah-e-I-klar". */
+    @Test fun theHeadingHasTheLettersOfTheFolder() {
+        fun heading(session: String, vararg windows: String) = Session(session, session, windows.mapIndexed { place, window -> Pane("%$place", window, "claude", Pane.State.IDLE, null, false, null, window) }).heading
+        for ((session, window) in listOf(
+            "kovan-Bah-e-I-klar" to "Bahçe Işıkları", "kovan-Bah-e-I-klar-2" to "Bahçe Işıkları-2", "kovan-garden" to "garden",
+            "kovan-task" to "çöğüş", "kovan-task-3" to "çöğüş-3", "kovan-build-2" to "build-2", "kovan-2024" to "2024",
+            "kovan-m-teri-paneli-i-in-uzun-bir-kl" to "müşteri paneli için uzun bir k", "kovan-m-teri-paneli-i-in-uzun-bir-kl-2" to "müşteri paneli için uzun bir k-2",
+        )) assertEquals("the computer says the index of a window before its name", listOf(window, window), listOf(heading(session, "0 $window"), heading(session, "12 $window")))
+        // Not begun from a phone, renamed, without a name of its own, or shared by several: the session keeps its name.
+        for ((session, window) in listOf(
+            "work" to "Bahçe", "kovan-garden" to "bank", "kovan-garden" to "çöğüş", "kovan-garden-2" to "garden-3", "kovan-task-2" to "-2", "kovan-garden" to "", "kovan-task" to "",
+        )) assertEquals(window, session, heading(session, "0 $window"))
+        assertEquals(listOf("kovan-garden", "kovan-garden"), listOf(heading("kovan-garden", "0 garden", "1 garden"), heading("kovan-garden")))
+    }
+
+    @Test @Config(qualifiers = "en-rUS") fun itStandsOverHer() {
+        draw(live { session, panes ->
+            session.put("session", "kovan-Bah-e-I-klar").put("panes", JSONArray(listOf(panes.first().put("window", "0 Bahçe Işıkları"))))
+        })
+        phone.onNode(hasText("Bahçe Işıkları") and isHeading()).assertIsDisplayed()
+        phone.onNodeWithText("kovan-Bah-e-I-klar").assertDoesNotExist()
+    }
+
     @Test @Config(qualifiers = "en-rUS") fun agentsStandInTheListAndShellsBehindALine() {
         draw(live())
         assertEquals(listOf(listOf("work %0", "working"), listOf("work %1", "needs you")), row("agent"))
@@ -106,7 +131,7 @@ class AgentListTest {
         assertEquals("word for word as on the iPhone", "Showing the last reading from December 20 at 9:10:49 PM.", row("old").single()[1].replace('\u202F', ' '))
         assertEquals("the agents stay", 2, row("agent").size)
         val now = System.currentTimeMillis()
-        phone.runOnIdle { reading = reading.copy(readAtMs = now) }
+        phone.runOnIdle { reading = reading.copy(times = HiveReading.Times(now)) }
         assertTrue("no day for a reading of today: " + row("old").single()[1], Regex("Showing the last reading from \\d+:\\d\\d:\\d\\d [AP]M\\.").matches(row("old").single()[1].replace('\u202F', ' ')))
         phone.runOnIdle { reading = live() }
         assertEquals(emptyList<Any>(), row("old"))
@@ -199,6 +224,16 @@ class AgentListTest {
         listOf(PaneLook.WORKING, PaneLook.NEEDS_YOU, PaneLook.STANDBY, PaneLook.DONE, PaneLook.DOWN, PaneLook.UNKNOWN),
         Pane.State.entries.map { state -> named("a" to "1 a").panes[0].copy(state = state).look },
     )
+
+    @Test fun aFailedTurnHasItsWordAndNoDot() {
+        val her = named("a" to "1 a").panes[0].copy(state = Pane.State.UNKNOWN, detail = "last_turn_failed", needsAttention = true)
+        assertEquals(PaneLook.FAILED to false, her.look to her.isUnseen)
+        assertEquals(PaneLook.UNKNOWN to true, her.copy(detail = null).run { look to isUnseen })
+    }
+
+    private fun whoeverWaitsSaysInACell() = listOf(PaneLook.NEEDS_YOU, PaneLook.FAILED).map { phone.activity.getString(it.wordInCell) }
+    @Test fun whoeverWaitsSaysItShortlyInACell() = assertEquals(listOf("needs you", "error"), whoeverWaitsSaysInACell())
+    @Test @Config(qualifiers = "tr") fun whoeverWaitsSaysItShortlyInACellInTurkish() = assertEquals(listOf("sizde", "hata"), whoeverWaitsSaysInACell())
 
     private fun behind(state: String = "working", mode: String? = "background") = sessions { _, panes -> panes[0].put("state", state).put("work_mode", mode) }
 

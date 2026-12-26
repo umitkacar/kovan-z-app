@@ -8,6 +8,7 @@ import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.NoSignature
 import io.github.umitkacar.kovanz.contract.Question
 import io.github.umitkacar.kovanz.contract.TalkText
+import io.github.umitkacar.kovanz.contract.Tap
 import java.util.UUID
 import kotlinx.coroutines.delay
 
@@ -30,14 +31,20 @@ enum class AnswerResult {
     UNCERTAIN,
 }
 
+/** Keeps what the person answered. [begins] comes before anything leaves the phone, [ends] once behind it; null: nothing has left it. */
+interface AnswerBook {
+    fun begins(question: Question, choice: Question.Choice): UUID
+    fun ends(id: UUID, result: AnswerResult?)
+}
+
 /** Nothing was sent, and the same tap can go well a moment later. */
 internal val AnswerResult.canGoAgain get() = this == AnswerResult.CLOCK || this == AnswerResult.LATE
 
 /**
  * Carries one answer to the computer: choice, hash of the question, agent and the id that counts only once. It tries nothing
- * again by itself. [NoSignature]: this call did not leave the phone.
+ * again by itself. [NoSignature]: this call did not leave the phone. [tap]: when the person chose; null for a no, which is never too late.
  */
-fun interface AnswerWay { suspend fun answer(n: Int, hash: String, agent: AgentId, id: UUID): AnswerResult }
+fun interface AnswerWay { suspend fun answer(n: Int, hash: String, agent: AgentId, id: UUID, tap: Tap?): AnswerResult }
 
 /**
  * Everything on the glass is, sign for sign, what she asked. A text with hidden signs looks different from what it says, and
@@ -67,13 +74,15 @@ val Question.Choice.asksOnceMore: Boolean get() = role == Question.Role.ALWAYS
  * One question on the glass and the one answer to it (Answering of the iPhone app). It draws nothing and knows no words of a
  * language. For the main thread only.
  */
-class Answering(private val nowMs: () -> Long = SystemClock::elapsedRealtime, private val pauseMs: Long = 1_000) {
+class Answering(private val nowMs: () -> Long = SystemClock::elapsedRealtime, private val pauseMs: Long = 1_000, private val book: AnswerBook? = null) {
     sealed interface Phase {
         data object Ready : Phase
         data class Sending(val n: Int) : Phase
         data class Sent(val n: Int) : Phase
         /** Nothing was sent, and why. */
         data class Failed(val why: AnswerResult) : Phase
+        /** Nothing left the phone, for it could not sign. The person may try again. */
+        data class Unsigned(val why: NoSignature.Why) : Phase
         /** Nobody knows whether it arrived: the person looks at the terminal. */
         data object Unsure : Phase
     }
@@ -117,27 +126,31 @@ class Answering(private val nowMs: () -> Long = SystemClock::elapsedRealtime, pr
     /** The question whose answer has left the phone. Its card has no buttons, so it may stay when the line breaks. */
     val underway: Question? get() = when (phase) {
         is Phase.Sending, is Phase.Sent, Phase.Unsure -> question
-        Phase.Ready, is Phase.Failed -> null
+        Phase.Ready, is Phase.Failed, is Phase.Unsigned -> null
     }
 
     /** The choice belongs to [hash], the question that the person read. False: nothing was done. */
     suspend fun answer(n: Int, hash: String, way: AnswerWay): Boolean {
         val question = question ?: return false
         val agent = agent ?: return false
-        if (question.hash != hash || question.open.none { it.n == n }) return false
+        if (question.hash != hash) return false
+        val choice = question.open.firstOrNull { it.n == n } ?: return false
         // After a no that sent nothing the person may try again.
-        if (phase != Phase.Ready && (phase as? Phase.Failed)?.why?.canGoAgain != true) return false
+        if (phase != Phase.Ready && phase !is Phase.Unsigned && (phase as? Phase.Failed)?.why?.canGoAgain != true) return false
         if (nowMs() - sinceMs < SETTLING_MS) return false
         val sending = Phase.Sending(n)
         phase = sending
         val id = UUID.randomUUID()
+        // A kind that this app does not know could be a yes. It counts from here, and not from the end of the writing.
+        val tap = if (choice.role == Question.Role.DENY) null else Tap(nowMs())
+        val written = book?.begins(question, choice)
         // Meanwhile a reading may have brought another question. This word is not about that one.
         fun isStillAsked() = this.question?.hash == hash && this.agent == agent && phase == sending
         var result = AnswerResult.NO_ANSWER
         var isFirst = true
         try {
             for (attempt in 1..TRIES) {
-                result = way.answer(n, hash, agent, id)
+                result = way.answer(n, hash, agent, id, tap)
                 // These are about this try alone. About a try whose answer was lost they say nothing.
                 if (!isFirst && (result == AnswerResult.CLOCK || result == AnswerResult.LATE || result == AnswerResult.NOT_POSSIBLE)) result = AnswerResult.NO_ANSWER
                 if (result != AnswerResult.NO_ANSWER || attempt == TRIES) break
@@ -147,9 +160,17 @@ class Answering(private val nowMs: () -> Long = SystemClock::elapsedRealtime, pr
         } catch (e: Exception) {
             // Unsigned at the first try: nothing went out, and the person may try again. Else the word may have arrived,
             // also when whoever waited for it has gone.
-            if (isStillAsked()) phase = if (e is NoSignature && isFirst) Phase.Ready else Phase.Unsure
+            val isHere = e is NoSignature && isFirst
+            if (written != null) book?.ends(written, if (isHere) null else AnswerResult.NO_ANSWER)
+            // Behind a locked phone nobody looks, so nobody is told.
+            val isThere = isStillAsked()
+            if (isThere) phase = if (!isHere) Phase.Unsure else if (e.why == NoSignature.Why.AWAY) Phase.Ready else Phase.Unsigned(e.why)
+            // Its card says it. Whoever called hears it only when the card has gone, and not when an earlier try may have arrived: there they say that nothing was sent.
+            if (e is NoSignature && (isThere || !isHere)) return !isHere
             throw e
         }
+        // Also when another question stands there by now.
+        if (written != null) book?.ends(written, result)
         if (!isStillAsked()) return true
         saidMs = nowMs()
         phase = when (result) {

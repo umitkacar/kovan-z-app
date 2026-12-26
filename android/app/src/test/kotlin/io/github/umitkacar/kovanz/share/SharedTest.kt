@@ -1,5 +1,6 @@
 package io.github.umitkacar.kovanz.share
 
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -42,7 +43,7 @@ class SharedTest {
 
     /** "!" would run in the shell of the agent, "/clear" would take her memory away. The sign of a quotation makes words of both. */
     @Test fun noWordsBeginLikeACommand() {
-        for (command in listOf("!touch rung", "/clear", "#remember this", "@/etc/passwd", "！touch rung", "／clear")) for (before in listOf("", " ", "\n\n", "\r\n \t\n", "\u200B", "\uFEFF\u2060", "\u202E\n\u200D", "\u2800", "\u00A0", "\u3164", "\u0301".repeat(2))) {
+        for (command in listOf("!touch rung", "/clear", "#remember this", "@/etc/passwd", "& do it elsewhere", "！touch rung", "／clear", "＆ do it")) for (before in listOf("", " ", "\n\n", "\r\n \t\n", "\u200B", "\uFEFF\u2060", "\u202E\n\u200D", "\u2800", "\u00A0", "\u3164", "\u0301".repeat(2))) {
             val shared = of(send(before + command))!!
             assertTrue("$command: ${shared.words}", shared.words.startsWith("> ") && shared.words.endsWith(command) && shared.isQuoted)
         }
@@ -117,8 +118,11 @@ class SharedTest {
     }
 
     @Test fun theWordsOfTheIcon() {
-        assertEquals(Wish.entries, Wish.entries.map { Wish.of(Intent("io.github.umitkacar.kovanz.wish.${it.name}")) })
-        assertNull(Wish.of(Intent("io.github.umitkacar.kovanz.wish.SEND")))
-        assertNull(Wish.of(Intent("io.github.umitkacar.kovanz.wish.NEW_TASK").addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)))
+        fun wish(name: String) = Intent("io.github.umitkacar.kovanz.wish.$name").setComponent(ComponentName("io.github.umitkacar.kovanz", "io.github.umitkacar.kovanz.Visit"))
+        assertEquals(Wish.entries, Wish.entries.map { Wish.of(wish(it.name)) })
+        assertNull(Wish.of(wish("SEND")))
+        assertNull("by the door that is open to all", Wish.of(wish("NEW_TASK").setComponent(ComponentName("io.github.umitkacar.kovanz", "io.github.umitkacar.kovanz.MainActivity"))))
+        assertNull("by no door", Wish.of(wish("NEW_TASK").setComponent(null)))
+        assertNull(Wish.of(wish("NEW_TASK").addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)))
     }
 }

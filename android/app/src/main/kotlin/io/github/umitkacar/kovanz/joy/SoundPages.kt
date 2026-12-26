@@ -31,6 +31,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,8 +53,10 @@ import io.github.umitkacar.kovanz.Worker
 import io.github.umitkacar.kovanz.contract.Pane
 import io.github.umitkacar.kovanz.hasLargeLetters
 import io.github.umitkacar.kovanz.hive.CellBee
+import io.github.umitkacar.kovanz.hive.LooksAgain
 import io.github.umitkacar.kovanz.hive.PaneLook
 import io.github.umitkacar.kovanz.hive.Pulled
+import kotlinx.coroutines.launch
 
 @get:StringRes internal val Song.title get() = when (this) {
     Song.EVENING -> R.string.song_evening
@@ -138,6 +141,7 @@ private val voices = listOf(
 internal fun Page(@StringRes title: Int, close: () -> Unit, /** For whoever pulls it down. */ refresh: (suspend () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     BackHandler(onBack = close)
     val colors = LocalPalette.current
+    val scope = rememberCoroutineScope()
     Pulled(refresh, Modifier.fillMaxSize().background(colors.background)) {
         Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing).widthIn(max = 560.dp).padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth().heightIn(56.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -145,8 +149,11 @@ internal fun Page(@StringRes title: Int, close: () -> Unit, /** For whoever pull
                 Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = close).semantics { contentDescription = back }, Alignment.Center) {
                     Icon(painterResource(R.drawable.ic_back), null, Modifier.size(20.dp), colors.textPrimary)
                 }
-                Text(stringResource(title), Modifier.padding(start = 4.dp).semantics { heading() }, colors.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(title), Modifier.weight(1f).padding(start = 4.dp).semantics { heading() }, colors.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                if (refresh != null && !hasLargeLetters()) LooksAgain { scope.launch { refresh() } }
             }
+            // Beside it a long word of the title would be broken in two.
+            if (refresh != null && hasLargeLetters()) Box(Modifier.align(Alignment.End)) { LooksAgain { scope.launch { refresh() } } }
             content()
         }
     }

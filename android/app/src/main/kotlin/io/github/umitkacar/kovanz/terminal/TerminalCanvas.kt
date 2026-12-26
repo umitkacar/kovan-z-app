@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -67,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.contract.TalkText
 import io.github.umitkacar.kovanz.contract.WebAddress
+import io.github.umitkacar.kovanz.namesOf
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
@@ -97,7 +99,7 @@ internal fun TerminalCanvas(
     val painter = remember(letters, density) { TerminalPainter(letters * density, density) }
     val chosen = remember(state.letters, density) { TerminalPainter(state.letters * density, density).cell }
     val visible = Dots(size.width.toFloat(), size.height.toFloat())
-    if (glass != null && size.width > 0) SideEffect { state.lay(TerminalLayout(painter.cell, visible, glass.columns, glass.rows.size), glass.cursor) }
+    if (glass != null && size.width > 0) SideEffect { state.lay(TerminalLayout(painter.cell, visible, glass.columns, glass.rows.size), glass.sight) }
     if (tallest.width > 0) SideEffect { TerminalLayout.room(chosen, Dots(tallest.width.toFloat(), tallest.height.toFloat())).let { (columns, rows) -> terminal.hasRoomFor(columns, rows) } }
 
     val isAwake = terminal.phase == OpenTerminal.Phase.Live && terminal.takesKeys
@@ -115,8 +117,20 @@ internal fun TerminalCanvas(
     val scope = rememberCoroutineScope()
     val decay = rememberSplineBasedDecay<Offset>()
     val flight = remember { mutableStateOf<Job?>(null) }
+    fun looks(way: Int): Boolean {
+        val steps = state.turnPage(way)
+        val at = state.place(Dots(visible.x / 2, visible.y / 2))
+        if (steps != 0 && at != null) terminal.turn(steps, at.column + 1, at.row + 1)
+        return true
+    }
+    fun grows(by: Float): Boolean { state.grow(by); lettersChanged(state.letters); return true }
+    val ways = listOf(CustomAccessibilityAction(stringResource(R.string.older_lines)) { looks(1) }, CustomAccessibilityAction(stringResource(R.string.newer_lines)) { looks(-1) })
+    // Where all columns are shown, nobody chooses the size.
+    val sizes = if (showsAllColumns) emptyList() else listOf(
+        CustomAccessibilityAction(stringResource(R.string.larger)) { grows(STEP) }, CustomAccessibilityAction(stringResource(R.string.smaller)) { grows(1 / STEP) })
 
-    Box(modifier.clipToBounds().onSizeChanged {
+    // A switch and a keyboard have the picture as a whole. They get no lines of their own.
+    Box(modifier.semantics { if (glass != null) customActions = ways + sizes }.clipToBounds().onSizeChanged {
         size = it
         tallest = if (tallest.width == it.width) IntSize(it.width, maxOf(tallest.height, it.height)) else it
     }) {
@@ -137,13 +151,16 @@ internal fun TerminalCanvas(
             val now = glass ?: return@Canvas
             drawIntoCanvas { painter.draw(it.nativeCanvas, now, state.offset, this.size.width, this.size.height, state.marked, isAwake) }
         }
-        if (glass != null && isReadAloud()) RowsForTheEar(glass, painter.cell, state, visible, openAddress)
+        if (glass != null && isReadAloud()) RowsForTheEar(glass, painter.cell, state, visible, ways + sizes, openAddress)
         if (state.marked != null) {
             for (end in Marked.End.entries) Handle(end, state) { showsMenu = it }
             if (showsMenu) MarkMenu(terminal, state, painter.cell, visible, inSight)
         }
     }
 }
+
+/** From the smallest letters to the largest in four of them. */
+private const val STEP = 1.2f
 
 /** One finger moves, two change the size, one that stays marks. */
 private suspend fun PointerInputScope.touches(
@@ -264,7 +281,7 @@ private fun MarkMenu(terminal: OpenTerminal, state: GlassState, cell: Dots, visi
         if (terminal.takesKeys && terminal.phase == OpenTerminal.Phase.Live && clipboard.hasPrimaryClip()) Choice(stringResource(android.R.string.paste), inSight) {
             // Only what is text already: another app can put an address there, and turning it into text would open it with our rights.
             clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.takeIf { it.isNotEmpty() }?.let(terminal::paste)
-            state.follow(terminal.glass?.cursor)
+            state.follow(terminal.glass?.sight)
         }
     }
 }
@@ -276,30 +293,35 @@ private fun Choice(name: String, modifier: Modifier = Modifier, chosen: () -> Un
 
 /**
  * The lines on the glass, one after the other, for whoever hears the screen. A finger on the glass is not taken by them. Nobody can
- * point at an address without seeing it: each one is an action of the lines in which it stands.
+ * point at an address without seeing it: each one is an action of the lines in which it stands. So are looking back in the pane, the size and
+ * taking a line along, for which the eye has a finger that goes on, and one that stays.
  */
 @Composable
-private fun RowsForTheEar(glass: Glass, cell: Dots, state: GlassState, visible: Dots, openAddress: (WebAddress) -> Unit) {
+private fun RowsForTheEar(glass: Glass, cell: Dots, state: GlassState, visible: Dots, ways: List<CustomAccessibilityAction>, openAddress: (WebAddress) -> Unit) {
     val density = LocalDensity.current
+    val context = LocalContext.current
     val first = (state.offset.y / cell.y).toInt()
     val last = minOf(glass.rows.size - 1, ((state.offset.y + visible.y) / cell.y).toInt())
     for (row in first..last) {
         val line = TalkText.clean(glass.rows[row].joinToString("") { if (Pen.Look.HIDDEN in it.pen.looks) " " else it.text }).trim()
-        val addresses = remember(glass, row) { glass.addressesIn(row) }
-        // Two pages of one host are told apart by what stands behind it.
-        fun name(one: WebAddress) = if (addresses.count { it.host == one.host } > 1) one.shown.substringAfter("://") else one.host
-        val actions = addresses.map { CustomAccessibilityAction(stringResource(R.string.open_host, name(it))) { openAddress(it); true } }
+        val copies = CustomAccessibilityAction(stringResource(R.string.copy_this_line)) {
+            (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(null, line)); true
+        }
+        val own = listOf(copies) + ways
+        // Compose ends the app at 32 actions on one element. The line that is copied holds the others.
+        val addresses = remember(glass, row, own.size) { glass.addressesIn(row).take(31 - own.size) }
+        val actions = addresses.zip(namesOf(addresses)) { address, name -> CustomAccessibilityAction(stringResource(R.string.open_host, name)) { openAddress(address); true } } + own
         if (line.isNotEmpty()) Box(
             Modifier.offset { IntOffset(0, (row * cell.y - state.offset.y).roundToInt()) }
                 .size(with(density) { visible.x.toDp() }, with(density) { cell.y.toDp() })
-                .clearAndSetSemantics { text = AnnotatedString(line); if (actions.isNotEmpty()) customActions = actions },
+                .clearAndSetSemantics { text = AnnotatedString(line); customActions = actions },
         )
     }
 }
 
 /** Whether somebody reads the screen by ear and finger now. */
 @Composable
-private fun isReadAloud(): Boolean {
+internal fun isReadAloud(): Boolean {
     val context = LocalContext.current
     val manager = remember(context) { context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager }
     var isOn by remember { mutableStateOf(manager.isTouchExplorationEnabled) }

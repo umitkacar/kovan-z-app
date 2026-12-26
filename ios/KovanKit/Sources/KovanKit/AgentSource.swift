@@ -6,6 +6,8 @@ public protocol AgentSource: Sendable {
     var isSample: Bool { get }
     /// Which computer this is (`Pairing.computer`). Whatever the phone keeps about it is kept under this name.
     var computer: String { get }
+    /// The name under which that computer knows this phone. Another pairing is another phone there. Empty: it has none.
+    var device: String { get }
     /// Where the drafts and the messages on their way are kept.
     var memory: TalkMemory { get }
 
@@ -24,6 +26,12 @@ public protocol AgentSource: Sendable {
     /// The same, also in the middle of her work: she stops what she says and reads it, and a command goes on behind her. Only where
     /// `AgentReach.takesNow` says so.
     func sayNow(_ text: String, to agent: AgentID, id: UUID, files: [UUID]) async -> SayResult
+    /// The same, and the computer keeps it when she is not free. Only where `AgentReach.keeps` says so. `now`: as with `sayNow`.
+    func say(_ text: String, to agent: AgentID, id: UUID, files: [UUID], keep: Keep, now: Bool) async -> SayResult
+    /// What waits there or came back, for all agents. Nil: this computer keeps no messages.
+    func kept() async throws -> KeptList?
+    /// Takes back what waits there, or takes away the word that it came back. Never throws.
+    func dropKept(_ id: UUID) async -> DropResult
 
     /// What stood in her terminal. Nil: this computer does not hand it out.
     func oldLines(of agent: AgentID) async throws -> OldLines?
@@ -107,12 +115,18 @@ public typealias ReadingParts = (sessions: Result<[SessionGroup], KovanError>, i
 extension AgentSource {
     public var isSample: Bool { false }
     public var computer: String { "" }
+    public var device: String { "" }
     public var memory: TalkMemory { .standard(of: computer) }
 
     public func say(_ text: String, to agent: AgentID, id: UUID, files: [UUID]) async -> SayResult {
         files.isEmpty ? await say(text, to: agent, id: id) : .noFile
     }
     public func sayNow(_ text: String, to agent: AgentID, id: UUID, files: [UUID]) async -> SayResult { await say(text, to: agent, id: id, files: files) }
+    public func say(_ text: String, to agent: AgentID, id: UUID, files: [UUID], keep: Keep, now: Bool) async -> SayResult {
+        now ? await sayNow(text, to: agent, id: id, files: files) : await say(text, to: agent, id: id, files: files)
+    }
+    public func kept() async throws -> KeptList? { nil }
+    public func dropKept(_ id: UUID) async -> DropResult { .begun }
     public func commands(of agent: AgentID) async throws -> [HerCommand]? { nil }
     public func oldLines(of agent: AgentID) async throws -> OldLines? { nil }
     public func fileLimits() async throws -> FileLimits? { nil }
@@ -174,6 +188,9 @@ public struct AgentReading: Sendable {
         self.sessions = sessions
         self.inbox = inbox
     }
+
+    /// The computer has looked anew at this time, and nothing has happened but the time.
+    func still(at ms: Int64) -> AgentReading { AgentReading(sessions: sessions, inbox: inbox?.still(at: ms)) }
 }
 
 public struct TerminalSize: Equatable, Sendable {

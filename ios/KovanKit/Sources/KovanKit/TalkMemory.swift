@@ -19,14 +19,20 @@ public struct TalkMemory: Sendable {
         public var outgoing: Outgoing?
         /// Files that the computer has and that no message has taken yet. Nil in the place of none, as in older notes.
         public var files: [SentFile]?
+        /// Messages that lie at the computer. Nil in the place of none, as in older notes.
+        public var kept: [Outgoing]?
 
-        public init(source: String? = nil, lastRead: String? = nil, draft: String = "", outgoing: Outgoing? = nil, files: [SentFile] = []) {
+        public init(source: String? = nil, lastRead: String? = nil, draft: String = "", outgoing: Outgoing? = nil, files: [SentFile] = [], kept: [Outgoing] = []) {
+            self.kept = kept.isEmpty ? nil : kept
             self.files = files.isEmpty ? nil : files
             self.source = source
             self.lastRead = lastRead
             self.draft = draft
             self.outgoing = outgoing
         }
+
+        /// A message on its way counts when it may have reached the computer with the wish to be kept.
+        var lying: [Outgoing] { (kept ?? []) + [outgoing].compactMap { $0 }.filter { $0.keep != nil && $0.tried } }
     }
 
     public struct Outgoing: Codable, Equatable, Sendable {
@@ -35,8 +41,28 @@ public struct TalkMemory: Sendable {
         /// It was handed over at least once: it may have been typed.
         public var tried: Bool
         public let files: [SentFile]?
+        /// Made once, when the person sends it, and the same at every try. Nil: this computer keeps nothing.
+        public let keep: Keep?
+        /// So long the computer keeps it, when it has said so.
+        public var until: Date?
+        /// It came back, and that is the end of it: the computer says so for a day only.
+        public var back: KeptFate.Back?
+        /// As whom the phone gave it to the computer (`AgentSource.device`).
+        public var device: String?
 
-        public init(id: UUID = UUID(), text: String, tried: Bool = false, files: [SentFile] = []) {
+        /// For whom it is, and when the person sent it. In a message that may lie at the computer: the names of these files say nothing, and
+        /// her talk may never be opened again. Nil in older notes.
+        public var agent: AgentID?
+        public var made: Date?
+        /// What the computer calls her. Written only when it did not reach her: the person has to know who has not got it.
+        public var name: String?
+        /// The person wanted it back, and the computer has not answered yet. It never goes to her by itself any more.
+        public var isWantedBack: Bool?
+
+        public init(id: UUID = UUID(), text: String, tried: Bool = false, files: [SentFile] = [], keep: Keep? = nil, until: Date? = nil, back: KeptFate.Back? = nil,
+                    device: String? = nil, agent: AgentID? = nil, made: Date? = nil, name: String? = nil) {
+            (self.keep, self.until, self.back, self.device) = (keep, until, back, device)
+            (self.agent, self.made, self.name) = (agent, made, name)
             self.files = files.isEmpty ? nil : files
             self.id = id
             self.text = text
@@ -56,6 +82,9 @@ public struct TalkMemory: Sendable {
     private static let clears = OSAllocatedUnfairLock<[String: Int]>(initialState: [:])
     private let born: Int
     private var isOver: Bool { Self.clears.withLock { $0[folder.path, default: 0] } != born }
+
+    /// The same for every one of this folder, until it is cleared.
+    var name: String { "\(folder.path)\n\(born)" }
 
     public init(folder: URL) {
         self.folder = folder
@@ -93,6 +122,28 @@ public struct TalkMemory: Sendable {
         } catch {
             return false
         }
+    }
+
+    /// One run of one agent, as `load` and `save` want her.
+    static func key(of agent: AgentID) -> String { agent.pin + "\n" + (agent.process ?? "") }
+
+    /// The messages of all agents that lie at the computer, or may, or came back from there.
+    func allKept() -> [Outgoing] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        return files.compactMap { (try? read($0))?.note }.flatMap(\.lying).sorted { ($0.made ?? .distantPast) < ($1.made ?? .distantPast) }
+    }
+
+    /// Changes one of them, or takes it out. False: it is not there, or the phone is locked.
+    @discardableResult
+    func change(_ id: UUID, of agent: AgentID, _ change: (inout Outgoing) -> Bool) -> Bool {
+        guard var note = try? load(Self.key(of: agent)) else { return false }
+        if var one = note.outgoing, one.id == id {
+            note.outgoing = change(&one) ? one : nil
+        } else if let place = note.kept?.firstIndex(where: { $0.id == id }), var one = note.kept?[place] {
+            if change(&one) { note.kept?[place] = one } else { note.kept?.remove(at: place) }
+            if note.kept?.isEmpty == true { note.kept = nil }
+        } else { return false }
+        return save(note, for: Self.key(of: agent))
     }
 
     /// Everything, for Unpair. Whoever holds this memory from before cannot write to it any more. False when

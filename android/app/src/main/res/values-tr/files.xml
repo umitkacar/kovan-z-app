@@ -22,6 +22,7 @@
     <string name="file_any">Dosya</string>
     <string name="file_cannot_be_read">Bu dosya okunamıyor</string>
     <string name="file_may_be_too_large">Çok büyük olabilir ya da henüz telefona inmemiştir.</string>
+    <string name="too_many_files">Çok fazla dosya var: bir seferde en çok %d dosya gidebilir. Bazılarını kaldırın.</string>
     <plurals name="files_left_out">
         <item quantity="one">%1$d dosya alınmadı. Bir seferde en çok %2$d dosya gidebilir.</item>
         <item quantity="other">%1$d dosya alınmadı. Bir seferde en çok %2$d dosya gidebilir.</item>
@@ -29,6 +30,10 @@
     <plurals name="files_not_taken_yet">
         <item quantity="one">%d dosya alınmadı. Bu bilgisayar burada henüz dosya almıyor.</item>
         <item quantity="other">%d dosya alınmadı. Bu bilgisayar burada henüz dosya almıyor.</item>
+    </plurals>
+    <plurals name="files_wait">
+        <item quantity="one">%d dosya sonraki mesajınızı bekliyor.</item>
+        <item quantity="other">%d dosya sonraki mesajınızı bekliyor.</item>
     </plurals>
     <plurals name="files_not_arrived">
         <item quantity="one">Uygulama kapandığında %d dosya henüz ulaşmamıştı. Yeniden ekleyin.</item>
@@ -44,5 +49,15 @@
     <string name="given_not_shared">Bu dosya paylaşılamadı.</string>
     <string name="given_page_of">Sayfa %1$d / %2$d</string>
     <string name="given_first_pages">Dosya %2$d sayfa. Burada ilk %1$d sayfa görünür. Tamamını okumak için paylaşın.</string>
+    <string name="given_phone_reads_no_words">Bu telefon bir PDF içindeki yazıyı okuyamıyor. Yazı kopyalamak ya da içindeki bir adresi açmak için dosyayı paylaşın.</string>
+    <string name="given_file_gives_no_words">Bu dosyadaki yazı okunamadı. Yazı kopyalamak ya da içindeki bir adresi açmak için dosyayı paylaşın.</string>
+    <string name="given_no_words_here">Burada kopyalanabilecek yazı yok.</string>
+    <string name="given_too_long_to_copy">Bu metin tek seferde kopyalanamayacak kadar uzun. Dosyayı paylaşın.</string>
+    <plurals name="given_to_copy">
+        <item quantity="one">%1$d satır, %2$d karakter</item>
+        <item quantity="other">%1$d satır, %2$d karakter</item>
+    </plurals>
     <string name="share">Paylaş</string>
+    <string name="larger">Büyüt</string>
+    <string name="smaller">Küçült</string>
 </resources>

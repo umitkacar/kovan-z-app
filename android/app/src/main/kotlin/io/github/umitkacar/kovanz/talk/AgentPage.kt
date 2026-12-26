@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,15 +52,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.umitkacar.kovanz.LettersUpTo
 import io.github.umitkacar.kovanz.LocalIsBesideTheHive
+import io.github.umitkacar.kovanz.LocalIsCovered
 import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.Under
 import io.github.umitkacar.kovanz.contract.GivenFile
 import io.github.umitkacar.kovanz.contract.Pane
+import io.github.umitkacar.kovanz.groundToTheEdge
 import io.github.umitkacar.kovanz.hive.PaneLook
 import io.github.umitkacar.kovanz.hive.look
 import io.github.umitkacar.kovanz.hive.worker
 import io.github.umitkacar.kovanz.isOnItsSide
+import io.github.umitkacar.kovanz.isShortOfRoom
+import io.github.umitkacar.kovanz.liesAbove
 import io.github.umitkacar.kovanz.terminal.Ink
 
 /** One agent: who she is and how, and the talk with her (AgentPage of the iPhone app, without her terminal and without a field to write in). [asked] is the card of her question. */
@@ -86,17 +96,23 @@ internal fun AgentFrame(name: String, /** Null: she is not there now. */ pane: P
     BackHandler(onBack = close)
     val front = terminal?.takeIf { it.isShown }
     val isOnItsSide = front != null && isOnItsSide()
-    Row(Modifier.fillMaxSize().background(if (isOnItsSide) Ink.paper else LocalPalette.current.background).windowInsetsPadding(WindowInsets.safeDrawing), Arrangement.Center) {
-        if (isOnItsSide) LettersUpTo(1.15f) { Edge(name, pane, close) }
+    // The terminal has its own way on a low glass.
+    val isShort = isShortOfRoom() && front == null
+    /** A finger stays on her name. */
+    var isNamed by remember { mutableStateOf(false) }
+    val press = Modifier.whileAFingerStays { isNamed = it }
+    Box {
+    Row(Modifier.fillMaxSize().then(if (isOnItsSide) Modifier.groundToTheEdge(Ink.paper, hasLightSigns = true) else Modifier).background(if (isOnItsSide) Ink.paper else LocalPalette.current.background).windowInsetsPadding(WindowInsets.safeDrawing), Arrangement.Center) {
+        if (isOnItsSide) LettersUpTo(1.15f) { Edge(name, pane, press, close) }
         Column(Modifier.weight(1f, fill = false).widthIn(max = if (front == null) 720.dp else Dp.Unspecified)) {
-            if (!isOnItsSide) {
+            if (!isOnItsSide && !isShort) {
                 Box(Modifier.fillMaxWidth().heightIn(56.dp), contentAlignment = Alignment.Center) {
                     val back = stringResource(R.string.back)
                     if (!LocalIsBesideTheHive.current) Box(Modifier.align(Alignment.CenterStart).padding(start = 4.dp).size(48.dp).clickable(role = Role.Button, onClick = close).semantics { contentDescription = back }, contentAlignment = Alignment.Center) {
                         Icon(painterResource(R.drawable.ic_back), null, Modifier.size(20.dp), LocalPalette.current.textPrimary)
                     }
                     // A bar does not grow with the letters: larger ones would leave one of her name.
-                    LettersUpTo(1.15f) { AgentTitle(name, pane, if (more == null || search == null) 56.dp else 104.dp) }
+                    LettersUpTo(1.15f) { AgentTitle(name, pane, if (more == null || search == null) 56.dp else 104.dp, press) }
                     Row(Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)) {
                         if (search != null) {
                             val words = stringResource(R.string.search)
@@ -111,12 +127,27 @@ internal fun AgentFrame(name: String, /** Null: she is not there now. */ pane: P
             }
             // The talk stays under the terminal: a message that waits for her still goes.
             Box(Modifier.weight(1f)) {
-                Under(front != null) { Column(Modifier.fillMaxSize()) { page() } }
-                if (front != null) Box(Modifier.pointerInput(Unit) {}) { front.page() }
+                // What her name covers for a moment was not seen, and no question under it is answered.
+                CompositionLocalProvider(LocalIsCovered provides isNamed) { Under(front != null) { Column(Modifier.fillMaxSize()) { page() } } }
+                if (front != null) Box(Modifier.liesAbove()) { front.page() }
             }
         }
     }
+    if (isNamed) WholeName(name, Modifier.align(Alignment.TopCenter))
+    }
 }
+
+/** Longer than a touch. It ends with the finger, and also when the place under the finger goes. */
+private fun Modifier.whileAFingerStays(stays: (Boolean) -> Unit) = pointerInput(Unit) {
+    detectTapGestures(onLongPress = { stays(true) }, onPress = { try { tryAwaitRelease() } finally { stays(false) } })
+}
+
+/** The bar cuts a long name in the middle and its letters do not grow: here is all of it, in the letters of the person. The ear hears it whole in the bar. */
+@Composable
+private fun WholeName(name: String, modifier: Modifier) = Text(
+    name, modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp, 4.dp).background(LocalPalette.current.cellFill, RoundedCornerShape(12.dp)).padding(16.dp, 10.dp).testTag("whole-name"),
+    LocalPalette.current.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+)
 
 /** The terminal beside a talk: which of the two stands before the person, and the way to the other. */
 internal class TerminalSide(val isShown: Boolean, val show: (Boolean) -> Unit, val page: @Composable () -> Unit)
@@ -134,25 +165,28 @@ private fun Sides(terminal: TerminalSide) = Row(Modifier.padding(horizontal = 16
     }
 }
 
+/** The longest word of what an agent does is whole in it. One width for all of them, or her terminal would be drawn anew with each. */
+private val EDGE = 72.dp
+
 /** In the place of the head: the way back, and whose terminal it is. */
 @Composable
-private fun Edge(name: String, pane: Pane?, close: () -> Unit) = Column(Modifier.width(56.dp).fillMaxHeight(), Arrangement.SpaceBetween, Alignment.CenterHorizontally) {
+private fun Edge(name: String, pane: Pane?, press: Modifier, close: () -> Unit) = Column(Modifier.width(EDGE).fillMaxHeight(), Arrangement.SpaceBetween, Alignment.CenterHorizontally) {
     val back = stringResource(R.string.back)
     val look = pane?.look
     Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = close).semantics { contentDescription = back }, contentAlignment = Alignment.Center) {
         Icon(painterResource(R.drawable.ic_back), null, Modifier.size(20.dp), Ink.text)
     }
-    Column(Modifier.padding(4.dp).testTag("title").semantics(mergeDescendants = true) { heading() }, Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
-        Text(name, color = Ink.text, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    Column(press.padding(2.dp, 4.dp).testTag("title").semantics(mergeDescendants = true) { heading() }, Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
+        Text(name, color = Ink.text, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 6, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         Text(stringResource(look?.word ?: R.string.not_there_now), color = Ink.text.copy(alpha = 0.8f), fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
 
 @Composable
-private fun AgentTitle(name: String, pane: Pane?, end: Dp) {
+private fun AgentTitle(name: String, pane: Pane?, end: Dp, press: Modifier) {
     val look = pane?.look
     val colors = LocalPalette.current
-    Row(Modifier.testTag("title").padding(start = 56.dp, end = end).semantics(mergeDescendants = true) { heading() }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Row(Modifier.testTag("title").padding(start = 56.dp, end = end).then(press).semantics(mergeDescendants = true) { heading() }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         val bee = when (look?.bee) {
             null, PaneLook.Bee.NONE -> null
             PaneLook.Bee.CALLING -> pane.worker.calling
@@ -164,7 +198,7 @@ private fun AgentTitle(name: String, pane: Pane?, end: Dp) {
             if (look?.bee == PaneLook.Bee.LANDED) Image(painterResource(R.drawable.load), null, Modifier.size(34.dp))
         }
         Column {
-            Text(name, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(name, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
             Text(stringResource(look?.word ?: R.string.not_there_now), color = look?.let { colors.of(it.tone) } ?: colors.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
     }

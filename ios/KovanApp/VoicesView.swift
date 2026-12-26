@@ -46,7 +46,7 @@ struct VoicesView: View {
         switch state {
         case .working: String(localized: "She is at work: a lively buzz.")
         case .idle: String(localized: "She rests and is ready for new work: a calm hum.")
-        case .blocked: String(localized: "She needs your yes or an answer: two buzzes that rise.")
+        case .blocked: String(localized: "She needs your yes, an answer, or has stopped at an error: two buzzes that rise.")
         case .done: String(localized: "Her work is finished: a glad turn and a drop of honey.")
         case .down: String(localized: "Her program has ended: the wings run down.")
         case .unknown: String(localized: "Her state cannot be read: an unsure buzz.")

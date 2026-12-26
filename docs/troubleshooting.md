@@ -55,6 +55,8 @@
 | `kovan-app devices` | shows your phones, each with its ID |
 | `kovan-app revoke DEVICE_ID` | this one is out at once |
 
+Do this on each computer that you have paired with the phone: each lets it in or out by itself.
+
 Your agents keep running.
 
 ## Nothing here fits

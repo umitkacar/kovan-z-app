@@ -65,15 +65,33 @@ class HiveCallTest {
     private fun failed(id: String) = pane(id, State.UNKNOWN).copy(detail = "last_turn_failed")
     private fun draft(id: String) = pane(id, State.UNKNOWN).copy(detail = "composer_has_text")
 
-    @Test fun whoseTurnHasFailedWaitsAndTheHiveDoesNotCallForHer() {
+    @Test fun whoseTurnHasFailedWaitsAndIsCounted() {
         val all = listOf(session("work", pane("%1", State.WORKING), failed("%2")), session("home", pane("%3", State.BLOCKED, "Delete it?")))
         assertEquals(listOf("%2", "%3"), HiveCall.waiting(all).map { it.second.id })
         assertTrue("everybody is known", HiveCall.isWhole(all))
-        val call = HiveCall.next(null, all)
-        assertEquals("the headline is that of the iPhone", "%3" to 0, call?.run { pane to others })
-        assertNull(HiveCall.next(null, all.take(1)))
+        assertEquals("whoever asks comes first", listOf("%3", 1, false), HiveCall.next(null, all)?.run { listOf(pane, others, hasFailed) })
+        assertEquals("the headline says as many", 2, HiveStory().read(all, 0).tally.waiting)
         assertEquals("the reason alone is none", emptyList<Any>(), HiveCall.waiting(listOf(session("work", pane("%1", State.IDLE).copy(detail = "last_turn_failed")))))
         assertEquals("nor is one without an agent", emptyList<Any>(), HiveCall.waiting(listOf(session("work", failed("%1").copy(agent = null)))))
+    }
+
+    /** No answer can be given to her, so nothing of her screen stands there as a question. */
+    @Test fun forAFailedTurnTheHiveCallsWithoutAQuestion() {
+        val her = failed("%2").run { copy(reach = reach!!.copy(screen = listOf("Shall I go on?"))) }
+        val call = HiveCall.next(null, listOf(session("work", pane("%1", State.IDLE), her, failed("%4"))))
+        assertEquals(HiveCall("work", "%2", "agent2", null, null, her.reach!!.agent, 1, hasFailed = true), call)
+    }
+
+    /** Nothing can be answered on her card, so a question may take its place. The other way round it may not. */
+    @Test fun aQuestionTakesThePlaceOfAFailedTurn() {
+        fun next(shown: HiveCall?, vararg panes: Pane) = HiveCall.next(shown, listOf(session("work", *panes)))
+        val shown = next(null, pane("%1", State.WORKING), failed("%2"))
+        assertEquals("%2" to 0, shown?.run { pane to others })
+        assertEquals("she stays before another failed one", "%2" to 1, next(shown, failed("%1"), failed("%2"))?.run { pane to others })
+        val asks = next(shown, failed("%1"), failed("%2"), pane("%3", State.BLOCKED, "Delete it?"))
+        assertEquals("%3" to 2, asks?.run { pane to others })
+        assertEquals("%3", next(asks, failed("%1"), pane("%2", State.BLOCKED, "A?"), pane("%3", State.BLOCKED, "Delete it?"))?.pane)
+        assertEquals("%1" to true, next(asks, failed("%1"), pane("%3", State.WORKING))?.run { pane to hasFailed })
     }
 
     @Test fun whoHoldsADraftWasReadAndWaitsForNobody() {

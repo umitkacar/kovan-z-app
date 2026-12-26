@@ -135,6 +135,18 @@ internal class FieldWords(private val words: () -> String, private val write: (S
     /** What stands in the field is written, also the last key. A button that sends does it first, and so does whoever leaves. */
     fun written() { field.text.toString().let { if (it != both) { both = it; write(it) } } }
 
+    /** One more sentence at the cursor. Whoever stays in a field marks a word, so it goes behind what is marked and never in its place. */
+    fun puts(words: String) {
+        field.edit {
+            val at = selection.max
+            val before = if (at > 0 && !charAt(at - 1).isWhitespace()) " " else ""
+            val behind = if (at < length && !charAt(at).isWhitespace()) " " else ""
+            replace(at, at, before + words + behind)
+            selection = TextRange(at + before.length + words.length)
+        }
+        written()
+    }
+
     suspend fun keep(): Unit = coroutineScope {
         launch { snapshotFlow { field.text.toString() }.collect { written() } }
         snapshotFlow { words() }.collect {

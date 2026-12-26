@@ -185,7 +185,7 @@ struct ComputersPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog(Text("Unpair from \(leaving.map(title) ?? "")?"), isPresented: .init(get: { leaving != nil }, set: { if !$0 { leaving = nil } }), titleVisibility: .visible, presenting: leaving) { one in
             Button("Unpair", role: .destructive) { model.unpair(one.computer) }
-        } message: { _ in Text("Your unsent messages for it go as well. The others stay paired.") }
+        } message: { _ in Text("Your unsent messages for it go as well. The others stay paired.") + Text(verbatim: "\n") + Text("Messages that your computer already has can still reach your agents, for two hours at most. 'kovan-app revoke' on the computer stops them.") }
         .whenLeft { leaving = nil }
         .alert("Name on this phone", isPresented: .init(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { one in
             TextField(clean(one.name), text: $name)

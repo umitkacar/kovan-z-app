@@ -148,6 +148,7 @@ public struct HiveStory: Equatable, Sendable {
             for pane in group.agentPanes {
                 let id = group.id + " " + pane.id
                 guard nextKnown[id] == nil else { continue }
+                // Whoever has stopped at an error stands at the queen like one who asks: from the one to the other is no new call.
                 let state = pane.needsPerson ? .blocked : pane.state
                 guard let place = Self.place(of: state) else {
                     if pane.state == .down, known[id] != nil, turned[.down] == nil { turned[.down] = pane.id }

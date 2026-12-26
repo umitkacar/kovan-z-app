@@ -437,6 +437,12 @@ class Read(unittest.TestCase):
 
     # Limits
 
+    def test_a_list_that_ends_anywhere(self):
+        whole = b":100644 100644 aaaaaaa bbbbbbb M\0a.txt\0:100644 100644 aaaaaaa bbbbbbb R090\0b.txt\0c.txt\0"
+        names = [[one["path"] for one in changes.entries(whole[:n])[0]] for n in range(len(whole) + 1)]
+        self.assertEqual([names[0], names[-1]], [[], [b"a.txt", b"c.txt"]])
+        self.assertEqual(sorted(names, key=len), names)
+
     def test_what_is_cut_says_so(self):
         for name, most in (("FILES", 5), ("LINES", 20), ("LINE_MAX", 50)):
             self.addCleanup(setattr, changes, name, getattr(changes, name))

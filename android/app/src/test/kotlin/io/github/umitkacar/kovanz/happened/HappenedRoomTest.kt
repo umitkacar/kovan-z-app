@@ -131,7 +131,7 @@ class HappenedRoomTest {
         assertEquals("nobody has answered", null, room.fault)
         val read = room.readAtMs
         assertTrue("it has the time at which it was read", read != null)
-        val busy = Notice(R.string.server_error, "503: busy")
+        val busy = Notice(R.string.computer_is_busy)
         book.trouble = HappenedRead.Lost(busy)
         room.refresh()
         assertEquals(listOf(Phase.OLD, busy, read), listOf(room.phase, room.fault, room.readAtMs))

@@ -36,7 +36,7 @@ enum class Outcome(val touch: Touch?, val tone: Tone?) {
     companion object {
         fun of(now: Answering.Phase): Outcome? = when (now) {
             is Answering.Phase.Sent -> ARRIVED
-            is Answering.Phase.Failed, Answering.Phase.Unsure -> MISSED
+            is Answering.Phase.Failed, is Answering.Phase.Unsigned, Answering.Phase.Unsure -> MISSED
             Answering.Phase.Ready, is Answering.Phase.Sending -> null
         }
 
@@ -45,7 +45,7 @@ enum class Outcome(val touch: Touch?, val tone: Tone?) {
             Fate.Sent -> ARRIVED
             null -> ARRIVED.takeIf { old == Fate.Sending || old == Fate.Unsure }
             is Fate.Failed, Fate.Uncertain -> MISSED
-            is Fate.Waiting, Fate.Sending, Fate.Unsure -> null
+            is Fate.Waiting, is Fate.AtTheComputer, Fate.Sending, Fate.Unsure -> null
         }
 
         /** Over, or a question: she and her question show that. */

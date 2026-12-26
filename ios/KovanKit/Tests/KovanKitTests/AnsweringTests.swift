@@ -42,6 +42,41 @@ final class AnsweringTests: XCTestCase {
         return answering
     }
 
+    /// Somebody sets the clock of the phone back while the buttons stand there.
+    func testAClockThatIsSetBackKeepsNoButtonFromAnswering() async {
+        final class Tick: @unchecked Sendable { var now = ContinuousClock.now }
+        let tick = Tick()
+        let one = Answering(now: { [watch] in watch.now }, steady: { [tick] in tick.now }, pause: .milliseconds(1))
+        one.show(question("a"), of: her)
+        watch.pass(-3600)
+        let early = await one.answer(1, to: "a", from: Computer([.sent]))
+        XCTAssertFalse(early, "the moment of rest holds all the same")
+        tick.now += .seconds(1)
+        let went = await one.answer(1, to: "a", from: Computer([.sent]))
+        XCTAssertTrue(went)
+    }
+
+    /// "$" stands before whatever a yes lets run, and not before her own question.
+    func testWhatAYesLetsRunLooksLikeACommand() throws {
+        func runs(_ kind: String?, answerable: Bool = true, roles: [String] = ["allow", "deny"], command: String = "x") throws -> Bool {
+            var one: [String: Any] = ["hash": "h", "title": "May I?", "command": command, "command_cut": false, "command_altered": false, "answerable": answerable,
+                                      "choices": roles.enumerated().map { ["n": $0.offset + 1, "label": "words", "role": $0.element] }]
+            one["kind"] = kind
+            return try JSONDecoder().decode(Question.self, from: JSONSerialization.data(withJSONObject: one)).runs
+        }
+        for answerable in [true, false] {
+            XCTAssertTrue(try runs("permission", answerable: answerable))
+            XCTAssertTrue(try runs(nil, answerable: answerable), "an older computer knew permissions alone")
+            XCTAssertFalse(try runs("choice", answerable: answerable))
+            XCTAssertFalse(try runs("plan", answerable: answerable))
+        }
+        XCTAssertTrue(try runs("something new"), "nobody knows it, and a yes lets it go on")
+        XCTAssertTrue(try runs("something new", roles: ["other", "deny"]))
+        XCTAssertFalse(try runs("something new", answerable: false))
+        XCTAssertFalse(try runs("something new", roles: ["deny"]))
+        XCTAssertFalse(try runs("something new", command: "a\u{202E}b"), "it cannot be allowed")
+    }
+
     func testTwoWordsSayItOnlyWhenNothingIsLeftOut() {
         func isPlain(_ roles: Question.Choice.Role...) -> Bool {
             Question(hash: "h", title: "May I?", choices: roles.enumerated().map { .init(n: $0.offset + 1, label: "words \($0.offset)", role: $0.element) }).isPlainPermission

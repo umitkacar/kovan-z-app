@@ -118,7 +118,7 @@ fun Opening(
     val measurer = rememberTextMeasurer(32)
     val name = stringResource(R.string.app_name)
     val line = stringResource(R.string.your_agents_one_hive)
-    val skips = stringResource(R.string.skips_the_opening)
+    val skips = stringResource(R.string.touch_skip_the_opening)
     Canvas(
         // A layer of its own: the hole in it shows the app, not black.
         Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }

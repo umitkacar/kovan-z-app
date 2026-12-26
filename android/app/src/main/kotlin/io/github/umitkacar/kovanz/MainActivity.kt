@@ -5,6 +5,9 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import android.view.ContextThemeWrapper
+import android.view.KeyEvent
+import android.view.KeyboardShortcutGroup
+import android.view.Menu
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -33,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ProvidedValue
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -47,6 +51,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -60,6 +65,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
+import io.github.umitkacar.kovanz.agents.Beginning
 import io.github.umitkacar.kovanz.agents.NewAgentPage
 import io.github.umitkacar.kovanz.contract.ThisPhone
 import io.github.umitkacar.kovanz.happened.HappenedPage
@@ -67,9 +75,11 @@ import io.github.umitkacar.kovanz.hive.ComputerHive
 import io.github.umitkacar.kovanz.hive.HiveCall
 import io.github.umitkacar.kovanz.hive.HiveReading
 import io.github.umitkacar.kovanz.hive.HiveStory
+import io.github.umitkacar.kovanz.hive.Left
 import io.github.umitkacar.kovanz.joy.BehindTheDoor
 import io.github.umitkacar.kovanz.joy.DanceFloor
 import io.github.umitkacar.kovanz.joy.Joy
+import io.github.umitkacar.kovanz.joy.LocalDance
 import io.github.umitkacar.kovanz.joy.LocalSounds
 import io.github.umitkacar.kovanz.joy.Opening
 import io.github.umitkacar.kovanz.joy.Owner
@@ -99,6 +109,9 @@ import io.github.umitkacar.kovanz.settings.SettingsPages
 import io.github.umitkacar.kovanz.share.FromOutside
 import io.github.umitkacar.kovanz.share.Shared
 import io.github.umitkacar.kovanz.share.Wish
+import io.github.umitkacar.kovanz.talk.AllBack
+import io.github.umitkacar.kovanz.talk.LocalSentences
+import io.github.umitkacar.kovanz.tasks.TaskRoom
 import io.github.umitkacar.kovanz.tasks.TasksPage
 import java.util.Locale
 import kotlinx.coroutines.delay
@@ -107,6 +120,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private val model by viewModels<AppModel> { models ?: defaultViewModelProviderFactory }
     internal lateinit var cover: PageCover; private set
+    private val commands = Commands()
 
     internal companion object {
         private const val SHARED = "shared"
@@ -129,7 +143,16 @@ class MainActivity : ComponentActivity() {
         else if (model.shared == null) Shared.of(savedInstanceState.getBundle(SHARED))?.let(model::hands)
         val owner = owner(this)
         if (model.isKnown) model.readLanguage()
-        setContent { InTheLanguageOfTheTexts(model.ownLanguage) { InTheChosenLight(model) { Covered(cover, if (model.isKnown) model.computer != null else null); QuietKeyboard { App(model, owner) } } } }
+        setContent { InTheLanguageOfTheTexts(model.ownLanguage) { InTheChosenLight(model) { Covered(cover, if (model.isKnown) model.computer != null else null); QuietKeyboard { WithCommands(commands) { App(model, owner) } } } } }
+    }
+
+    // Only a key that no field, no button and no terminal took comes as far as this.
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = commands.down(event) || super.onKeyDown(keyCode, event)
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = commands.up(event, onBackPressedDispatcher) || super.onKeyUp(keyCode, event)
+
+    override fun onProvideKeyboardShortcuts(data: MutableList<KeyboardShortcutGroup>, menu: Menu?, deviceId: Int) {
+        super.onProvideKeyboardShortcuts(data, menu, deviceId)
+        commands.list()?.let(data::add)
     }
 
     override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: Configuration) {
@@ -214,16 +237,27 @@ private fun App(model: AppModel, owner: Owner) {
     }
     val joy = model.joy
     val phone = LocalContext.current
-    CompositionLocalProvider(LocalSounds provides joy.sounds) { Box(Modifier.fillMaxSize()) {
-        Under(!joy.hasOpened) { BehindTheDoor(model.gate, model.needsDoor, owner) {
+    CompositionLocalProvider(LocalSounds provides joy.sounds, LocalDance provides joy.dance, LocalSentences provides model.sentences) { Box(Modifier.fillMaxSize()) {
+        Under(!joy.hasOpened, isSeen = true) { NoWayBack(!joy.hasOpened) { BehindTheDoor(model.gate, model.needsDoor, owner) {
             Pages(model, owner)
             if (model.offersDoor) DoorOffer { model.wantsDoor(it, owner) }
             val story = model.sample?.story ?: model.story
             DanceFloor(joy.dance, story.tally.waiting)
             Felt(story.beat)
-        } }
+        } } }
         if (!joy.hasOpened) Opening(remember { Joy.opening(phone) }, joy::opens, joy.sounds::leaveOpening, joy::opened)
     } }
+}
+
+/**
+ * While [isUnder] nobody goes back from these pages, neither by Android's own way nor with Escape: they are not seen. Else nothing is
+ * given on, because a dialog finds the way back of its own window only where no other one is named.
+ */
+@Composable
+private fun NoWayBack(isUnder: Boolean, pages: @Composable () -> Unit) {
+    val none = rememberNavigationEventDispatcherOwner(enabled = false)
+    val given: Array<ProvidedValue<*>> = if (isUnder) arrayOf(LocalNavigationEventDispatcherOwner provides none) else emptyArray()
+    CompositionLocalProvider(*given, content = pages)
 }
 
 /** A touch of the hand for news that came while the person looks; not for what was known when the page came. */
@@ -265,16 +299,25 @@ private fun Pages(model: AppModel, owner: Owner) {
 @Composable
 private fun SampleBar(leave: () -> Unit) = LettersUpTo(BESIDE_THE_PAGE) {
     val colors = LocalPalette.current
-    val hint = stringResource(R.string.pair_with_computer)
+    // While somebody types on a low glass the sentence stays and the button waits.
+    val isShort = isShortOfRoom()
+    val hint = stringResource(R.string.touch_pair)
     Row(
         Modifier.testTag("sample").fillMaxWidth().background(colors.accent.copy(alpha = 0.14f)).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(horizontal = 16.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
-        Text(stringResource(R.string.only_a_sample), Modifier.weight(1f).padding(vertical = 8.dp), colors.textPrimary, fontSize = 13.sp)
-        Box(Modifier.clickable(onClickLabel = hint, role = Role.Button, onClick = leave).sizeIn(48.dp, 48.dp), Alignment.Center) {
+        Text(stringResource(R.string.only_a_sample), Modifier.weight(1f).padding(vertical = if (isShort) 2.dp else 8.dp), colors.textPrimary, fontSize = 13.sp)
+        if (!isShort) Box(Modifier.clickable(onClickLabel = hint, role = Role.Button, onClick = leave).sizeIn(48.dp, 48.dp), Alignment.Center) {
             Text(stringResource(R.string.pair), color = colors.honey, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
     }
+}
+
+/** What the way back of this page does too. */
+private fun Left.leaves(tasks: TaskRoom?, beginning: Beginning?, happened: () -> Unit) = when (this) {
+    Left.TASKS -> tasks?.leaves()
+    Left.BEGINNING -> beginning?.leave()
+    Left.HAPPENED -> happened()
 }
 
 /** The agents of the paired computer. It is asked only while the app is in front: nothing is signed for somebody who does not look. */
@@ -283,6 +326,7 @@ private fun PairedHive(model: AppModel, computer: PairedComputer, owner: Owner) 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(computer.key, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { model.follow(computer) } }
     val hasOthers = model.paired.size > 1
+    LaunchedEffect(computer.key, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { model.looksForWhatCameBack(); delay(OtherComputers.PAUSE_MS) } } }
     if (hasOthers) LaunchedEffect(computer.key, model.paired.size, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { model.lookAtOthers(); delay(OtherComputers.PAUSE_MS) } } }
     /** [leave]: whoever goes to another computer, or pairs one, finds the hive there, and here again when they come back. */
     val computers: @Composable (leave: () -> Unit, close: () -> Unit) -> Unit = { leave, close ->
@@ -295,8 +339,10 @@ private fun PairedHive(model: AppModel, computer: PairedComputer, owner: Owner) 
     var looksAtOthers by rememberSaveable(computer.key) { mutableStateOf(false) }
     CompositionLocalProvider(LocalComputerName provides model.nameBesideOthers(computer), LocalSameProject provides model::alsoOn) {
     Column(Modifier.fillMaxSize().background(LocalPalette.current.background).windowInsetsPadding(WindowInsets.safeDrawing), horizontalAlignment = Alignment.CenterHorizontally) {
-        model.notice?.let { Box(Modifier.widthIn(max = 560.dp).padding(16.dp)) { NoticeCard(it) } }
-        if (model.isAlertOver && HiveCall.count(model.reading.sessions, model.story.tally) == 0) Box(Modifier.widthIn(max = 560.dp).padding(16.dp)) { NoticeCard(Notice(R.string.nobody_waits_any_more), dismiss = model::knowsThatItIsOver) }
+        val isShort = isShortOfRoom()
+        if (!isShort) model.notice?.let { Box(Modifier.widthIn(max = 560.dp).padding(16.dp)) { NoticeCard(it) } }
+        if (!isShort) model.alertsLost?.let { Box(Modifier.widthIn(max = 560.dp).padding(16.dp)) { NoticeCard(it, dismiss = model::knowsOfTheAlerts) } }
+        if (!isShort && model.isAlertOver && HiveCall.count(model.reading.sessions, model.story.tally) == 0) Box(Modifier.widthIn(max = 560.dp).padding(16.dp)) { NoticeCard(Notice(R.string.nobody_waits_any_more), dismiss = model::knowsThatItIsOver) }
         val places = rememberSaveableStateHolder()
         if (model.reading.link == HiveReading.Link.OFF) {
             if (looksAtOthers && hasOthers) computers({ looksAtOthers = false }) { looksAtOthers = false }
@@ -304,7 +350,7 @@ private fun PairedHive(model: AppModel, computer: PairedComputer, owner: Owner) 
         }
         // Another computer has other talks. When it knows this phone again, the page that was open is there again.
         else places.SaveableStateProvider(computer.key) {
-            ComputerHive(model.reading, model.story, model.call, model.names[computer.id] ?: shownName(computer.name, computer.addresses.firstOrNull()), model::room, model::unsigned, { model.joy.sounds.isReading = it }, Modifier.weight(1f), enters = { model.joy.sounds.run { buzz(it.id, it.state); endSong() } }, turned = { model.joy.sounds.touch() }, sees = { model.hasSeen(it, computer) }, refresh = model::refresh, led = model.led?.takeIf { it.pairing == computer.key }, arrived = model::arrived, terminals = model.terminals, tasks = { open, close ->
+            ComputerHive(model.reading, model.story, model.call, model.names[computer.id] ?: shownName(computer.name, computer.addresses.firstOrNull()), model::room, model::unsigned, { model.joy.sounds.isReading = it }, Modifier.weight(1f), enters = { model.joy.sounds.run { buzz(it.id, it.state); endSong() } }, turned = { model.joy.sounds.touch() }, sees = { model.hasSeen(it, computer) }, refresh = { model.refresh(); model.looksForWhatCameBack() }, led = model.led?.takeIf { it.pairing == computer.key }, arrived = model::arrived, terminals = model.terminals, tasks = { open, close ->
                 // A phone that is paired with a key may write; there is no other here.
                 model.tasks?.let { TasksPage(it, model.reading, true, model.project, model::choseProject, open, close) }
             }, begins = { open, close ->
@@ -312,9 +358,11 @@ private fun PairedHive(model: AppModel, computer: PairedComputer, owner: Owner) 
             }, happened = { beside, open, close ->
                 val visit = remember { model.visit() }
                 HappenedPage(visit, model.reading, beside, open, { model.looked(visit) }) { model.leaves(visit); close() }
-            }, board = model.board, computers = if (hasOthers) ({ close -> computers(close, close) }) else null, somebodyWaits = model.others.somebodyWaits, settings = { close ->
-                SettingsPages(computer, model.reading, true, model.choices, owner, model.joy.choosing, model.joy.dance::rehearse, model.language, model::choose, { model.unpair() }, close, model.way?.collectAsState()?.value, model.check, model.names[computer.id], model.paired.size, { back -> computers(close, back) }, model.alerts)
-            }, outside = if (model.shared == null && model.ofTheIcon == null) null else FromOutside(model.shared, model.ofTheIcon, model.tasks, model::placed))
+            }, board = model.board, round = model.round, computers = if (hasOthers) ({ close -> computers(close, close) }) else null, somebodyWaits = model.others.somebodyWaits, settings = { close ->
+                SettingsPages(computer, model.reading, true, model.choices, owner, model.joy.choosing, model.joy.dance::rehearse, model.language, model::choose, { model.unpair() }, close, model.way?.collectAsState()?.value, model.check, model.names[computer.id], model.paired.size, { back -> computers(close, back) }, model.alerts, model.led?.takeIf { it.pairing == computer.key && it.toAlerts }, model::arrived)
+            }, wantsTask = model.tasks?.let { it::wants }, answers = model.answers, back = AllBack(model.allBack, { model.hands(Shared(it)) }) { back -> model.works.launch { back.of.remove(back.one.message.id) } }, outside = if (model.shared == null && model.ofTheIcon == null) null else FromOutside(model.shared, model.ofTheIcon, model.tasks, model::placed),
+                leaves = { it.leaves(model.tasks, model.beginning, model::leavesTheVisit) },
+                several = model.several, asksOwner = if (!model.choices.chosen.hasDoor) null else ({ answer -> if (model.phone?.hasScreenLock == true) owner.askFor(R.string.to_write_to_several, answer) else answer(true) }))
         }
     }
     }
@@ -337,6 +385,9 @@ internal fun InTheLanguageOfTheTexts(/** What the person chose in the app. Null:
     CompositionLocalProvider(
         LocalContext provides context,
         LocalConfiguration provides if (isThere) settings else context.resources.configuration,
+        // A menu or a dialog has a window of its own, and there Compose gives the two above anew, from the phone. The words follow this one.
+        LocalResources provides context.resources,
+        LocalLongDay provides longDay(),
         // One place for both cases: the pages stay as they are when the person chooses another language.
         LocalLayoutDirection provides if (isThere) LocalLayoutDirection.current else LayoutDirection.Ltr,
         content = content,
@@ -353,7 +404,8 @@ private fun SampleHive(model: AppModel, visit: SampleVisit, owner: Owner) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(visit, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { visit.follow() } }
     val sounds = model.joy.sounds
-    places.SaveableStateProvider("sample") {
+    // A visitor keeps nothing here, and those that the person keeps are not part of a prepared hive.
+    CompositionLocalProvider(LocalSentences provides null) { places.SaveableStateProvider("sample") {
         ComputerHive(visit.reading, visit.story, visit.call, stringResource(R.string.hive), visit::room, {}, { sounds.isReading = it }, Modifier.windowInsetsPadding(WindowInsets.safeDrawing), enters = { sounds.buzz(it.id, it.state); sounds.endSong() }, turned = { sounds.touch() }, sees = visit::hasSeen, refresh = { visit.read() }, terminals = model.terminals, tasks = { open, close ->
             TasksPage(visit.tasks, visit.reading, true, visit.project, { visit.project = it }, open, close)
         }, begins = { open, close ->
@@ -362,7 +414,10 @@ private fun SampleHive(model: AppModel, visit: SampleVisit, owner: Owner) {
             val look = remember { visit.looks() }
             HappenedPage(look, visit.reading, beside, open, look::hasBeenSeen) { visit.looksNoMore(); close() }
         }, settings = { close ->
-            SettingsPages(null, visit.reading, false, model.choices, owner, model.joy.choosing, model.joy.dance::rehearse, model.language, model::choose, {}, close)
-        })
-    }
+            // They stay when the last computer is unpaired, and then this is the only page that takes them off.
+            CompositionLocalProvider(LocalSentences provides model.sentences) {
+                SettingsPages(null, visit.reading, false, model.choices, owner, model.joy.choosing, model.joy.dance::rehearse, model.language, model::choose, {}, close)
+            }
+        }, wantsTask = visit.tasks::wants, round = visit.round, answers = visit.answers, leaves = { it.leaves(visit.tasks, visit.beginning, visit::looksNoMore) })
+    } }
 }

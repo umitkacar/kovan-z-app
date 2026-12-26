@@ -15,8 +15,10 @@ import subprocess
 import sys
 import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -46,7 +48,7 @@ TASKS = [":app:assembleRelease", ":app:bundleRelease", ":app:assembleDebug", ":a
          ":app:testDebugUnitTest", "--tests", "*.CodeReaderTest"]
 
 # Whose sum is changed for the control, and what has to be built to need it: a library of the app, and the plugin that builds it.
-CHANGED = (("com.squareup.okhttp3", "okhttp-jvm", ".jar", ":app:compileDebugKotlin"), ("com.android.tools.build", "gradle", ".jar", "help"))
+CHANGED = (("com.squareup.okhttp3", "okhttp-android", ".aar", ":app:compileDebugKotlin"), ("com.android.tools.build", "gradle", ".jar", "help"))
 
 
 def without_trust(text: str) -> str:
@@ -142,7 +144,7 @@ def control(cache: Path) -> None:
         for group, name, end, task in CHANGED:
             text, file = with_another_sum(good, group, name, end)
             run = tried(text, task)
-            fell = run.returncode != 0 and "Dependency verification failed" in run.stdout and file in run.stdout
+            fell = run.returncode != 0 and "Dependency verification failed" in run.stdout and (file in run.stdout or f"{group}:{name}:" in run.stdout)
             print(("yes  " if fell else "NO   ") + f"another sum for {file}: " + ("the build falls and names it" if fell else f"rc {run.returncode}\n{run.stdout[-1500:]}"), flush=True)
             bad += not fell
         run = tried(good, *TASKS)
@@ -169,6 +171,16 @@ def fetch(url: str) -> bytes | None:
     return None
 
 
+def places(base: str, module: str, file: str) -> Iterator[str]:
+    """Where a file can lie. A library for several systems has another name in the repository than here, and its .module says which."""
+    yield base + file
+    for variant in json.loads(fetch(base + module) or b"{}").get("variants", []):
+        for one in variant.get("files", []):
+            if one["name"] == file != one["url"]:
+                yield urllib.parse.urljoin(base, one["url"])
+                return
+
+
 def published(part: tuple[str, str, str, str, set[str]], cache: Path | None, repositories: tuple[str, ...]) -> tuple[str, str]:
     """One word for one file, and what it rests on."""
     group, name, version, file, sums = part
@@ -177,17 +189,17 @@ def published(part: tuple[str, str, str, str, set[str]], cache: Path | None, rep
         if hashlib.sha256(one.read_bytes()).hexdigest() not in sums:
             return "DIFFERENT", "the file in the cache is not that of the list"
     for repository in repositories:
-        url = f"{repository}/{group.replace('.', '/')}/{name}/{version}/{file}"
-        for kind, size in (("sha256", 64), ("sha1", 40)):
-            found = re.match(rb"\s*([0-9a-fA-F]{%d})\b" % size, fetch(f"{url}.{kind}") or b"")
-            if not found:
-                continue
-            theirs = found[1].decode().lower()
-            if kind == "sha256":
-                return ("same", "SHA-256") if theirs in sums else ("DIFFERENT", f"{url} says {theirs}")
-            if not lies:
-                return "not compared", "only a SHA-1 is published, and the file is not here"
-            return ("same", "SHA-1 of the file") if all(hashlib.sha1(one.read_bytes()).hexdigest() == theirs for one in lies) else ("DIFFERENT", f"{url} says {theirs}")
+        for url in places(f"{repository}/{group.replace('.', '/')}/{name}/{version}/", f"{name}-{version}.module", file):
+            for kind, size in (("sha256", 64), ("sha1", 40)):
+                found = re.match(rb"\s*([0-9a-fA-F]{%d})\b" % size, fetch(f"{url}.{kind}") or b"")
+                if not found:
+                    continue
+                theirs = found[1].decode().lower()
+                if kind == "sha256":
+                    return ("same", "SHA-256") if theirs in sums else ("DIFFERENT", f"{url} says {theirs}")
+                if not lies:
+                    return "not compared", "only a SHA-1 is published, and the file is not here"
+                return ("same", "SHA-1 of the file") if all(hashlib.sha1(one.read_bytes()).hexdigest() == theirs for one in lies) else ("DIFFERENT", f"{url} says {theirs}")
     return "not compared", "no sum is published"
 
 

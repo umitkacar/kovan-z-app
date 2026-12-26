@@ -13,10 +13,10 @@ private val lookAround = hasText("Look around without a computer") or hasText("B
 internal fun AndroidComposeTestRule<*, MainActivity>.waitsForTheSample() {
     waitUntil(20_000) { waitForIdle(); ViewModelProvider(activity)[AppModel::class.java].isKnown }
     waitForIdle()
-    // With large letters it stands at the end of the page.
-    onNode(lookAround).run { if (hasLargeLetters(activity)) performScrollTo() }
+    // With large letters, and on a phone on its side, it stands at the end of the page.
+    onNode(lookAround).run { if (hasNoFoot(activity)) performScrollTo() }
     onNode(lookAround).performClick()
     waitForIdle()
 }
 
-private fun hasLargeLetters(activity: MainActivity) = activity.resources.configuration.fontScale >= 1.5f
+private fun hasNoFoot(activity: MainActivity) = activity.resources.configuration.run { fontScale >= 1.5f || screenWidthDp > screenHeightDp && screenHeightDp < 480 }

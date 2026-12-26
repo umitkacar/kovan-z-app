@@ -1,15 +1,23 @@
 package io.github.umitkacar.kovanz.link
 
+import android.os.SystemClock
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.Call
 import io.github.umitkacar.kovanz.contract.ComputerCheck
+import io.github.umitkacar.kovanz.contract.Keys
+import io.github.umitkacar.kovanz.contract.PhoneKey
+import io.github.umitkacar.kovanz.contract.Tap
+import io.github.umitkacar.kovanz.contract.TooLate
 import io.github.umitkacar.kovanz.terminal.TerminalEnd
 import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.flowOf
@@ -23,6 +31,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowSystemClock
 
 /** The real kovan-app of this checkout, and a phone that knows a second address of it. Here both are of this machine itself. */
 @RunWith(RobolectricTestRunner::class)
@@ -40,10 +49,9 @@ class TwoWaysTest {
 
     @After fun end() { computer.close(); open.forEach { runCatching { it.close() } } }
 
-    /** Stands at [other] and passes everything on, until it falls silent: then it takes every line and says nothing, as a net that has gone. */
-    private inner class Passage : AutoCloseable {
-        @Volatile var isSilent = false
-        private val door = ServerSocket(other.port, 50, InetAddress.getByName(other.host)).also { open += it }
+    /** Stands at [at] and passes everything on, until it falls silent: then it takes every line and says nothing, as a net that has gone. */
+    private inner class Passage(at: Address = other, @Volatile var isSilent: Boolean = false) : AutoCloseable {
+        private val door = ServerSocket(at.port, 50, InetAddress.getByName(at.host)).also { open += it }
         init {
             thread(isDaemon = true) {
                 while (!door.isClosed) try {
@@ -93,6 +101,33 @@ class TwoWaysTest {
         assertTrue("this one is heard", computer.ask(say).refusal != null)
     }
 
+    /** The first address is dead, and the call has not left the phone: it would go once more, over the other one. */
+    @Test fun anOldTapDoesNotGoOverTheOtherAddress() = runBlocking {
+        lateinit var phone: Computer
+        var found = 0L
+        // The path of each call that was signed, in their order.
+        val signed = CopyOnWriteArrayList<String>()
+        val heard = object : Keys by keys {
+            override fun open(name: String): PhoneKey = keys.open(name).let { own -> object : PhoneKey by own { override fun sign(text: ByteArray): ByteArray { signed += String(text).lines()[3]; return own.sign(text) } } }
+        }
+        phone = Computer(paired.copy(addresses = listOf(other, good)), heard, store, accepts = { true }, ticks = { if (phone.way.value == good) found else 0 })
+        open += AutoCloseable { phone.close() }
+        found = 30_000
+        assertTrue(runCatching { phone.ask(Call.begin(UUID.randomUUID().toString(), "3f2a9c1e5b7d4860", Tap(0))) }.exceptionOrNull() is TooLate)
+        assertEquals("the other way was found", good, phone.way.value)
+        assertEquals("the dead one had the key asked whether it signs at all, and the start was never signed", listOf("/v2/agents"), signed)
+        found -= 1
+        assertTrue("a younger one goes", phone.ask(Call.begin(UUID.randomUUID().toString(), "3f2a9c1e5b7d4860", Tap(0))).refusal != null)
+        assertTrue("or the look above shows nothing", "/v2/agents/new" in signed)
+    }
+
+    @Test fun aNightInAPocketMakesATapOldForTheWholeComputer() = runBlocking {
+        computer.agents()
+        val tap = Tap(SystemClock.elapsedRealtime())
+        ShadowSystemClock.simulateDeepSleep(Duration.ofSeconds(31))
+        assertTrue(runCatching { computer.ask(Call.begin(UUID.randomUUID().toString(), "3f2a9c1e5b7d4860", tap)) }.exceptionOrNull() is TooLate)
+    }
+
     /** Both ends of the check: each address with its own answer, and what the real computer says about itself. */
     @Test fun aLookSaysWhichWayAnswers() = runBlocking {
         val alone = computer.check()
@@ -118,6 +153,28 @@ class TwoWaysTest {
         val next = computer.terminal(Call.terminal(agent))
         assertTrue("the next one opens over the other way", withTimeout(20.seconds) { next.events.receive() } is LineEvent.Word)
         next.close()
+    }
+
+    /** The app is closed, and the net goes without a word of the phone about it. The computer would have answered by then. */
+    @Test fun aHeldCallLeavesAWayThatDiesInTheMiddleOfIt() = runBlocking {
+        val first = Passage()
+        // Silent until the first one dies: whoever looks around before that finds nothing better.
+        val second = Address("127.0.0.10", good.port)
+        val open = Passage(second, isSilent = true)
+        val ears = SoftKeys()
+        val ear = ears.open(ears.make())
+        assertTrue(computer.load(Call.listenOn(ear.publicKey)).reply.listens)
+        val signed = CopyOnWriteArrayList<String>()
+        val key = object : PhoneKey by ear { override fun sign(text: ByteArray) = ear.sign(text).also { signed += String(text) } }
+        val pauses = Listener.Pauses(leastMs = 5, firstMs = 20, longestMs = 80, heldMs = 2_000)
+        val listening = async(Dispatchers.IO) { Listener(paired.copy(addresses = listOf(other, second)), { key }, pauses = pauses, accepts = { true }).listen(flowOf(1L)) {} }
+        withTimeout(10.seconds) { while (signed.size < 2) kotlinx.coroutines.delay(20) }
+        kotlinx.coroutines.delay(500)
+        open.isSilent = false
+        first.isSilent = true
+        withTimeout(8.seconds) { while (signed.size < 3) kotlinx.coroutines.delay(20) }
+        host.ask("unlisten")
+        withTimeout(8.seconds) { listening.await() }
     }
 
     /** The app comes to the front away from home: the way is found before the first call has waited for the old one. */

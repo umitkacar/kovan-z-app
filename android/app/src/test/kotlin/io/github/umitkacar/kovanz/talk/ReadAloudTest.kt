@@ -53,6 +53,20 @@ class ReadAloudTest {
         screen.onNodeWithText("Stop reading").assertDoesNotExist()
     }
 
+    /** What stands there as a table is called one. Lines that are none are the code that is seen. */
+    @Test fun aTableIsCalledATable() {
+        val table = "| Ad | Durum |\n|---|---|\n| test | hazır |"
+        show("Şimdi hazır:\n$table\n\n```\nx\n```\n```\ny\n```\nThe end\n| a |\n| b |")
+        press("Read aloud")
+        assertEquals(listOf("Şimdi hazır:", "Tablo ekranda.", "Kod ekranda.", "The end", "Kod ekranda."), told)
+    }
+
+    @Test fun anEnglishAnswerSaysItInEnglish() {
+        show("This is the list:\n| a | b |\n|---|---|\n| c | d |")
+        press("Read aloud")
+        assertEquals(listOf("This is the list:", "The table is on the screen."), told)
+    }
+
     @Test fun aQuestionMakesHerSilentAndNothingBeginsWhileItWaits() {
         show()
         press("Read aloud")
@@ -70,6 +84,17 @@ class ReadAloudTest {
         screen.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         assertEquals("silent", told.last())
         assertEquals(false, quiet.last())
+    }
+
+    /** The app is still seen, but something else lies over it: another app, or a question of the phone. */
+    @Test fun whatLiesOverTheAppEndsTheReading() {
+        show()
+        press("Read aloud")
+        screen.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        assertEquals("silent", told.last())
+        assertEquals(false, quiet.last())
+        screen.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        assertEquals("nothing begins again by itself", "silent", told.last())
     }
 
     @Test fun thePageThatGoesEndsTheReading() {

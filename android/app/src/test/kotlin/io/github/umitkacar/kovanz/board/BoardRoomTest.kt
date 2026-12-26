@@ -228,7 +228,7 @@ class BoardRoomTest {
     /** Each list has its own trouble, and while nobody looks nothing changes. */
     @Test fun whatCameInThePlaceOfAListIsKeptBesideIt() = runBlocking {
         lists.last = 2
-        val (busy, odd) = listOf(Notice(R.string.server_error, "503: busy"), Notice(R.string.unexpected_reply, "x"))
+        val (busy, odd) = listOf(Notice(R.string.computer_is_busy), Notice(R.string.unexpected_reply, "x"))
         assertEquals(null to null, room.boardReadAtMs to room.feedReadAtMs)
         room.refresh()
         val read = room.boardReadAtMs to room.feedReadAtMs
@@ -270,12 +270,18 @@ class BoardRoomTest {
         lists.feedTrouble = ListRead.Lost()
         room.refresh()
         assertTrue("silence takes nothing back", room.isThere)
+        lists.feedTrouble = ListRead.No.BUSY
+        room.refresh()
+        assertTrue("nor does a list that is being written", room.isThere)
         lists.feedTrouble = ListRead.No.NONE
         room.refresh()
         assertFalse(room.isThere)
         lists.boardTrouble = null
         room.refresh()
         assertTrue(room.isThere)
+        lists.boardTrouble = ListRead.No.BUSY
+        room.refresh()
+        assertTrue("the board neither", room.isThere)
     }
 
     /** One line that broke, or the door that was closed at that moment, would hide the page for as long as the Inbox stands open. */

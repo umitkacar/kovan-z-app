@@ -141,6 +141,8 @@ struct FilePicking: ViewModifier {
     let take: (_ data: Data?, _ id: UUID, _ isPhoto: Bool) async -> Void
     @State private var picked: [PhotosPickerItem] = []
     @State private var unread = false
+    /// So many of more came along.
+    @State private var only: Int?
 
     /// Nothing larger is even read: no computer takes it, and a phone has little memory. A photo gets smaller later.
     private static let largest = 60_000_000
@@ -163,6 +165,7 @@ struct FilePicking: ViewModifier {
             .fileImporter(isPresented: $documents, allowedContentTypes: [.pdf, .text, .image], allowsMultipleSelection: true) { result in
                 guard case .success(let urls) = result else { return }
                 let ids = expect(urls.map(\.lastPathComponent), false)
+                if ids.count < urls.count { only = ids.count }
                 Task {
                     for (url, id) in zip(urls, ids) {
                         let data = await Self.read(url)
@@ -171,6 +174,7 @@ struct FilePicking: ViewModifier {
                     }
                 }
             }
+            .alert(Text("Files added: \(only ?? 0). No more can go at once."), isPresented: .init(get: { only != nil }, set: { if !$0 { only = nil } })) { Button("OK") {} }
             .alert("This file cannot be read", isPresented: $unread) { Button("OK") {} } message: {
                 Text("It may be too large, or not on the phone yet.")
             }

@@ -9,7 +9,7 @@ that no phone on a cable is ever taken, and whatever is not an emulator is refus
 
 A picture is taken only while the first page, or the bar that says that this is a sample, stands on the glass, before and after. An
 app that is paired with a computer begins with neither: the script stops there, and it never clears any data. A page that does not
-come is said at the end, and the walk goes on. What the script changes on the emulator (size, night, letters, motion, the status
+come, or that says that it could not read something, is said at the end, and the walk goes on. What the script changes on the emulator (size, night, letters, motion, the status
 bar, the language of the app) is put back.
 
 The sizes are those that Google Play takes, https://support.google.com/googleplay/android-developer/answer/9866151, read on
@@ -42,6 +42,9 @@ MODES = {"day": ("no", "1.0"), "night": ("yes", "1.0"), "large": ("no", "2.0")}
 # Only letters that the keyboard of adb has.
 TASK = {"tr": "Arama testini yaz", "en": "Write the test for the search"}
 MOST_BYTES = 8 * 1024 * 1024
+# What a page says when it could not read something. Nobody shall see that on a picture.
+NOT_READ = ("screen_not_certain", "line_is_broken", "line_broke_again", "terminal_closed", "nothing_to_read", "needs_newer_kovan_app",
+            "the_kovan_app_on_the_computer", "the_computer_did_not_answer_look", "no_record_of_this_talk", "there_is_no_record_of_this", "cannot_be_shown")
 
 
 class NotThere(Exception):
@@ -159,6 +162,12 @@ class Walk:
     def there(self, word: str) -> None:
         self.glass.waits(self.words[word])
 
+    def is_read(self, name: str) -> None:
+        for text, _ in self.glass.places():
+            for word in NOT_READ:
+                if self.words[word] in text:
+                    raise NotThere(f"{name}: the page says {self.words[word]!r}")
+
     def picture(self, name: str, *there: str, bar: str = "only_a_sample", on_its_side: bool = False) -> None:
         """[there]: names of the words that say that the page has come. [bar]: the words that say whose page it is."""
         if self.pages and name not in self.pages:
@@ -167,8 +176,10 @@ class Walk:
             self.there(word)
         time.sleep(1.5)
         self.glass.waits(self.words[bar], 15)
+        self.is_read(name)
         png, size = without_alpha(self.glass.run("exec-out", "screencap", "-p"))
         self.glass.waits(self.words[bar], 15)
+        self.is_read(name)
         width, height = SIZES[self.size][:2]
         wrong = faults(size, (height, width) if on_its_side else (width, height), len(png))
         if wrong:
@@ -224,8 +235,9 @@ class Walk:
         # The app remembers whether the person looked at the list last.
         self.go("hive")
         self.picture("02-sample-hive", "tasks")
-        self.glass.reach(self.words["allow"])
-        self.picture("08-hive-question", "allow")
+        # The last line of the card: the buttons alone may still lie half under the bar.
+        self.glass.reach(self.words["only_to_this_question"])
+        self.picture("08-hive-question", "allow", "only_to_this_question")
 
     def list(self) -> None:
         self.go("list")
@@ -247,6 +259,7 @@ class Walk:
 
     def terminal(self) -> None:
         self.open("team-planner", side="terminal")
+        self.glass.waits_for_no(self.words["opening_her_terminal"])
         self.picture("26-terminal")
         if self.size == "phone":
             self.glass.shell("settings put system user_rotation 1")
@@ -267,7 +280,7 @@ class Walk:
         self.picture("25-changes-file")
 
     def inbox(self) -> None:
-        self.go("inbox")
+        self.go("tab_inbox")
         self.picture("10-inbox", "waiting_for_you")
         self.go("what_happened")
         self.picture("12-happened", "the_last_24_hours")
@@ -295,9 +308,6 @@ class Walk:
         self.go("more")
         self.go("close_this_agent")
         self.picture("33-agent-close", "keep_her", bar="her_talk_stays")
-        self.go("close")
-        self.go("ok")
-        self.picture("28-terminal-ended", "her_last_picture")
 
     def settings(self) -> None:
         self.go("settings")
@@ -324,7 +334,7 @@ class Walk:
         time.sleep(5)
         self.picture("03-sample-talk")
         self.home()
-        self.go("inbox")
+        self.go("tab_inbox")
         for _ in range(3):
             # Somebody can finish just now.
             self.go("all_seen")
@@ -356,7 +366,7 @@ class Walk:
 
 # The numbers and names of the walk that lays the pages of both apps side by side. What it lists beside these has no place in the
 # sample: a pairing and its computers (04 to 06, 09, 37, 38, 40, 41, 44, 45, 48), her commands (15, 16), an address, a PDF or a picture
-# from her (17, 21, 22), what the person speaks or sends (18, 19), the board (34), the dance (46). On a tablet every page is 47.
+# from her (17, 21, 22), what the person speaks or sends (18, 19), an agent that ends at the computer (28), the board (34), the dance (46). On a tablet every page is 47.
 LEGS = {
     "first": ("01-first-start",),
     "hive": ("02-sample-hive", "08-hive-question"),
@@ -368,7 +378,7 @@ LEGS = {
     "inbox": ("10-inbox", "12-happened"),
     "tasks": ("30-tasks-empty", "31-task-new", "29-tasks"),
     "new_agent": ("32-agent-new",),
-    "closing": ("33-agent-close", "28-terminal-ended"),
+    "closing": ("33-agent-close",),
     "settings": ("35-settings", "39-sounds", "36-settings-lower", "42-help", "43-licences"),
     "answer": ("03-sample-talk", "11-inbox-empty"),
 }

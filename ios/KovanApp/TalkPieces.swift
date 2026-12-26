@@ -48,6 +48,9 @@ struct WorkLine: View {
                             if step.refused {
                                 Image(systemName: "nosign").foregroundStyle(Theme.textSecondary).accessibilityLabel(Text("Denied, not run", comment: "One step of an agent that somebody said No to"))
                             }
+                            if !step.refused, step.ok == false {
+                                Image(systemName: "xmark").foregroundStyle(Theme.danger).accessibilityLabel(Text("failed"))
+                            }
                             Text(verbatim: clean(step.tool)).fontWeight(.semibold)
                                 .foregroundStyle(step.refused ? Theme.textSecondary : step.ok == false ? Theme.danger : Theme.textPrimary)
                             Text(verbatim: clean(step.title)).foregroundStyle(Theme.textSecondary).lineLimit(isLarge ? 8 : 3)
@@ -129,10 +132,14 @@ struct NowLine: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             now
+            if let count = stopping.wentOnWith {
+                Text("Stopped. She goes on with \(count) messages that waited in her terminal.")
+                    .font(.footnote).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true).padding(.leading, 49)
+            }
             switch stopping.phase {
             case .unsure: word(Text("It is not certain that she stopped. Look at the terminal."))
             case .failed(.clock): word(Text("The clocks of the phone and the computer are too far apart. Nothing was sent."), toTerminal: false)
-            case .failed(.unsigned): word(Text("The phone could not sign, so nothing was sent. Unlock it and try again. If it stays so, unpair in Settings and pair again."), toTerminal: false)
+            case .failed(.unsigned): word(Text("The phone could not use its key, so nothing was sent. That happens when it was locked at that moment. Try again. If it stays so, copy what you still need, then unpair in Settings and pair again."), toTerminal: false)
             case .failed(.late): word(Text("Too late to be sure, so nothing was pressed. Try again."), toTerminal: false)
             case .goesOn: word(Text("She works on, so nothing was stopped. Try again."))
             case .failed(.notPossible): word(Text("She can only be stopped in the terminal now."))
@@ -271,7 +278,7 @@ struct WaitingCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let command = question?.command, !command.isEmpty {
-                CodeCard(text: TalkText.clean(command), command: true)
+                CodeCard(text: TalkText.clean(command), command: question?.runs ?? true)
             } else if question == nil, !screen.isEmpty {
                 CodeCard(text: screen.map(clean).joined(separator: "\n"))
             }
@@ -291,6 +298,9 @@ struct OutgoingWords: View {
     let fate: TalkRoom.Fate
     /// Nil: she takes nothing in the middle of her work, or it does not wait for that.
     var sendNow: (() -> Void)?
+    var whyNotNow: AgentReach.NowWhy?
+    /// The tap on "Send now" came to nothing.
+    var couldNotGo = false
     let takeBack: () -> Void
     let openTerminal: () -> Void
 
@@ -312,6 +322,11 @@ struct OutgoingWords: View {
                 VStack(alignment: .trailing, spacing: 0) { actions }
             }
             .padding(.top, -6)
+            if couldNotGo {
+                Text("It could not be sent just now. It goes on waiting.").font(.footnote).foregroundStyle(Theme.textSecondary)
+                    .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+            }
+            if let whyNotNow { WhyNotNow(why: whyNotNow) }
             if sendNow != nil {
                 // Measured with Claude Code: a sentence of hers is cut, a command goes on behind her.
                 Text("She breaks off her sentence and reads your message. A command that runs goes on in the background.").font(.footnote).foregroundStyle(Theme.textSecondary)
@@ -332,12 +347,7 @@ struct OutgoingWords: View {
         }
     }
 
-    private func action(_ title: Text, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) {
-            title.font(.footnote.weight(.semibold)).foregroundStyle(Theme.color(.honey)).frame(minHeight: 44).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
+    private func action(_ title: Text, _ run: @escaping () -> Void) -> some View { LineButton(title: title, run: run) }
 
     private var failed: Bool { if case .failed = fate { return true } else { return false } }
 
@@ -366,9 +376,156 @@ struct OutgoingWords: View {
         case .failed(.badText): return String(localized: "Nothing was sent. The text is too long or holds signs that cannot be typed.")
         case .failed(.noFile): return String(localized: "Nothing was sent. The file is not on the computer any more. Add it again.")
         case .failed(.notKept): return String(localized: "Nothing was sent. The phone could not save the message first.")
-        case .failed(.unsigned): return String(localized: "The phone could not sign, so nothing was sent. Unlock it and try again. If it stays so, unpair in Settings and pair again.")
+        case .failed(.unsigned): return String(localized: "The phone could not use its key, so nothing was sent. That happens when it was locked at that moment. Try again. If it stays so, copy what you still need, then unpair in Settings and pair again.")
         case .failed(.clock): return String(localized: "Nothing was sent. The clocks of the phone and the computer are too far apart.")
         }
+    }
+}
+
+/// My message at the computer. It needs the phone no more, and the page says so only when the computer has said that it lies there.
+struct HeldWords: View {
+    let message: HeldMessage
+    /// Nobody knows whether she has the one before it, and nothing goes behind that.
+    let isBehind: Bool
+    /// Another one of mine goes before it, so the whole sentence stands there already.
+    let isLater: Bool
+    let isAsking: Bool
+    /// Nobody answers at the moment, and it goes by itself when somebody does.
+    var goesLater = false
+    /// Nor when it was to go now.
+    let noWord: Bool
+    var sendNow: (() -> Void)?
+    var whyNotNow: AgentReach.NowWhy?
+    /// The tap on "Send now" came to nothing.
+    var couldNotGo = false
+    /// Nil: not at this moment.
+    let takeBack: (() -> Void)?
+    let openTerminal: () -> Void
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 6) {
+            MyWords(text: message.text)
+            if !message.files.isEmpty { SentFiles(files: message.files.map { .init(name: $0.name, kind: $0.kind) }) }
+            Label { Text(verbatim: words).multilineTextAlignment(.trailing) } icon: { Image(systemName: symbol) }
+                .font(.footnote)
+                .foregroundStyle(isBack ? Theme.danger : Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let until, !isLater, words != lies(until) { small(Text(verbatim: lies(until))) }
+            if message.isWantedBack, !isAsking, message.fate == .asking || until != nil {
+                small(Text("You asked for it back. The computer has not answered, so she may still get it. Keep this talk open: the phone asks again."))
+            }
+            if noWord { small(Text("No answer came. She may have this message already, or it is still waiting.")) }
+            if hasActions {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 20) { actions }
+                    VStack(alignment: .trailing, spacing: 0) { actions }
+                }
+                .padding(.top, -6)
+            }
+            if couldNotGo {
+                Text("It could not be sent just now. It goes on waiting.").font(.footnote).foregroundStyle(Theme.textSecondary)
+                    .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+            }
+            if let whyNotNow { WhyNotNow(why: whyNotNow) }
+            if sendNow != nil {
+                small(Text("She breaks off her sentence and reads your message. A command that runs goes on in the background."))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    @ViewBuilder private var actions: some View {
+        if message.fate == .known(.uncertain) { LineButton(title: Text("Open the terminal"), run: openTerminal) }
+        LineButton(title: isAsking ? Text("Asking the computer") : until == nil && message.fate != .asking ? Text("Back to the text field") : Text("Take back"), run: { takeBack?() })
+            .disabled(takeBack == nil)
+        if let sendNow { LineButton(title: Text("Send now", comment: "Button under my message that waits until she has finished: she gets it in the middle of her work"), run: sendNow) }
+    }
+
+    private func small(_ words: Text) -> some View {
+        words.font(.footnote).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var until: Date? { if case .known(.waits(_, let until)) = message.fate { return until } else { return nil } }
+    private func lies(_ until: Date) -> String {
+        String(localized: "Your message is on your computer. She gets it when she is ready, until \(until.momentText(.shortened)) at the latest. You can lock the phone.")
+    }
+    private var isBack: Bool { if case .known(.back) = message.fate { return true } else { return false } }
+    private var hasActions: Bool { message.fate != .known(.sent) }
+
+    private var symbol: String {
+        switch message.fate {
+        case .asking, .known(.uncertain): return "questionmark.circle"
+        case .known(.waits): return "clock"
+        case .known(.sent): return "checkmark"
+        case .known(.back): return "arrow.uturn.backward"
+        }
+    }
+
+    private var words: String {
+        switch message.fate {
+        case .asking where goesLater: return String(localized: "No connection. Keep this talk open: it goes when the phone reaches your computer again.")
+        case .asking: return String(localized: "Not sure yet whether it arrived")
+        case .known(.sent): return String(localized: "Sent")
+        case .known(.uncertain): return String(localized: "It may have arrived. Look at the terminal before you send it again.")
+        case .known(.waits) where isBehind: return String(localized: "Waits until it is certain what became of the message before it.")
+        case .known(.waits(_, let until)) where isLater: return String(localized: "It goes after that one, until \(until.momentText(.shortened)).", comment: "Under the second and third of my messages that wait at the computer")
+        case .known(.waits(.question, _)): return String(localized: "Goes when her question is answered")
+        case .known(.waits(.draft, _)): return String(localized: "Waits: somebody is writing at the computer")
+        case .known(.waits(.scrolled, _)): return String(localized: "Waits: somebody is looking back at the computer")
+        case .known(.waits(_, let until)): return lies(until)
+        case .known(.back(let why)): return why.words
+        }
+    }
+}
+
+extension KeptFate.Back {
+    var words: String {
+        switch self {
+        case .late: return String(localized: "It came back: it could not be given to her within two hours.")
+        case .spoken: return String(localized: "It came back: she said something new while the command waited.")
+        case .cleared: return String(localized: "It came back: her conversation was begun anew.")
+        case .refused: return String(localized: "It came back: nobody can type to her from here now.")
+        case .dropped: return String(localized: "You took it back. Nothing was sent to her.")
+        case .ended: return String(localized: "Nothing was sent. This agent has ended.")
+        case .noFile: return String(localized: "Nothing was sent. The file is not on the computer any more. Add it again.")
+        }
+    }
+}
+
+/// The button "Send now" is not there, and that has a reason which the person can do something about.
+private struct WhyNotNow: View {
+    let why: AgentReach.NowWhy
+
+    var body: some View {
+        words.font(.footnote).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var words: Text {
+        switch why {
+        case .untried: Text("Send now is off: kovan-app does not know this version of Claude Code yet. A newer kovan-app can bring it back.")
+        case .fails: Text("Send now is off: it does not work with this version of Claude Code.")
+        case .ownKeys: Text("Send now is off: you have set Ctrl+X or Ctrl+S yourself in Claude Code.")
+        }
+    }
+}
+
+/// A word under a message that can be tapped.
+private struct LineButton: View {
+    let title: Text
+    let run: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button(action: run) {
+            title.font(.footnote.weight(.semibold)).foregroundStyle(isEnabled ? Theme.color(.honey) : Theme.textSecondary)
+                .multilineTextAlignment(.trailing).frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(Still())
+    }
+
+    /// The plain style dims a word that rests until it cannot be read any more.
+    private struct Still: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View { configuration.label.opacity(configuration.isPressed ? 0.6 : 1) }
     }
 }
 
@@ -457,6 +614,8 @@ struct TalkField: View {
                     .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 2)
+                    // It speaks of a card, and must not take the glass from it.
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                     // Its words alone: the sign was read aloud as "Block", also when it was hidden by itself.
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(verbatim: words))

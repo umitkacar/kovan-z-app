@@ -1,7 +1,9 @@
 package io.github.umitkacar.kovanz.settings
 
+import android.app.ActivityManager
 import android.app.Application
 import android.app.KeyguardManager
+import android.app.NotificationManager
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -10,16 +12,28 @@ import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.filterToOne
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import io.github.umitkacar.kovanz.BuildConfig
+import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.alerts.AlertSwitch
 import io.github.umitkacar.kovanz.alerts.Listening
+import io.github.umitkacar.kovanz.alerts.Notices
+import io.github.umitkacar.kovanz.breaksNoWord
+import io.github.umitkacar.kovanz.goesAndComesBack
 import io.github.umitkacar.kovanz.hive.HiveReading
 import io.github.umitkacar.kovanz.isWhole
 import io.github.umitkacar.kovanz.joy.LocalSounds
@@ -33,8 +47,13 @@ import io.github.umitkacar.kovanz.link.ConnectionCheck
 import io.github.umitkacar.kovanz.link.NoAnswer
 import io.github.umitkacar.kovanz.link.PairedComputer
 import io.github.umitkacar.kovanz.link.SoftKeys
+import io.github.umitkacar.kovanz.talk.Answering
+import io.github.umitkacar.kovanz.talk.LocalSentences
+import io.github.umitkacar.kovanz.talk.OwnSentences
+import java.io.File
 import kotlinx.coroutines.MainScope
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
@@ -62,11 +81,12 @@ class SettingsPagesTest {
     private val sounds = SoundStore(app)
     private val choosing = SoundChoosing(speaker.sounds, sounds.choice, { sounds.choice = it }, { _, _ -> })
     private val computer = PairedComputer(listOf(Address("192.0.2.7", 7443)), "ab".repeat(32), "0123456789abcdef", "desk\u202E \u200Btop", "key")
+    private val sentences = OwnSentences(File(app.noBackupFilesDir, "sentences.json"))
     private val opened = mutableListOf<String>()
     private val done = mutableListOf<String>()
 
     private fun show(mayType: Boolean = true, paired: PairedComputer? = computer, name: String? = null) = screen.setContent {
-        CompositionLocalProvider(LocalUriHandler provides object : UriHandler { override fun openUri(uri: String) { opened += uri } }, LocalSounds provides speaker.sounds) {
+        CompositionLocalProvider(LocalUriHandler provides object : UriHandler { override fun openUri(uri: String) { opened += uri } }, LocalSounds provides speaker.sounds, LocalSentences provides sentences) {
             SettingsPages(paired, HiveReading(link = HiveReading.Link.LIVE), mayType, settings, owner, choosing, { done += "dance" }, AppLanguage.PHONE, { done += "$it" }, { done += "unpair" }, { done += "close" }, name = name, count = 3, computers = { back -> androidx.compose.material3.Text("the list", androidx.compose.ui.Modifier.clickable { back() }) }, check = ConnectionCheck(MainScope()) { done += "check"; null })
         }
     }
@@ -77,6 +97,40 @@ class SettingsPagesTest {
         show()
         val number = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
         row(if (BuildConfig.COMMIT.isEmpty()) number else "$number · ${BuildConfig.COMMIT}").assertExists()
+    }
+
+    @Test fun theQuestionAboutTheSentencesGoesWithThePerson() {
+        show()
+        screen.runOnIdle { sentences.keep("Yes, go on") }
+        row("Remove all").performClick()
+        screen.onNodeWithText("Remove all your sentences?").assertExists()
+        screen.activityRule.scenario.goesAndComesBack()
+        screen.onNodeWithText("Remove all your sentences?").assertDoesNotExist()
+        assertEquals(1, sentences.all.size)
+    }
+
+    @Test fun thePhoneSaysThatItKeepsSentencesAndTakesThemOff() {
+        show()
+        screen.onNodeWithText("Your sentences").assertDoesNotExist()
+        screen.runOnIdle { sentences.keep("Yes, go on"); sentences.keep("How far are you?") }
+        row("Your sentences").assertTextEquals("Your sentences", "2")
+        row("They stay on this phone, also when you unpair a computer. They go into no backup.").assertExists()
+        row("Remove all").performClick()
+        screen.onNodeWithText("Remove all your sentences?").assertExists()
+        screen.onNodeWithText("Cancel").performClick()
+        assertEquals("a no changes nothing", 2, sentences.all.size)
+        row("Remove all").performClick()
+        // Its moment begins when it stands there.
+        screen.onNodeWithText("Remove all your sentences?").assertExists()
+        screen.mainClock.advanceTimeBy(Answering.SETTLING_MS + 100)
+        screen.onAllNodesWithText("Remove all").filterToOne(hasAnyAncestor(isDialog())).performClick()
+        screen.waitForIdle()
+        assertEquals(emptyList<String>(), sentences.all)
+        screen.onNodeWithText("Your sentences").assertDoesNotExist()
+        screen.onNodeWithTag("sentence-note").assertTextEquals("Removed")
+        row("Help").performClick()
+        screen.waitForIdle()
+        assertNull("no other page says it again", sentences.said)
     }
 
     @Test fun aPageThatOpensAndAnotherChoiceClick() {
@@ -114,6 +168,41 @@ class SettingsPagesTest {
         row("Tell me when an agent needs me").assertIsOff()
     }
 
+    /** "On" alone would promise what cannot come. The first thing that holds it up stands below it, in the words and the order of the page behind it. */
+    @Test fun belowTheRowStandsWhatHoldsTheAlertsUp() {
+        val sentences = listOf(R.string.alerts_not_allowed, R.string.alerts_are_restricted, R.string.alerts_channel_is_off)
+        val kept = app.getSharedPreferences("listens", android.content.Context.MODE_PRIVATE)
+        kept.edit().putString(computer.key, "on").commit()
+        val notices = app.getSystemService(NotificationManager::class.java)
+        val phone = shadowOf(app.getSystemService(ActivityManager::class.java))
+        Notices(app)
+        fun alertsMay(importance: Int) { notices.getNotificationChannel(Notices.WAITS).importance = importance }
+        val alerts = AlertSwitch(computer.key, Listening(kept, SoftKeys(), Computers(app)), MainScope(), { throw NoAnswer(NoAnswer.Why.NOT_SENT) }) {}
+        fun says(value: String, sentence: Int?) = screen.waitUntil(10_000) {
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(10))
+            screen.onAllNodes(hasText("Alerts") and hasText(value)).fetchSemanticsNodes().isNotEmpty() &&
+                sentences.filter { screen.onAllNodes(hasText(app.getString(it))).fetchSemanticsNodes().isNotEmpty() } == listOfNotNull(sentence)
+        }
+        /** The person goes into the phone's settings and comes back. */
+        fun after(change: () -> Unit) { screen.activityRule.scenario.moveToState(Lifecycle.State.STARTED); change(); screen.activityRule.scenario.moveToState(Lifecycle.State.RESUMED) }
+        shadowOf(notices).setNotificationsEnabled(false)
+        phone.setBackgroundRestricted(true)
+        alertsMay(NotificationManager.IMPORTANCE_NONE)
+        screen.setContent {
+            SettingsPages(computer, HiveReading(link = HiveReading.Link.LIVE), true, settings, owner, choosing, {}, AppLanguage.PHONE, {}, {}, {}, alerts = alerts)
+        }
+        says("On", R.string.alerts_not_allowed)
+        after { shadowOf(notices).setNotificationsEnabled(true) }
+        says("On", R.string.alerts_are_restricted)
+        after { phone.setBackgroundRestricted(false) }
+        says("On", R.string.alerts_channel_is_off)
+        after { alertsMay(NotificationManager.IMPORTANCE_HIGH) }
+        says("On", null)
+        // Whoever wants none has nothing that is held up.
+        after { phone.setBackgroundRestricted(true); kept.edit().clear().commit() }
+        says("Off", null)
+    }
+
     /** Without a lock of the phone the door opens for everybody, and the switch says so until there is one. */
     @Test fun theSwitchSaysWhenThePhoneHasNoLock() {
         val warning = "This phone has no screen lock. Set one first: until then Hive-Z opens for anybody."
@@ -135,7 +224,15 @@ class SettingsPagesTest {
         row("Help").performClick()
         screen.onNodeWithText("I cannot type").assertDoesNotExist()
         row("My phone is lost").performClick()
-        row("Your agents keep running. Nothing of theirs is stored on the phone.").assertExists()
+        row("Your agents keep running. What they write is not stored on the phone.").assertExists()
+    }
+
+    /** In the sample one writes to the agents and speaks to them. A door belongs to a computer. */
+    @Test fun theSampleHasNoDoorAndTheWholeHelp() {
+        show(mayType = false, paired = null)
+        screen.onNodeWithText("Ask who it is when Hive-Z opens").assertDoesNotExist()
+        row("Help").performClick()
+        for (question in listOf("I cannot type", "Can I speak instead of typing?", "The letters are too small or cut off", "Does my keyboard learn what I type?")) row(question).assertExists()
     }
 
     @Test fun thePairingIsTakenOffAfterASecondQuestion() {
@@ -144,6 +241,7 @@ class SettingsPagesTest {
         row("192.0.2.7:7443").assertExists()
         row("Unpair this phone").performClick()
         assertEquals(emptyList<String>(), done)
+        screen.mainClock.advanceTimeBy(700)
         row("Unpair").performClick()
         assertEquals(listOf("unpair"), done)
     }
@@ -226,6 +324,13 @@ class SettingsPagesTest {
         assertEquals(listOf("https://github.com/umitkacar/kovan-z-app/blob/main/docs/tr/troubleshooting.md"), opened)
     }
 
+    /** A sign is found sooner than a sentence. Without a word: the question beside it says it all. */
+    @Test fun aSignStandsBeforeEachQuestion() {
+        screen.setContent { HelpPage(mayType = true, {}, sdk = 31) }
+        assertEquals(11, screen.onAllNodesWithTag("sign", useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals("no two are alike", HelpTopic.entries.size, HelpTopic.entries.map { it.sign }.toSet().size)
+    }
+
     /** On newer phones screenshots work, and a question about them would only confuse. */
     @Test fun screenshotsAreExplainedOnlyWhereTheyDoNotWork() {
         screen.setContent { HelpPage(mayType = true, {}, sdk = 31) }
@@ -250,6 +355,12 @@ class SettingsPagesTest {
         val name = "the computer in the small room behind the garden · 192.168.0.108:8877"
         show(name = name)
         screen.isWhole(name, lines = 99)
+    }
+
+    /** The smallest phone, in the language with the longer words. */
+    @Test @Config(qualifiers = "tr-rTR-w320dp-h1200dp", fontScale = 2f) fun inTheLargestLettersTheCardBreaksNoWord() {
+        show()
+        screen.breaksNoWord(app.getString(R.string.reads_and_types))
     }
 
     @Test fun withoutAComputerTheRestIsThere() {

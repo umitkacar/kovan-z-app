@@ -1,5 +1,6 @@
 package io.github.umitkacar.kovanz.tasks
 
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -9,6 +10,7 @@ import io.github.umitkacar.kovanz.contract.NotTheContract
 import io.github.umitkacar.kovanz.contract.Project
 import io.github.umitkacar.kovanz.contract.Refusal
 import io.github.umitkacar.kovanz.contract.Reply
+import io.github.umitkacar.kovanz.contract.Tap
 import io.github.umitkacar.kovanz.contract.Task
 import io.github.umitkacar.kovanz.link.Notice
 import io.github.umitkacar.kovanz.share.Pasted
@@ -44,6 +46,8 @@ sealed interface GiveResult {
     data object Clock : GiveResult
     /** Nothing was sent: the phone could not sign. */
     data object Unsigned : GiveResult
+    /** Nobody was started: the tap was too old, by the clock of the phone or by the word of the computer. */
+    data object Late : GiveResult
     /** The line broke before the word came. The same id may be sent again: it makes one task only. */
     data object NoAnswer : GiveResult
 
@@ -56,6 +60,7 @@ sealed interface GiveResult {
             Refusal.Kind.TOO_MANY -> TooMany
             Refusal.Kind.NO_CLAUDE -> NoClaude
             Refusal.Kind.CLOCK -> Clock
+            Refusal.Kind.NOT_READY -> if (reply.refusal.why == Refusal.Why.LATE) Late else NoAnswer
             Refusal.Kind.REFUSED, Refusal.Kind.PAIRING_REFUSED, Refusal.Kind.UNAUTHORIZED, Refusal.Kind.NOT_FOUND -> NotAllowed
             else -> NoAnswer
         }
@@ -94,8 +99,8 @@ sealed interface TasksRead {
 /** The tasks of one computer. Nothing here throws but the end of the page (cancellation), and nothing is tried again by itself. */
 interface TaskWay {
     suspend fun read(): TasksRead
-    /** The same [id] makes one task only. [files] are on the computer already. */
-    suspend fun give(text: String, project: String, id: UUID, files: List<UUID>): GiveResult
+    /** The same [id] makes one task only. [files] are on the computer already. [tap]: when the person gave it. */
+    suspend fun give(text: String, project: String, id: UUID, files: List<UUID>, tap: Tap): GiveResult
     suspend fun drop(task: String): RemoveResult
     suspend fun forget(task: String): RemoveResult
 }
@@ -112,6 +117,7 @@ class TaskRoom(
     val scope: CoroutineScope? = null,
     /** Where the task that is being written outlives the app, as a message does. Null: nowhere. */
     private val memory: TalkMemory? = null,
+    /** A clock that also goes on while the phone sleeps. */ private val steadyMs: () -> Long = SystemClock::elapsedRealtime,
     /** Whether the door of the app is open. */
     private val isOpen: () -> Boolean = { true },
 ) : FilePlace() {
@@ -193,6 +199,11 @@ class TaskRoom(
             shown[state]?.let { some -> state to some.sortedWith(compareByDescending<Task> { it.sinceMs }.thenByDescending { it.id }) }
         }
     }
+
+    /** Whether there is anything to tell apart: with one phone the word would stand beside each task and say nothing. */
+    private val isOfSeveralPhones: Boolean get() = tasks.any { it.isMine == true } && tasks.any { it.isMine == false }
+
+    fun saysMine(task: Task): Boolean = task.isMine == true && isOfSeveralPhones
 
     fun projectOf(task: Task): Project? = projects.firstOrNull { it.id == task.project }
 
@@ -283,6 +294,8 @@ class TaskRoom(
     /** The text on the screen is the only copy. */
     var isNotSaved by mutableStateOf(false)
         private set
+    /** All that the person wrote here outlives the app. Without a place to write nothing does. */
+    val isWritten: Boolean get() = memory != null && !isNotSaved
 
     init { remember() }
 
@@ -347,6 +360,7 @@ class TaskRoom(
      */
     suspend fun give(text: String, project: String): Boolean {
         if (!canGive(text)) return false
+        val tap = Tap(steadyMs())
         val ids = files.map { it.id }
         val task = draft?.takeIf { it.text == text && it.project == project && it.files.map(KeptFile::id) == ids } ?: Draft(text, project, basket.arrived).also { draft = it }
         giving = Giving.Sending
@@ -355,9 +369,9 @@ class TaskRoom(
         var result: GiveResult = GiveResult.NoAnswer
         try {
             for (attempt in 1..TRIES) {
-                result = way.give(text, project, task.id, ids)
+                result = way.give(text, project, task.id, ids, tap)
                 // These are said before the computer looks the task up. About a try whose answer was lost they say nothing.
-                if (task.isDoubtful && (result == GiveResult.Clock || result == GiveResult.NotAllowed || result == GiveResult.Unsigned)) result = GiveResult.NoAnswer
+                if (task.isDoubtful && (result == GiveResult.Clock || result == GiveResult.NotAllowed || result == GiveResult.Unsigned || result == GiveResult.Late)) result = GiveResult.NoAnswer
                 if (result == GiveResult.NoAnswer) doubt(task)
                 if (result != GiveResult.NoAnswer || attempt == TRIES) break
                 delay(pauseMs)
@@ -418,7 +432,7 @@ class TaskRoom(
     companion object {
         internal const val TRIES = 3
         /** The name of its note. That of an agent has two lines. */
-        private const val NEW = "new-task"
+        private const val NEW = TalkMemory.NEW_TASK
         /** At most this many letters; the same limit as for a message. */
         const val LONGEST = 4_000
 

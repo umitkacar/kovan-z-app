@@ -10,10 +10,13 @@ struct TasksView: View {
     @State private var isWriting = false
     /// What a person has to know after a task could not be taken back or deleted.
     @State private var trouble: RemoveResult?
+    @State private var asksToDelete: HiveTask?
 
     init(source: any AgentSource) { _room = StateObject(wrappedValue: TaskRoom(source)) }
 
     private var canGive: Bool { model.pairing?.canType == true && room.phase == .live && !room.projects.isEmpty }
+
+    private func remove(_ task: HiveTask) { Task { trouble = await room.remove(task) } }
 
     var body: some View {
         List {
@@ -36,6 +39,12 @@ struct TasksView: View {
         }
         // Told here and not by the sheet itself: the system's page for photos covers the sheet for a while, and that is no leaving.
         .sheet(isPresented: $isWriting, onDismiss: { Task { await room.leave() } }) { NewTaskView(room: room) }
+        .confirmationDialog("Delete this task?", isPresented: .init(get: { asksToDelete != nil }, set: { if !$0 { asksToDelete = nil } }), titleVisibility: .visible,
+                            presenting: asksToDelete) { task in
+            Button("Delete", role: .destructive) { remove(task) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in Text("Its text and her answer go from the list on the computer. Her work stays.") }
+        .whenLeft { asksToDelete = nil }
         .alert("Not now", isPresented: .init(get: { trouble != nil }, set: { if !$0 { trouble = nil } }), presenting: trouble) { _ in
             Button("OK") {}
         } message: { Text(verbatim: Self.sentence($0)) }
@@ -69,7 +78,7 @@ struct TasksView: View {
                     NavigationLink { TaskPage(id: task.id, room: room) } label: { TaskRow(task: task, project: room.project(of: task)?.name) }
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             if model.pairing?.canType == true, task.canBeDropped || task.canBeForgotten {
-                                Button(role: .destructive) { Task { trouble = await room.remove(task) } } label: { TaskWords.removal(task) }.tint(Theme.danger)
+                                Button(role: .destructive) { if task.canBeDropped { remove(task) } else { asksToDelete = task } } label: { TaskWords.removal(task) }.tint(Theme.danger)
                             }
                         }
                         .disabled(room.leaving.contains(task.id))
@@ -153,6 +162,9 @@ enum TaskWords {
         case .uncertain: String(localized: "Nobody knows whether she got it. Look at the computer before you give it anew.")
         case .refused: String(localized: "The computer did not allow it any more when its turn came.")
         case .noFile: String(localized: "A file of this task is not on the computer any more. Give the task anew.")
+        // Only a computer that says so has not given it to her.
+        case .cleared where task.wasTyped == false: String(localized: "The task was not given to her: her conversation was begun anew.")
+        case .cleared: String(localized: "Her conversation was begun anew before the task was over. Look at the computer.")
         case .other: String(localized: "Look at the computer: this phone does not know the reason.")
         case nil: nil
         }
@@ -296,6 +308,10 @@ struct NewTaskView: View {
     @State private var choosesPhotos = false
     @State private var choosesFiles = false
 
+    @State private var asks = false
+
+    private var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && room.files.isEmpty }
+
     init(room: TaskRoom) {
         self.room = room
         _last = AppStorage(wrappedValue: "", Computers.Folder.tasks.key(room.computer))
@@ -339,7 +355,14 @@ struct NewTaskView: View {
             .hiveGround()
             .navigationTitle(String(localized: "New task"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { if isEmpty { dismiss() } else { asks = true } } } }
+            .confirmationDialog("Delete what you wrote?", isPresented: $asks, titleVisibility: .visible) {
+                Button("Delete", role: .destructive) { dismiss() }
+                Button("Keep writing", role: .cancel) {}
+            } message: {
+                if room.giving == .sending || room.giving == .unsure { Text("It may have been given already. Look in the list.") }
+            }
+            .whenLeft { asks = false }
             .safeAreaInset(edge: .bottom) { if !textSize.isAccessibilitySize { foot } }
             .onChange(of: text) { room.forgetRefusal() }
             .onAppear {
@@ -350,7 +373,7 @@ struct NewTaskView: View {
             .modifier(FilePicking(photos: $choosesPhotos, documents: $choosesFiles, places: room.placesLeft, expect: room.expect) { data, id, isPhoto in
                 await room.attach(data, as: id, isPhoto: isPhoto)
             })
-            .interactiveDismissDisabled(room.giving == .sending || !text.isEmpty || !room.files.isEmpty)
+            .interactiveDismissDisabled(room.giving == .sending || !isEmpty)
         }
     }
 
@@ -394,8 +417,9 @@ struct NewTaskView: View {
         case .failed(.noClaude): String(localized: "Claude Code was not found on the computer, so no agent was started. Install it there, or start kovan-app from a terminal that knows it.")
         case .failed(.badText): String(localized: "The computer cannot take this text.")
         case .failed(.tooMany): String(localized: "Too many tasks are open. Take some back, or wait until some are finished.")
-        case .failed(.unsigned): String(localized: "The phone could not sign, so nothing was sent. Unlock it and try again. If it stays so, unpair in Settings and pair again.")
+        case .failed(.unsigned): String(localized: "The phone could not use its key, so nothing was sent. That happens when it was locked at that moment. Try again. If it stays so, copy what you still need, then unpair in Settings and pair again.")
         case .failed(.clock): String(localized: "The clocks of the phone and the computer are too far apart.")
+        case .failed(.late): String(localized: "Too late to be sure, so nobody was started. Try again.")
         case .failed: String(localized: "The computer does not allow it from this phone.")
         }
     }

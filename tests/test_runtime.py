@@ -23,6 +23,13 @@ class RuntimeGate(unittest.TestCase):
         if not ssl.OPENSSL_VERSION.startswith("LibreSSL") and sys.version_info >= (3, 11):
             self.assertIsNone(runtime_problem())
 
+    def test_the_program_loads_without_what_an_old_python_lacks(self):
+        """Python 3.9 of macOS has no tomllib. Loaded at the top it would end the program before its own word about the version."""
+        server = str(Path(__file__).resolve().parent.parent / "server")
+        run = subprocess.run([sys.executable, "-B", "-c", f"import sys; sys.path.insert(0, {server!r}); sys.modules['tomllib'] = None; import kovan_app.cli"],
+                             capture_output=True, text=True, timeout=60)
+        self.assertEqual(run.returncode, 0, run.stderr)
+
     def test_main_refuses_a_libressl_python(self):
         system = "/usr/bin/python3"
         if not os.path.exists(system):

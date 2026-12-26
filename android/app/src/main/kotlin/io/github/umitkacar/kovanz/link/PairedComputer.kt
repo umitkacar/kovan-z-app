@@ -1,10 +1,12 @@
 package io.github.umitkacar.kovanz.link
 
+import android.os.SystemClock
 import android.util.AtomicFile
 import io.github.umitkacar.kovanz.contract.Call
 import io.github.umitkacar.kovanz.contract.Inbox
 import io.github.umitkacar.kovanz.contract.Keys
 import io.github.umitkacar.kovanz.contract.NoSignature
+import io.github.umitkacar.kovanz.contract.NotTheContract
 import io.github.umitkacar.kovanz.contract.Refusal
 import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.contract.RequestSigner
@@ -12,6 +14,7 @@ import io.github.umitkacar.kovanz.contract.Session
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -107,6 +110,7 @@ class Refused(val refusal: Refusal, val status: Int = refusal.kind.status) : Exc
 class Computer(
     private val paired: PairedComputer, private val keys: Keys, private val store: PairedStore,
     private val clock: () -> Long = System::currentTimeMillis, accepts: (Address) -> Boolean = { it.kind != Address.Kind.OTHER }, private val isOpen: Boolean = true,
+    /** As in [SignedLine]. */ private val ticks: () -> Long = SystemClock::elapsedRealtime,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val knock by lazy { Knock(paired.fingerprint) }
@@ -119,7 +123,7 @@ class Computer(
     /** One for each address. Each finds out for itself how far the clocks are apart; that costs one call more on a new way. */
     private val lines = ConcurrentHashMap<Address, SignedLine>()
     private suspend fun lineTo(address: Address) = lines[address] ?: withContext(Dispatchers.IO) {
-        lines.getOrPut(address) { SignedLine(PinnedLine(address, paired.fingerprint), paired.fingerprint, paired.device, key, clock) }
+        lines.getOrPut(address) { SignedLine(PinnedLine(address, paired.fingerprint), paired.fingerprint, paired.device, key, clock, ticks = ticks) }
     }
 
     /** While the person looks, and only then: nothing knocks from a pocket. [networks]: another word for each network, null for none. */
@@ -129,21 +133,46 @@ class Computer(
     }
 
     /** The phone belongs to another computer now, or to none. */
-    fun close() = scope.cancel()
+    fun close() { scope.cancel(); kept.set(null) }
 
     /** One look at the computer: its agents, and what it has for the person. */
-    data class Look(val sessions: List<Session>, val inbox: Inbox?)
+    data class Look(val sessions: List<Session>, val inbox: Inbox?, /** How long ago the computer made the lists, by its own clock: it has looked anew since and found nothing new. */ val agedMs: Long = 0)
+
+    /** The last whole answer and the computer's word for it: neither is of use without the other. In memory alone. */
+    private class Kept(val word: String, val look: Look, val capturedMs: Long?) {
+        /** The same look, as old as it is at [nowMs]. */
+        fun at(nowMs: Long?) = look.copy(agedMs = if (nowMs == null || capturedMs == null) 0 else (nowMs - capturedMs).coerceAtLeast(0))
+    }
+    private val kept = AtomicReference<Kept?>()
 
     suspend fun agents(): List<Session> = look().sessions
 
+    /** When nothing is new, the computer says it in one line, and the lists of this look are the very same objects as in the last one. */
     suspend fun look(): Look {
-        val reply = signed(Call.agents()).reply
-        reply.refusal?.let { throw Refused(it, reply.status) }
+        val before = kept.get()
+        look(before)?.let { return it }
+        // What the line stands for is not here, or the computer does not take its own word back.
+        kept.compareAndSet(before, null)
+        return look(null) ?: throw NotTheContract("same")
+    }
+
+    /** Null: the answer says nothing without another one. */
+    private suspend fun look(before: Kept?): Look? {
+        val reply = signed(Call.agents(before?.word)).reply
+        reply.refusal?.let {
+            if (before != null && it.kind == Refusal.Kind.BAD_REQUEST) return null
+            if (it.kind == Refusal.Kind.UNAUTHORIZED) kept.set(null)
+            throw Refused(it, reply.status)
+        }
+        if (reply.isSame) return before?.takeIf { it.word == reply.state }?.at(reply.capturedMs)
         val sessions = Session.all(reply)
         val named = Address.named(reply)
         ways.learn(named)
         withContext(Dispatchers.IO) { store.learn(paired.key, named) }
-        return Look(sessions, Inbox.of(reply))
+        val look = Look(sessions, Inbox.of(reply))
+        // One that was asked for earlier and comes later takes nothing away from a newer one.
+        kept.compareAndSet(before, reply.state?.let { Kept(it, look, reply.capturedMs) })
+        return look
     }
 
     /** One signed call. A no of the computer comes back in the [Reply]; thrown is what brought no answer that can be read. */

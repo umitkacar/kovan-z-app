@@ -18,10 +18,12 @@ struct InboxView: View {
                         Label("Some items may be missing. Pull to refresh.", systemImage: "exclamationmark.triangle")
                             .foregroundStyle(Theme.warning)
                     }
-                    if calls.isEmpty, inbox.notice != .incomplete { nobodyWaits }
+                    if calls.isEmpty, model.cameBack.isEmpty, inbox.notice != .incomplete { nobodyWaits }
+                    if Round.waiting(in: model.reading).count >= Round.from { GoThrough() }
                     if !calls.isEmpty {
                         Section { rows(calls) } header: { head(Text("Waiting for you"), .coral) }
                     }
+                    cameBack
                     // Below whoever waits, and above the rest: the first question of somebody who was away.
                     if model.canBegin, let source = model.source {
                         LooksBack(source: source, wish: pulls).id(source.computer)
@@ -50,8 +52,10 @@ struct InboxView: View {
                             Text(clean(inbox.errors[index])).font(.caption).foregroundStyle(Theme.warning)
                         }
                     }
-                } else if model.link == .starting {
-                    ProgressView()
+                } else {
+                    // The phone has these itself. The number on the Inbox counts them, also while the computer cannot be reached.
+                    cameBack
+                    if model.link == .starting { ProgressView() }
                 }
             }
             .waxRows()
@@ -69,9 +73,18 @@ struct InboxView: View {
         .refreshable {
             pulls += 1
             await model.refresh()
+            await model.lookAtWhatCameBack(now: true)
         }
         .onAppear { seen = model.seenEnds }
         .onChange(of: model.computer) { seen = model.seenEnds }
+    }
+
+    @ViewBuilder private var cameBack: some View {
+        if !model.cameBack.isEmpty {
+            Section { ForEach(model.cameBack) { CameBackRow(row: $0) } } header: {
+                head(Text("Came back", comment: "Head over my messages that did not reach an agent"), .coral)
+            }
+        }
     }
 
     private func see(_ panes: [Pane]) {
@@ -106,7 +119,8 @@ struct InboxView: View {
         ForEach(items) { item in
             if item.kind == "pane" {
                 NavigationLink {
-                    AgentPage(target: HiveTarget(computer: model.computer, session: item.session, pane: item.id, title: paneName(item)))
+                    AgentPage(target: HiveTarget(computer: model.computer, session: item.session, pane: item.id, title: paneName(item),
+                                                 atQuestion: item.pane(in: model.sessions)?.asksOnCard == true))
                 } label: { row(item) }
                 .swipeActions(edge: .trailing) {
                     if let pane = item.pane(in: model.sessions), !item.isWaiting, SeenEnds.canMark(pane) {

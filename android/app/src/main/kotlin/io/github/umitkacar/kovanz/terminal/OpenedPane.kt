@@ -22,6 +22,15 @@ class OpenedPane(opened: AgentId, pane: Pane?, isShell: Boolean) {
     /** Who may type in the terminal. Null: it closes. */
     val terminal: Reach? = (if (isShell) place else hers)?.reach
 
+    /**
+     * A key in the terminal may answer a question. No only when the computer has read that she asks nothing. Words that wait in her
+     * field and a turn that failed say so for Claude Code alone, whose questions the computer hears from herself: over another program the
+     * same words can stand while its question does. A shell asks nothing, but an agent may have begun in it.
+     */
+    val mayAsk: Boolean = (if (isShell) place else hers)?.let { pane ->
+        pane.reach?.asks == true || pane.isAgent && (pane.state == Pane.State.BLOCKED || pane.state == Pane.State.UNKNOWN && !(pane.agent == CLAUDE_CODE && (pane.holdsDraft || pane.hasFailed)))
+    } != false
+
     /** What the head of the page shows. When an agent begins in a shell, the page does not take her face or her state. */
     val shown: Pane? = when {
         !isShell -> hers
@@ -29,3 +38,6 @@ class OpenedPane(opened: AgentId, pane: Pane?, isShell: Boolean) {
         else -> place
     }
 }
+
+/** KOVAN's word for it. */
+private const val CLAUDE_CODE = "claude"

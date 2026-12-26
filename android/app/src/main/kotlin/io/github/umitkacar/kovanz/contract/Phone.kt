@@ -21,6 +21,12 @@ class ThisPhone(context: Context, private val lifecycle: Lifecycle) : Phone {
     override val hasScreenLock get() = guard.isDeviceSecure
 }
 
+/** A way to the computer that knows why its last call did not leave the phone. */
+interface SignedWay {
+    /** Null: it was signed, whatever became of it then. */
+    val noSignature: NoSignature.Why? get() = null
+}
+
 /** The phone did not sign, so nothing may be sent. Each [why] needs another word to the person. */
 class NoSignature(val why: Why, cause: Exception? = null) : Exception(why.name, cause) {
     enum class Why {

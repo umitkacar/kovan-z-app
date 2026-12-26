@@ -208,7 +208,7 @@ extension View {
     func confirmsUnpairing(_ asks: Binding<Bool>, unpair: @escaping () -> Void) -> some View {
         confirmationDialog("Forget the pairing on this phone?", isPresented: asks, titleVisibility: .visible) {
             Button("Unpair", role: .destructive, action: unpair)
-        } message: { Text("Your unsent messages to its agents go with it.") }
+        } message: { Text("Your unsent messages to its agents go with it.") + Text(verbatim: "\n") + Text("Messages that your computer already has can still reach your agents, for two hours at most. 'kovan-app revoke' on the computer stops them.") }
         .whenLeft { asks.wrappedValue = false }
     }
 }

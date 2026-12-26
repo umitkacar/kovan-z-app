@@ -1,6 +1,8 @@
 package io.github.umitkacar.kovanz.talk
 
 import android.app.Application
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
@@ -21,6 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.AudioDeviceInfoBuilder
 import org.robolectric.shadows.ShadowSpeechRecognizer
 
 /** Which recogniser is asked, and that no other one is ever made. What a real phone hears no test shows. */
@@ -100,7 +103,8 @@ class PhoneEarTest {
             assertNull("a question opens nothing", made().lastRecognizerIntent)
             if (answer != null) answer(made()) else shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(PhoneEar.UNANSWERED_MS + 100))
             idle()
-            val opened = ShadowSpeechRecognizer.getLatestSpeechRecognizer() !== asked && made().lastRecognizerIntent != null
+            assertTrue("no second one is made", ShadowSpeechRecognizer.getLatestSpeechRecognizer() === asked)
+            val opened = made().lastRecognizerIntent != null
             assertEquals(if (opened) TalkEar.Phase.LISTENING else TalkEar.Phase.OFF, talk.phase)
             talk.stop()
             return opened
@@ -111,6 +115,60 @@ class PhoneEarTest {
             opens { it.triggerSupportError(SpeechRecognizer.ERROR_CANNOT_CHECK_SUPPORT) },
             opens(null),
         ))
+    }
+
+    /** Android gives every recogniser of an app the same service, and with the end of one it closes that under the others: they hear nothing. */
+    @Test fun theOneThatAnsweredListensToo() {
+        ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
+        ear.asks("en-US") { answers += it; assertTrue(ear.listen("en-US") {}) }
+        idle()
+        val asked = ShadowSpeechRecognizer.getLatestSpeechRecognizer()
+        made().triggerSupportResult(RecognitionSupport.Builder().addInstalledOnDeviceLanguage("en-US").build())
+        idle()
+        assertEquals(listOf(Hearing.YES), answers)
+        assertTrue("a second one was made to listen", asked === ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+        assertFalse("its service was closed under it", made().isDestroyed)
+        assertEquals("en-US", made().lastRecognizerIntent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE))
+        ear.close()
+        idle()
+        assertTrue("the microphone stays open", made().isDestroyed)
+    }
+
+    /** Touched, let go and touched again before the phone has said anything: the end of a first recogniser would close the service of the second. */
+    @Test fun twoQuickTouchesHaveOneRecognizer() {
+        ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
+        val talk = TalkEar(ear, CoroutineScope(Dispatchers.Unconfined), {})
+        var field = ""
+        fun touch() { talk.start({ field }, "en-US", { true }) { field = it }; idle() }
+        touch()
+        val first = ShadowSpeechRecognizer.getLatestSpeechRecognizer()
+        talk.stop()
+        idle()
+        assertFalse("closed while the next one needs its service", made().isDestroyed)
+        touch()
+        assertTrue("a second one was made", first === ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+        made().triggerSupportResult(RecognitionSupport.Builder().addInstalledOnDeviceLanguage("en-US").build())
+        idle()
+        assertEquals(TalkEar.Phase.LISTENING, talk.phase)
+        made().triggerOnPartialResults(Bundle().apply { putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf("Good morning")) })
+        idle()
+        assertEquals("Good morning", field)
+        talk.stop()
+        idle()
+        assertTrue("the microphone stays open", made().isDestroyed)
+    }
+
+    @Test fun anAnswerForWhoHasLetGoOpensNoMicrophone() {
+        ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
+        val talk = TalkEar(ear, CoroutineScope(Dispatchers.Unconfined), {})
+        talk.start({ "" }, "en-US", { true }) {}
+        idle()
+        talk.stop()
+        made().triggerSupportResult(RecognitionSupport.Builder().addInstalledOnDeviceLanguage("en-US").build())
+        idle()
+        assertEquals(TalkEar.Phase.OFF, talk.phase)
+        assertNull("it listens", made().lastRecognizerIntent)
+        assertTrue("it is not closed", made().isDestroyed)
     }
 
     @Test fun aPhoneWithoutOneIsNotAskedFurther() {
@@ -160,6 +218,87 @@ class PhoneEarTest {
         ear.close()
         idle()
         assertTrue(recognizer.isDestroyed)
+    }
+
+    /** Full stops and commas nobody says aloud: the recogniser is asked to set them. */
+    @Test fun theWordsComeWithTheirStops() {
+        assertTrue(ear.listen("en-US") {})
+        idle()
+        assertEquals(RecognizerIntent.FORMATTING_OPTIMIZE_LATENCY, made().lastRecognizerIntent.getStringExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING))
+    }
+
+    private val audio = app.getSystemService(AudioManager::class.java)
+
+    /** As long as somebody speaks, and not a moment longer. */
+    @Test fun musicGetsQuieterMeanwhile() {
+        assertEquals(Hearing.YES, asks("en-US", RecognitionSupport.Builder().addInstalledOnDeviceLanguage("en-US").build()))
+        assertNull("a question touches no sound", shadowOf(audio).lastAudioFocusRequest)
+        assertTrue(ear.listen("en-US") {})
+        assertEquals(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK, shadowOf(audio).lastAudioFocusRequest?.durationHint)
+        assertNull(shadowOf(audio).lastAbandonedAudioFocusRequest)
+        ear.close()
+        assertEquals(shadowOf(audio).lastAudioFocusRequest!!.audioFocusRequest, shadowOf(audio).lastAbandonedAudioFocusRequest)
+    }
+
+    /** A person speaks one sentence. Then [happens], and what the page shows and what the field holds is told. */
+    private fun speaks(happens: () -> Unit): Pair<TalkEar.Phase, String> {
+        ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
+        var field = ""
+        val talk = TalkEar(PhoneEar(app), CoroutineScope(Dispatchers.Unconfined), {})
+        talk.start({ field }, "en-US", { true }) { field = it }
+        idle()
+        made().triggerSupportResult(RecognitionSupport.Builder().addInstalledOnDeviceLanguage("en-US").build())
+        idle()
+        val listens = made()
+        listens.triggerOnPartialResults(Bundle().apply { putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf("Good morning")) })
+        idle()
+        assertEquals(TalkEar.Phase.LISTENING, talk.phase)
+        happens()
+        idle()
+        val phase = talk.phase
+        assertEquals("the microphone", phase == TalkEar.Phase.OFF, listens.isDestroyed)
+        assertNull("nothing went wrong", talk.trouble)
+        talk.stop()
+        return phase to field
+    }
+
+    private fun goes(type: Int) {
+        val device = AudioDeviceInfoBuilder.newBuilder().setType(type).build()
+        shadowOf(audio).addInputDevice(device, true)
+        idle()
+        shadowOf(audio).removeInputDevice(device, true)
+    }
+
+    /** Nobody should speak into a microphone that is not there any more. */
+    @Test fun aHeadsetThatGoesClosesTheMicrophone() {
+        for (headset in listOf(AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_HEADSET))
+            assertEquals("$headset", TalkEar.Phase.OFF to "Good morning", speaks { goes(headset) })
+        assertEquals("it had no microphone", TalkEar.Phase.LISTENING to "Good morning", speaks { goes(AudioDeviceInfo.TYPE_WIRED_HEADPHONES) })
+    }
+
+    /** What is said to a caller goes into no field: neither when it rings, nor when the call was there before. */
+    @Test fun aCallClosesTheMicrophone() {
+        for (mode in listOf(AudioManager.MODE_RINGTONE, AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION)) {
+            // Over the net: the recogniser may have set that one itself, for a headset. Whoever takes such a call leaves the app.
+            val phase = if (mode == AudioManager.MODE_IN_COMMUNICATION) TalkEar.Phase.LISTENING else TalkEar.Phase.OFF
+            assertEquals("$mode", phase to "Good morning", speaks { audio.mode = mode })
+            val before = ShadowSpeechRecognizer.getLatestSpeechRecognizer()
+            assertFalse("$mode", ear.listen("en-US") {})
+            assertEquals("$mode", before, ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+            audio.mode = AudioManager.MODE_NORMAL
+        }
+        assertTrue("afterwards it listens again", ear.listen("en-US") {})
+    }
+
+    @Test fun whoHasStoppedIsToldNothingMore() {
+        val told = mutableListOf<Heard>()
+        assertTrue(ear.listen("en-US") { told += it })
+        idle()
+        ear.close()
+        goes(AudioDeviceInfo.TYPE_WIRED_HEADSET)
+        audio.mode = AudioManager.MODE_IN_CALL
+        idle()
+        assertEquals(emptyList<Heard>(), told)
     }
 
     /**

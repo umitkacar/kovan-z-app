@@ -8,13 +8,15 @@ import io.github.umitkacar.kovanz.contract.NoSignature
 import io.github.umitkacar.kovanz.contract.ProjectWord
 import io.github.umitkacar.kovanz.contract.Session
 import io.github.umitkacar.kovanz.hive.HiveCall
+import io.github.umitkacar.kovanz.talk.CameBack
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/** What the phone knows of a computer that is not open: this, and in which projects its agents work ([ProjectWord]). No name of an agent, no question, no folder. */
+/** What the phone knows of a computer that is not open: this, and in which projects its agents work ([ProjectWord]). No name of an agent, no question, no folder. Only for a message of
+ * mine that came back the name of its agent is known as well, and stands beside the message until that goes ([CameBack]). */
 sealed interface Glance {
     /** How many agents wait for the person there. */
     data class Answers(val waiting: Int, /** False: there may be more, for something there could not be read. */ val isWhole: Boolean = true) : Glance
@@ -28,13 +30,20 @@ sealed interface Glance {
  * the words of the projects; in memory alone. For the main thread only.
  */
 class OtherComputers(/** A clock that only goes on, also while the phone sleeps. */ private val now: () -> Long = SystemClock::elapsedRealtime, private val connect: (PairedComputer) -> Line) {
-    interface Line { suspend fun agents(): List<Session>; fun close() }
+    interface Line {
+        suspend fun agents(): List<Session>
+        /** My messages that waited there. Null: none are looked for. */
+        val back: CameBack? get() = null
+        fun close()
+    }
 
     private class Known(val key: String, val line: Line) { val isAsked = MutableStateFlow(false) }
     private val known = mutableMapOf<String, Known>()
 
     /** By computer. One that is not in it has not answered yet, or was not asked. */
     var glances by mutableStateOf(emptyMap<String, Glance>()); private set
+    /** What came back from each, by computer. */
+    var messages by mutableStateOf(emptyMap<String, CameBack>()); private set
     val somebodyWaits: Boolean get() = glances.values.any { it is Glance.Answers && it.waiting > 0 }
 
     /** For the outside: each reading by the pairing it came from. It keeps the count alone. Null: no reading came. */
@@ -55,6 +64,8 @@ class OtherComputers(/** A clock that only goes on, also while the phone sleeps.
         // What is too old goes from the page with the next look, also when nobody answers.
         projects = projects.filter { (id, one) -> id in known && isFresh(one) }
         for (one in others) known.getOrPut(one.id) { Known(one.key, connect(one)) }
+        val lines = known.mapNotNull { (id, one) -> one.line.back?.let { id to it } }.toMap()
+        if (lines != messages) messages = lines
     }
 
     /** Asks all of them at the same time, and nobody twice: whoever comes while one is asked waits for the same answer. */
@@ -77,6 +88,8 @@ class OtherComputers(/** A clock that only goes on, also while the phone sleeps.
             if (words != null) projects = projects + (id to Projects(words, now()))
             // It does not know this phone any more, for example.
             else if (glance == Glance.Unclear) projects = projects - id
+            // The last: it asks once more, and somebody may open that computer meanwhile.
+            if (sessions != null) one.line.back?.look() else one.line.back?.endsTheOld()
         } finally { one.isAsked.value = false }
     }
 

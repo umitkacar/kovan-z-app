@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
 import android.os.LocaleList
+import io.github.umitkacar.kovanz.R
 import java.util.Locale
 
 /** The choices on this phone. Nothing in it is secret, and it goes nowhere. */
@@ -19,6 +20,11 @@ class SettingsStore(context: Context) {
     var wasOffered: Boolean
         get() = kept.getBoolean("door.offered", false)
         set(value) = kept.edit().putBoolean("door.offered", value).apply()
+
+    /** Android was told twice that the camera is not allowed, and asks no more. It says so to nobody afterwards. This goes with the right. */
+    var cameraIsOff: Boolean
+        get() = kept.getBoolean("camera.off", false)
+        set(value) = kept.edit().apply { if (value) putBoolean("camera.off", true) else remove("camera.off") }.apply()
 }
 
 enum class AppLanguage(/** Null: that of the phone. */ val code: String?) {
@@ -56,8 +62,14 @@ class LanguageStore(context: Context) {
     fun speaks(context: Context): Context {
         // Said by name also when it is the phone's: a page that has just been in another language may still hold that one.
         val languages = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) app.getSystemService(LocaleManager::class.java).run { applicationLocales.takeUnless { it.isEmpty } ?: systemLocales }
-            else LocaleList(own ?: return context)
-        val settings = context.resources.configuration
-        return if (settings.locales == languages) context else context.createConfigurationContext(Configuration(settings).apply { setLocales(languages) })
+            else own?.let { LocaleList(it) }
+        val said = context.inLanguages(languages ?: context.resources.configuration.locales)
+        // A phone in a language that the app does not have, and nobody has chosen one: the words are English, and so are one and many, the digits and the months.
+        val words = said.getString(R.string.language)
+        return if (said.resources.configuration.locales[0].language == words) said else said.inLanguages(LocaleList.forLanguageTags(words))
+    }
+
+    private fun Context.inLanguages(languages: LocaleList): Context = resources.configuration.let {
+        if (it.locales == languages) this else createConfigurationContext(Configuration(it).apply { setLocales(languages) })
     }
 }

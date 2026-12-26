@@ -10,6 +10,20 @@ class Terminals(
     val open: (agent: AgentId, scope: CoroutineScope, isShell: Boolean) -> OpenTerminal,
 )
 
+/** The same terminal, and [entered] hears each Enter of the person: until then nothing that they typed is said to her. */
+internal class HeardTerminal(private val terminal: OpenTerminal, private val entered: () -> Unit) : OpenTerminal by terminal {
+    override fun press(key: TerminalKey) {
+        terminal.press(key)
+        if (key == TerminalKey.ENTER && terminal.takesKeys) entered()
+    }
+    /** Some keyboards write a line end instead of a press, and ctrl with M is one too. */
+    override fun type(text: String, control: Boolean) {
+        terminal.type(text, control)
+        if (ENTER in TerminalKeys.typed(text, control) && terminal.takesKeys) entered()
+    }
+    private companion object { const val ENTER = '\r'.code.toByte() }
+}
+
 /** The habits, kept on this phone. */
 class TerminalStore(context: Context) : TerminalHabits {
     private val kept = context.applicationContext.getSharedPreferences("terminal", Context.MODE_PRIVATE)

@@ -1,24 +1,51 @@
 package io.github.umitkacar.kovanz.talk
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -27,20 +54,34 @@ import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import io.github.umitkacar.kovanz.HiveTheme
 import io.github.umitkacar.kovanz.InTheLanguageOfTheTexts
+import io.github.umitkacar.kovanz.LocalIsUnder
+import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.beginsWithKeys
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.LookAlike
 import io.github.umitkacar.kovanz.contract.LookAlikes
 import io.github.umitkacar.kovanz.contract.Question
 import io.github.umitkacar.kovanz.contract.Question.Choice
 import io.github.umitkacar.kovanz.contract.Question.Role
+import io.github.umitkacar.kovanz.goesAndComesBack
+import io.github.umitkacar.kovanz.goesTo
+import io.github.umitkacar.kovanz.isFocused
+import io.github.umitkacar.kovanz.key
+import io.github.umitkacar.kovanz.ledTo
+import io.github.umitkacar.kovanz.takesTheFrame
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -49,6 +90,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.util.ReflectionHelpers
+import org.robolectric.util.ReflectionHelpers.ClassParameter
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -62,22 +105,23 @@ class QuestionCardTest {
     private val answering = Answering({ phone.mainClock.currentTime }, pauseMs = 1)
     private val all = listOf(Choice(1, "Yes", Role.ALLOW), Choice(2, "Always allow in this session", Role.ALWAYS), Choice(3, "No", Role.DENY))
     private val yesAndNo = all - all[1]
+    private val long = (1..30).joinToString("\n") { "make part$it" }
 
     private fun question(hash: String = "a", title: String = "Run this command?", detail: String? = null, command: String? = "swift test", isCut: Boolean = false, isAnswerable: Boolean = true, choices: List<Choice> = all, look: LookAlikes = LookAlikes.NONE) =
         Question(hash, title, detail, command, isCut, isAltered = false, isAnswerable, choices, look)
 
-    private fun draw(first: Question, hasTerminal: Boolean = true, settled: Boolean = true) {
+    private fun draw(first: Question, hasTerminal: Boolean = true, settled: Boolean = true, page: ScrollState? = null, high: () -> Dp = { 200.dp }, isUnder: () -> Boolean = { false }) {
         phone.mainClock.autoAdvance = false
         answering.show(first, her)
         phone.setContent {
-            InTheLanguageOfTheTexts { HiveTheme {
+            InTheLanguageOfTheTexts { HiveTheme { CompositionLocalProvider(LocalIsUnder provides isUnder()) {
                 val scope = rememberCoroutineScope()
-                answering.question?.let { question ->
+                Box((if (page == null) Modifier else Modifier.height(high()).verticalScroll(page)).testTag(if (isLookedAt) "looked-at" else "page")) { answering.question?.let { question ->
                     QuestionCard(question, answering, openTerminal = if (hasTerminal) ({ terminals++ }) else null) { choice ->
-                        scope.launch { answering.answer(choice.n, question.hash) { n, hash, _, _ -> asked += n to hash; word.await() } }
+                        scope.launch { answering.answer(choice.n, question.hash) { n, hash, _, _, _ -> asked += n to hash; word.await() } }
                     }
-                }
-            } }
+                } }
+            } } }
         }
         pass(if (settled) Answering.SETTLING_MS + 50 else 32)
     }
@@ -137,6 +181,731 @@ class QuestionCardTest {
         assertEquals(listOf(1 to "b"), asked)
     }
 
+    /** Whatever moved the page: a yes counts only when the first line of its own command has been on the glass, and a touch before that leads there. */
+    @Test fun aYesToWhatNobodySawLeadsToItsBeginning() {
+        val page = ScrollState(100_000)
+        draw(question(command = long), page = page)
+        fun toTheButtons() { phone.runOnUiThread { page.dispatchRawDelta(100_000f) }; pass(50) }
+        for (tag in listOf("allow", "always")) {
+            toTheButtons()
+            if (tag == "always") { phone.runOnUiThread { answering.show(question("b", command = long), her) }; pass(700); toTheButtons() }
+            val end = page.value
+            assertTrue("the command is above the glass, or this shows nothing", end > 200)
+            tap(tag)
+            assertEquals("$tag: nothing opens", 0, phone.onAllNodesWithText("Allow from now on").fetchSemanticsNodes().size)
+            pass(1_500)
+            assertEquals("$tag: nothing was allowed", emptyList<Any>(), asked)
+            phone.onNodeWithText("Run this command?").assertIsDisplayed()
+            assertTrue("$tag: it led to the beginning: ${page.value} of $end", page.value < 200)
+            phone.onNodeWithText(long).assertIsFocused()
+        }
+        toTheButtons()
+        tap("allow")
+        assertEquals("it has been seen", listOf(1 to "b"), asked)
+    }
+
+    private fun saysOfATouch(tag: String) = phone.onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsActions.OnClick].label
+
+    private fun whatItSaysBeforeItCounts(words: String) {
+        val page = ScrollState(100_000)
+        draw(question(command = long), page = page)
+        assertTrue("the command is above the glass, or this shows nothing", page.value > 200)
+        assertEquals("a no is a no", listOf(words, words, null), listOf("allow", "always", "deny").map(::saysOfATouch))
+        tap("allow"); pass(1_500)
+        assertEquals("it has been seen, and a touch allows", listOf(null, null, null), listOf("allow", "always", "deny").map(::saysOfATouch))
+    }
+    /** Before its beginning has been on the glass a touch allows nothing. Whoever hears the button hears that, and not "double-tap to activate". */
+    @Test fun aYesThatDoesNotCountYetSaysWhereItLeads() = whatItSaysBeforeItCounts("show where the command begins")
+    @Test @Config(qualifiers = "tr-rTR-w400dp-h1200dp") fun soItDoesInTurkish() = whatItSaysBeforeItCounts("komutun başını göstermek")
+    /** Without a command it leads to her question. */
+    @Test fun aYesWithoutACommandSaysThatItLeadsToTheQuestion() {
+        val page = ScrollState(100_000)
+        draw(question(title = "Go on with this plan?", detail = long, command = null), page = page)
+        assertTrue("the question is above the glass, or this shows nothing", page.value > 200)
+        assertEquals("show where the question begins", saysOfATouch("allow"))
+        tap("allow"); pass(1_500)
+        assertEquals(emptyList<Any>() to null, asked to saysOfATouch("allow"))
+    }
+
+    /** A question with words of its own on the buttons is no other one: each of them that is not a no leads there too. */
+    @Test fun everyOtherChoiceLeadsToTheBeginningToo() {
+        val page = ScrollState(100_000)
+        draw(question(command = long, choices = listOf(Choice(1, "Yes, and the tests too", Role.OTHER), Choice(2, "Keep planning", Role.DENY))), page = page)
+        assertTrue("the command is above the glass, or this shows nothing", page.value > 200)
+        assertEquals(listOf("show where the command begins", null), listOf("Yes, and the tests too", "Deny").map { phone.onNodeWithText(it).fetchSemanticsNode().config[SemanticsActions.OnClick].label })
+        phone.onNodeWithText("Yes, and the tests too").performClick(); pass(1_500)
+        assertEquals("nobody has seen what it lets run", emptyList<Any>(), asked)
+        assertTrue("it led to the beginning: ${page.value}", page.value < 200)
+        phone.runOnUiThread { page.dispatchRawDelta(100_000f) }
+        pass(50)
+        phone.onNodeWithText("Yes, and the tests too").performClick(); pass(100)
+        assertEquals(listOf(1 to "a"), asked)
+    }
+
+    /** Empty lines say nothing about what runs behind them. */
+    @Test fun aCommandThatBeginsEmptyBeginsWithItsFirstWords() {
+        val page = ScrollState(0)
+        draw(question(command = "\n".repeat(20) + "  first words\n" + long), page = page)
+        fun toTheButtons() { phone.runOnUiThread { page.dispatchRawDelta(100_000f) }; pass(50) }
+        toTheButtons()
+        val end = page.value
+        tap("allow")
+        pass(1_500)
+        assertEquals("only empty lines were on the glass", emptyList<Any>(), asked)
+        assertTrue("it led to the first words: ${page.value} of $end", page.value in 100 until end - 200)
+        toTheButtons()
+        tap("allow")
+        assertEquals(listOf(1 to "a"), asked)
+    }
+
+    /** Two empty lines are little: the head of the card and the first words have room together. */
+    @Test fun theHeadStaysWhereTheFirstWordsHaveRoomToo() {
+        val page = ScrollState(100_000)
+        draw(question(command = "\n\nfirst words\n" + long), page = page)
+        assertTrue("the command is above the glass, or this shows nothing", page.value > 200)
+        tap("allow")
+        pass(1_500)
+        assertEquals("nobody had seen it", emptyList<Any>(), asked)
+        phone.onNodeWithText("Asks for permission").assertIsDisplayed()
+        phone.onNodeWithText("Run this command?").assertIsDisplayed()
+    }
+
+    /** A page that runs over the beginning shows it to nobody. It has to stand on the glass for the whole moment, and three short looks are not a long one. */
+    @Test fun aBeginningThatOnlyPassesWasNotSeen() {
+        val page = ScrollState(100_000)
+        draw(question(command = long), page = page)
+        fun goes(by: Float) { phone.runOnUiThread { page.dispatchRawDelta(by) } }
+        repeat(3) {
+            goes(-100_000f)
+            pass(400)
+            assertEquals("its beginning is on the glass, or this shows nothing", 0, page.value)
+            phone.onNodeWithTag("allow").assertIsNotEnabled()
+            goes(100_000f)
+            pass(400)
+        }
+        assertTrue("the command is above the glass, or this shows nothing", page.value > 200)
+        tap("allow")
+        assertEquals("nobody could read it", emptyList<Any>(), asked)
+        pass(1_500)
+        assertTrue("it led to the beginning: ${page.value}", page.value < 200)
+        goes(100_000f)
+        pass(50)
+        tap("allow")
+        assertEquals("there it stood, and nothing had to move", listOf(1 to "a"), asked)
+    }
+
+    /** A menu or a dialog of the app is a window of its own. What came under it was not seen, and a second tap on "Keep her" is no answer. */
+    @Test fun aQuestionUnderAnotherWindowWaitsUntilThatHasGone() {
+        draw(question())
+        focus(false)
+        phone.runOnUiThread { answering.show(question("b"), her) }
+        pass(700)
+        focus(true)
+        pass(32)
+        for (tag in listOf("allow", "deny", "always")) phone.onNodeWithTag(tag).assertIsNotEnabled()
+        tap("allow")
+        assertEquals("the second tap", emptyList<Any>(), asked)
+        pass(700)
+        tap("allow")
+        assertEquals(listOf(1 to "b"), asked)
+    }
+
+    @Test fun aBeginningUnderAnotherWindowWasNotSeen() {
+        val page = ScrollState(0)
+        draw(question(), page = page)
+        focus(false)
+        phone.runOnUiThread { answering.show(question("b", command = long), her) }
+        pass(700)
+        assertEquals("its beginning lies under the window, or this shows nothing", 0, page.value)
+        phone.runOnUiThread { page.dispatchRawDelta(100_000f) }
+        pass(50)
+        focus(true)
+        pass(700)
+        tap("allow")
+        pass(1_500)
+        assertEquals(emptyList<Any>(), asked)
+        assertTrue("it led to the beginning: ${page.value}", page.value < 200)
+    }
+
+    /** Compose hears it from the observer of the window. A dialog of a test takes no focus by itself. */
+    private fun focus(has: Boolean) = phone.runOnUiThread { ReflectionHelpers.callInstanceMethod<Unit>(phone.activity.window.decorView.viewTreeObserver, "dispatchOnWindowFocusChange", ClassParameter.from(Boolean::class.javaPrimitiveType, has)) }
+
+    /** Where a line of the command begins on the glass. Each of its [lines] is as high as the others, and none is broken. */
+    private fun topOf(line: Int, lines: Int): Float {
+        val room = with(phone.density) { 12.dp.toPx() }
+        return phone.onNodeWithTag("command").fetchSemanticsNode().run { positionInRoot.y + room + (size.height - 2 * room) * line / lines }
+    }
+
+    @Test fun aBeginningCutByTheUpperEdgeWasNotSeen() {
+        val page = ScrollState(100_000)
+        draw(question(command = long), page = page)
+        phone.runOnUiThread { page.dispatchRawDelta((topOf(0, 30) + topOf(1, 30)) / 2) }
+        pass(700)
+        assertTrue("half of its first line is on the glass, or this shows nothing", topOf(0, 30) < -1 && topOf(1, 30) > 1)
+        phone.runOnUiThread { page.dispatchRawDelta(100_000f) }
+        pass(50)
+        tap("allow")
+        pass(1_500)
+        assertEquals("nobody could read it", emptyList<Any>(), asked)
+        assertTrue("it led to the beginning: ${page.value}", page.value < 200)
+    }
+
+    @Test fun sixtyEmptyLinesAreNoBeginning() {
+        val page = ScrollState(0)
+        val glass = with(phone.density) { 200.dp.toPx() }
+        draw(question(command = "\n".repeat(60) + "make first\n" + long), page = page)
+        phone.runOnUiThread { page.dispatchRawDelta(100_000f) }
+        pass(50)
+        assertTrue("its first word is above the glass, or this shows nothing", topOf(60, 91) < 0)
+        tap("allow")
+        pass(1_500)
+        assertEquals("only empty lines were on the glass", emptyList<Any>(), asked)
+        assertTrue("it led to the first word: ${topOf(60, 91)}", topOf(60, 91) >= 0 && topOf(61, 91) <= glass)
+        phone.runOnUiThread { page.dispatchRawDelta(100_000f) }
+        pass(50)
+        tap("allow")
+        assertEquals(listOf(1 to "a"), asked)
+    }
+
+    /** The glass ends in the middle of the first word: whoever looks sees a line of blanks alone. */
+    @Test fun aLineOfBlanksIsNoBeginning() {
+        val page = ScrollState(0)
+        var high by mutableStateOf(200.dp)
+        fun blanks(hash: String) = question(hash, command = " \t \t \nmake first\n$long")
+        draw(blanks("a"), page = page, high = { high })
+        val edge = (topOf(1, 32) + topOf(2, 32)) / 2
+        phone.runOnUiThread { high = with(phone.density) { edge.toDp() }; answering.show(blanks("b"), her) }
+        pass(700)
+        assertTrue("the blanks are on the glass and the word is not, or this shows nothing", page.value == 0 && topOf(1, 32) < edge && topOf(2, 32) > edge)
+        fun presses() { phone.onNodeWithTag("allow").performSemanticsAction(SemanticsActions.OnClick); pass(1_500) }
+        presses()
+        assertEquals("nobody has seen a word of it", emptyList<Any>(), asked)
+        assertTrue("it led to the first word: ${topOf(2, 32)} of $edge", topOf(1, 32) >= 0 && topOf(2, 32) <= edge + 1)
+        presses()
+        assertEquals(listOf(1 to "b"), asked)
+    }
+
+    /** What begins with letters that show nothing cannot be read, and then there is no yes at all, wherever the page stands. */
+    @Test fun lettersThatShowNothingLeaveOnlyTheNo() {
+        draw(question("start"), page = ScrollState(0), high = { 1_000.dp })
+        for (sign in listOf("\u3164", "\u2800", "\u200B")) {
+            asked.clear()
+            phone.runOnUiThread { answering.show(question(sign, command = "$sign$sign\nmake first"), her) }
+            pass(700)
+            assertEquals("there is nothing to allow", 0 to 0, count("allow") to count("always"))
+            phone.onNodeWithText(phone.activity.getString(R.string.question_hides_something)).assertIsDisplayed()
+            tap("deny")
+            assertEquals(listOf(3 to sign), asked)
+        }
+    }
+
+    /** Without a command the title is what a yes allows. The words above it, "Asks for permission", are the same over every question. */
+    @Test fun withoutACommandTheTitleItselfHasToBeSeen() {
+        var high by mutableStateOf(200.dp)
+        draw(question(title = "Use this server?", command = null), page = ScrollState(0), high = { high })
+        val title = phone.onNodeWithText("Use this server?").fetchSemanticsNode()
+        phone.runOnUiThread { high = with(phone.density) { title.positionInRoot.y.toDp() } + 10.dp; answering.show(question("b", title = "Use that server?", command = null), her) }
+        pass(700)
+        assertTrue("less than half of the title is on the glass, or this shows nothing", phone.onNodeWithText("Use that server?").fetchSemanticsNode().run { boundsInRoot.height < size.height / 2f })
+        phone.onNodeWithTag("allow").performSemanticsAction(SemanticsActions.OnClick)
+        pass(100)
+        assertEquals("nobody could read what it allows", emptyList<Any>(), asked)
+    }
+
+    /** What lies under another page was on nobody's glass. */
+    @Test fun aBeginningUnderAnotherPageWasNotSeen() {
+        val page = ScrollState(0)
+        var isUnder by mutableStateOf(true)
+        draw(question(command = long), page = page, isUnder = { isUnder })
+        phone.runOnUiThread { page.dispatchRawDelta(100_000f) }
+        pass(50)
+        phone.runOnUiThread { isUnder = false }
+        pass(700)
+        assertTrue("the command is above the glass, or this shows nothing", page.value > 200)
+        tap("allow")
+        pass(1_000)
+        assertEquals(emptyList<Any>(), asked)
+        assertTrue("it led to the beginning: ${page.value}", page.value < 200)
+    }
+
+    /** Who hears the screen presses without a finger on the place. The first time leads to the command, and from there on the yes counts. */
+    @Test fun whoHearsTheScreenCanAllowToo() {
+        val manager = phone.activity.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+        shadowOf(manager).setEnabled(true); shadowOf(manager).setTouchExplorationEnabled(true)
+        draw(question(command = long), page = ScrollState(100_000))
+        fun presses() { phone.onNodeWithTag("allow").performSemanticsAction(SemanticsActions.OnClick); pass(1_500) }
+        presses()
+        assertEquals("nobody has seen or heard it", emptyList<Any>(), asked)
+        phone.onNodeWithText(long).assertIsFocused()
+        presses()
+        assertEquals(listOf(1 to "a"), asked)
+    }
+
+    /** The frame of the reader goes to these words, as at a swipe or under a finger that looks for them. */
+    private fun hears(words: String) { phone.onNodeWithText(words).fetchSemanticsNode().let { phone.runOnUiThread { it.takesTheFrame() } }; pass(150) }
+    private fun hasHeard(words: String) { hears(words); pass(700) }
+    /** A double tap. */
+    private fun allows() { phone.onNodeWithTag("allow").performSemanticsAction(SemanticsActions.OnClick); pass(150) }
+    private val server get() = question(title = "Use this server?", command = null)
+
+    /** A finger that looks for the button finds it at once. The command stands on the glass, and nobody has heard it. */
+    private fun allowsUnheard(question: Question, words: String) {
+        aReaderIsOn()
+        draw(question)
+        hears("Allow")
+        pass(1_000)
+        allows()
+        assertEquals("nobody has heard what it allows", emptyList<Any>(), asked)
+        pass(1_500)
+        phone.onNodeWithText(words).assertIsFocused()
+        allows()
+        assertEquals("the focus is our wish, and the frame has not come", emptyList<Any>(), asked)
+        hasHeard(words)
+        hears("Allow")
+        allows()
+        assertEquals(listOf(1 to "a"), asked)
+    }
+    @Test fun whoHasNotHeardTheCommandDoesNotAllowIt() = allowsUnheard(question(), "swift test")
+    @Test fun whoHasNotHeardTheTitleDoesNotAllowIt() = allowsUnheard(server, "Use this server?")
+
+    @Test fun whoHasHeardTheCommandAllowsItAtOnce() {
+        aReaderIsOn()
+        draw(question())
+        hasHeard("swift test")
+        hears("Allow")
+        allows()
+        assertEquals(listOf(1 to "a"), asked)
+    }
+
+    @Test fun aCommandThatOnlyPassedWasNotHeard() {
+        aReaderIsOn()
+        draw(question())
+        hears("swift test")
+        pass(200)
+        hears("Allow")
+        pass(1_000)
+        allows()
+        assertEquals(emptyList<Any>(), asked)
+    }
+
+    /** The reader says all of it, also what lies above the glass. */
+    @Test fun whoHasHeardALongCommandNeedsNoWayToItsBeginning() {
+        val page = ScrollState(100_000)
+        aReaderIsOn()
+        draw(question(command = long), page = page)
+        assertTrue("the beginning is above the glass, or this shows nothing", page.value > 200)
+        hasHeard(long)
+        hears("Allow")
+        allows()
+        assertEquals(listOf(1 to "a"), asked)
+    }
+
+    @Test fun theNextQuestionWithTheSameCommandIsUnheard() {
+        aReaderIsOn()
+        draw(question())
+        hasHeard("swift test")
+        nextQuestion("b")
+        pass(1_000)
+        hears("Allow")
+        allows()
+        assertEquals(emptyList<Any>(), asked)
+    }
+
+    /** Above the glass a long command reaches up behind what stands there, and a button may float over the command. */
+    private fun allowsAfter(heard: String) {
+        aReaderIsOn()
+        phone.mainClock.autoAdvance = false
+        answering.show(question(command = long), her)
+        phone.setContent { InTheLanguageOfTheTexts { HiveTheme { Column {
+            BasicText("her name", Modifier.padding(start = 100.dp).height(48.dp))
+            Box(Modifier.height(200.dp)) {
+                Box(Modifier.verticalScroll(ScrollState(100_000))) {
+                    QuestionCard(answering.question!!, answering) { choice -> asked += choice.n to "a" }
+                }
+                BasicText("on it", Modifier.padding(start = 100.dp).height(4.dp))
+            }
+        } } } }
+        pass(Answering.SETTLING_MS + 50)
+        val command = phone.onNodeWithText(long).fetchSemanticsNode()
+        assertTrue("the command reaches up over the name, or this shows nothing", command.positionInRoot.y < 0 && command.boundsInRoot.height > 10)
+        hasHeard(heard)
+        hears("Allow")
+        allows()
+    }
+    @Test fun whoHasHeardWhatStandsAboveTheCardDoesNotAllowIt() { allowsAfter("her name"); assertEquals(emptyList<Any>(), asked) }
+    @Test fun whoHasHeardWhatFloatsOverTheCommandDoesNotAllowIt() { allowsAfter("on it"); assertEquals(emptyList<Any>(), asked) }
+    @Test fun whoHasHeardTheCommandThereAllowsIt() { allowsAfter(long); assertEquals(listOf(1 to "a"), asked) }
+
+    /** The page gives the question to a list, as the talk does, and the list may be measuring when the next one comes. */
+    @Test fun theNextQuestionInAListIsHeardFromItsHeadToo() {
+        aReaderIsOn()
+        phone.mainClock.autoAdvance = false
+        answering.show(question(), her)
+        phone.setContent { InTheLanguageOfTheTexts { HiveTheme {
+            val question = answering.question!!
+            LazyColumn(Modifier.height(600.dp)) { item("asked") { QuestionCard(question, answering) { choice -> asked += choice.n to question.hash } } }
+        } } }
+        pass(Answering.SETTLING_MS + 50)
+        hears("Allow")
+        phone.runOnUiThread { answering.show(question("b"), her) }
+        pass(500)
+        assertEquals(listOf("Asks for permission"), phone.ledTo())
+    }
+
+    /** The card comes while the list is being measured. Nothing has gone then, and nobody is led. */
+    @Test fun aCardThatComesByScrollingLeadsNobody() {
+        aReaderIsOn()
+        phone.mainClock.autoAdvance = false
+        answering.show(question(), her)
+        val list = LazyListState()
+        phone.setContent { InTheLanguageOfTheTexts { HiveTheme { LazyColumn(Modifier.height(600.dp), list) {
+            item { BasicText("her words", Modifier.height(1_500.dp)) }
+            item { QuestionCard(answering.question!!, answering) { choice -> asked += choice.n to "a" } }
+        } } } }
+        pass(100)
+        hears("her words")
+        assertEquals("the card is not there yet, or this shows nothing", 0, count("card"))
+        phone.runOnUiThread { list.dispatchRawDelta(1_400f) }
+        pass(1_000)
+        assertEquals(1 to emptyList<String>(), count("card") to phone.ledTo())
+        hasHeard("swift test")
+        hears("Allow")
+        allows()
+        assertEquals(listOf(1 to "a"), asked)
+    }
+
+    @Test fun aNoNeedsNoEar() {
+        aReaderIsOn()
+        draw(question())
+        hears("Deny")
+        phone.onNodeWithTag("deny").performSemanticsAction(SemanticsActions.OnClick)
+        pass(150)
+        assertEquals(listOf(3 to "a"), asked)
+    }
+
+    /** It stood on the glass for somebody who saw it. */
+    @Test fun whoeverBeginsToHearHasNotHeardItYet() {
+        draw(question())
+        pass(1_000)
+        aReaderIsOn()
+        pass(100)
+        hears("Allow")
+        allows()
+        assertEquals(emptyList<Any>(), asked)
+    }
+
+    /** A long command goes on beyond the glass, behind the bar and behind whatever stands there. Here a word stands there. */
+    private fun drawsOverAWord() {
+        aReaderIsOn()
+        phone.mainClock.autoAdvance = false
+        answering.show(question(command = long), her)
+        phone.setContent { InTheLanguageOfTheTexts { HiveTheme { Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val scope = rememberCoroutineScope()
+            Box(Modifier.height(200.dp).verticalScroll(rememberScrollState())) {
+                QuestionCard(answering.question!!, answering) { choice -> scope.launch { answering.answer(choice.n, "a") { n, hash, _, _, _ -> asked += n to hash; word.await() } } }
+            }
+            BasicText("Ada")
+        } } } }
+        pass(Answering.SETTLING_MS + 50)
+    }
+
+    @Test fun whatStandsWhereTheCommandGoesOnIsNotTheCommand() {
+        drawsOverAWord()
+        val command = phone.onNodeWithText(long).fetchSemanticsNode()
+        assertTrue("the command goes on behind it, or this shows nothing", command.positionInRoot.y + command.size.height > phone.onNodeWithText("Ada").fetchSemanticsNode().boundsInRoot.bottom)
+        hasHeard("Ada")
+        allows()
+        assertEquals("the reader said another word", emptyList<Any>(), asked)
+        hasHeard(long)
+        allows()
+        assertEquals(listOf(1 to "a"), asked)
+    }
+
+    @Test fun whoeverHearsAnotherWordIsNotCalledToTheNextQuestion() {
+        drawsOverAWord()
+        hears("Ada")
+        phone.runOnUiThread { answering.show(question("b", command = long), her) }
+        repeat(40) {
+            pass(32)
+            assertEquals("nobody was on the card", emptyList<String>(), phone.ledTo())
+        }
+    }
+
+    /** Whoever saw it was led there, and the reader comes afterwards. */
+    @Test fun aWayOfTheEyesIsNoneOfTheEar() {
+        draw(question(command = long), page = ScrollState(100_000))
+        tap("allow")
+        pass(1_500)
+        aReaderIsOn()
+        pass(100)
+        allows()
+        assertEquals(emptyList<Any>(), asked)
+    }
+
+    /** A reader that tells nobody where it is: one way to the words, and no closed door. */
+    @Test fun withoutAFrameTheWayToTheWordsIsEnough() {
+        aReaderIsOn()
+        draw(question())
+        allows()
+        assertEquals(emptyList<Any>(), asked)
+        pass(1_500)
+        allows()
+        assertEquals(listOf(1 to "a"), asked)
+    }
+
+    /** What has the focus, frame by frame behind [press], and how much of it is on the glass. */
+    private fun focusBehind(press: () -> Unit): List<Pair<String, Float>> {
+        val way = mutableListOf<Pair<String, Float>>()
+        press()
+        repeat(100) {
+            for (node in phone.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true), useUnmergedTree = true).fetchSemanticsNodes())
+                way += (node.config.getOrNull(SemanticsProperties.TestTag) ?: node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString { it.text }) to node.boundsInRoot.height
+            phone.mainClock.advanceTimeByFrame()
+            phone.waitForIdle()
+        }
+        return way
+    }
+
+    /** A screen reader follows the focus only to what stands on the glass. */
+    private fun leadsTheEar(to: String, question: Question, button: String, high: Dp = 200.dp) {
+        val page = ScrollState(100_000)
+        draw(question, page = page, high = { high })
+        val target = phone.onNodeWithText(to)
+        assertTrue("$to is above the glass, or this shows nothing", target.fetchSemanticsNode().boundsInRoot.height <= 0f)
+        val way = focusBehind { phone.onNodeWithText(button).performSemanticsAction(SemanticsActions.OnClick) }
+        assertEquals("only there, and never where nobody sees it", emptyList<Any>(), way.filter { (what, seen) -> what != to || seen <= 1f }.distinct())
+        target.assertIsFocused()
+        assertEquals("nobody has heard it yet", emptyList<Any>(), asked)
+        phone.onNodeWithText(button).performSemanticsAction(SemanticsActions.OnClick)
+        pass(100)
+        assertEquals(1, asked.size)
+    }
+    // Higher than this, and the last lines of the command look out above the buttons.
+    @Test fun theEarIsLedToTheCommandWhenItStandsOnTheGlass() = leadsTheEar(long, question(command = long), "Allow", high = 120.dp)
+    @Test fun soItIsWithoutACommand() = leadsTheEar("Use this server?", question(title = "Use this server?", detail = long, command = null), "Allow")
+    @Test fun soItIsWithWordsOfHerOwn() = leadsTheEar(long, question(command = long, choices = listOf(Choice(1, "Yes, and the tests too", Role.OTHER), Choice(2, "Keep planning", Role.DENY))), "Yes, and the tests too")
+    @Test @Config(fontScale = 2f) fun soItIsOnALowGlassWithTheLargestLetters() = leadsTheEar(long, question(command = long), "Allow", high = 90.dp)
+
+    /** Android tells a screen reader of the focus only when the words were on the glass before it came to them. */
+    @Test fun androidTellsThatTheWordsHaveTheFocus() {
+        draw(question(detail = long), page = ScrollState(100_000))
+        val command = phone.onNodeWithText("swift test")
+        assertTrue("the command is above the glass, or this shows nothing", command.fetchSemanticsNode().boundsInRoot.height <= 0f)
+        whileAndroidIsAsked { times ->
+            focusBehind { phone.onNodeWithText("Allow").performSemanticsAction(SemanticsActions.OnClick) }
+            command.assertIsFocused()
+            assertEquals("it is said, and once", 1, times())
+        }
+    }
+
+    private var isLookedAt by mutableStateOf(false)
+    /** [run] hears how often Android has told that a part of the page has the focus. */
+    private fun whileAndroidIsAsked(run: (times: () -> Int) -> Unit) {
+        val root = phone.onNodeWithTag("card").fetchSemanticsNode().root as ViewRootForTest
+        var times = 0
+        phone.runOnUiThread {
+            root.forceAccessibilityForTesting(true)
+            (root.view.parent as View).accessibilityDelegate = object : View.AccessibilityDelegate() {
+                // The page as a whole has another name.
+                override fun onRequestSendAccessibilityEvent(host: ViewGroup, child: View, event: AccessibilityEvent): Boolean {
+                    if (event.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED && event.className == "android.view.View") times += 1
+                    return false
+                }
+            }
+            // Compose looks when something changes, and what it finds the first time is new to it. In the hand of a person it has looked long before.
+            isLookedAt = true
+        }
+        try {
+            pass(500)
+            assertEquals("nobody was led yet", 0, times)
+            run { times }
+        } finally { phone.runOnUiThread { root.forceAccessibilityForTesting(false) } }
+    }
+
+    private fun drawsOverAField(question: Question, room: Modifier = Modifier) {
+        var written by mutableStateOf("")
+        phone.mainClock.autoAdvance = false
+        answering.show(question, her)
+        phone.setContent { InTheLanguageOfTheTexts { HiveTheme { Column {
+            val scope = rememberCoroutineScope()
+            Box(room) {
+                QuestionCard(answering.question!!, answering) { choice -> scope.launch { answering.answer(choice.n, "a") { n, hash, _, _, _ -> asked += n to hash; word.await() } } }
+            }
+            BasicTextField(written, { written = it }, Modifier.testTag("field"))
+        } } } }
+        pass(Answering.SETTLING_MS + 50)
+    }
+
+    /** A finger stops the way, and the person writes to somebody. The beginning comes into sight later: the field and its keyboard stay, and the yes counts. */
+    @Test fun whoeverHasGoneOnToAFieldStaysThere() {
+        val page = ScrollState(100_000)
+        drawsOverAField(question(command = long), Modifier.height(160.dp).verticalScroll(page))
+        phone.onNodeWithTag("allow").performSemanticsAction(SemanticsActions.OnClick)
+        // In the middle of the way, and then back to the buttons.
+        pass(50)
+        phone.runOnUiThread { page.dispatchRawDelta(100_000f) }
+        phone.onNodeWithTag("field").performClick()
+        repeat(40) { phone.runOnUiThread { page.dispatchRawDelta(100_000f) }; phone.mainClock.advanceTimeByFrame(); phone.waitForIdle() }
+        phone.onNodeWithTag("field").assertIsFocused()
+        assertTrue("the beginning is above the glass, or this shows nothing", page.value > 200)
+        phone.runOnUiThread { page.dispatchRawDelta(-100_000f) }
+        pass(1_500)
+        assertEquals("the beginning is there", 0, page.value)
+        phone.onNodeWithTag("field").assertIsFocused()
+        phone.onNodeWithTag("allow").performSemanticsAction(SemanticsActions.OnClick)
+        pass(100)
+        assertEquals("and the yes counts", listOf(1 to "a"), asked)
+    }
+
+    private fun aReaderIsOn() {
+        val manager = phone.activity.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+        shadowOf(manager).setEnabled(true); shadowOf(manager).setTouchExplorationEnabled(true)
+    }
+    /** What Android calls each part of the page. Of one that was not there before it tells a screen reader neither its words nor the focus. */
+    private fun parts(): Set<Int> = phone.onAllNodes(SemanticsMatcher("any") { true }, useUnmergedTree = true).fetchSemanticsNodes().map { it.id }.toSet()
+    private fun part(tag: String) = phone.onNodeWithTag(tag).fetchSemanticsNode()
+    private fun isLedTo(tag: String) = part(tag).config.getOrNull(SemanticsProperties.Focused) == true
+
+    /** The button under the frame of a screen reader goes away with the press, and the frame would fall somewhere on the page. */
+    @Test fun whoHearsTheScreenIsLedToTheWordAboutTheAnswer() {
+        aReaderIsOn()
+        draw(question())
+        val before = parts()
+        word = CompletableDeferred()
+        tap("deny")
+        val said = part("word").id
+        assertEquals(Triple(listOf("Sending your answer…"), true, true), Triple(words("word"), said in before, isLedTo("word")))
+        word.complete(AnswerResult.SENT)
+        pass(100)
+        assertEquals("the same line has new words", Triple(listOf("Denied"), said, true), Triple(words("word"), part("word").id, isLedTo("word")))
+    }
+
+    @Test fun androidTellsThatTheWordAboutTheAnswerHasTheFocus() {
+        aReaderIsOn()
+        draw(question())
+        whileAndroidIsAsked { times ->
+            word = CompletableDeferred()
+            tap("deny")
+            pass(300)
+            assertEquals("the button is gone, and the word is there", 1, times())
+            word.complete(AnswerResult.SENT)
+            pass(500)
+            assertEquals("new words come to the same place", 1, times())
+        }
+    }
+
+    /** A place that has the focus already gives no word of it. */
+    @Test fun theSecondTryLeadsThereToo() {
+        aReaderIsOn()
+        draw(question())
+        hasHeard("swift test")
+        word = CompletableDeferred(AnswerResult.CLOCK)
+        tap("allow")
+        assertTrue("why nothing was sent", isLedTo("word"))
+        pass(1_000)
+        assertFalse(isLedTo("word"))
+        word = CompletableDeferred()
+        tap("allow")
+        assertEquals(listOf("Sending your answer…") to true, words("word") to isLedTo("word"))
+    }
+
+    /** Nothing is lost there: no stop between the command and its buttons that says nothing. */
+    @Test fun aLineWithoutWordsIsNoPlaceForAScreenReader() {
+        aReaderIsOn()
+        draw(question())
+        fun isAStop(): Boolean {
+            val line = phone.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion), useUnmergedTree = true).fetchSemanticsNode()
+            return phone.runOnUiThread { (line.root as ViewRootForTest).view.accessibilityNodeProvider.createAccessibilityNodeInfo(line.id)!!.isScreenReaderFocusable }
+        }
+        assertFalse(isAStop())
+        tap("deny")
+        assertTrue(isAStop())
+    }
+
+    @Test fun whoeverGoesToAFieldBehindAFailureStaysThere() {
+        aReaderIsOn()
+        drawsOverAField(question())
+        hasHeard("swift test")
+        word = CompletableDeferred(AnswerResult.CLOCK)
+        tap("allow")
+        assertTrue("why nothing was sent", isLedTo("word"))
+        tap("field")
+        pass(1_000)
+        phone.onNodeWithTag("field").assertIsFocused()
+    }
+
+    /** One press leads once, and what comes seconds later calls nobody back. */
+    @Test fun whoeverGoesToAFieldWhileItIsSentStaysThere() {
+        aReaderIsOn()
+        drawsOverAField(question())
+        word = CompletableDeferred()
+        tap("deny")
+        assertTrue("it is on its way", isLedTo("word"))
+        tap("field")
+        word.complete(AnswerResult.SENT)
+        pass(1_000)
+        assertEquals(listOf("Denied"), words("word"))
+        phone.onNodeWithTag("field").assertIsFocused()
+    }
+
+    /** Android would give a focus that was let go to the first thing of the page. */
+    @Test fun whoeverGoesByKeysStaysAtTheWord() {
+        aReaderIsOn()
+        hidesTheOthers()
+        draw(question())
+        hasHeard("swift test")
+        phone.beginsWithKeys(window)
+        phone.goesTo(window, allow())
+        pass(700)
+        word = CompletableDeferred(AnswerResult.CLOCK)
+        press()
+        pass(1_000)
+        assertEquals("why nothing was sent", 1, asked.size)
+        assertTrue(isLedTo("word"))
+    }
+
+    @Test fun withoutAScreenReaderTheFocusStays() {
+        draw(question())
+        tap("deny")
+        assertEquals(listOf("Denied") to false, words("word") to isLedTo("word"))
+    }
+
+    /** The next question comes in the place of the one before, under the frame of a screen reader. */
+    @Test fun theNextQuestionIsHeardFromItsHead() {
+        aReaderIsOn()
+        draw(question())
+        hears("Allow")
+        phone.runOnUiThread { answering.show(question("b"), her) }
+        pass(500)
+        assertEquals(listOf("Asks for permission"), phone.ledTo())
+    }
+
+    @Test fun nobodyIsLedToAnAnswerOfAnotherPage() {
+        aReaderIsOn()
+        draw(question())
+        phone.runOnIdle { MainScope().launch { answering.answer(3, "a") { _, _, _, _, _ -> AnswerResult.SENT } } }
+        pass(100)
+        assertEquals(listOf("Denied") to false, words("word") to isLedTo("word"))
+    }
+
+    /** It is seen whole at once: one touch, as ever, and the focus stays where it was. */
+    @Test fun aShortOneNeedsNoWayRound() {
+        draw(question(), page = ScrollState(0))
+        phone.onNodeWithText("swift test").assertIsNotFocused()
+        phone.onNodeWithTag("allow").assertIsEnabled()
+        tap("allow")
+        assertEquals(listOf(1 to "a"), asked)
+    }
+
+    @Test fun aNoWaitsForNothing() {
+        val page = ScrollState(100_000)
+        draw(question(command = long), page = page)
+        assertTrue("the command is above the glass, or this shows nothing", page.value > 200)
+        phone.runOnUiThread { page.dispatchRawDelta(100_000f) }; pass(50)
+        tap("deny")
+        assertEquals(listOf(3 to "a"), asked)
+    }
+
     @Test fun forGoodIsAskedOnceMoreAndEndsWithItsQuestion() {
         draw(question())
         tap("always")
@@ -149,9 +918,19 @@ class QuestionCardTest {
         phone.onNodeWithText("Cancel").performClick(); pass(100)
         assertEquals(emptyList<Any>(), asked)
         tap("always")
+        pass(600)
         phone.onNodeWithText("Allow from now on").performClick(); pass(100)
         assertEquals(listOf(2 to "b"), asked)
         assertEquals(listOf("Allowed"), words("word"))
+    }
+
+    @Test fun forGoodIsForgottenWhenThePersonLeavesTheApp() {
+        draw(question())
+        tap("always")
+        phone.onNodeWithText("Allow from now on").assertIsDisplayed()
+        phone.activityRule.scenario.goesAndComesBack(); pass(700)
+        assertEquals("the second question is gone, hers stands there", 0 to 1, phone.onAllNodesWithText("Allow from now on").fetchSemanticsNodes().size to count("always"))
+        assertEquals(emptyList<Any>(), asked)
     }
 
     /** The examples of tests/contract/v2/agents.json, which the iPhone app reads as well: no choice is left out, and "for good" never goes at once. */
@@ -180,6 +959,7 @@ class QuestionCardTest {
                 }
                 if (choice.n in asksOnceMore) {
                     assertEquals("$about ${choice.label}: nothing went yet", emptyList<Any>(), asked)
+                    pass(600)
                     phone.onNodeWithText("Allow from now on").performClick(); pass(100)
                 }
                 assertEquals("$about ${choice.label}", listOf(choice.n to question.hash), asked)
@@ -202,6 +982,20 @@ class QuestionCardTest {
         assertEquals(order.sorted(), order)
         tap("allow")
         assertEquals("nobody can say from here what was meant", listOf(1 to "a"), asked)
+    }
+
+    /** The eye sees the colour in the command. The ear hears a clean word there, and may go to the buttons behind it. */
+    @Test fun whatIsHeardAsTheCommandSaysThatItIsNotWhatItSeems() {
+        fun state(words: String) = phone.onNodeWithText(words).fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
+        val command = "curl ${paypal.written}.com"
+        draw(question(command = command, look = LookAlikes(listOf(paypal), true)))
+        assertEquals("“paypal” is not what it seems. These letters come from another alphabet: \u0440 \u0430 A word here reads as something else than it is. Look at it at the computer.", state(command))
+        phone.runOnUiThread { answering.show(question("b", title = "Use this?", command = null, look = LookAlikes(emptyList(), true)), her) }
+        pass(700)
+        assertEquals("A word here reads as something else than it is. Look at it at the computer.", state("Use this?"))
+        phone.runOnUiThread { answering.show(question("c"), her) }
+        pass(700)
+        assertEquals("nothing to say", null, state("swift test"))
     }
 
     @Test fun signsAreNoLettersAndAWarningThatCannotBeReadIsStillOne() {
@@ -227,7 +1021,7 @@ class QuestionCardTest {
     @Test fun toWhatCannotBeReadThereIsOnlyANo() {
         draw(question(command = "ls\u202Egpj.exe"))
         assertEquals("no yes in any form", 0, count("allow") + count("always"))
-        phone.onNodeWithText("This question has hidden characters. It can be allowed only at the computer.").assertIsDisplayed()
+        phone.onNodeWithText("This question has characters that cannot be shown safely here. It can be allowed only at the computer.").assertIsDisplayed()
         tap("deny")
         assertEquals(listOf(3 to "a"), asked)
         phone.runOnUiThread { answering.show(question("b", isCut = true), her) }
@@ -245,6 +1039,140 @@ class QuestionCardTest {
         phone.onNodeWithText("Al low or De ny?").assertIsDisplayed()
         assertEquals(listOf("Deny"), words("deny"))
         assertEquals(0, count("allow"))
+    }
+
+    private val presses = listOf(KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_SPACE)
+    private val goFirst = "That key did nothing. Leave the button with Tab, come back to it, wait a moment, then press Enter."
+    private val window: Window get() = phone.activity.window
+    private fun hidesTheOthers() = shadowOf(phone.activity.application).grantPermissions(Manifest.permission.HIDE_OVERLAY_WINDOWS)
+    private fun press(code: Int = KeyEvent.KEYCODE_ENTER, on: Window = window, downs: IntRange = 0..0) { phone.key(on, code, downs = downs); pass(100) }
+    private fun allow() = phone.onNodeWithTag("allow")
+    private fun nextQuestion(hash: String) { asked.clear(); phone.runOnUiThread { answering.show(question(hash), her) }; pass(700) }
+
+    /** Tab and Enter behind each other, as in every shell, are no choice. A moment later they are one. */
+    @Test fun aKeyAllowsOnlyAMomentAfterThePersonsOwnStep() {
+        hidesTheOthers()
+        draw(question("start"))
+        phone.beginsWithKeys(window)
+        for (code in presses) {
+            nextQuestion("$code")
+            phone.goesTo(window, allow())
+            press(code)
+            assertEquals("the fingers were faster than the eyes", emptyList<Any>(), asked)
+            assertEquals("and it is said", listOf(goFirst), words("covered"))
+            pass(300)
+            press(code)
+            assertEquals("half of the moment is none", emptyList<Any>(), asked)
+            pass(600)
+            press(code)
+            assertEquals(listOf(1 to "$code"), asked)
+        }
+    }
+
+    /** Whoever goes by keys has chosen the button, and has not seen what it allows: the same Enter leads there, and the next one meets no button. */
+    @Test fun aKeyLeadsToTheBeginningToo() {
+        hidesTheOthers()
+        val page = ScrollState(100_000)
+        draw(question(command = long), page = page)
+        phone.beginsWithKeys(window)
+        phone.goesTo(window, allow())
+        pass(700)
+        assertTrue("the command is above the glass, or this shows nothing", page.value > 200)
+        val way = focusBehind(::press)
+        assertEquals("the next Enter is not for the button, and nothing out of sight has the focus", emptyList<Any>(), way.filter { (what, seen) -> what != long || seen <= 1f }.distinct())
+        assertTrue("it led to the beginning: ${page.value}", page.value < 200)
+        phone.onNodeWithText(long).assertIsFocused()
+        press()
+        assertEquals("nobody had seen what it allows", emptyList<Any>(), asked)
+        phone.goesTo(window, allow())
+        pass(700)
+        press()
+        assertEquals(listOf(1 to "a"), asked)
+    }
+
+    /** Android gives the focus to the first thing by itself, and a screen reader takes it along. Nobody has chosen anything there. */
+    @Test fun aFocusThatCameByItselfAllowsNothing() {
+        hidesTheOthers()
+        draw(question())
+        phone.beginsWithKeys(window)
+        allow().performSemanticsAction(SemanticsActions.RequestFocus)
+        pass(700)
+        assertTrue("it stands there", allow().isFocused)
+        for (code in presses + listOf(KeyEvent.KEYCODE_Y, KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_A)) press(code)
+        assertEquals(emptyList<Any>(), asked)
+        assertEquals(listOf(goFirst), words("covered"))
+        phone.goesTo(window, allow())
+        pass(700)
+        press()
+        assertEquals("the person went there", listOf(1 to "a"), asked)
+    }
+
+    /** It was pressed for the message in the field, and the question came in between. */
+    @Test fun aKeyThatIsHeldAllowsNothing() {
+        hidesTheOthers()
+        draw(question())
+        phone.beginsWithKeys(window)
+        phone.goesTo(window, allow())
+        pass(700)
+        press(downs = 1..5)
+        assertEquals(emptyList<Any>(), asked)
+        press(downs = 0..5)
+        assertEquals("pressed here and held a little", listOf(1 to "a"), asked)
+    }
+
+    /** The phone was locked in between, or something else lay before the app: the next Enter may be meant for that. */
+    @Test fun aStepIsForgottenWhenSomethingElseComesBeforeTheWindow() {
+        hidesTheOthers()
+        draw(question())
+        phone.beginsWithKeys(window)
+        phone.goesTo(window, allow())
+        pass(700)
+        phone.runOnUiThread { for (isBack in listOf(false, true)) window.decorView.dispatchWindowFocusChanged(isBack) }
+        press()
+        assertEquals(emptyList<Any>(), asked)
+        assertEquals(listOf(goFirst), words("covered"))
+    }
+
+    /** Older than Android 12, or the right was refused: nobody can say whether another window lies there. */
+    @Test fun whereOthersCanDrawOverItAKeyNeverAllows() {
+        draw(question())
+        phone.beginsWithKeys(window)
+        for (tag in listOf("allow", "always")) {
+            phone.goesTo(window, phone.onNodeWithTag(tag))
+            pass(700)
+            for (code in presses) press(code)
+            assertEquals(tag, emptyList<Any>() to 0, asked to phone.onAllNodesWithText("Allow from now on").fetchSemanticsNodes().size)
+            assertEquals(listOf("Another app could be covering this page, and this phone cannot rule that out. Answer by touch, not by key."), words("covered"))
+        }
+        phone.goesTo(window, phone.onNodeWithTag("deny"))
+        press()
+        assertEquals("a no is free, and needs no moment", listOf(3 to "a"), asked)
+        nextQuestion("b")
+        touch(allow(), 0)
+        assertEquals("a touch allows", listOf(1 to "b"), asked)
+    }
+
+    /** The question that asks once more is a window of its own, with its own keys. */
+    @Test fun forGoodNeedsItsOwnStepAndItsOwnMoment() {
+        hidesTheOthers()
+        draw(question())
+        phone.onNodeWithTag("always").performClick(); pass(100)
+        val yes = phone.onNodeWithText("Allow from now on")
+        yes.performClick(); pass(100)
+        assertEquals("the second tap of a thumb", emptyList<Any>(), asked)
+        pass(600)
+        val dialog = ((yes.fetchSemanticsNode().root as RootForTest as ViewRootForTest).view.parent as DialogWindowProvider).window
+        phone.beginsWithKeys(dialog)
+        yes.performSemanticsAction(SemanticsActions.RequestFocus)
+        pass(700)
+        press(on = dialog)
+        assertEquals("nobody went there", emptyList<Any>(), asked)
+        phone.goesTo(dialog, yes)
+        press(on = dialog)
+        assertEquals("only just now", emptyList<Any>(), asked)
+        pass(600)
+        press(on = dialog)
+        assertEquals(listOf(2 to "a"), asked)
     }
 
     /** A finger on the glass, with what Android says about a window of another app that lies over ours. */
@@ -317,6 +1245,7 @@ class QuestionCardTest {
                 assertEquals(words, emptyList<Any>(), asked)
             }
             touch(phone.onNodeWithText("Yes, always"), 0)
+            pass(600)
             touch(phone.onNodeWithText("Allow from now on"), flag)
             assertEquals("for good", emptyList<Any>(), asked)
             phone.onNodeWithText(coveredWords).assertIsDisplayed()
@@ -342,6 +1271,7 @@ class QuestionCardTest {
         tap("always")
         val dialog = ((phone.onNodeWithText("Allow from now on").fetchSemanticsNode().root as RootForTest as ViewRootForTest).view.parent as DialogWindowProvider).window
         assertTrue("the dialog", dialog !== phone.activity.window && hidesOverlays(dialog))
+        pass(600)
         phone.onNodeWithText("Allow from now on").performClick(); pass(100)
         assertEquals("nothing is left to allow", false, hidesOverlays(phone.activity.window))
     }

@@ -10,7 +10,7 @@ Each answer with the place that makes it true. When that place changes, the answ
 | Category | Developer Tools; second Productivity | It is for people who write software with agents |
 | Bundle ID | `io.github.umitkacar.kovanz` | `scripts/archive-ios.sh` |
 | Content rights | No third-party content | Pictures, bees and sounds are made here (`design/`); the open source libraries are named in the app: Settings, Open source licences |
-| Privacy policy | https://github.com/umitkacar/kovan-z-app/blob/main/docs/privacy.md | Also in the app: `SettingsView.swift`, "Privacy policy" |
+| Privacy policy | English: https://umitkacar.github.io/kovan-z/gizlilik.html#en · Turkish: https://umitkacar.github.io/kovan-z/gizlilik.html. Both are made out of `docs/privacy.md` | Also in the app: `SettingsView.swift`, "Privacy policy" |
 | Support URL | https://github.com/umitkacar/kovan-z-app/blob/main/docs/troubleshooting.md, for Turkish `docs/tr/troubleshooting.md` | It leads to the issues, where a person can write to us |
 | Marketing URL | https://github.com/umitkacar/kovan-z-app | |
 | Copyright | `2026 Dr. Ümit Kaçar` (`store/copyright.txt`); Apple adds the sign | `NOTICE` |

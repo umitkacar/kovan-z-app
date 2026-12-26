@@ -90,6 +90,20 @@ class AndroidSums(unittest.TestCase):
         self.assertEqual([("same", "SHA-256"), ("same", "SHA-1 of the file")], self.words())
         self.assertEqual(0, self.compared(self.wrapper())[0])
 
+    def test_a_library_that_has_another_name_in_the_repository(self) -> None:
+        """One that is there for several systems. Its own .module says under which name, and perhaps in which folder, the file lies."""
+        for name, file, url, theirs in (("one-android", "one.aar", "one-android-1.aar", b"one"), ("two", "two-1.jar", "../2/two-2.jar", b"two"), ("bad-android", "bad.aar", "bad-android-1.aar", b"other")):
+            self.part(name, file.split(".")[0].split("-")[0].encode(), file=file)
+            at = self.shelf / "a/b" / name / "1"
+            (at / f"{name}-1.module").write_text(json.dumps({"variants": [{"name": "documents"}, {"files": [{"name": "x.jar", "url": "x.jar"}, {"name": file, "url": url}]}]}))
+            place = (at / url).resolve()
+            place.parent.mkdir(exist_ok=True)
+            (place.parent / f"{place.name}.sha256").write_text(sha("sha256", theirs))
+        self.assertEqual([("same", "SHA-256")] * 2, self.words()[:2])
+        word, why = self.words()[2]
+        self.assertEqual("DIFFERENT", word)
+        self.assertIn("/a/b/bad-android/1/bad-android-1.aar", why)
+
     def test_another_sum_is_different_and_names_the_place(self) -> None:
         self.part("long", b"one", "sha256", listed="a" * 64)
         self.part("short", b"two", "sha1", listed=sha("sha256", b"other"), here=b"other")
@@ -167,6 +181,12 @@ class AndroidSums(unittest.TestCase):
         with self.assertRaises(SystemExit):
             tool.with_another_sum(good, "a.b", "third", ".jar")
 
+    def test_the_control_changes_what_the_app_is_built_with(self) -> None:
+        """The list of the app itself: a name that is not in it proves nothing."""
+        good = (ROOT / "android/gradle/verification-metadata.xml").read_text(encoding="utf-8")
+        for group, name, end, _ in tool.CHANGED:
+            self.assertNotEqual(good, tool.with_another_sum(good, group, name, end)[0])
+
     def build(self, script: str) -> None:
         """Something in Gradle's place that ends as the script says. What Gradle itself does is not shown here."""
         for group, name, end, _ in tool.CHANGED:
@@ -187,7 +207,7 @@ class AndroidSums(unittest.TestCase):
         return said.getvalue()
 
     def test_a_build_that_falls_and_names_the_file_is_the_proof(self) -> None:
-        self.build("grep -q '\"0bbb' gradle/verification-metadata.xml || exit 0\necho Dependency verification failed: okhttp-jvm-1.jar gradle-1.jar; exit 1\n")
+        self.build("grep -q '\"0bbb' gradle/verification-metadata.xml || exit 0\necho Dependency verification failed: okhttp-android-1.aar com.android.tools.build:gradle:1; exit 1\n")
         said = StringIO()
         with redirect_stdout(said):
             tool.control(self.cache)
@@ -199,7 +219,7 @@ class AndroidSums(unittest.TestCase):
         self.assertEqual((2, 1), (said.count("NO   another sum"), said.count("yes  the list as it is")))
 
     def test_a_build_that_falls_for_another_reason_is_no_proof(self) -> None:
-        for script in ("echo no space left for okhttp-jvm-1.jar and gradle-1.jar; exit 1\n", "echo Dependency verification failed: another-1.jar; exit 1\n"):
+        for script in ("echo no space left for okhttp-android-1.aar and gradle-1.jar; exit 1\n", "echo Dependency verification failed: another-1.jar; exit 1\n"):
             self.parts = ""
             self.build(script)
             self.assertEqual(3, self.refused().count("NO   "))

@@ -59,6 +59,9 @@ class TerminalPicture(columns: Int, rows: Int, private val width: (Int) -> Int =
         private set
     /** Null: hidden. */
     val cursor: Cursor? get() = place.takeIf { isCursorShown }
+    /** So often the program has shown it. Each picture on its way hides it first, and so an end without it does not say that it stays hidden. */
+    var showings = 0
+        private set
     /** 0 is the one that the person has chosen, else as in `CSI n SP q`. */
     var cursorShape = 0
         private set
@@ -260,7 +263,7 @@ class TerminalPicture(columns: Int, rows: Int, private val width: (Int) -> Int =
             last == 'p' && word == "?2004$" -> answers += if (marksPastes) Answer.PASTE_MARKS_ON else Answer.PASTE_MARKS_OFF
             last == 'p' && word == "?1007$" -> answers += Answer.NO_ARROWS_FOR_SWIPES
             (last == 'h' || last == 'l') && word.startsWith("?") -> when (val mode = word.drop(1).toIntOrNull() ?: return false) {
-                25 -> isCursorShown = last == 'h'
+                25 -> { isCursorShown = last == 'h'; if (isCursorShown) showings++ }
                 1, 2004, in MOUSE -> if (last == 'h') modes.add(mode) else modes.remove(mode)
                 in WITHOUT_EFFECT -> Unit
                 else -> return false

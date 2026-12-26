@@ -51,6 +51,27 @@ final class HiveCallTests: XCTestCase {
         }
     }
 
+    private func failed(_ id: String, screen: [String] = []) -> Pane {
+        Pane(id: id, name: "agent" + id.dropFirst(), agent: "claude", state: .unknown, detail: "last_turn_failed",
+             reach: AgentReach(agent: AgentID(pin: "p" + id, process: "1.1"), talk: true, screen: screen))
+    }
+
+    /// As both phones say it: one number, whoever asks first, and no question is guessed for one who asks nothing.
+    func testWhoeverHasStoppedAtAnErrorCallsBehindWhoeverAsks() {
+        func next(_ shown: HiveCall?, _ panes: Pane...) -> HiveCall? { HiveCall.next(after: shown, in: [SessionGroup(session: "work", panes: panes)]) }
+        let alone = next(nil, pane("%1", .working), failed("%2", screen: ["Try again?"]))
+        XCTAssertEqual([alone?.pane, alone?.asks, alone?.agent?.pin], ["%2", nil, "p%2"])
+        XCTAssertEqual([alone?.hasFailed, alone?.question == nil], [true, true])
+        let both = next(alone, failed("%2"), pane("%3", .blocked, asks: "Delete it?"))
+        XCTAssertEqual([both?.pane, both?.asks], ["%3", "Delete it?"], "there is something to answer")
+        XCTAssertEqual([both?.others, both?.hasFailed == false ? 0 : 1], [1, 0])
+        XCTAssertEqual(next(both, failed("%2"), pane("%3", .blocked, asks: "Delete it?"), failed("%4"))?.pane, "%3")
+        XCTAssertEqual(next(both, failed("%2"), failed("%4"), pane("%3", .working))?.pane, "%2")
+        let two = next(nil, failed("%2"), failed("%4"))
+        XCTAssertEqual(next(two, failed("%1"), failed("%2"), failed("%4"))?.pane, "%2", "the one shown stays among her like")
+        XCTAssertNil(next(nil, Pane(id: "%5", name: "e", agent: "claude", state: .unknown, detail: "screen_unread")), "any other unknown calls nobody")
+    }
+
     /// `%N` alone is not a place: the same number in another session is somebody else.
     func testTheSameNumberInAnotherSessionIsSomebodyElse() {
         let shown = HiveCall.next(after: nil, in: [SessionGroup(session: "one", panes: [pane("%2", .blocked, asks: "A?")])])

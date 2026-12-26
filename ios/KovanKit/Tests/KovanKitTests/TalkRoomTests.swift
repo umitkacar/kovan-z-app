@@ -21,7 +21,9 @@ private actor OneAgent: AgentSource {
     private(set) var went: [[UUID]] = []
     private(set) var askedForLimits = 0
     private(set) var now: [String] = []
+    private(set) var nowIsTimed: [Bool] = []
     func sayNow(_ text: String, to agent: AgentID, id: UUID, files: [UUID]) async -> SayResult {
+        nowIsTimed.append(TapTime.current.map { !$0.goesFirst } ?? false)
         now.append(text)
         return await say(text, to: agent, id: id, files: files)
     }
@@ -150,6 +152,8 @@ final class TalkRoomTests: XCTestCase {
         typed = await her.typed
         let now = await her.now
         XCTAssertEqual([typed, now], [["stop at the third"], ["stop at the third"]], "once")
+        let isTimed = await her.nowIsTimed
+        XCTAssertEqual(isTimed, [true], "it is about this moment, and does not go an hour later")
         await her.add("stop at the third", who: .me, said: room.outgoing?.id)
         await room.look()
         room.draft = "and then rest"
@@ -602,6 +606,21 @@ final class TalkRoomTests: XCTestCase {
         XCTAssertEqual(room.fate, .uncertain)
         let asked = await her.asked
         XCTAssertEqual(asked, TalkRoom.patience + 1)
+        room.takeBack()
+        XCTAssertEqual(room.draft, "x")
+        XCTAssertTrue(room.mayBeRead, "she may have them already")
+    }
+
+    /// The app ends right behind the answer, before the talk has shown the words.
+    func testWhatTheComputerHasConfirmedIsNoDoubtAfterARestart() async {
+        let room = room()
+        room.draft = "x"
+        await room.send()
+        XCTAssertEqual(room.fate, .sent)
+        let next = self.room()
+        XCTAssertNil(next.outgoing)
+        XCTAssertNil(next.fate)
+        XCTAssertEqual(next.draft, "")
     }
 
     func testARefusalKeepsTheText() async {
@@ -729,6 +748,90 @@ final class TalkRoomTests: XCTestCase {
         await second.look()
         XCTAssertEqual(second.draft, "first\nsecond")
         XCTAssertEqual(room().draft, "first\nsecond")
+    }
+
+    func testWordsBesideANoteThatCannotBeReadAreSaidToBeUnsaved() async throws {
+        let first = room()
+        first.draft = "first"
+        first.save()
+        let file = folder.appending(path: try FileManager.default.contentsOfDirectory(atPath: folder.path)[0]).path
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file)
+        let second = room()
+        second.draft = "second"
+        second.save()
+        XCTAssertTrue(second.notSaved)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file)
+        second.save()
+        XCTAssertFalse(second.notSaved)
+    }
+
+    /// The hive keeps her page in one tab, and the Inbox opens her in another.
+    func testTwoPagesOfOneAgentHaveOneRoom() async {
+        let memory = TalkMemory(folder: folder), another = AgentID(pin: "1.2.3", process: "71.5")
+        var older: TalkRoom? = .of(agent, source: her, memory: memory)
+        older?.draft = "words"
+        let newer = TalkRoom.of(agent, source: her, memory: TalkMemory(folder: folder))
+        XCTAssertTrue(older === newer)
+        XCTAssertFalse(newer === TalkRoom.of(another, source: her, memory: memory))
+        XCTAssertFalse(newer === TalkRoom.of(agent, source: her, memory: TalkMemory(folder: folder.appending(path: "another computer"))))
+        // When no page holds it any more it is gone, and the next one reads the note.
+        newer.save()
+        older = nil
+        weak var last: TalkRoom?
+        do { let room = TalkRoom.of(another, source: her, memory: memory); last = room }
+        XCTAssertNil(last)
+    }
+
+    /// The computer was opened anew meanwhile: the way of the older page may lead nowhere.
+    func testANewerPageBringsItsOwnWayToTheComputer() async {
+        let memory = TalkMemory(folder: folder), gone = OneAgent()
+        await gone.fail(KovanError.unreachable(""))
+        let older = TalkRoom.of(agent, source: gone, memory: memory)
+        await older.look()
+        XCTAssertNotEqual(older.phase, .ready)
+        let newer = TalkRoom.of(agent, source: her, memory: memory)
+        newer.update(reach: reach(), state: .idle)
+        await newer.look()
+        XCTAssertEqual(newer.phase, .ready)
+        newer.draft = "x"
+        await newer.send()
+        let typed = await her.typed, lost = await gone.typed
+        XCTAssertEqual([typed, lost], [["x"], []])
+    }
+
+    /// A command that waited is not meant any more by whoever opens her page anew, also when another tab still holds the first one.
+    func testACommandOfTheOlderPageDoesNotGoForTheNewerOne() async {
+        let memory = TalkMemory(folder: folder), older = TalkRoom.of(agent, source: her, memory: memory)
+        older.update(reach: atWork(), state: .working)
+        await older.look()
+        older.draft = "/clear"
+        await older.send()
+        XCTAssertEqual(older.fate, .waiting(.working))
+        let newer = TalkRoom.of(agent, source: her, memory: memory)
+        newer.update(reach: reach(), state: .idle)
+        await newer.look()
+        let typed = await her.typed
+        XCTAssertEqual(typed, [])
+        XCTAssertEqual(newer.draft, "/clear", "the person decides")
+        withExtendedLifetime(older) {}
+    }
+
+    /// Whoever leaves her page while it reads sends nothing by that.
+    func testAPageThatWentAwaySendsNothing() async {
+        let room = room(.working)
+        await room.look()
+        room.draft = "x"
+        await room.send()
+        room.update(reach: reach(), state: .idle)
+        let look = Task { await room.look() }
+        look.cancel()
+        await look.value
+        var asked = await her.asked
+        XCTAssertEqual(asked, 0)
+        XCTAssertEqual(room.outgoing?.tried, false)
+        await room.look()
+        asked = await her.asked
+        XCTAssertEqual(asked, 1)
     }
 
     /// Loaded behind the lock, unlocked, and saved before the next look: the open message must survive.

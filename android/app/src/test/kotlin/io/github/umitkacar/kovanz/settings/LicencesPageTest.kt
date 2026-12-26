@@ -2,17 +2,23 @@ package io.github.umitkacar.kovanz.settings
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import android.content.ClipboardManager
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import io.github.umitkacar.kovanz.isWhole
+import io.github.umitkacar.kovanz.talk.NoMagnifier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -95,6 +101,22 @@ class LicencesPageTest {
         assertEquals("the list, not the settings", 0, closed)
         screen.onNodeWithContentDescription("Back").performScrollTo().performClick()
         screen.runOnIdle { assertEquals(1, closed) }
+    }
+
+    /** The drops at both ends of what is marked are windows of their own. A screen reader has no finger that stays, so it has an action. */
+    @Test @Config(shadows = [NoMagnifier::class]) fun theWordsOfALicenceCanBeMarkedAndCopied() {
+        show()
+        val part = parts.single { it.name == "Public Suffix List" }
+        screen.onNodeWithText(part.name).performScrollTo().performClick()
+        val words = paragraphs(part.texts.single()).last()
+        val last = screen.onNodeWithText(words).performScrollTo()
+        assertEquals("nothing is marked", 0, screen.onAllNodes(isPopup()).fetchSemanticsNodes().size)
+        last.performTouchInput { longClick() }
+        assertTrue("a word is marked", screen.onAllNodes(isPopup()).fetchSemanticsNodes().isNotEmpty())
+        val copy = last.fetchSemanticsNode().config[SemanticsActions.CustomActions].single()
+        assertEquals("Copy", copy.label)
+        screen.runOnUiThread { assertTrue(copy.action()) }
+        assertEquals(words, screen.activity.getSystemService(ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString())
     }
 
     /** In Turkish the sentence is Turkish, and the terms stay in the language of those who gave them. */

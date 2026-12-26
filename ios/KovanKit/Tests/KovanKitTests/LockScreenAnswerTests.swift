@@ -6,6 +6,7 @@ final class LockScreenAnswerTests: XCTestCase {
         private var answers: [AnswerResult], isGone: Bool
         private var hangs = (read: false, answer: false)
         func hang(read: Bool = false, answer: Bool = false) { hangs = (read, answer) }
+        private(set) var goesFirst: [Bool?] = []
         private(set) var calls: [(n: Int, hash: String, agent: AgentID, id: UUID)] = []
         init(_ answers: [AnswerResult], isGone: Bool = false) { (self.answers, self.isGone) = (answers, isGone) }
         func read() async throws -> AgentReading {
@@ -19,6 +20,7 @@ final class LockScreenAnswerTests: XCTestCase {
         func terminal(of agent: AgentID, size: TerminalSize, asShell: Bool) async throws -> any TerminalLink { throw TalkError.noTalk }
         func answer(_ n: Int, to hash: String, of agent: AgentID, id: UUID) async -> AnswerResult {
             calls.append((n, hash, agent, id))
+            goesFirst.append(TapTime.current?.goesFirst)
             if hangs.answer { await Task { try? await Task.sleep(for: .milliseconds(400)) }.value }
             return answers.isEmpty ? .noAnswer : answers.removeFirst()
         }
@@ -40,6 +42,8 @@ final class LockScreenAnswerTests: XCTestCase {
             let (outcome, desk) = await give(tap, try alert(), .sent), calls = await desk.calls
             XCTAssertEqual(outcome, .sent)
             XCTAssertEqual([calls.count, calls[0].n], [1, n])
+            let first = await desk.goesFirst
+            XCTAssertEqual(first, [tap == .deny], "a no is better late than never, and a yes has its half minute")
             XCTAssertEqual([calls[0].hash, calls[0].agent.pin], ["7d793037a0760186", "4242.1797800000.0.0.0.4250"])
         }
     }

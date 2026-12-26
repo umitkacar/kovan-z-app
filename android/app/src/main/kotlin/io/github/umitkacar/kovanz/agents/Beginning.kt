@@ -1,5 +1,6 @@
 package io.github.umitkacar.kovanz.agents
 
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -8,6 +9,7 @@ import io.github.umitkacar.kovanz.contract.NotTheContract
 import io.github.umitkacar.kovanz.contract.Project
 import io.github.umitkacar.kovanz.contract.Refusal
 import io.github.umitkacar.kovanz.contract.Reply
+import io.github.umitkacar.kovanz.contract.Tap
 import io.github.umitkacar.kovanz.contract.Task
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -68,17 +70,17 @@ sealed interface FoldersRead {
 /** The beginning and the end of an agent. Nothing here throws but the end of the page (cancellation), and nothing is tried again by itself. */
 interface AgentWay {
     suspend fun folders(): FoldersRead
-    /** The same [id] starts one agent only. */
-    suspend fun begin(project: String, id: UUID): BeginResult
-    /** [seen] is how she stood when the person decided. The same [id] counts only once. */
-    suspend fun close(agent: AgentId, seen: String, id: UUID): CloseResult
+    /** The same [id] starts one agent only. [tap]: when the person asked for her. */
+    suspend fun begin(project: String, id: UUID, tap: Tap): BeginResult
+    /** [seen] is how she stood when the person decided. The same [id] counts only once. [tap]: when they did. */
+    suspend fun close(agent: AgentId, seen: String, id: UUID, tap: Tap): CloseResult
 }
 
 /**
  * The page for a new agent, without a picture and without words: a folder, whether she will ask there, and one start (Beginning of the
  * iPhone app). It outlives the page: a start that is on its way goes on when the phone is turned. For the main thread only.
  */
-class Beginning(private val way: AgentWay, internal val drafts: Beginnings = Beginnings(), private val pauseMs: Long = 1_000) {
+class Beginning(private val way: AgentWay, internal val drafts: Beginnings = Beginnings(), private val pauseMs: Long = 1_000, private val nowMs: () -> Long = SystemClock::elapsedRealtime) {
     sealed interface Phase {
         data object Looking : Phase
         data object Ready : Phase
@@ -165,9 +167,11 @@ class Beginning(private val way: AgentWay, internal val drafts: Beginnings = Beg
         // What was told of the folder when the person said yes: on the glass now, or when the start that is in doubt was made.
         val word = if (phase == Phase.Unsure) drafts[seen.id]?.asks else seen.asks
         phase = Phase.Sending
+        // Before the folders are read: that can take as long as a call does.
+        val tap = Tap(nowMs())
         kovanFailed = false
         try {
-            val end = started(hasSaidYes, word)
+            val end = started(hasSaidYes, word, tap)
             phase = if (isLeft && end is Phase.Began) Phase.Looking else end
         } catch (e: CancellationException) {
             // Before the first try nothing has left the phone.
@@ -176,7 +180,7 @@ class Beginning(private val way: AgentWay, internal val drafts: Beginnings = Beg
         }
     }
 
-    private suspend fun started(hasSaidYes: Boolean, word: Boolean?): Phase {
+    private suspend fun started(hasSaidYes: Boolean, word: Boolean?, tap: Tap): Phase {
         val now = way.folders()
         if (now !is FoldersRead.Page) return if (isInDoubt) Phase.Unsure else Phase.Failed(if (now == FoldersRead.Unsigned) BeginResult.Unsigned else BeginResult.NoAnswer)
         projects = now.projects
@@ -189,7 +193,7 @@ class Beginning(private val way: AgentWay, internal val drafts: Beginnings = Beg
         var result: BeginResult = BeginResult.NoAnswer
         var runs = false
         for (attempt in 1..TRIES) {
-            result = way.begin(project.id, start.id)
+            result = way.begin(project.id, start.id, tap)
             kovanFailed = result == BeginResult.KovanFailed
             // About a try whose answer was lost these say nothing.
             if (kovanFailed || start.isDoubtful && result in ABOUT_THIS_TRY) result = BeginResult.NoAnswer

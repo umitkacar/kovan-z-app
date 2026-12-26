@@ -37,6 +37,8 @@ class Computers(private val folder: File, private val kept: SharedPreferences) :
     private fun homes() = File(folder, "computers").listFiles { it.isDirectory }.orEmpty().toList()
     fun store(id: String) = PairedStore(File(home(id), "computer.json"))
     fun memory(id: String) = TalkMemory(File(home(id), "talk"))
+    /** The same, for whoever gives messages to the computer or asks for them: those belong to one pairing. */
+    fun memory(of: PairedComputer) = TalkMemory(File(home(of.id), "talk"), of.device)
 
     /** What stood in each place when it could be read last. Who was here a moment ago is not gone because of one poor reading. */
     private val lastRead = ConcurrentHashMap<String, PairedComputer>()

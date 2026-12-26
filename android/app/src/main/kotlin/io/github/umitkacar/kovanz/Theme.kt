@@ -1,6 +1,11 @@
 package io.github.umitkacar.kovanz
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.LocalRippleThemeConfiguration
+import androidx.compose.material3.RippleConfiguration
+import androidx.compose.material3.RippleDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -22,6 +27,8 @@ class Palette(
     private val dim: Color, private val gray: Color, val danger: Color,
     /** What the person sees now. A page asks here and not the phone: in Settings somebody may have chosen the night for this app alone. */ val isNight: Boolean,
 ) {
+    /** See [Marks]. [shape]: of a place that is cut to anything but round corners. */
+    internal fun marks(shape: Shape? = null) = Marks(textPrimary, background, shape)
     fun of(tone: PaneLook.Tone) = when (tone) {
         PaneLook.Tone.HONEY -> honey
         PaneLook.Tone.CORAL -> coral
@@ -50,7 +57,14 @@ val LocalPalette = staticCompositionLocalOf { day }
 /** [isNight]: the phone's own choice, unless the person chose otherwise in Settings. */
 @Composable
 fun HiveTheme(isNight: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalPalette provides if (isNight) night else day, content = content)
+    val colors = if (isNight) night else day
+    CompositionLocalProvider(
+        LocalPalette provides colors, LocalIndication provides colors.marks(),
+        // The buttons of Material draw their own ring.
+        LocalRippleThemeConfiguration provides RippleDefaults.InsetFocusRingThemeConfiguration,
+        LocalRippleConfiguration provides RippleConfiguration(RippleConfiguration.Focus.InsetRing(colors.textPrimary, colors.background)),
+        content = content,
+    )
 }
 
 /** Pointy-top hexagon with rounded corners. */

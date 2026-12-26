@@ -1,6 +1,7 @@
 package io.github.umitkacar.kovanz.link
 
 import android.app.Application
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Intent
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -26,7 +28,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.umitkacar.kovanz.MainActivity
 import io.github.umitkacar.kovanz.alerts.Listening
+import io.github.umitkacar.kovanz.alerts.ListeningService
 import io.github.umitkacar.kovanz.alerts.Notices
+import io.github.umitkacar.kovanz.contract.PhoneKeys
 import io.github.umitkacar.kovanz.hive.HiveCall
 import io.github.umitkacar.kovanz.hive.HiveReading
 import io.github.umitkacar.kovanz.hive.labels
@@ -37,6 +41,7 @@ import io.github.umitkacar.kovanz.joy.PhoneOwner
 import io.github.umitkacar.kovanz.settings.Chosen
 import io.github.umitkacar.kovanz.settings.SettingsStore
 import java.time.Duration
+import kotlinx.coroutines.awaitCancellation
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -46,6 +51,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -71,7 +77,8 @@ class TouchTest {
         } }
     }
     private var shown: ActivityScenario<MainActivity>? = null
-    @After fun close() { shown?.close(); MainActivity.models = null; MainActivity.owner = ::PhoneOwner; Listening.waiting = emptyList() }
+    @After fun close() { shown?.close(); MainActivity.models = null; MainActivity.owner = ::PhoneOwner; Listening.waiting = emptyList(); Listening.makeKeys = { PhoneKeys.listening() }; ListeningService.listen = listen }
+    private val listen = ListeningService.listen
 
     private val TestHost.id get() = fingerprint.lowercase()
     private fun model(): AppModel { var model: AppModel? = null; shown!!.onActivity { model = ViewModelProvider(it)[AppModel::class.java] }; return model!! }
@@ -222,13 +229,14 @@ class TouchTest {
         waitsUntil { !has(OVER) }
     }
 
-    /** Her turn has ended in an error. The hive does not call for her, so also the home screen leads to her. */
+    /** Her turn has ended in an error. The hive calls for her as for one who asks, so the home screen leads there and not to her. */
     @Test fun whoseTurnHasFailedIsFoundByEveryTouch() {
         both()
         first.ask("fails 1")
         comes(homeScreen())
-        waitsUntil { isOpen(first) && showsHer() && isFollowed() }
-        assertTrue(has(waiting().single()))
+        waitsUntil { isOpen(first) && has("1 agent needs you") && isFollowed() }
+        assertTrue(has("She has stopped at an error"))
+        assertFalse(showsHer())
         shown!!.onActivity { model().goTo(second.id) }
         waitsUntil { isOpen(second) }
         comes(alert())
@@ -277,6 +285,34 @@ class TouchTest {
         assertNotNull("it is not lost", model().touch)
         shown!!.onActivity { answer!!(true) }
         waitsUntil { isOpen(first) && showsHer() && isFollowed() }
+    }
+
+    /** The computer that is not open has ended the alerts. The quiet notice leads to its page, over whatever stood there. */
+    @Test fun theQuietNoticeLeadsToTheAlertsThatHaveEnded() {
+        both()
+        Listening.makeKeys = { keys }
+        ListeningService.listen = { _, _, _, _ -> awaitCancellation() }
+        val listening = Listening(app)
+        for (host in listOf(first, second)) { listening.prepare(pairing(host)); assertTrue(listening.begin(pairing(host))) }
+        listening.end(pairing(first))
+        val service = Robolectric.buildService(ListeningService::class.java).create().startCommand(0, 1)
+        fun quiet() = shadowOf(app.getSystemService(NotificationManager::class.java)).getNotification(Notices.STANDING)
+        waitsUntil { quiet()?.extras?.getCharSequence(Notification.EXTRA_TEXT) != null }
+        val touch = shadowOf(quiet().contentIntent).savedIntent
+        assertTrue("it names nobody", touch.extras?.isEmpty != false && touch.data == null)
+        press("Settings")
+        waitsUntil { has("Appearance") }
+        comes(touch)
+        waitsUntil { isOpen(first) && has("The computer has ended the alerts for this phone.") && has("Tell me when an agent needs me") && isFollowed() }
+        // The way back is the usual one, and nobody is led there twice.
+        screen.onNodeWithContentDescription("Back").performClick()
+        waitsUntil { has("Appearance") }
+        // Switched on again meanwhile: the old notice leads to the app and claims nothing.
+        listening.prepare(pairing(first)); assertTrue(listening.begin(pairing(first)))
+        comes(touch)
+        waitsUntil { isFollowed() }
+        assertTrue(isOpen(first) && !has(OVER) && !has("Tell me when an agent needs me"))
+        service.destroy()
     }
 
     /** The place in the manifest is for this app alone, and what comes by another one is no touch, whatever it says. */

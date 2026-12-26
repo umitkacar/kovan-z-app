@@ -75,6 +75,20 @@ class WhoeverHasAQuestionCallsTest {
         assertEquals(listOf("%0" to "done", "%1" to "blocked"), now.rows())
     }
 
+    /** Her last turn has ended in an error, and KOVAN's list is of the moment before. */
+    @Test fun whoseTurnHasFailedIsInTheListToo() {
+        fun failed(vararg listed: JSONObject) = read(answer("unknown", *listed) { it.put("detail", "last_turn_failed").remove("reach") })
+        assertEquals(listOf("%0" to "done", "%1" to "turn failed"), failed(item("%0", "done")).rows())
+        assertEquals("she is no news as long as she waits", listOf("%1" to "turn failed"), failed(item("%1", "done")).rows())
+        val told = failed(item("%1", "turn failed"))
+        assertEquals("KOVAN has her already", listOf("%1" to "turn failed"), told.rows())
+        assertEquals("and knows since when", 180_000L, told.inbox!!.items.single().ageMs)
+        assertEquals("she looks as she does in the hive", PaneLook.FAILED, told.inbox!!.items.single().look)
+        val asked = failed(item("%1", "blocked"))
+        assertEquals("she no longer asks", listOf("%1" to "turn failed"), asked.rows())
+        assertNull(asked.inbox!!.items.single().ageMs)
+    }
+
     /** One that only shows has no reach, and one of before has no question in it. Without a list of KOVAN there is none. */
     @Test fun withoutAQuestionNothingIsDifferent() {
         for (change in listOf<(JSONObject) -> Unit>({ it.remove("reach") }, { it.getJSONObject("reach").remove("question") })) {

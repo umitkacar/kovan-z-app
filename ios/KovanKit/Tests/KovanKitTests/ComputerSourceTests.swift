@@ -57,6 +57,41 @@ final class ComputerSourceTests: XCTestCase {
     }
     private func agent(_ pin: String = "a+b/1") -> AgentID { AgentID(pin: pin, process: "7.1") }
 
+    /// Every three seconds, over mobile data as well: when nothing has happened, one line is enough.
+    func testNothingNewIsOneLineAndTheReadingStays() async throws {
+        func asked(_ source: ComputerSource) async throws -> [String] {
+            struct Told: Decodable { let data: [String] }
+            return try JSONDecoder().decode(Told.self, from: try await source.call("asked").body).data
+        }
+        func names(_ reading: AgentReading) -> [String] { reading.sessions.flatMap { group in group.panes.map { group.session + $0.id + $0.state.rawValue } } }
+        let one = try source(try computer("same")), word = "c3RhdGUtb2YtYWxsLWl0AA"
+        let whole = try await one.read(), same = try await one.read()
+        XCTAssertFalse(names(whole).isEmpty)
+        XCTAssertEqual(names(same), names(whole))
+        XCTAssertEqual([whole.inbox?.capturedMS, same.inbox?.capturedMS], [1797801049288, 1797801052282], "it has looked anew, and the phone knows when")
+        let new = try await one.read()
+        XCTAssertEqual(names(new), names(whole))
+        XCTAssertEqual(new.inbox?.capturedMS, 1797801049288, "a whole answer counts for itself")
+        // 'The same' of a word that this phone has not sent: everything once more, and no empty hive.
+        let again = try await one.read()
+        XCTAssertEqual(names(again), names(whole))
+        var words = try await asked(one)
+        XCTAssertEqual(words, ["", word, word, word, ""])
+
+        let strict = try source(try computer("strict"))
+        _ = try await strict.read()
+        do { _ = try await strict.read(); XCTFail("it takes no word") } catch {}
+        let behind = try await strict.read()
+        XCTAssertEqual(names(behind), names(whole), "the next one asks for everything")
+        words = try await asked(strict)
+        XCTAssertEqual(words, ["", word, ""])
+
+        let older = try source(try computer("wordless"))
+        for _ in 0..<2 { _ = try await older.read() }
+        words = try await asked(older)
+        XCTAssertEqual(words, ["", ""], "whoever knows no word is never asked with one")
+    }
+
     func testTheConnectionIsLookedAtFromBothEnds() async throws {
         let first = try await source(try computer("trouble")).checkConnection(), good = try XCTUnwrap(first)
         XCTAssertEqual(good.ways.map(\.answers), [true])
@@ -277,6 +312,114 @@ final class ComputerSourceTests: XCTestCase {
         }
     }
 
+    /// A phone falls asleep with a tap on its way. When it wakes nobody means that tap any more, whatever asks for another signature.
+    func testATapThatIsTooOldIsNotSigned() async throws {
+        final class Pen: @unchecked Sendable {
+            private let lock = NSLock()
+            private var signed = 0
+            var count: Int { lock.withLock { signed } }
+            func next() { lock.withLock { signed += 1 } }
+        }
+        func source(_ server: Computer, _ pen: Pen, first: Address? = nil) -> ComputerSource {
+            let here = Address(host: "127.0.0.1", port: server.port), key = key
+            return ComputerSource(first: first ?? here, learned: first == nil ? [] : [here], fingerprint: server.fp, device: "phone-1",
+                                  key: PhoneKey(publicKey: key.publicKey.x963Representation) { data in
+                                      pen.next()
+                                      Thread.sleep(forTimeInterval: 1.6) // the tap grows old while the first one is on its way
+                                      return try key.signature(for: data).derRepresentation
+                                  }, accepts: { _ in true })
+        }
+        let her = agent(), id = UUID(), counts = Duration.milliseconds(1500)
+        // The clock was wrong, so nothing was done. "Repeated", or a line that broke: nobody knows.
+        for (mode, wanted) in [("skew", AnswerResult.late), ("restarted", .noAnswer)] {
+            let pen = Pen(), source = source(try computer(mode), pen)
+            let said = await TapTime.hold(TapTime(counts: counts)) { await source.answer(1, to: "ab", of: her, id: id) }
+            XCTAssertEqual(said, wanted, mode)
+            XCTAssertEqual(pen.count, 1, mode)
+        }
+        let server = try computer(), pen = Pen(), elsewhere = source(server, pen, first: Address(host: "127.0.0.2", port: server.port))
+        let said = await TapTime.hold(TapTime(counts: counts)) { await elsewhere.answer(1, to: "ab", of: her, id: id) }
+        XCTAssertEqual(said, .noAnswer, "the other address")
+        XCTAssertEqual(pen.count, 1)
+
+        let late = Pen(), old = source(server, late), over = TapTime(counts: .zero)
+        let answered = await TapTime.hold(over) { await old.answer(1, to: "ab", of: her, id: id) }, stopped = await TapTime.hold(over) { await old.stop("t", of: her, id: id) }
+        let begun = await TapTime.hold(over) { await old.begin(in: "p", id: id) }, closed = await TapTime.hold(over) { await old.close(her, seen: "w", id: id) }
+        XCTAssertEqual(answered, .late)
+        XCTAssertEqual(stopped, .late)
+        let given = await TapTime.hold(over) { await old.give("x", in: "p", id: id) }
+        XCTAssertEqual(begun, .late)
+        XCTAssertEqual(closed, .late)
+        XCTAssertEqual(given, .late)
+        let message = await TapTime.hold(over) { await old.say("x", to: her, id: id) }
+        XCTAssertEqual(message, .notReady(.unknown), "a \"now\" that is too old: the message waits like any other")
+        XCTAssertEqual(late.count, 0, "nothing has left the phone")
+    }
+
+    /// Eight readings that hang must not hold a tap back on the phone: it is signed already, and the computer takes it for two seconds.
+    func testATapDoesNotStandInLineBehindReadingsThatHang() async throws {
+        let source = try source(try computer("narrow"))
+        let readings = (0..<8).map { _ in Task { _ = try? await source.read() } }
+        defer { readings.forEach { $0.cancel() } }
+        try await Task.sleep(for: .milliseconds(700))
+        let began = ContinuousClock.now
+        let said = await source.stop("not-ready late", of: agent(), id: UUID())
+        XCTAssertEqual(said, .late, "the word of this test's computer")
+        XCTAssertLessThan(ContinuousClock.now - began, .seconds(2))
+    }
+
+    /// A call without a line is not signed yet, and whoever gives up in the line takes no place from the others.
+    func testATapIsSignedWhenItHasALine() async throws {
+        final class Pen: @unchecked Sendable {
+            private let lock = NSLock()
+            private var signed = 0
+            var count: Int { lock.withLock { signed } }
+            func next() { lock.withLock { signed += 1 } }
+        }
+        let server = try computer("narrow"), pen = Pen(), key = key
+        let source = ComputerSource(first: Address(host: "127.0.0.1", port: server.port), fingerprint: server.fp, device: "phone-1",
+                                    key: PhoneKey(publicKey: key.publicKey.x963Representation) { data in
+                                        pen.next()
+                                        return try key.signature(for: data).derRepresentation
+                                    }, patience: 3, lines: (2, 1))
+        let her = agent(), readings = (0..<2).map { _ in Task { _ = try? await source.read() } }
+        defer { readings.forEach { $0.cancel() } }
+        try await Task.sleep(for: .milliseconds(500))
+        let givesUp = Task { await source.stop("t", of: her, id: UUID()) }
+        let old = Task { await TapTime.hold(TapTime(counts: .seconds(1))) { await source.answer(1, to: "ab", of: her, id: UUID()) } }
+        let stop = Task { await source.stop("not-ready question", of: her, id: UUID()) }
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertEqual(pen.count, 2, "the two readings, and nothing that waits")
+        givesUp.cancel()
+        let gone = await givesUp.value
+        XCTAssertEqual(gone, .noAnswer)
+        let answered = await old.value, stopped = await stop.value
+        XCTAssertEqual(answered, .late, "it grew old in the line")
+        XCTAssertEqual(stopped, .question, "the word of the computer")
+        XCTAssertEqual(pen.count, 3)
+    }
+
+    /// She works until it comes.
+    func testAStopGoesBeforeAllThatWaitsForALine() async throws {
+        actor Order { var names: [String] = []; func add(_ name: String) { names.append(name) } }
+        let server = try computer("narrow"), order = Order(), her = agent()
+        let source = ComputerSource(first: Address(host: "127.0.0.1", port: server.port), fingerprint: server.fp, device: "phone-1", key: PhoneKey(key), patience: 3, lines: (1, 1))
+        let reading = Task { _ = try? await source.read() }
+        try await Task.sleep(for: .milliseconds(400))
+        var others: [Task<Void, Never>] = []
+        for (name, first) in [("a", false), ("b", false), ("first", true), ("second", true)] {
+            others.append(Task {
+                _ = await TapTime.hold(first ? .withoutEnd : nil) { await source.stop("not-ready late", of: her, id: UUID()) }
+                await order.add(name)
+            })
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        for one in others { await one.value }
+        await reading.value
+        let names = await order.names
+        XCTAssertEqual(names, ["first", "second", "a", "b"])
+    }
+
     func testEachWordAboutAStartAndAnEndKeepsItsMeaning() {
         func answer(_ status: Int, _ body: String) -> ComputerSource.Answer { .init(status: status, body: Data(body.utf8)) }
         func no(_ status: Int, _ error: String, _ why: String? = nil) -> ComputerSource.Answer {
@@ -340,7 +483,7 @@ final class ComputerSourceTests: XCTestCase {
     func testEachWordAboutAStopKeepsItsMeaning() async throws {
         let source = try source(computer())
         let expected: [(String, StopResult)] = [
-            ("stop", .stopped), ("unknown", .uncertain), ("garbage", .noAnswer), ("not-ready over", .over), ("not-ready question", .question),
+            ("stop", .goesOn(with: 2)), ("older", .stopped), ("unknown", .uncertain), ("garbage", .noAnswer), ("not-ready over", .over), ("not-ready question", .question),
             ("not-ready scrolled", .notPossible), ("not-ready later", .notPossible), ("agent-ended", .over), ("changed", .notPossible),
             ("refused", .notPossible), ("not-found", .notPossible), ("busy", .noAnswer), ("kovan-failed", .noAnswer),
         ]

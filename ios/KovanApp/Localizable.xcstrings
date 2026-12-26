@@ -495,6 +495,16 @@
         }
       }
     },
+    "Delete what you wrote?" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yazdıklarınız silinsin mi?"
+          }
+        }
+      }
+    },
     "Denied, not run" : {
       "comment" : "One step of an agent that somebody said No to",
       "localizations" : {
@@ -506,12 +516,162 @@
         }
       }
     },
-    "This phone could not sign with its key, so nothing was sent. Unlock the phone and check again. If it stays so, unpair and pair again." : {
+    "It has not reached your computer yet. Open her talk, and it goes." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu telefon anahtarıyla imza atamadı, bu yüzden hiçbir şey gönderilmedi. Telefonun kilidini açıp yeniden kontrol edin. Böyle kalırsa eşleştirmeyi kaldırıp yeniden eşleştirin."
+            "value" : "Bilgisayarınıza henüz ulaşmadı. Ajanın sohbetini açın; mesaj o zaman gider."
+          }
+        }
+      }
+    },
+    "Messages that your computer already has can still reach your agents, for two hours at most. 'kovan-app revoke' on the computer stops them." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayarınıza ulaşmış mesajlar en çok iki saat daha ajanlara iletilebilir. Bilgisayarda 'kovan-app revoke' bunları durdurur."
+          }
+        }
+      }
+    },
+    "Not sent yet" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Henüz gitmedi"
+          }
+        }
+      }
+    },
+    "Not sent yet: %@" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Henüz gitmedi: %@"
+          }
+        }
+      }
+    },
+    "She has ended, so it did not reach her." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajan kapandığı için mesaj ona ulaşmadı."
+          }
+        }
+      }
+    },
+    "Files added: %lld. No more can go at once." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eklenen dosya: %lld. Bir seferde daha fazlası gönderilemez."
+          }
+        }
+      }
+    },
+    "It is not known whether she works right now." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Şu anda çalışıp çalışmadığı bilinmiyor."
+          }
+        }
+      }
+    },
+    "It may have been given already. Look in the list." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İş verilmiş olabilir. Listeye bakın."
+          }
+        }
+      }
+    },
+    "Keep writing" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yazmaya devam et"
+          }
+        }
+      }
+    },
+    "Shows where the command begins" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Komutun başını gösterir"
+          }
+        }
+      }
+    },
+    "Shows where the question begins" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sorunun başını gösterir"
+          }
+        }
+      }
+    },
+    "Stopped. She goes on with %lld messages that waited in her terminal." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Stopped. She goes on with %lld message that waited in her terminal."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Stopped. She goes on with %lld messages that waited in her terminal."
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Durduruldu. Terminalinde bekleyen %lld mesajla devam ediyor."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Durduruldu. Terminalinde bekleyen %lld mesajla devam ediyor."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "The phone could not use its key, so nothing was sent. That happens when it was locked at that moment. Try again. If it stays so, copy what you still need, then unpair in Settings and pair again." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefon anahtarını kullanamadı, bu yüzden hiçbir şey gönderilmedi. Telefon o anda kilitliyse böyle olur. Yeniden deneyin. Sorun sürerse gerekenleri kopyalayın, sonra Ayarlar'da eşleştirmeyi kaldırıp yeniden eşleştirin."
           }
         }
       }
@@ -3469,6 +3629,16 @@
         }
       }
     },
+    "She has stopped at an error and waits for you." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir hatada durdu, sizi bekliyor."
+          }
+        }
+      }
+    },
     "She ended before the task was over. Look at the computer." : {
       "localizations" : {
         "tr" : {
@@ -3530,12 +3700,12 @@
         }
       }
     },
-    "She needs your yes or an answer: two buzzes that rise." : {
+    "She needs your yes, an answer, or has stopped at an error: two buzzes that rise." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Onayınızı ya da yanıtınızı bekliyor: yükselen iki vızıltı."
+            "value" : "Onayınızı ya da yanıtınızı bekliyor ya da bir hatada durdu: yükselen iki vızıltı."
           }
         }
       }
@@ -4853,7 +5023,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu telefon okur ve yazar. Yazdıklarınız bilgisayarınızdaki ajana gider."
+            "value" : "Bu telefon okur ve yazar. Yazdıklarınız bilgisayardaki ajana gider."
           }
         }
       }
@@ -4878,12 +5048,12 @@
         }
       }
     },
-    "This question has hidden characters. It can be allowed only at the computer." : {
+    "This question has characters that cannot be shown safely here. It can be allowed only at the computer." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu soruda gizli karakterler var. İzin yalnız bilgisayarda verilebilir."
+            "value" : "Bu soruda burada güvenle gösterilemeyen karakterler var. İzin yalnız bilgisayarda verilebilir."
           }
         }
       }
@@ -5059,6 +5229,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sürüm"
+          }
+        }
+      }
+    },
+    "Version %@ (%@)" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sürüm %1$@ (%2$@)"
           }
         }
       }
@@ -5413,7 +5593,7 @@
         }
       }
     },
-    "Your agents keep running. Nothing of theirs is stored on the phone." : {
+    "Your agents keep running. What they write is not stored on the phone." : {
       "localizations" : {
         "tr" : {
           "stringUnit" : {
@@ -5547,6 +5727,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "sizde"
+          }
+        }
+      }
+    },
+    "cell.stopped" : {
+      "comment" : "State word inside a cell of the comb, at most 9 letters: she has stopped at an error",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "error"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hata"
           }
         }
       }
@@ -5913,13 +6110,13 @@
         }
       }
     },
-    "turn failed" : {
-      "comment" : "The last turn of a worker ended with an error",
+    "stopped at an error" : {
+      "comment" : "The last turn of an agent ended with an error, and she waits for a person",
       "localizations" : {
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "tur başarısız"
+            "value" : "hatada durdu"
           }
         }
       }
@@ -7620,16 +7817,6 @@
         }
       }
     },
-    "The phone could not sign, so nothing was sent. Unlock it and try again. If it stays so, unpair in Settings and pair again." : {
-      "localizations" : {
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Telefon imzalayamadı, bu yüzden hiçbir şey gönderilmedi. Kilidini açıp yeniden deneyin. Böyle kalırsa Ayarlar'da eşleştirmeyi kaldırıp yeniden eşleştirin."
-          }
-        }
-      }
-    },
     "The agents' board" : {
       "comment" : "Head of a page: the tasks of the agents and what they write to each other",
       "localizations" : {
@@ -8049,6 +8236,467 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "veriliyor"
+          }
+        }
+      }
+    },
+    "The task was not given to her: her conversation was begun anew." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İş ajana verilmedi: sohbeti yeniden başlatıldı."
+          }
+        }
+      }
+    },
+    "Her conversation was begun anew before the task was over. Look at the computer." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İş bitmeden sohbeti yeniden başlatıldı. Bilgisayara bakın."
+          }
+        }
+      }
+    },
+    "Your message is on your computer. She gets it when she is ready, until %@ at the latest. You can lock the phone." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mesajınız bilgisayarınızda. Ajan hazır olunca iletilecek; en geç %@. Telefonu kilitleyebilirsiniz."
+          }
+        }
+      }
+    },
+    "Waits until it is certain what became of the message before it." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Önceki mesajın ulaşıp ulaşmadığı belli olana kadar bekliyor."
+          }
+        }
+      }
+    },
+    "It came back: it could not be given to her within two hours." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geri geldi: mesaj iki saat içinde iletilemedi."
+          }
+        }
+      }
+    },
+    "It came back: she said something new while the command waited." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geri geldi: komut beklerken ajan yeni bir şey söyledi."
+          }
+        }
+      }
+    },
+    "It came back: her conversation was begun anew." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geri geldi: sohbet yeniden başlatıldı."
+          }
+        }
+      }
+    },
+    "[Written at %@, before your last words]" : {
+      "comment" : "For the agent: put before my message when she has spoken since. Keep the square brackets",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "[Saat %@, son sözlerinizden önce yazıldı]"
+          }
+        }
+      }
+    },
+    "Written at %@" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yazıldığı saat: %@"
+          }
+        }
+      }
+    },
+    "It came back: nobody can type to her from here now." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geri geldi: şu an buradan ona yazılamıyor."
+          }
+        }
+      }
+    },
+    "Asking the computer" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayara soruluyor"
+          }
+        }
+      }
+    },
+    "It goes after that one, until %@." : {
+      "comment" : "Under the second and third of my messages that wait at the computer",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öncekinden sonra gidecek, en geç %@."
+          }
+        }
+      }
+    },
+    "No answer came. She may have this message already, or it is still waiting." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yanıt gelmedi. Bu mesaj ajana ulaşmış olabilir ya da hâlâ bekliyor olabilir."
+          }
+        }
+      }
+    },
+    "Too many files: at most %lld can go at once. Remove some." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Çok fazla dosya var: bir seferde en çok %lld dosya gidebilir. Bazılarını kaldırın."
+          }
+        }
+      }
+    },
+    "The agent may have read these words already." : {
+      "comment" : "Over the text field: a message of which nobody knows whether it arrived has come back into it",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajan bu sözleri okumuş olabilir."
+          }
+        }
+      }
+    },
+    "Came back" : {
+      "comment" : "Head over my messages that did not reach an agent",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geri gelenler"
+          }
+        }
+      }
+    },
+    "Not delivered" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İletilmedi"
+          }
+        }
+      }
+    },
+    "Not delivered: %@" : {
+      "comment" : "The argument is the name of an agent",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İletilmedi: %@"
+          }
+        }
+      }
+    },
+    "Perhaps not delivered: %@" : {
+      "comment" : "The argument is the name of an agent",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İletilmemiş olabilir: %@"
+          }
+        }
+      }
+    },
+    "Put away" : {
+      "comment" : "Button: my message that did not reach an agent goes away from the Inbox",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaldır"
+          }
+        }
+      }
+    },
+    "The computer did not answer, so the message still stands here." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilgisayar yanıt vermedi, bu yüzden mesaj hâlâ burada duruyor."
+          }
+        }
+      }
+    },
+    "Perhaps not delivered" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İletilmemiş olabilir"
+          }
+        }
+      }
+    },
+    "Remove this message?" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu mesaj kaldırılsın mı?"
+          }
+        }
+      }
+    },
+    "There is no other copy on this phone." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu telefonda başka kopyası yok."
+          }
+        }
+      }
+    },
+    "The agent has ended, and it is not certain whether she read this. If you send it to another agent, the work may be done twice." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajan kapandı; bu mesajı okuyup okumadığı belli değil. Başka bir ajana gönderirseniz aynı iş iki kez yapılabilir."
+          }
+        }
+      }
+    },
+    "Its files do not go along. Add them again." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yanındaki dosyalar gitmez. Onları yeniden ekleyin."
+          }
+        }
+      }
+    },
+    "You took it back. Nothing was sent to her." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geri aldınız. Ajana hiçbir şey gitmedi."
+          }
+        }
+      }
+    },
+    "Send now is off: it does not work with this version of Claude Code." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Şimdi gönder kapalı: bu Claude Code sürümünde çalışmıyor."
+          }
+        }
+      }
+    },
+    "Send now is off: you have set Ctrl+X or Ctrl+S yourself in Claude Code." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Şimdi gönder kapalı: Claude Code'da Ctrl+X ya da Ctrl+S tuşunu kendiniz ayarlamışsınız."
+          }
+        }
+      }
+    },
+    "The camera did not open. Try again, or paste the text of the code." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kamera açılmadı. Yeniden deneyin ya da kodun metnini yapıştırın."
+          }
+        }
+      }
+    },
+    "Paste the code text" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodun metnini yapıştır"
+          }
+        }
+      }
+    },
+    "The camera is off for this app in the settings of the phone. Turn it on there, or paste the text of the code." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kamera, telefonun ayarlarında bu uygulama için kapalı. Oradan açın ya da kodun metnini yapıştırın."
+          }
+        }
+      }
+    },
+    "Send now is off: kovan-app does not know this version of Claude Code yet. A newer kovan-app can bring it back." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Şimdi gönder kapalı: kovan-app bu Claude Code sürümünü henüz tanımıyor. Yeni bir kovan-app sürümüyle geri gelebilir."
+          }
+        }
+      }
+    },
+    "It could not be sent just now. It goes on waiting." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Şu anda gönderilemedi. Mesaj beklemeye devam ediyor."
+          }
+        }
+      }
+    },
+    "No connection. Keep this talk open: it goes when the phone reaches your computer again." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bağlantı yok. Bu sohbeti açık tutun: telefon bilgisayarınıza yeniden ulaşınca gidecek."
+          }
+        }
+      }
+    },
+    "You asked for it back. The computer has not answered, so she may still get it. Keep this talk open: the phone asks again." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geri almak istediniz. Bilgisayar yanıt vermedi; ajan mesajı yine de alabilir. Bu sohbeti açık tutun: telefon yeniden soracak."
+          }
+        }
+      }
+    },
+    "Go through %lld" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sırayla bakın: %lld"
+          }
+        }
+      }
+    },
+    "Next: %@" : {
+      "comment" : "The argument is the name of an agent",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sırada: %@"
+          }
+        }
+      }
+    },
+    "%lld more" : {
+      "comment" : "So many agents come behind the one who is named",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld ajan daha"
+          }
+        }
+      }
+    },
+    "Next" : {
+      "comment" : "Button: to the next agent who needs the person",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sıradaki"
+          }
+        }
+      }
+    },
+    "Later" : {
+      "comment" : "Button: this agent comes once more behind the others",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sona bırak"
+          }
+        }
+      }
+    },
+    "She is the last one." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son ajan bu."
+          }
+        }
+      }
+    },
+    "You have seen them all." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hepsine baktınız."
+          }
+        }
+      }
+    },
+    "Somebody may still be waiting." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hâlâ sizi bekleyen olabilir."
+          }
+        }
+      }
+    },
+    "What you wrote stays here" : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yazdığınız burada kalır"
           }
         }
       }

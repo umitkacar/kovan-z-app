@@ -6,25 +6,30 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -41,6 +46,8 @@ import io.github.umitkacar.kovanz.Hexagon
 import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.link.HoneyButton
+import io.github.umitkacar.kovanz.link.HoneyWords
+import io.github.umitkacar.kovanz.link.ON_HONEY
 
 /**
  * The app behind its door. [gate] outlives a turn of the phone, so it belongs into the app's model. While it is closed [hive] is
@@ -60,7 +67,7 @@ fun BehindTheDoor(gate: AppGate, isNeeded: Boolean, owner: Owner, hive: @Composa
     LaunchedEffect(isNeeded) { if (!isNeeded) gate.remove() }
 
     val kept = rememberSaveableStateHolder()
-    if (gate.isOpen) kept.SaveableStateProvider("hive", hive) else DoorPage(gate.isAsking) { knock(byItself = false) }
+    if (gate.isOpen) kept.SaveableStateProvider("hive", hive) else DoorPage(gate.isAsking, remember(owner, gate.isAsking) { owner.sign }) { knock(byItself = false) }
 }
 
 /** Whether the door closes when the app leaves the front: not for a turn of the phone, and not for its own question. */
@@ -68,8 +75,13 @@ internal fun closesBehind(isTurning: Boolean, isAsking: Boolean, asksOnAPageOfIt
 
 /** What a person sees while the door is closed (DoorView of the iPhone app): the queen sleeps, and one button wakes her. */
 @Composable
-internal fun DoorPage(isAsking: Boolean, open: () -> Unit) = AsleepPage(R.string.the_hive_is_closed, R.string.agents_go_on_working) {
-    HoneyButton(stringResource(R.string.open_the_hive), !isAsking, press = open)
+internal fun DoorPage(isAsking: Boolean, sign: OwnerSign = OwnerSign.LOCK, open: () -> Unit) = AsleepPage(R.string.the_hive_is_closed, R.string.agents_go_on_working) {
+    HoneyButton(!isAsking, press = open) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(sign.picture), null, Modifier.testTag("owner-${sign.name}").size(22.dp), ON_HONEY)
+            HoneyWords(stringResource(R.string.open_the_hive))
+        }
+    }
 }
 
 /** The phone keeps its only pairing back: at first words alone, as on the iPhone. When it [stays] so, what a person can do. */

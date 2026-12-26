@@ -1,4 +1,4 @@
-import KovanKit
+@testable import KovanKit
 import XCTest
 
 final class InboxNoticeTests: XCTestCase {
@@ -57,6 +57,20 @@ final class InboxNoticeTests: XCTestCase {
         XCTAssertNil(try inbox(#"{"complete":true,"items":[{"id":"%2"}]}"#).notice)
     }
 
+    func testWhatWaitsHasWaitedLongerWhenNothingIsNew() throws {
+        let report = try inbox(#"""
+        {"complete":true,"captured_ms":5000,"items":[{"id":"h1","kind":"handoff","session":"work","state":"pending","age_ms":60000,"from":"ada","needs_review":true},
+         {"id":"%2","kind":"pane","session":"work","state":"done"}]}
+        """#)
+        let later = report.still(at: 65_000)
+        XCTAssertEqual(later.items.map(\.ageMS), [120_000, nil])
+        XCTAssertEqual([later.items[0].from, later.items[0].state], ["ada", "pending"])
+        XCTAssertEqual([later.items[0].needsReview, later.complete], [true, true])
+        XCTAssertEqual(later.capturedMS, 65_000)
+        XCTAssertEqual(later.still(at: 70_000).items.first?.ageMS, 125_000)
+        XCTAssertEqual(report.still(at: 4_000).capturedMS, 5000, "a clock that has gone back makes nobody younger")
+    }
+
     /// Nobody stands there twice, and nobody who asks is missing.
     func testWhoeverHasAQuestionIsInTheInboxOnce() throws {
         func pane(_ id: String, _ state: PaneState, asks: Bool, typed: Bool = true) -> Pane {
@@ -81,5 +95,12 @@ final class InboxNoticeTests: XCTestCase {
         XCTAssertEqual(empty.calling(in: [SessionGroup(session: "work", panes: [pane("%4", .working, asks: false), pane("%5", .working, asks: true, typed: false)])]).notice, .empty,
                        "a computer that only shows brings no question")
         XCTAssertEqual(try inbox(#"{"complete":false,"items":[]}"#).calling(in: hive).notice, .incomplete)
+        let fell = [SessionGroup(session: "work", panes: [Pane(id: "%1", name: "a", agent: "claude", state: .unknown, detail: "last_turn_failed")])]
+        XCTAssertEqual(empty.calling(in: fell).items.map(\.state), ["turn failed"])
+        let told = try inbox(#"{"complete":true,"items":[{"id":"%1","kind":"pane","session":"work","state":"turn failed","age_ms":7}]}"#)
+        XCTAssertEqual(told.calling(in: fell).items.map(\.ageMS), [7], "KOVAN has her already")
+        let both = [SessionGroup(session: "work", panes: [Pane(id: "%1", name: "a", agent: "claude", state: .unknown, detail: "last_turn_failed",
+                                                               reach: AgentReach(agent: AgentID(pin: "p", process: "1.1"), talk: true, asks: true))])]
+        XCTAssertEqual(told.calling(in: both).items.map(\.state), ["blocked"], "her question comes first, and she stands there once")
     }
 }

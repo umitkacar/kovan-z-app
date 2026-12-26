@@ -4,6 +4,7 @@ import io.github.umitkacar.kovanz.agents.BeginResult
 import io.github.umitkacar.kovanz.agents.Beginning
 import io.github.umitkacar.kovanz.agents.CloseResult
 import io.github.umitkacar.kovanz.agents.Ending
+import io.github.umitkacar.kovanz.contract.NoSignature
 import io.github.umitkacar.kovanz.contract.Refusal
 import io.github.umitkacar.kovanz.talk.AnswerResult
 import io.github.umitkacar.kovanz.talk.Answering
@@ -27,6 +28,7 @@ class OutcomeTest {
     @Test fun anAnswer() {
         assertEquals(Outcome.ARRIVED, Outcome.of(Answering.Phase.Sent(1)))
         for (why in AnswerResult.entries) assertEquals(why.name, Outcome.MISSED, Outcome.of(Answering.Phase.Failed(why)))
+        for (why in NoSignature.Why.entries) assertEquals(why.name, Outcome.MISSED, Outcome.of(Answering.Phase.Unsigned(why)))
         assertEquals("nobody knows", Outcome.MISSED, Outcome.of(Answering.Phase.Unsure))
         for (still in listOf(Answering.Phase.Ready, Answering.Phase.Sending(1))) assertEquals(null, Outcome.of(still))
     }
@@ -34,9 +36,9 @@ class OutcomeTest {
     @Test fun aMessage() {
         assertEquals(Outcome.ARRIVED, Outcome.of(Fate.Sending, Fate.Sent))
         for (before in listOf(Fate.Sending, Fate.Unsure)) assertEquals("the talk has it at once", Outcome.ARRIVED, Outcome.of(before, null))
-        for (before in listOf(Fate.Sent, Fate.Uncertain, Fate.Failed(Failure.ENDED), Fate.Waiting(Refusal.Why.WORKING))) assertEquals("$before: it was said before, or taken back", null, Outcome.of(before, null))
+        for (before in listOf(Fate.Sent, Fate.Uncertain, Fate.Failed(Failure.ENDED), Fate.Waiting(Refusal.Why.WORKING), Fate.AtTheComputer(Refusal.Why.WORKING, 1, false))) assertEquals("$before: it was said before, or taken back", null, Outcome.of(before, null))
         for (end in Failure.entries.map { Fate.Failed(it) } + Fate.Uncertain) assertEquals("$end", Outcome.MISSED, Outcome.of(Fate.Sending, end))
-        for (still in listOf(Fate.Sending, Fate.Unsure, Fate.Waiting(Refusal.Why.WORKING))) assertEquals("$still", null, Outcome.of(null, still))
+        for (still in listOf(Fate.Sending, Fate.Unsure, Fate.Waiting(Refusal.Why.WORKING), Fate.AtTheComputer(Refusal.Why.WORKING, 1, false))) assertEquals("$still", null, Outcome.of(null, still))
     }
 
     @Test fun aStop() {

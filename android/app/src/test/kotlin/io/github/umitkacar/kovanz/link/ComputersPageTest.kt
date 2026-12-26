@@ -6,9 +6,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -21,6 +26,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.text.TextLayoutResult
+import io.github.umitkacar.kovanz.goesAndComesBack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -41,11 +48,12 @@ class ComputersPageTest {
     private var all by mutableStateOf(emptyList<PairedComputer>())
     private var further by mutableStateOf(emptyList<String>())
     private var glances by mutableStateOf(emptyMap<String, Glance>())
+    private var named by mutableStateOf(emptyMap<String, String>())
 
-    private fun show(count: Int) {
-        all = (1..count).map(::one)
+    private fun show(count: Int, name: String? = null) {
+        all = (1..count).map(::one).map { if (name == null) it else it.copy(name = name) }
         screen.setContent {
-            ComputersPage(all, all.associate { it.id to it.name }, one(1).id, glances, { done += "look" }, { done += "go ${it.last()}" }, { id, name -> done += "name ${id.last()} $name" }, { done += "unpair ${it.key}" }, { done += "another" }, { done += "close" }, further, { done += "further" }, { done += "introduce $it" })
+            ComputersPage(all, all.associate { it.id to it.name } + named, one(1).id, glances, { done += "look" }, { done += "go ${it.last()}" }, { id, name -> done += "name ${id.last()} $name" }, { done += "unpair ${it.key}" }, { done += "another" }, { done += "close" }, further, { done += "further" }, { done += "introduce $it" })
         }
         screen.waitForIdle()
         assertEquals("it looks as soon as it opens", listOf("look", "further"), done)
@@ -68,11 +76,42 @@ class ComputersPageTest {
         assertEquals("a session there could not be read: that is no word about nobody", listOf("It answers", "1 agent waits"), rows().take(2).map { it.first[1] })
     }
 
+    /** Of each text in the first row: how it stands there, and where. */
+    private fun texts() = screen.onAllNodes(hasAnyAncestor(hasTestTag("one")) and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes().map { node ->
+        val layout = mutableListOf<TextLayoutResult>()
+        screen.runOnUiThread { node.config[SemanticsActions.GetTextLayoutResult].action!!(layout) }
+        layout.single() to node.boundsInRoot
+    }
+
+    /** The smallest phone. No sign beside the words takes their room, and the one name of one word stays one. */
+    @Test @Config(qualifiers = "en-rUS-w320dp-h1200dp", fontScale = 2f) fun inTheLargestLettersNoNameIsBroken() {
+        show(1, "Arbeitsrechner2")
+        glances = mapOf(one(1).id to Glance.Silent)
+        screen.waitForIdle()
+        val (name, place) = texts().first()
+        assertEquals("Arbeitsrechner2" to 1, name.layoutInput.text.text to name.lineCount)
+        val more = screen.onNodeWithTag("more", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("$more $place", more.bottom <= place.top && more.right > place.right)
+        assertEquals("the reader aloud hears one place, and beside it the way to more", listOf(listOf("Arbeitsrechner2", "It does not answer", "192.168.0.1:8765") to true), rows())
+        more("Arbeitsrechner2", "Unpair")
+        assertEquals("the sign in the row is no tap on the row", emptyList<String>(), done)
+        screen.onNodeWithText("Cancel").performClick()
+        screen.onNodeWithText("Arbeitsrechner2").performClick()
+        assertEquals(listOf("go 1"), done)
+    }
+
     @Test fun aPullAsksAllOfThemAgain() {
         show(2)
         screen.onRoot().performTouchInput { swipeDown(startY = height * 0.2f, endY = height * 0.9f) }
         screen.waitForIdle()
         assertEquals("and nobody is opened", listOf("look", "further"), done)
+    }
+
+    @Test fun whoCannotPullHasAButtonForIt() {
+        show(2)
+        screen.onNodeWithContentDescription("Look again").performClick()
+        screen.waitForIdle()
+        assertEquals(listOf("look", "further"), done)
     }
 
     @Test fun aNameOfTheirOwn() {
@@ -89,6 +128,22 @@ class ComputersPageTest {
         screen.onNode(hasSetTextAction()).assertDoesNotExist()
     }
 
+    /** An empty name takes the own one back, and the field says which one that is. */
+    @Test fun theEmptyFieldShowsTheNameThatComesBack() {
+        show(2)
+        val own = all[1].copy(name = "their name")
+        all = listOf(all[0], own)
+        named = mapOf(own.id to "attic")
+        screen.waitForIdle()
+        more("attic", "Name on this phone")
+        val example = hasText("their name") and hasAnyAncestor(hasTestTag("name"))
+        screen.onNode(example, useUnmergedTree = true).assertDoesNotExist()
+        screen.onNode(hasSetTextAction()).performTextReplacement("")
+        screen.onNode(example, useUnmergedTree = true).assertIsDisplayed()
+        screen.onNodeWithText("OK").performClick()
+        assertEquals("it is no name that was typed", listOf("name 2 "), done)
+    }
+
     /** The question names the one that is meant and what goes, and only the yes counts. */
     @Test fun whoIsUnpairedIsNamedFirst() {
         show(2)
@@ -98,8 +153,25 @@ class ComputersPageTest {
         screen.onNodeWithText("Cancel").performClick()
         assertEquals(emptyList<String>(), done)
         more("computer 2", "Unpair")
+        // The question has to stand on the glass before its moment can pass.
+        screen.waitForIdle()
+        screen.mainClock.advanceTimeBy(700)
         screen.onNodeWithText("Unpair").performClick()
         assertEquals(listOf("unpair key-2"), done)
+    }
+
+    /** Whoever leaves the app is asked anew, and does not type a name twice. */
+    @Test fun theQuestionGoesWithThePersonAndTheNameStays() {
+        show(2)
+        more("computer 2", "Unpair")
+        screen.onNodeWithText("Unpair from computer 2?").assertExists()
+        screen.activityRule.scenario.goesAndComesBack()
+        screen.onNodeWithText("Unpair from computer 2?").assertDoesNotExist()
+        more("computer 2", "Name on this phone")
+        screen.onNode(hasSetTextAction()).performTextReplacement("attic")
+        screen.activityRule.scenario.goesAndComesBack()
+        screen.onNodeWithText("OK").performClick()
+        assertEquals(listOf("name 2 attic"), done)
     }
 
     @Test fun theLastOneHasNoOthersThatStay() {
@@ -138,7 +210,7 @@ class ComputersPageTest {
         screen.setContent { ComputerTitle("studio", waits) { done += "change" } }
         fun said() = screen.onNodeWithTag("computer").fetchSemanticsNode().config
         assertEquals(listOf("Computer: studio"), said()[SemanticsProperties.ContentDescription])
-        assertEquals("Shows your computers", said()[SemanticsActions.OnClick].label)
+        assertEquals("show your computers", said()[SemanticsActions.OnClick].label)
         assertTrue(SemanticsProperties.StateDescription !in said())
         screen.onNodeWithTag("waits", useUnmergedTree = true).assertDoesNotExist()
         waits = true

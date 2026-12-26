@@ -26,7 +26,7 @@ PLACEHOLDER = re.compile(r"%(?:(\d+)\$)?(@|lld|arg|\(\w+\))")
 NOT_YET = {"FlowView.swift": "the Flow tab leaves the app in 0.3"}
 
 # Literals with a space or a capital letter that no person reads.
-NOT_A_TEXT = {
+NOT_A_TEXT = {"turn failed", 
     "Kod ekranda.",                                                 # spoken in the language of an answer, which
     "The code is on the screen.",                                   # is not always the one of the app
     "kovan-app pair",  # a command

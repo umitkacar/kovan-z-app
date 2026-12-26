@@ -1,0 +1,2 @@
+# Both sides stay: each line is a name of its own.
+android/app/src/test/resources/only-here.txt merge=union

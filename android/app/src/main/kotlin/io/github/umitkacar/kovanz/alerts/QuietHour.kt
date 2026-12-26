@@ -24,7 +24,8 @@ internal class QuietHour(private val context: Context) {
     }
 
     /** Whoever still waits then is said again, also on a phone that sleeps. Android may take some minutes more; an exact time would need a right. */
-    fun callsAfter(leftMs: Long) = context.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + leftMs, intent(OVER))
+    fun callsAfter(leftMs: Long) = calls(OVER, leftMs)
+    fun calls(action: String, leftMs: Long) = context.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + leftMs, intent(action))
 
     fun intent(action: String): PendingIntent = PendingIntent.getBroadcast(context, 0, Intent(context, QuietHourReceiver::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
 
@@ -32,15 +33,16 @@ internal class QuietHour(private val context: Context) {
         const val LASTS_MS = 60 * 60_000L
         const val BEGINS = "quiet"
         const val OVER = "over"
+        const val AGAIN = "again"
         private const val WALL = "wall"
         private const val TICKS = "ticks"
         private const val START = "start"
     }
 }
 
-/** The button on the alert, and the end of the hour. No other app reaches it. */
+/** The button on the alert, the end of the hour, and that of the pause between two sounds. No other app reaches it. */
 class QuietHourReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        when (intent.action) { QuietHour.BEGINS -> Notices(context).quiet(); QuietHour.OVER -> Notices(context).over() }
+        when (intent.action) { QuietHour.BEGINS -> Notices(context).quiet(); QuietHour.OVER -> Notices(context).over(); QuietHour.AGAIN -> Notices(context).again() }
     }
 }

@@ -7,6 +7,7 @@ import io
 import json
 import os
 import secrets
+import shlex
 import shutil
 import ssl
 import subprocess
@@ -126,6 +127,7 @@ class Apple:
 
     def __init__(self, folder):
         self.got, self.answers, self.seen, self.guard = [], [], "", threading.Lock()
+        self.quiet = 200   # what it says to those without a sound
         cert, key = folder / "apple.pem", folder / "apple-key.pem"
         subprocess.run(["/usr/bin/openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out", str(cert), "-days", "2",
                         "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost"], check=True, capture_output=True)
@@ -137,7 +139,8 @@ class Apple:
                 if not apple.seen:
                     apple.seen = subprocess.run(["ps", "-Awwo", "command"], capture_output=True, text=True).stdout
                 with apple.guard:
-                    status, reason = apple.answers.pop(0) if apple.answers else (200, None)
+                    status, reason = apple.answers.pop(0) if apple.answers else \
+                        (200, None) if apple.quiet == 200 or self.headers["apns-priority"] == "10" else (apple.quiet, "TooManyRequests")
                     apple.got.append({"path": self.path, "body": body, "status": status, **{k.lower(): v for k, v in self.headers.items()}})
                 data = json.dumps({"reason": reason}).encode() if reason else b""
                 self.send_response(status)
@@ -351,6 +354,46 @@ class Told(test_ask.Asking):
         self.assertNotEqual(over["body"]["kovan"]["n"], got["body"]["kovan"]["n"])
         self.assertEqual(len({len(json.dumps(g["body"]["kovan"])) for g in self.apple.got}), 1)
 
+    def test_whether_a_phone_hears_of_what_waits(self):
+        now, hour = int(time.time() * 1000), 3_600_000
+        self.now()   # it has asked for something in this minute
+        heard = lambda since, look: (setattr(self.alerts, "clock", lambda: look), self.alerts.heard(since))[1]   # noqa: E731
+        self.assertTrue(heard(now, now + hour), "it has asked since")
+        self.assertTrue(heard(now + hour, now + hour + alerts.COME_MS - 1), "it can still come")
+        self.assertFalse(heard(now + hour, now + hour + alerts.COME_MS + 1), "it has not, and gets no alerts")
+        self.alerts.clock = self.store.clock
+        self.on()
+        self.assertTrue(heard(now + hour, now + 3 * hour), "it gets alerts")
+        self.store.revoke(self.phone.id)
+        self.assertFalse(heard(now, now + hour), "there is none")
+
+    def test_a_helpers_question_that_stood_back_is_told_again(self):
+        """Her own question comes before it. When that one has its answer the helper's waits still, and a phone that sleeps must know."""
+        alerts.WAITED_S = 0
+        (self.tmp / "runs_on.py").write_text(test_ask.RUNS_ON)
+        hook = f"exec {sys.executable} -B {test_ask.PROGRAM} --state-dir {self.phones} hook claude"
+        who = self.pane("work", "stty -echo; exec " + shlex.join([sys.executable, "-I", str(self.tmp / "runs_on.py"), json.dumps(hook)]))
+        self.on()
+
+        def asks(command, **more):
+            self.tmux("send-keys", "-t", "work", "-l", json.dumps({"tool_input": {"command": command}, **more}))
+            self.tmux("send-keys", "-t", "work", "Enter")
+
+        def told(command, times):
+            end, found = time.monotonic() + 15, []
+            while found.count(command) < times and time.monotonic() < end:
+                time.sleep(0.1)
+                texts = [json.loads(unsealed(self.key, g["body"]["kovan"])) for g in list(self.apple.got)]
+                found = [text["question"]["command"] for text in texts if text["kind"] == "question"]
+            self.assertEqual(found.count(command), times, found)
+        asks("rm h", agent_id="a1")
+        told("rm h", 1)
+        asks("rm a")
+        told("rm a", 1)
+        q = self.question()
+        self.assertEqual((q["command"], self.answer(who, q["hash"], 2)), ("rm a", self.SENT))
+        told("rm h", 2)
+
     def test_the_word_for_apple_is_signed_with_the_owners_key(self):
         self.on()
         self.assertEqual(self.phone.ask("POST", "/v2/alerts/try", {}), (200, {"version": 2, "result": "sent"}))
@@ -483,6 +526,51 @@ class Told(test_ask.Asking):
         time.sleep(alerts.TRY_S)
         self.assertEqual(self.phone.ask("POST", "/v2/alerts/try", {})[1]["result"], "unknown", "a certificate that nobody has signed")
         self.comes(1)
+
+    def test_the_line_is_down_when_a_question_is_over(self):
+        self.on()
+        who = self.agent(test_ask.bash("x"))
+        (got, _), = self.comes(1)
+        there, alerts.APPLE = alerts.APPLE, "https://localhost:9"
+        self.assertEqual(self.answer(who, self.question()["hash"], 1), self.SENT)
+        end = time.monotonic() + 8
+        while self.now() != self.state("unavailable", "no_way") and time.monotonic() < end:
+            time.sleep(0.05)
+        self.assertEqual(self.now(), self.state("unavailable", "no_way"))
+        alerts.APPLE = there
+        _, (over, text) = self.comes(2)
+        self.assertEqual((text["kind"], over["apns-collapse-id"], over["body"]["aps"]["badge"]), ("over", got["apns-collapse-id"], 0))
+        self.assertEqual(self.alerts.endings, [])
+
+    def test_an_end_that_is_never_taken_holds_up_no_question(self):
+        self.on()
+        self.apple.quiet = 429
+        who = self.agent(test_ask.bash("x"))
+        self.comes(1)
+        self.assertEqual(self.answer(who, self.question()["hash"], 1), self.SENT)
+        end = time.monotonic() + 15
+        while len(self.apple.got) < 4 and time.monotonic() < end:
+            time.sleep(0.05)
+        self.assertEqual({g["apns-priority"] for g in self.apple.got[1:]}, {"5"}, "it is tried again and again")
+        with contextlib.redirect_stderr(io.StringIO()) as said:
+            broken = {"about": None, "place": "x", "to": {self.phone.id}, "since": time.monotonic()}
+            self.alerts.endings.insert(0, broken)
+            while "an end: " not in said.getvalue() and time.monotonic() < end:
+                time.sleep(0.05)
+            time.sleep(0.6)
+        self.assertIn("alerts, an end: ", said.getvalue())
+        self.assertEqual(len(self.alerts.endings), 1, "the one that broke is dropped, the other one stays")
+        before = len(self.apple.got)
+        self.agent(test_ask.bash("y"), name="other")
+        end = time.monotonic() + 15
+        while time.monotonic() < end and not any(g["apns-priority"] == "10" for g in self.apple.got[before:]):
+            time.sleep(0.05)
+        self.assertTrue([g for g in self.apple.got[before:] if g["apns-priority"] == "10"], "a new question comes all the same")
+        self.apple.quiet = 200
+        end = time.monotonic() + 15
+        while self.alerts.endings and time.monotonic() < end:
+            time.sleep(0.05)
+        self.assertEqual(self.alerts.endings, [])
 
     def test_a_phone_that_goes_and_one_that_was_paired_anew(self):
         other = self.paired()

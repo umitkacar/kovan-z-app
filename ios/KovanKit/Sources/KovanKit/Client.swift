@@ -30,7 +30,7 @@ public final class KovanClient: @unchecked Sendable {
     let token: String?
     let session: URLSession
 
-    public init(base: URL, fingerprint: String, token: String?, timeout: TimeInterval = 6) {
+    public init(base: URL, fingerprint: String, token: String?, timeout: TimeInterval = 6, lines: Int = 4) {
         self.base = base
         self.token = token
         let config = URLSessionConfiguration.ephemeral
@@ -38,6 +38,8 @@ public final class KovanClient: @unchecked Sendable {
         config.timeoutIntervalForResource = timeout * 2
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.urlCache = nil
+        // An iPhone has four by itself, and four readings on a bad net take them all.
+        config.httpMaximumConnectionsPerHost = lines
         config.httpCookieStorage = nil
         session = URLSession(configuration: config, delegate: PinnedTrustDelegate(pinned: fingerprint), delegateQueue: nil)
     }

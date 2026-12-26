@@ -124,14 +124,14 @@ public final class Beginning: ObservableObject {
 
     static let tries = 3
     private let source: any AgentSource
-    private let pause: Duration
+    private let pause: Duration, counts: Duration
     /// The start keeps its id until the computer has spoken, also when the person asks again.
     /// One for each folder: a start in another one says nothing about this.
     private let drafts: Beginnings
 
     public convenience init(_ source: any AgentSource, drafts: Beginnings) { self.init(source, drafts: drafts, pause: .seconds(1)) }
-    init(_ source: any AgentSource, drafts: Beginnings? = nil, pause: Duration) {
-        (self.source, self.drafts, self.pause) = (source, drafts ?? Beginnings(in: nil), pause)
+    init(_ source: any AgentSource, drafts: Beginnings? = nil, pause: Duration, counts: Duration = TapTime.counts) {
+        (self.source, self.drafts, self.pause, self.counts) = (source, drafts ?? Beginnings(in: nil), pause, counts)
         self.drafts.pageOpens(at: source.computer)
     }
     private func place(_ project: Project.ID) -> Beginnings.Place { .init(computer: source.computer, project: project) }
@@ -168,6 +168,7 @@ public final class Beginning: ObservableObject {
     /// first tap only says so, and the second one counts for that word alone.
     public func start() async {
         guard !isBusy, !isOver, let seen = target else { return }
+        let tap = TapTime(counts: counts)
         // What was told of the folder when the person said yes: on the glass now, or when the start that is in doubt was made.
         let yes: Bool?? = phase == .warns ? .some(seen.asks) : phase == .unsure && isInDoubt ? drafts[place(seen.id)].map(\.asks) : nil
         (phase, kovanFailed) = (.sending, false)
@@ -188,7 +189,7 @@ public final class Beginning: ObservableObject {
         drafts[place] = onItsWay
         var result = BeginResult.noAnswer, runs = false
         for attempt in 1...Self.tries {
-            result = await source.begin(in: project.id, id: draft.id)
+            result = await TapTime.hold(tap) { [draft] in await source.begin(in: project.id, id: draft.id) }
             kovanFailed = result == .kovanFailed
             if kovanFailed { result = .noAnswer }
             // These are about this try alone. About a try whose answer was lost they say nothing.
@@ -245,10 +246,10 @@ public final class Ending: ObservableObject {
     /// When the word of the computer came, and how she stood on the card that it is about.
     private var answered = (at: Date.distantFuture, seen: String?.none)
     private let now: @Sendable () -> Date
-    private let pause: Duration
+    private let pause: Duration, counts: Duration
 
-    public init() { (now, pause) = ({ Date() }, .seconds(1)) }
-    init(now: @escaping @Sendable () -> Date, pause: Duration) { (self.now, self.pause) = (now, pause) }
+    public init() { (now, pause, counts) = ({ Date() }, .seconds(1), TapTime.counts) }
+    init(now: @escaping @Sendable () -> Date, pause: Duration, counts: Duration = TapTime.counts) { (self.now, self.pause, self.counts) = (now, pause, counts) }
 
     /// The person opens the card, or looks again.
     public func ask(_ seen: String) {
@@ -273,10 +274,10 @@ public final class Ending: ObservableObject {
     public func end(_ agent: AgentID, from source: any AgentSource) async -> Bool {
         guard case .asks(let seen) = phase, now().timeIntervalSince(since) >= Self.settling else { return false }
         phase = .sending
-        let id = UUID()
+        let id = UUID(), tap = TapTime(counts: counts)
         var result = CloseResult.noAnswer
         for attempt in 1...Self.tries {
-            result = await source.close(agent, seen: seen, id: id)
+            result = await TapTime.hold(tap) { await source.close(agent, seen: seen, id: id) }
             // As above: a refusal at the door says nothing about the try before.
             if attempt > 1, [.clock, .late, .notPossible, .unsigned].contains(result) { result = .noAnswer }
             guard result == .noAnswer, attempt < Self.tries else { break }

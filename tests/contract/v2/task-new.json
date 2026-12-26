@@ -6,12 +6,14 @@
     "agent": null,
     "id": "9B8C7D6E-5F40-4132-8A9B-0C1D2E3F4051",
     "made_ms": 1797801049282,
+    "mine": true,
     "project": "3f2a9c1e5b7d4860",
     "result": null,
     "result_cut": false,
     "since_ms": 1797801049282,
     "state": "waiting",
     "text": "Run the tests and tell me the result in one sentence.",
+    "typed": false,
     "why": "starting"
    },
    "version": 2

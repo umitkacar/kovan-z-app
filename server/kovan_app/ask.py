@@ -40,7 +40,10 @@ NAME_MAX = 120        # of a tool's name
 WAIT_S = 43_200         # how long the hook waits for an answer; then the question stays at the computer alone
 DESK_S = 0.2            # she ends the hook about 0.1 s after an answer at the computer
 GIVEN_S = 3.0
+ALONE_S = 5            # so often a hook looks whether the agent that it asks for is still there
 TOLD_S = 0.5           # her note follows an answer within this time
+THERE_S = 2.0          # and between two looks whether somebody is at the computer, or no phone hears of a helper's question
+REST_MS = 4000         # no key for three seconds, in a count of whole ones: no question comes up under a hand that types
 LOOK_S = 0.25          # between two looks at her note while a question waits
 SOON_MS = 1000         # her hook and her note begin within this time of each other (seen: 0.45 s at the most)
 REMEMBERED = 200
@@ -69,6 +72,8 @@ LONG_A = "\u0f71\u0f77\u0f79"   # of Tibetan, which goes down with each: two. Th
 # alone. Other scripts that join consonants do not cover anything by it, and Hindi joins three in words of every day.
 CHAIN = re.compile("(?:[\u17d2\U00011133][\u1780-\u17b3\U00011103-\U00011126\U00011144\U00011147]"
                    "[\u17b6-\u17d1\u17dd\U00011100-\U00011102\U00011127-\U00011132\U00011134\U00011145\U00011146]*){3,}")
+SELECTOR = re.compile("[\ufe00-\ufe0f\U000e0100-\U000e01ef]")   # which picture of a sign: it draws nothing (and is a hidden one in a command)
+KEYCAP = re.compile("([0-9#*]\ufe0f?\u20e3)")
 A_HEAP = 32             # more than Unicode puts together with any letter. To sort them takes some Pythons the square of their number
 
 
@@ -89,8 +94,27 @@ def written_out(text: str) -> str:
     return MAY_BE_MARKS.sub(lambda run: marks_written_out(run[0], text[run.start() - 1:run.start()]), text)
 
 
+def in_its_line(name: str) -> str:
+    """A name as a phone can draw it. It stands on the same page as a question, and a heap of marks on it would be drawn over that. Nothing else is
+    written out here, for a name is no command: an emoji stays, and so do the signs that are only as high as the next line."""
+    return "".join(part if n % 2 else MAY_BE_MARKS.sub(lambda run: marks_written_out(run[0], part[run.start() - 1:run.start()]), part)
+                   for n, part in enumerate(KEYCAP.split(name)))
+
+
+def beside(names: list[str], question: dict | None) -> dict | None:
+    """The question as it goes to a phone that shows these names of sessions below it. They stay as they are, for they are addresses, and an app that
+    does not draw the card above them could show a command under a heap of marks: so there it can only be denied."""
+    if question is None or all(in_its_line(name) == name for name in names):
+        return question
+    # Another name helps only when nothing else stands in the way.
+    # Another name helps only where it is the one thing that stands between the person and a yes.
+    helps = not question["command_altered"] and not question["command_cut"] and any(c["role"] in ("allow", "always") for c in question["choices"])
+    why = "session_name" if helps else None
+    return {**question, "command_altered": True, "altered_by": why, "choices": [c for c in question["choices"] if c["role"] == "deny"]}
+
+
 def may_bear(letter: str, marks: list[str]) -> bool:
-    left = unicodedata.normalize("NFC", letter + "".join(marks))[1 if letter else 0:]
+    left = [sign for sign in unicodedata.normalize("NFC", letter + "".join(marks))[1 if letter else 0:] if not SELECTOR.match(sign)]
     for_any, piled = sum(bool(ANY_SCRIPT.match(sign)) for sign in left), sum(unicodedata.combining(sign) > 0 for sign in left)
     if for_any > (MARKS_FOR_ANY if letter.isalnum() else 0) or piled > MARKS_PILED or len(left) > MARKS_IN_ALL:
         return False
@@ -121,6 +145,41 @@ def marks_written_out(run: str, before: str) -> str:
     return "".join(out)
 
 
+# What this host says itself among her words, at the end of a line. A phone that knows the code says it in its own language.
+OWN_WORDS = {"everywhere": "(everywhere in the file)", "several": "(more than one can be chosen)"}
+
+
+def in_lines(given: dict) -> tuple[str, list[tuple[str, int]]] | None:
+    """Her own questions as a person reads them, each with its choices below it, and in which lines there is a word of ours. None for whatever has another shape than the one that is known,
+    so that nothing is left out without a word."""
+    def words(its, *names: str) -> bool:
+        return isinstance(its, dict) and all(isinstance(its.get(name, ""), str) for name in names)
+    asked = given.get("questions")
+    if not isinstance(asked, list) or not asked:
+        return None
+    blocks, ours = [], []
+    for one in asked:
+        if not words(one, "question", "header") or not set(one) <= {"question", "header", "options", "multiSelect"} or not one.get("question"):
+            return None
+        choices, several = one.get("options"), one.get("multiSelect", False)
+        if not isinstance(choices, list) or type(several) is not bool:
+            return None
+        head = f"[{one['header']}] " if one.get("header") else ""
+        # A further line of hers is set in: it must look neither like a choice nor like one more question.
+        lines = [(head + one["question"]).replace("\n", "\n  ")]
+        if several:
+            ours.append(("several", sum(block.count("\n") + 2 for block in blocks) + lines[0].count("\n")))
+            lines[0] += " " + OWN_WORDS["several"]
+        for choice in choices:
+            if not words(choice, "label", "description") or not set(choice) <= {"label", "description"} or not choice.get("label"):
+                return None
+            lines.append(f"- {choice['label']}".replace("\n", "\n  ") + (f": {choice['description']}".replace("\n", "\n  ") if choice.get("description") else ""))
+        blocks.append("\n".join(lines))
+    if more := {k: v for k, v in given.items() if k != "questions" and v not in ({}, [], None)}:   # what she sends beside them, as it came
+        blocks.append(json.dumps(more, ensure_ascii=False))
+    return "\n\n".join(blocks), ours
+
+
 def described(event: dict) -> dict:
     """What she wants, in full, for a person. No choice that allows something which cannot be seen whole."""
     name, given = event.get("tool_name", ""), event.get("tool_input")
@@ -139,7 +198,7 @@ def described(event: dict) -> dict:
         value = taken("file_path", left)
         sound = sound and value.strip() != "" and "\n" not in value
         return value
-    kind, title, detail, answerable, lines = "permission", f"Use {tool}?", None, True, None
+    kind, title, detail, answerable, lines, ours = "permission", f"Use {tool}?", None, True, None, []
     raw = json.dumps(given, ensure_ascii=False, indent=1)
     if tool == "Bash":
         title, lines = "Run this command?", [taken("command", left)]
@@ -157,7 +216,8 @@ def described(event: dict) -> dict:
             for mark, name in (("- ", "old_string"), ("+ ", "new_string")):
                 lines += [mark + line for line in taken(name, edit).split("\n")]
             if isinstance(edit.get("replace_all"), bool) and edit.pop("replace_all"):
-                lines.append("(everywhere in the file)")
+                ours.append(("everywhere", len(lines)))
+                lines.append(OWN_WORDS["everywhere"])
             if edit and edit is not left:
                 lines.append(json.dumps(edit, ensure_ascii=False))
     elif tool == "ExitPlanMode":
@@ -166,20 +226,28 @@ def described(event: dict) -> dict:
         left = {}
     elif tool == "AskUserQuestion":
         kind, title, answerable = "choice", "She asks you something", False
+        own, left = in_lines(given) if sound else None, {}      # with whatever else she sends below it
+        if own:
+            lines, ours = [own[0]], own[1]
     # What else she would set (a longer time, no sandbox, a word of tomorrow) belongs to what is allowed. What is not as it has to be stands as it came.
     whole = raw if lines is None or not sound else "\n".join(lines + ([json.dumps(left, ensure_ascii=False)] if left else []))
-    shown, named, detail = written_out(whole), written_out(tool), written_out(detail) if detail else None
-    cut, altered = len(shown) > COMMAND_MAX or len(named) > NAME_MAX, shown != whole or named != tool or not sound
+    # Nothing gets shorter by being written out. So what is too long stays so, and only its beginning is gone through: a card is not waited for.
+    begins, tool, title = whole[:COMMAND_MAX + 1], tool[:NAME_MAX + 1], title[:200]
+    shown, named, detail = written_out(begins), written_out(tool), written_out(detail[:501]) if detail else None
+    cut, altered = len(shown) > COMMAND_MAX or len(named) > NAME_MAX, shown != begins or named != tool or not sound
     allow = [{"n": 1, "label": "Yes", "role": "allow"}] if not cut and not altered else []
+    seen = shown[:COMMAND_MAX].split("\n") if whole is not raw else []
+    words = [{"code": code, "line": line, "text": OWN_WORDS[code]} for code, line in ours if line < len(seen) and seen[line].endswith(OWN_WORDS[code])]
     return {"kind": kind, "tool": named[:NAME_MAX], "title": written_out(title)[:200],
             "detail": detail if detail is None or len(detail) <= 500 else detail[:499] + "…", "command": shown[:COMMAND_MAX], "command_cut": cut,
-            "command_altered": altered, "look_alikes": alikes(f"{shown[:COMMAND_MAX]}\n{tool}", tool == "Bash"), "answerable": answerable, "source": "hook",
+            "command_altered": altered, "altered_by": None, "own_words": words, "look_alikes": alikes(f"{shown[:COMMAND_MAX]}\n{tool}", tool == "Bash"), "answerable": answerable, "source": "hook",
             "choices": [*allow, {"n": 2, "label": "No", "role": "deny"}] if answerable else []}
 
 
 class Question:
     def __init__(self, line: socket.socket, family: list[tuple[int, int]], event: dict, now_ms: int):
         self.line, self.family = line, family
+        self.helpers = bool(event.get("agent_id"))
         self.hers = event.get("agent_id", "") is None   # of herself and of no helper. A hook of an older host does not say it
         self.her: tuple[int, int] | None = None         # her process, which is one of the family
         # Her hook brings no id of the question, so each line makes one: the same words asked again are another question.
@@ -203,14 +271,16 @@ class Question:
                 return str(note["status"]), int(note["statusUpdatedAt"])
         return None
 
-    def over(self, now_ms: int, next: bool) -> bool:
-        """Whether she has had an answer at the computer, by her own note. False also when nobody can say. `next`: she has asked something else since."""
+    def over(self, now_ms: int, next_ms: int | None) -> bool:
+        """Whether she has had an answer at the computer, by her own note. False also when nobody can say. `next_ms`: when she asked the next thing."""
         first = self.told["since_ms"] + SOON_MS   # until then her note can still speak of what was before
         if not self.hers or now_ms < first or (note := self.note()) is None:
             return False
         status, at = note
-        # That she waits since later can be the next question, or her note came late for this one. The next one is here as well.
-        return next and at > first if status == "waiting" else at > self.told["since_ms"]
+        if status != "waiting":
+            return at > self.told["since_ms"]
+        # She waits since later: for the next question, or her note came late for this one. For the next one its time lies near that one.
+        return next_ms is not None and at > max(first, next_ms - SOON_MS)
 
     def done(self) -> bool:
         """Whether her record has its result already."""
@@ -236,6 +306,12 @@ class Desk:
         self.past: OrderedDict[str, str | None] = OrderedDict()
         self.closed: deque[tuple[int, int]] = deque(maxlen=REMEMBERED)   # hooks that were told to end
         self.door: socket.socket | None = None
+        # A helper's question does not stand on the screen before its hook has ended (seen with 2.1.346, 2.1.354 and 2.1.358). So it is let
+        # go when a person is at the computer, and when no phone hears of it. But never while that person types: the next Enter, meant for
+        # something else, would allow what nobody has read. `typed`: when the last key came at her window, None when nobody has it open; and when a hand
+        # may last have typed there, which is later where the terminal does not say it.
+        self.typed = lambda family: (None, None)
+        self.heard = lambda since_ms: True
         self.give = None   # what `kovan-app give` brings goes there: (family, paths) -> an answer. It never waits here.
 
     def open(self) -> None:
@@ -328,12 +404,19 @@ class Desk:
 
     def _watch(self, question: Question) -> None:
         """Until it is over. Two looks have to say so: she writes her note in place."""
-        said = False
+        said, there = False, time.monotonic() + THERE_S
         while not question.ended.wait(LOOK_S):
+            if question.helpers and time.monotonic() >= there:
+                since, (last, hand) = question.told["since_ms"], self.typed(question.family)
+                rests = hand is None or self.clock() - hand >= REST_MS
+                if rests and (last is not None and last > since or not self.heard(since)):
+                    self._close(question, None)
+                    return
+                there = time.monotonic() + THERE_S
             with self.guard:
                 now = self._over(question)
             if now and said:
-                self._close(question)
+                self._close(question, "desk")
                 return
             said = now
 
@@ -353,8 +436,8 @@ class Desk:
 
     def _answered(self, question: Question) -> bool:
         """With the guard. Two of the same moment are not one behind the other."""
-        return question.over(self.clock(), any(
-            q.hers and q.her == question.her and q.told["since_ms"] > question.told["since_ms"] + SOON_MS // 2 for q in self.waiting.values()))
+        behind = [q.told["since_ms"] for q in self.waiting.values() if q.hers and q.her == question.her]
+        return question.over(self.clock(), min((ms for ms in behind if ms > question.told["since_ms"] + SOON_MS // 2), default=None))
 
     def _over(self, question: Question) -> bool:
         """With the guard. Her record is read only while she asks something else as well: else her note says it, and sooner."""
@@ -363,24 +446,25 @@ class Desk:
         beside = any(q is not question and q.hers and q.her == question.her for q in self.waiting.values())
         return question.hers and beside and question.done()
 
-    def _close(self, question: Question) -> None:
-        """It was answered at the computer: her hook is told to end without a word."""
+    def _close(self, question: Question, by: str | None) -> None:
+        """Her hook is told to end without a word. `by`: "desk" when it was answered at the computer, None when it only stands there now."""
         with self.guard:
             if question.answered or self.waiting.pop(question.hash, None) is None:
                 return
-            question.by = "desk"
-            self.past[question.hash] = "desk"
+            question.by = by
+            self.past[question.hash] = by
             self.closed.extend(question.family[:1])
             with contextlib.suppress(OSError):
                 question.line.sendall(b"over\n")
 
     def of(self, process: str | None) -> dict | None:
-        """The oldest question of this agent, as the phone gets it."""
+        """The oldest question of this agent, as the phone gets it. Her own come before those of her helpers: of a helper's nobody knows
+        whether it was answered at the computer, and one that is over must not stand before one that waits."""
         if process is None:
             return None
         with self.guard:
-            found = next((q for q in self.waiting.values() if belongs(q, process) and not q.answered), None)
-        return found.told if found else None
+            found = [q for q in self.waiting.values() if belongs(q, process) and not q.answered]
+        return min(found, key=lambda q: not q.hers).told if found else None   # of equal ones min takes the first
 
     def choice(self, process: str, hash: str, n: int) -> str:
         """What this number of this question does: allow or deny."""
@@ -486,6 +570,13 @@ def hook(folder: Path) -> int:
                 line.sendall(b"desk\n")
         os._exit(0)
     signal.signal(signal.SIGTERM, ended)
+    parent = os.getppid()
+
+    def alone():   # an agent that was killed ends nobody, and its hook would hang here for half a day
+        while os.getppid() == parent:
+            time.sleep(ALONE_S)
+        os._exit(0)
+    threading.Thread(target=alone, daemon=True).start()
     try:
         event = json.loads(sys.stdin.buffer.read(EVENT_MAX))
     except ValueError:

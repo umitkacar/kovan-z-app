@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Looper
 import android.os.SystemClock
 import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.accessibility.AccessibilityManager
 import android.view.inputmethod.InputMethodManager
@@ -19,9 +20,14 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -32,23 +38,31 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import io.github.umitkacar.kovanz.HiveTheme
 import io.github.umitkacar.kovanz.InTheLanguageOfTheTexts
 import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.beginsWithKeys
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.Reach
 import io.github.umitkacar.kovanz.contract.Refusal
 import io.github.umitkacar.kovanz.contract.TerminalWord
+import io.github.umitkacar.kovanz.goesAndComesBack
+import io.github.umitkacar.kovanz.isFocused
+import io.github.umitkacar.kovanz.isReadAloud
+import io.github.umitkacar.kovanz.key
 import io.github.umitkacar.kovanz.readsToTheEnd
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -100,13 +114,16 @@ class TerminalPageTest {
     private val agent = AgentId("1.2.3", "70.99")
     private fun reach(refusal: Refusal.Why? = null) = Reach(agent, true, refusal, false, null, emptyList())
     private var now by mutableStateOf<Reach?>(reach())
+    private lateinit var focus: FocusManager
+    /** She may ask something. */
+    private var asks = false
     private val made = mutableListOf<Kept>()
     private var older = 0
     private val clicks = mutableListOf<Boolean>()
     private var another by mutableStateOf<(() -> Unit)?>(null)
 
     private fun draw(habits: Habits = Habits(), isAgent: Boolean = true, make: () -> Kept = { Kept() }): Kept {
-        phone.setContent { InTheLanguageOfTheTexts { HiveTheme { TerminalPage(now, isAgent, habits, { make().also { made += it } }, tooOld = { older += 1 }, another = another) { clicks += it } } } }
+        phone.setContent { focus = LocalFocusManager.current; InTheLanguageOfTheTexts { HiveTheme { TerminalPage(now, isAgent, habits, { make().also { made += it } }, { asks }, tooOld = { older += 1 }, another = another) { clicks += it } } } }
         phone.waitForIdle()
         return made.last()
     }
@@ -174,7 +191,7 @@ class TerminalPageTest {
         for ((end, text) in listOf(
             TerminalEnd.Lost to "The line is broken.", TerminalEnd.AgentEnded to "She has ended. This is her last picture.",
             TerminalEnd.Changed to "Her window on the computer has changed. Open her again from the hive.", TerminalEnd.Late to "Your key came too late and was not typed.",
-            TerminalEnd.NotCertain("CSI ?99h") to "This screen cannot be shown for certain (CSI ?99h).", TerminalEnd.Closed to "The computer has closed this terminal.",
+            TerminalEnd.NotCertain("CSI ?99h") to "The app cannot show this screen correctly. Open it again, or look at the computer.", TerminalEnd.Closed to "The computer has closed this terminal.",
         )) { live.phase = OpenTerminal.Phase.Ended(end); says(text); phone.onNodeWithText("Open again").assertIsDisplayed() }
         phone.onNodeWithText("Open again").performClick()
         assertEquals(listOf("ok", "again"), live.keys)
@@ -229,6 +246,9 @@ class TerminalPageTest {
         assertEquals(emptyList<String>(), live.keys)
         tap("Fit to phone")
         phone.onNodeWithText("Fit to phone").performClick(); phone.waitForIdle()
+        assertEquals("the second tap of a thumb", emptyList<String>(), live.keys)
+        phone.mainClock.advanceTimeBy(700)
+        phone.onNodeWithText("Fit to phone").performClick(); phone.waitForIdle()
         assertTrue(habits.knowsTheFit)
         live.isFitted = true; phone.waitForIdle()
         tap("Give her window its old size back")
@@ -236,6 +256,18 @@ class TerminalPageTest {
         tap("Fit to phone")
         assertEquals(listOf("fit true", "fit false", "fit true"), live.keys)
         assertTrue("${live.room}", live.room.first in 40..60 && live.room.second in 30..60)
+    }
+
+    @Test fun theQuestionAboutHerWindowGoesWithThePerson() {
+        val habits = Habits()
+        val live = draw(habits)
+        live.canFit = true; phone.waitForIdle()
+        tap("Fit to phone")
+        phone.onNodeWithText("Fit her window to this phone?").assertExists()
+        phone.activityRule.scenario.goesAndComesBack(); phone.waitForIdle()
+        phone.onNodeWithText("Fit her window to this phone?").assertDoesNotExist()
+        assertFalse("nobody has read what it costs", habits.knowsTheFit)
+        assertFalse("fit true" in live.log)
     }
 
     @Test fun aLongPressMarksAWordAndCopiesIt() {
@@ -282,12 +314,12 @@ class TerminalPageTest {
         shadowOf(manager).setEnabled(true); shadowOf(manager).setTouchExplorationEnabled(true)
         val live = draw()
         fun actions(row: String) = phone.onNodeWithText(row).fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty()
-        assertEquals("a row without one", emptyList<String>(), actions("one two three").map { it.label })
+        assertEquals("a row without one", rowActions, actions("one two three").map { it.label })
         live.glass = Glass(60, listOf("see https://example.org/a and http://localhost:3000").map { row -> row.map { Cell(it.toString(), 1, Pen()) } }, null)
         phone.waitForIdle()
         val both = actions("see https://example.org/a and http://localhost:3000")
-        assertEquals(listOf("Open example.org?", "Open localhost?"), both.map { it.label })
-        phone.runOnUiThread { assertTrue(both.last().action()) }
+        assertEquals(listOf("Open example.org?", "Open localhost?") + rowActions, both.map { it.label })
+        phone.runOnUiThread { assertTrue(both[1].action()) }
         phone.waitForIdle()
         phone.onNodeWithTag("address").assertTextEquals("http://localhost:3000")
         assertEquals(null, shadowOf(phone.activity).nextStartedActivity)
@@ -301,10 +333,95 @@ class TerminalPageTest {
         live.glass = Glass(80, listOf(row.map { Cell(it.toString(), 1, Pen()) }), null)
         phone.waitForIdle()
         val said = phone.onNodeWithText(row).fetchSemanticsNode().config[SemanticsActions.CustomActions]
-        assertEquals(listOf("Open example.org/a?", "Open example.org/b?", "Open example.net?"), said.map { it.label })
+        assertEquals(listOf("Open example.org/a?", "Open example.org/b?", "Open example.net?") + rowActions, said.map { it.label })
         phone.runOnUiThread { assertTrue(said[1].action()) }
         phone.waitForIdle()
         phone.onNodeWithTag("address").assertTextEquals("https://example.org/b")
+    }
+    /** An agent can write more of them into one line than Compose takes. The others are in the line that is copied. */
+    @Test fun aLineOfManyAddressesDoesNotEndTheAppForTheEar() {
+        val manager = phone.activity.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+        shadowOf(manager).setEnabled(true); shadowOf(manager).setTouchExplorationEnabled(true)
+        val live = draw()
+        val row = (1..40).joinToString(" ") { "http://a$it" }
+        live.glass = Glass(500, listOf(row.map { Cell(it.toString(), 1, Pen()) }), null)
+        phone.waitForIdle()
+        val said = phone.onNodeWithText(row).fetchSemanticsNode().config[SemanticsActions.CustomActions].map { it.label }
+        assertEquals((1..26).map { "Open a$it?" } + rowActions, said)
+    }
+    /** An agent hides the cursor and draws a mark of her own. Of a pane that is higher than the glass the last words are seen, where her question stands, and not the top (the walk of 24 December). */
+    @Test fun whereTheCursorIsHiddenTheGlassStandsAtTheLastWords() {
+        val manager = phone.activity.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+        shadowOf(manager).setEnabled(true); shadowOf(manager).setTouchExplorationEnabled(true)
+        val live = draw()
+        fun words(last: Int) = ((1..last).map { n -> "row $n.".map { Cell(it.toString(), 1, Pen()) } } + listOf(listOf(Cell(" ", 1, Pen()))) + List(99 - last) { emptyList<Cell>() }).let { Glass(40, it, null, sight = lastWords(it)) }
+        live.glass = words(70)
+        phone.waitForIdle()
+        phone.onNodeWithText("row 70.").assertExists()
+        phone.onNodeWithText("row 1.").assertDoesNotExist()
+        live.glass = words(74)
+        phone.waitForIdle()
+        phone.onNodeWithText("row 74.").assertExists()
+        // What fits stands at its beginning.
+        live.glass = words(3)
+        phone.waitForIdle()
+        phone.onNodeWithText("row 1.").assertExists()
+    }
+    private val rowActions = listOf("Copy this line", "Older lines", "Newer lines", "Larger", "Smaller")
+
+    /** The eye has a finger that goes on, and one that stays. */
+    @Test fun whoHearsTheScreenLooksBackAndTakesALineAlong() {
+        val manager = phone.activity.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+        shadowOf(manager).setEnabled(true); shadowOf(manager).setTouchExplorationEnabled(true)
+        val live = draw()
+        fun does(what: String) {
+            val one = phone.onNodeWithText("one two three").fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == what }
+            phone.runOnUiThread { assertTrue(one.action()) }
+            phone.waitForIdle()
+        }
+        does("Older lines")
+        assertEquals(listOf("older"), live.keys)
+        does("Newer lines")
+        assertEquals(listOf("older", "newer"), live.keys)
+        does("Copy this line")
+        val clipboard = phone.activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        assertEquals("one two three", clipboard.primaryClip!!.getItemAt(0).text.toString())
+        assertEquals("nothing is typed", listOf("older", "newer"), live.keys)
+    }
+
+    /** Whoever hears the screen may see a little, and never comes to the picture as a whole. */
+    @Test fun whoHearsTheScreenChoosesTheSizeAtALine() {
+        phone.activity.isReadAloud()
+        val habits = Habits(12f)
+        draw(habits)
+        fun does(what: String) { phone.onNodeWithText("one two three").fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == what }.let { one -> phone.runOnUiThread { assertTrue(one.action()) } }; phone.waitForIdle() }
+        does("Larger")
+        assertEquals(14.4f, habits.letters, 0.1f)
+        does("Smaller")
+        assertEquals(12f, habits.letters, 0.1f)
+    }
+
+    /** A switch and a keyboard have no finger on the glass, and get no lines of their own. */
+    @Test fun whoHasNoFingerForItLooksBackAndChoosesTheSize() {
+        val habits = Habits(12f)
+        val live = draw(habits)
+        fun actions() = phone.onNodeWithContentDescription("The picture of the terminal").fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        fun does(what: String) { actions().single { it.label == what }.let { one -> phone.runOnUiThread { assertTrue(one.action()) } }; phone.waitForIdle() }
+        assertEquals(listOf("Older lines", "Newer lines", "Larger", "Smaller"), actions().map { it.label })
+        does("Older lines")
+        assertEquals(listOf("older"), live.keys)
+        does("Larger")
+        assertEquals("and the phone remembers it", 14.4f, habits.letters, 0.01f)
+        repeat(5) { does("Larger") }
+        assertEquals(22f, habits.letters, 0.01f)
+        does("Smaller")
+        assertEquals(18.3f, habits.letters, 0.1f)
+        assertEquals("nothing is typed", listOf("older"), live.keys)
+    }
+    @Test @Config(qualifiers = "en-rUS-w800dp-h400dp-land") fun onItsSideNobodyChoosesTheSize() {
+        draw()
+        val said = phone.onNodeWithContentDescription("The picture of the terminal").fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertEquals(listOf("Older lines", "Newer lines"), said.map { it.label })
     }
     private fun all(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::all)
 
@@ -386,6 +503,156 @@ class TerminalPageTest {
         }
     }
 
+    /** Whoever goes by keys sees where they stand, and still reads the first letter of every line. */
+    @Test fun theRingLiesAroundHerLinesAndNotOnThem() {
+        draw()
+        val picture = phone.onNodeWithContentDescription("The picture of the terminal")
+        phone.beginsWithKeys(phone.activity.window)
+        // The first place on the page. Tab would not lead away: her terminal takes it.
+        assertTrue("the focus is on her lines", picture.isFocused)
+        fun ring(of: SemanticsNodeInteraction) = of.captureToImage().toPixelMap().run { (0 until width).sumOf { x -> (0 until height).count { y -> this[x, y] == Color(0xFFFBF6EC) } } }
+        assertTrue("there is one", ring(phone.onRoot()) > 1_000)
+        assertEquals("on her lines", 0, ring(picture))
+    }
+
+    /** A real keyboard cannot tell of another window either. The last touch did, and it counts until one comes in sight. */
+    @Test fun underAnotherWindowNoRealKeyGoesUntilATouchInSight() {
+        val live = draw()
+        val picture = phone.onNodeWithTag("terminal")
+        touch(picture, 0)
+        fun types() { for (code in listOf(KeyEvent.KEYCODE_Y, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_ESCAPE)) phone.key(phone.activity.window, code) }
+        types()
+        assertEquals("in sight", listOf("y", "ENTER", "ESCAPE"), live.keys)
+        live.log.clear()
+        touch(picture, MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED)
+        types()
+        assertEquals("only the way out", listOf("ESCAPE"), live.keys)
+        phone.onNodeWithText(COVERED).assertIsDisplayed()
+        live.log.clear()
+        touch(picture, 0)
+        types()
+        assertEquals("and again", listOf("y", "ENTER", "ESCAPE"), live.keys)
+    }
+
+    private val answering = listOf(KeyEvent.KEYCODE_Y to 0, KeyEvent.KEYCODE_1 to 0, KeyEvent.KEYCODE_SPACE to 0, KeyEvent.KEYCODE_ENTER to 0, KeyEvent.KEYCODE_NUMPAD_ENTER to 0, KeyEvent.KEYCODE_TAB to 0,
+        KeyEvent.KEYCODE_TAB to (KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON), KeyEvent.KEYCODE_DEL to 0, KeyEvent.KEYCODE_C to (KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON),
+        KeyEvent.KEYCODE_DPAD_UP to (KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON), KeyEvent.KEYCODE_ESCAPE to (KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON))
+    private val harmless = listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_ESCAPE)
+    private fun types() { for ((code, meta) in answering + harmless.map { it to 0 }) phone.key(phone.activity.window, code, meta) }
+    private fun goThrough(live: Kept, where: String) {
+        live.log.clear(); types()
+        assertEquals(where, answering.size + harmless.size, live.keys.size)
+        phone.onNodeWithText(BY_TOUCH).assertDoesNotExist()
+    }
+
+    /** The last touch says only that no window was there at that moment. So no key answers a question where one could come. */
+    @Test fun whereAnotherAppCouldLieOverThePageNoRealKeyAnswersAQuestion() {
+        val live = draw()
+        touch(phone.onNodeWithTag("terminal"), 0)
+        goThrough(live, "she asks nothing")
+        asks = true
+        live.log.clear()
+        phone.key(phone.activity.window, KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON)
+        phone.onNodeWithText(BY_TOUCH).assertDoesNotExist()
+        types()
+        assertEquals("the arrows move the mark, and Escape leaves", listOf("UP", "DOWN", "LEFT", "RIGHT", "ESCAPE"), live.keys)
+        phone.onNodeWithText(BY_TOUCH).assertIsDisplayed()
+        live.log.clear()
+        touch(phone.onNodeWithContentDescription("Two"), 0)
+        touch(phone.onNodeWithContentDescription("Enter"), 0)
+        assertEquals("a finger answers", listOf("2", "ENTER"), live.keys)
+        phone.onNodeWithText(BY_TOUCH).assertDoesNotExist()
+        types()
+        asks = false
+        live.log.clear()
+        phone.key(phone.activity.window, KeyEvent.KEYCODE_Y)
+        assertEquals("half a line is worse than none", emptyList<String>(), live.keys)
+        touch(phone.onNodeWithTag("terminal"), 0)
+        goThrough(live, "and she asks no more")
+    }
+
+    /** A keyboard app gets a real key before the page does, and may send it on as a text. So the key is taken before that. */
+    @Test fun aKeyThatIsHeldBackDoesNotReachTheKeyboardApp() {
+        val live = draw()
+        touch(phone.onNodeWithTag("terminal"), 0)
+        fun isTaken(code: Int) = phone.runOnUiThread {
+            phone.activity.window.decorView.dispatchKeyEventPreIme(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, 0, 1, 0, KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_KEYBOARD))
+        }
+        assertFalse("she asks nothing", isTaken(KeyEvent.KEYCODE_Y))
+        asks = true
+        for (code in harmless + KeyEvent.KEYCODE_SHIFT_LEFT + KeyEvent.KEYCODE_VOLUME_UP) assertFalse(KeyEvent.keyCodeToString(code), isTaken(code))
+        assertTrue("held before the keyboard app", isTaken(KeyEvent.KEYCODE_Y))
+        assertTrue(isTaken(KeyEvent.KEYCODE_ENTER))
+        phone.waitForIdle()
+        phone.onNodeWithText(BY_TOUCH).assertIsDisplayed()
+        assertEquals(emptyList<String>(), live.keys)
+    }
+
+    /** A person with a screen reader touches nothing that the page could see, and would never get the keyboard back. */
+    @Test fun whatAScreenReaderPressesFreesTheKeysAndARealKeyDoesNot() {
+        val live = draw()
+        val picture = phone.onNodeWithContentDescription("The picture of the terminal")
+        touch(picture, 0)
+        fun y() = phone.key(phone.activity.window, KeyEvent.KEYCODE_Y)
+        asks = true
+        y()
+        asks = false
+        phone.beginsWithKeys(phone.activity.window)
+        phone.runOnIdle { focus.moveFocus(FocusDirection.Next) }
+        phone.key(phone.activity.window, KeyEvent.KEYCODE_ENTER)
+        assertEquals("a real Enter on the first key of the bar", listOf("ESCAPE"), live.keys)
+        phone.runOnIdle { focus.moveFocus(FocusDirection.Previous) }
+        assertTrue(picture.isFocused)
+        y()
+        assertEquals("a real key frees nothing", listOf("ESCAPE"), live.keys)
+        phone.onNodeWithText(BY_TOUCH).assertIsDisplayed()
+        phone.onNodeWithContentDescription("Up").performSemanticsAction(SemanticsActions.OnClick)
+        phone.waitForIdle()
+        phone.onNodeWithText(BY_TOUCH).assertDoesNotExist()
+        y()
+        assertEquals("a screen reader does", listOf("ESCAPE", "UP", "y"), live.keys)
+    }
+
+    /** It is the window that is asked, and not the number of the version. */
+    @Test @Config(sdk = [Build.VERSION_CODES.S]) fun whereOtherAppsAreKeptAwayAKeyAnswers() {
+        shadowOf(phone.activity.application).grantPermissions(Manifest.permission.HIDE_OVERLAY_WINDOWS)
+        asks = true
+        val live = draw()
+        touch(phone.onNodeWithTag("terminal"), 0)
+        goThrough(live, "nobody can draw over the page")
+    }
+    @Test @Config(sdk = [Build.VERSION_CODES.S]) fun whereTheyWereNotKeptAwayNoKeyAnswersOnANewPhoneEither() {
+        asks = true
+        val live = draw()
+        touch(phone.onNodeWithTag("terminal"), 0)
+        types()
+        assertEquals(listOf("UP", "DOWN", "LEFT", "RIGHT", "ESCAPE"), live.keys)
+    }
+
+    /** The way to the places of the app. They are free also under another window, for they only lead away. */
+    @Test fun whatLeadsOutIsNotTyped() {
+        val live = draw()
+        val picture = phone.onNodeWithTag("terminal")
+        touch(picture, 0)
+        val ctrl = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+        val both = ctrl or KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+        val out = listOf(KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_3)
+        for (code in out) phone.key(phone.activity.window, code, both)
+        assertEquals("nothing of it is typed", emptyList<String>(), live.keys)
+        phone.key(phone.activity.window, KeyEvent.KEYCODE_1, ctrl)
+        phone.key(phone.activity.window, KeyEvent.KEYCODE_4, both)
+        assertEquals("the others are hers", 2, live.keys.size)
+        assertEquals("ctrl 1", live.keys.first())
+        live.log.clear()
+        phone.key(phone.activity.window, KeyEvent.KEYCODE_1, both, onTheGlass = true)
+        assertEquals("from the glass it is hers too", 1, live.keys.size)
+        live.log.clear()
+        touch(picture, MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED)
+        fun isTaken(code: Int) = phone.runOnUiThread { phone.activity.window.decorView.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, both, 1, 0)) }
+        assertEquals("the page of the app hears of these alone", listOf(false, false, false, true), (out + KeyEvent.KEYCODE_4).map(::isTaken))
+        assertEquals(emptyList<String>(), live.keys)
+    }
+
     /** Who only watches cannot allow anything here, and may read under any window. */
     @Test fun whoOnlyWatchesIsNotToldOfAnotherWindow() {
         now = reach(Refusal.Why.OLD_CORE)
@@ -398,6 +665,7 @@ class TerminalPageTest {
         val live = draw()
         live.canFit = true; phone.waitForIdle()
         tap("Fit to phone")
+        phone.mainClock.advanceTimeBy(700)
         touch(phone.onNodeWithText("Fit to phone"), MotionEvent.FLAG_WINDOW_IS_OBSCURED)
         assertEquals(emptyList<String>(), live.keys)
         touch(phone.onNodeWithText("Fit to phone"), 0)
@@ -494,7 +762,28 @@ class TerminalPageTest {
         assertEquals("a line before the letter", listOf(mark, paper), picture(Glass(2, glass.rows, glass.cursor, 6)).let { listOf(it.at(0, 1, x = 0.1f, y = 0.5f), it.at(0, 1, x = 0.8f, y = 0.5f)) })
     }
 
+    /** As a press, as a line end that a keyboard writes, and with ctrl. */
+    @Test fun eachEnterIsHeardHoweverItComes() {
+        val own = Kept()
+        var heard = 0
+        val terminal = HeardTerminal(own) { heard += 1 }
+        terminal.press(TerminalKey.ENTER)
+        assertEquals("nobody may type", 0, heard)
+        terminal.takesKeys = true
+        terminal.press(TerminalKey.ENTER)
+        terminal.type("\n")
+        terminal.type("m", control = true)
+        assertEquals(3, heard)
+        terminal.press(TerminalKey.DOWN)
+        terminal.type("yes")
+        terminal.type("j", control = true)
+        terminal.paste("one\ntwo")
+        assertEquals("nothing of it is said to her yet", 3, heard)
+        assertEquals("all of it arrives", listOf("ENTER", "ENTER", "\n", "ctrl m", "DOWN", "yes", "ctrl j", "paste one\ntwo"), own.log)
+    }
+
     private companion object {
+        const val BY_TOUCH = "Another app could be covering this page, and this phone cannot rule that out. Answer by touch, not by key."
         const val COVERED = "Another app draws over this one. Close it, then allow."
         fun glass(picture: String) = picture.split('\n').map { row -> row.map { Cell(it.toString(), 1, Pen()) } }.let { rows -> Glass(40, rows + List(12 - rows.size) { emptyList() }, Cursor(1, 4)) }
     }

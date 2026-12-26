@@ -376,6 +376,19 @@ class Sent(test_say.Disturbed):
         self.assertEqual([(self.folder / f).read_bytes()[:1] for f in self.here()], [b"3"])
         self.assertEqual(self.put(b"0" * 10, id=ids[0])[0], 200, "sent again it is there again")
 
+    def test_a_file_that_does_not_come_takes_nobody_s_place(self):
+        self.addCleanup(setattr, files, "ROOM", files.ROOM)
+        files.ROOM = 30
+        self.assertEqual([self.put(b"%d" % n * 10)[0] for n in range(3)], [200] * 3)
+        there = self.here()
+        self.assertEqual(self.put(b"\x00" * 10)[1]["error"], "bad_file")
+        for name, piece in (("broken off", b""), ("other bytes", b"3" * 10)):
+            with self.subTest(name), self.assertRaises(files.BadFile):
+                self.files.take(self.phone.id, str(uuid.uuid4()), "x", "0" * 64, 10, lambda most, piece=piece: piece, lambda: True)
+        self.assertEqual(self.here(), there)
+        self.assertEqual(self.put(b"4" * 10)[0], 200)
+        self.assertEqual({(self.folder / f).read_bytes()[:1] for f in self.here()}, {b"1", b"2", b"4"})
+
     def test_a_disk_that_is_nearly_full(self):
         self.addCleanup(setattr, files, "FREE_MIN", files.FREE_MIN)
         files.FREE_MIN = 10**18

@@ -13,6 +13,7 @@ import XCTest
         var limits: FileLimits? = FileLimits(limits: ["text": 1_000], withWords: 2, withTasks: true)
         private(set) var kept: Set<UUID> = [], forgotten: [UUID] = [], went: [[UUID]] = []
         private var holds = false
+        private(set) var timed: [Bool] = []
         func set(limits: FileLimits?) { self.limits = limits }
         func hold(_ now: Bool) { holds = now }
         func loseFiles() { kept = [] }
@@ -27,6 +28,7 @@ import XCTest
             // As the real one: the same id is the same task, also when its files have gone meanwhile.
             guard tasks[id] != nil || files.allSatisfy(kept.contains) else { calls.append(id); return .noFile }
             went.append(files)
+            timed.append(TapTime.current.map { !$0.goesFirst } ?? false)
             return await give(text, in: project, id: id)
         }
         private var refusal: GiveResult?
@@ -126,12 +128,22 @@ import XCTest
         XCTAssertEqual(Set(calls).count, 1)
     }
 
+    /// It names nobody, so it starts an agent.
+    func testATaskCountsAsLongAsTheTapThatStartsAnAgent() async {
+        let desk = Desk(), room = TaskRoom(desk, pause: .zero)
+        await desk.refuse(.late)
+        let isGiven = await room.give("cut the hedge", in: "p"), timed = await desk.timed
+        XCTAssertFalse(isGiven)
+        XCTAssertEqual(room.giving, .failed(.late))
+        XCTAssertEqual(timed, [true])
+    }
+
     func testAClockAfterALostAnswerIsStillADoubt() async {
         let desk = Desk(), room = TaskRoom(desk, pause: .zero)
         await desk.set(isGone: true)
         await room.give("cut the hedge", in: "p")
         XCTAssertEqual(room.giving, .unsure)
-        for refusal in [GiveResult.clock, .notAllowed, .unsigned] {
+        for refusal in [GiveResult.clock, .late, .notAllowed, .unsigned] {
             await desk.refuse(refusal)
             await room.give("cut the hedge", in: "p")
             XCTAssertEqual(room.giving, .unsure, "it may have been made before")

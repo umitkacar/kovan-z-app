@@ -14,15 +14,9 @@ import org.json.JSONObject
 /** What stands in a terminal of the sample at one moment. */
 data class SampleFrame(
     /** For good. */ val printed: String = "",
-    /** The line that still changes. It clears itself first, so it can be sent again and again. */ val moving: String = "",
+    /** The line that still changes. It clears itself first, so it takes the place of what stands there. */ val moving: String = "",
 ) {
-    /** What a terminal that shows [old] still needs in order to show this. */
-    fun after(old: SampleFrame): String {
-        if (this == old) return ""
-        // A moving line that is gone leaves nothing behind.
-        val cleared = if (moving.isEmpty() && old.moving.isNotEmpty()) CLEAR_LINE else ""
-        return cleared + printed.drop(old.printed.length) + moving
-    }
+    val text: String get() = printed + moving
 
     companion object { const val CLEAR_LINE = "\r\u001b[2K" }
 }
@@ -62,7 +56,7 @@ class SampleTerminal(private val beats: List<SampleScript.Beat>, private val lan
 /** One open terminal of the sample, in the place of the line to a computer. It sends what has changed, and says "present" for each look as a computer does. */
 internal class SampleLink(private val computer: SampleComputer, private val agent: AgentId, scope: CoroutineScope) : TerminalLink {
     override val events = Channel<LineEvent>(Channel.UNLIMITED)
-    private var shown = SampleFrame()
+    private val screen = SampleScreen(COLUMNS, ROWS)
     private var sent = 0L
     private var isSeen = true
     private var isOver = false
@@ -90,8 +84,7 @@ internal class SampleLink(private val computer: SampleComputer, private val agen
             events.close()
             return false
         }
-        next.after(shown).let { if (it.isNotEmpty()) send(it) }
-        shown = next
+        screen.paint(next.text).let { if (it.isNotEmpty()) send(it) }
         return true
     }
 
@@ -115,11 +108,11 @@ internal class SampleLink(private val computer: SampleComputer, private val agen
         events.close()
     }
 
-    private companion object {
-        /** All of it can be read on a phone without a move to the side. */
+    internal companion object {
+        /** All of it can be read on a phone without a move to the side, and nothing of the script has to be scrolled away. */
         const val COLUMNS = 48
-        const val ROWS = 24
-        const val EVERY_MS = 100L
-        const val UNSEEN_MS = 2_000L
+        const val ROWS = 40
+        private const val EVERY_MS = 100L
+        private const val UNSEEN_MS = 2_000L
     }
 }

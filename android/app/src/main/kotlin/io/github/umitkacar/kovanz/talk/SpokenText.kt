@@ -8,11 +8,13 @@ sealed interface Spoken {
     data class Words(val text: String) : Spoken
     /** Something to look at stands here. */
     data object Code : Spoken
+    data object Table : Spoken
 }
 
 /** What an answer sounds like (TalkText.spoken of the iPhone app): no signs of markdown, no code, and of an address only its house. */
 object SpokenText {
-    private val away = Regex("""\s*\((?:https?|mailto|tel):[^)]*\)""")
+    /** It is looked for at the first blank of a row of them alone: at each, a long row would take very long. */
+    private val away = Regex("""(?<!\s)\s*\((?:https?|mailto|tel):[^)]*\)""")
     private val address = Regex("""https?://(?:www\.)?([^\s/)]+)[^\s)]*""")
 
     fun of(raw: String): List<Spoken> = buildList {
@@ -22,7 +24,7 @@ object SpokenText {
                 is TalkText.Block.Heading -> block.text
                 is TalkText.Block.Quote -> block.text
                 is TalkText.Block.Item -> block.text
-                is TalkText.Block.Code -> { if (lastOrNull() != Spoken.Code) add(Spoken.Code); continue }
+                is TalkText.Block.Code -> { (if (block.table == null) Spoken.Code else Spoken.Table).let { if (lastOrNull() != it) add(it) }; continue }
                 TalkText.Block.Line -> continue
             }
             // The words before a bracket with an address say where it leads.

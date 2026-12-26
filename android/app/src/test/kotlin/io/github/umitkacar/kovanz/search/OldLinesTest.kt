@@ -96,4 +96,15 @@ class OldLinesTest {
         assertEquals(1, old.places("4999 bir").size)
         println("SEARCH in 5000 lines: ${(System.nanoTime() - start) / 1_000_000} ms")
     }
+
+    /** Where only the beginning of a line is seen, it begins shortly before the word. */
+    @Test fun aLongLineBeginsNearWhatWasFound() {
+        assertEquals("seen anyway", "Bugün giriş düzeldi", OldLines.near("giriş", "Bugün giriş düzeldi"))
+        assertEquals("not there", "x".repeat(90), OldLines.near("giriş", "x".repeat(90)))
+        val long = "bir iki üç ".repeat(20) + "ve artık giriş düzeldi, giriş açık"
+        assertEquals("whole words before it, and all behind it", "… üç ve artık giriş düzeldi, giriş açık", OldLines.near("GIRIS", long))
+        assertEquals("no blank near it", "… giriş", OldLines.near("giriş", "x".repeat(90) + "giriş"))
+        assertEquals("no sign is broken", "… 👩‍🌾", OldLines.near("👩‍🌾", "🐝".repeat(40) + "👩‍🌾"))
+        assertEquals("the word is the last that fits", "x".repeat(27) + "giriş", OldLines.near("giriş", "x".repeat(27) + "giriş"))
+    }
 }

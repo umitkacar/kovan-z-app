@@ -54,6 +54,13 @@ class HiveHeroTest {
         says("1 agent needs you", "1 working · 1 standby · 1 done")
     }
 
+    @Test fun whoseTurnHasFailedIsCountedWithWhoeverAsks() {
+        val panes = listOf(pane("%0", Pane.State.BLOCKED), pane("%1", Pane.State.UNKNOWN).copy(detail = "last_turn_failed"), pane("%2", Pane.State.WORKING))
+        tell(story.read(listOf(Session("$1", "main", panes)), now))
+        show()
+        says("2 agents need you", "1 working")
+    }
+
     @Test fun anEmptyHiveAndAQuietOne() {
         reads()
         show()

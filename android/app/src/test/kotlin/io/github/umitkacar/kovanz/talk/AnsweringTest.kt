@@ -5,6 +5,8 @@ import io.github.umitkacar.kovanz.contract.NoSignature
 import io.github.umitkacar.kovanz.contract.Question
 import io.github.umitkacar.kovanz.contract.Question.Choice
 import io.github.umitkacar.kovanz.contract.Question.Role
+import io.github.umitkacar.kovanz.contract.TalkTextTest
+import io.github.umitkacar.kovanz.contract.Tap
 import io.github.umitkacar.kovanz.talk.Answering.Phase
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
@@ -30,9 +32,11 @@ class AnsweringTest {
     private class Computer(vararg results: AnswerResult) : AnswerWay {
         private val results = results.toMutableList()
         val asked = mutableListOf<Asked>()
+        val taps = mutableListOf<Tap?>()
         var meanwhile: () -> Unit = {}
-        override suspend fun answer(n: Int, hash: String, agent: AgentId, id: UUID): AnswerResult {
+        override suspend fun answer(n: Int, hash: String, agent: AgentId, id: UUID, tap: Tap?): AnswerResult {
             asked += Asked(n, hash, id)
+            taps += tap
             meanwhile()
             return results.removeFirstOrNull() ?: AnswerResult.NO_ANSWER
         }
@@ -57,7 +61,7 @@ class AnsweringTest {
     @Test fun twoTapsAtOnceAreOneAnswer() = runBlocking {
         val word = CompletableDeferred<AnswerResult>()
         val asked = mutableListOf<Int>()
-        val slow = AnswerWay { n, _, _, _ -> asked += n; word.await() }
+        val slow = AnswerWay { n, _, _, _, _ -> asked += n; word.await() }
         val answering = answering()
         val first = launch { answering.answer(1, "a", slow) }
         yield()
@@ -96,6 +100,39 @@ class AnsweringTest {
         val answering = answering()
         answering.show(question(), AgentId("other", "1.1"))
         assertFalse(answering.answer(1, "a", Computer(AnswerResult.SENT)))
+    }
+
+    /** Half a minute counts from the tap, whatever a try has taken. */
+    @Test fun eachTryBearsTheOneTap() = runBlocking {
+        val computer = Computer()
+        val answering = answering()
+        val tapped = now
+        computer.meanwhile = { now += 20_000 }
+        answering.answer(1, "a", computer)
+        assertEquals(List(Answering.TRIES) { Tap(tapped) }, computer.taps)
+    }
+
+    /** What is written into the list of answers goes to the disk first, and a disk can be slow. */
+    @Test fun aYesDoesNotCountFromTheEndOfTheWriting() = runBlocking {
+        val slow = object : AnswerBook {
+            override fun begins(question: Question, choice: Choice): UUID { now += 10_000; return UUID.randomUUID() }
+            override fun ends(id: UUID, result: AnswerResult?) = Unit
+        }
+        val computer = Computer(AnswerResult.SENT)
+        val answering = Answering({ now }, pauseMs = 1, book = slow).also { it.show(question(), her); now += Answering.SETTLING_MS }
+        val tapped = now
+        answering.answer(1, "a", computer)
+        assertEquals(listOf(Tap(tapped)), computer.taps)
+    }
+
+    /** What this app does not know can be a yes. */
+    @Test fun onlyANoIsNeverTooLate() = runBlocking {
+        val choices = Role.entries.mapIndexed { i, role -> Choice(i + 1, role.name, role) }
+        for (choice in choices) {
+            val computer = Computer(AnswerResult.SENT)
+            answering(question(choices = choices)).answer(choice.n, "a", computer)
+            assertEquals(choice.label, choice.role == Role.DENY, computer.taps.single() == null)
+        }
     }
 
     @Test fun aLostWordIsAskedForAgainWithTheSameId() = runBlocking {
@@ -214,7 +251,7 @@ class AnsweringTest {
     /** Only here: on Android whoever waits for the word can be ended, for example with the screen. */
     @Test fun whoeverStopsWaitingDoesNotKnowWhetherItArrived() = runBlocking {
         val answering = answering()
-        val waiting = launch { answering.answer(1, "a") { _, _, _, _ -> CompletableDeferred<AnswerResult>().await() } }
+        val waiting = launch { answering.answer(1, "a") { _, _, _, _, _ -> CompletableDeferred<AnswerResult>().await() } }
         yield()
         waiting.cancelAndJoin()
         assertEquals(Phase.Unsure, answering.phase)
@@ -224,11 +261,23 @@ class AnsweringTest {
     /** Only here too: the key of this phone can say no before anything is sent. */
     @Test fun withoutASignatureNothingWentAndTheReasonIsHeard() = runBlocking {
         val answering = answering()
-        assertThrows(NoSignature::class.java) { runBlocking { answering.answer(1, "a") { _, _, _, _ -> throw NoSignature(NoSignature.Why.NOT_RELEASED) } } }
-        assertEquals("the person may try again", Phase.Ready, answering.phase)
+        assertFalse("nothing was done, and the card says why", answering.answer(1, "a") { _, _, _, _, _ -> throw NoSignature(NoSignature.Why.NOT_RELEASED) })
+        assertEquals("the person may try again", Phase.Unsigned(NoSignature.Why.NOT_RELEASED), answering.phase)
+        assertFalse(answering.answer(1, "a") { _, _, _, _, _ -> throw NoSignature(NoSignature.Why.AWAY) })
+        assertEquals("nobody looks at a locked phone", Phase.Ready, answering.phase)
         var calls = 0
-        assertThrows(NoSignature::class.java) { runBlocking { answering.answer(1, "a") { _, _, _, _ -> if (calls++ == 0) AnswerResult.NO_ANSWER else throw NoSignature(NoSignature.Why.AWAY) } } }
+        assertTrue(answering.answer(1, "a") { _, _, _, _, _ -> if (calls++ == 0) AnswerResult.NO_ANSWER else throw NoSignature(NoSignature.Why.FAILED) })
         assertEquals("the first try may have arrived", Phase.Unsure, answering.phase)
+    }
+
+    /** Another question stands there by now, and the word belongs to none that can be seen. */
+    @Test fun theReasonIsHeardElsewhereWhenTheCardHasGone() = runBlocking {
+        val answering = answering()
+        assertThrows(NoSignature::class.java) { runBlocking { answering.answer(1, "a") { _, _, _, _, _ -> answering.show(null, null); throw NoSignature(NoSignature.Why.FAILED) } } }
+        assertEquals(Phase.Ready, answering.phase)
+        val another = answering()
+        var calls = 0
+        assertTrue("nobody says that nothing was sent", another.answer(1, "a") { _, _, _, _, _ -> if (calls++ == 0) AnswerResult.NO_ANSWER else { another.show(null, null); throw NoSignature(NoSignature.Why.FAILED) } })
     }
 
     @Test fun aChoiceThatTheQuestionDoesNotHave() = runBlocking { assertFalse(answering().answer(3, "a", Computer(AnswerResult.SENT))) }
@@ -266,5 +315,21 @@ class AnsweringTest {
         for (fine in listOf(null, "swift test", "for f in *; do\n\techo \$f\ndone", "echo 'İzmir 👩‍💻'")) assertTrue(fine.toString(), ask(fine))
         assertFalse("the end of it is not on the glass", question(command = "ls", isCut = true, choices = emptyList()).canBeAllowed)
         for (hidden in listOf("ls\u202Egpj.exe", "ls\u200Bx", "ls\rrm x", "ls\u001B[8m; rm x", "ls\uDB40\uDC41")) assertFalse(hidden, ask(hidden))
+    }
+
+    /** A pile of marks covers the line beside it, whichever words of the question it stands in. */
+    @Test fun aQuestionWithAPileOfMarksCannotBeAllowed() {
+        val pile = "e" + "\u033F".repeat(30)
+        val yes = listOf(Choice(1, "Yes", Role.ALLOW), Choice(2, "No", Role.DENY))
+        assertTrue(question(title = "Run this?", detail = "tidy", command = "ls\nrm -r x", choices = yes).canBeAllowed)
+        val bad = listOf(
+            question(command = "ls\n# $pile", choices = yes), question(title = "Run $pile?", command = "ls", choices = yes),
+            question(detail = pile, command = "ls", choices = yes), question(command = "ls", choices = listOf(Choice(1, "Yes $pile", Role.ALLOW), yes[1])),
+        )
+        for (one in bad) { assertFalse("$one", one.canBeAllowed); assertEquals("the no stays", listOf(Role.DENY), one.open.map { it.role }) }
+        // The computer counts the same and has these in its own tests.
+        for (command in listOf("a\u033F\u033Fb", "-\u0338", "\u0301x", "a\n\u0301", "a\u20DD", "a\u034Fb", "\u0E01" + "\u0E49".repeat(3), "\u0E01" + "\u0E34".repeat(3), "\u0E81" + "\u0EB4".repeat(3), "\u0915" + "\u0E34".repeat(3), "\u0F40" + "\u0F71".repeat(3), "\u0F40" + "\u0F77".repeat(3), "\u0F40" + "\u0F79".repeat(3), "\u0F40\u0F71\u0F77\u0F79", "\u1780" + "\u17D2\u1780".repeat(3), "\u1780" + "\u17D2\u1780\u17C9".repeat(3), "\uD804\uDD07" + "\uD804\uDD33\uD804\uDD07".repeat(3), "\u1B13\u1B6D", "\u101C" + "\u102D".repeat(7), "r\u0E49m", "rm \u0E49", "$\u064E", "\u0E34x", "\u2014\u0E49", "\u0915\uA8F0", "\u0915\u1CD0", "a\uD834\uDD1Fb", "\uA995\uA9BD", "a\u2DFFb", "\uD808\uDC31", "\uD807\uDCB2"))
+            assertFalse(command, question(command = command, choices = yes).canBeAllowed)
+        for (word in TalkTextTest.WORDS) assertTrue(word, question(command = "git commit -m '$word'", choices = yes).canBeAllowed)
     }
 }

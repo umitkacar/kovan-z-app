@@ -83,7 +83,7 @@ class TerminalMeetingTest {
                 HiveTheme {
                     TerminalPage(reach, isAgent = false, Habits(), {
                         LiveTerminal(scope, SystemClock::elapsedRealtime) { asShell -> computer.terminal(Call.terminal(reach.agent!!, asShell)) }.also { live = it }
-                    })
+                    }, mayAsk = { false })
                 }
             }
         }

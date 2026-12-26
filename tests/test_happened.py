@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import sqlite3
 import stat
 import subprocess
@@ -63,7 +64,58 @@ class Looking(test_terminal.Live):
                 for row in self.asked(after)["agents"]}
 
 
+class Names(unittest.TestCase):
+    def test_who_has_ended_keeps_the_name_that_a_phone_showed(self):
+        for name, window, hers in (("2.1.358 %5", "0 garden", "garden"), ("%5", "3 my garden", "my garden"), ("ada", "0 garden", "ada"),
+                                   ("claude %5", "0 ", "claude %5"), ("claude %5", None, "claude %5"), ("claude %55", "0 garden", "claude %55"),
+                                   ("claude %5", "0 g" + "\u033f" * 3, "g" + "\\u033f" * 3)):
+            self.assertEqual(happened.her_name({"pane": "%5", "name": name, **({"window": window} if window is not None else {})}), hers)
+
+
+class ByHerVersion(Looking):
+    """Whoever types "claude" in a window of KOVAN gets a window with the name of a file, and that of Claude Code is her version."""
+
+    def named(self, title):
+        program = self.tmp / "9.8.76"
+        shutil.copyfile("/bin/bash", program)
+        program.chmod(0o700)
+        if sys.platform == "darwin":   # it ends a copy with the signature of Apple at its start
+            subprocess.run(["codesign", "-s", "-", "-f", program], capture_output=True, check=True)
+        who = self.pane("work", f"exec {program} -c 'while sleep 0.2; do echo; done'")   # tmux looks for a name when something is written
+        self.note(who[1], "idle", self.at)
+        if title:
+            self.tmux("rename-window", "-t", "work", title)
+        end = time.monotonic() + 15
+        while time.monotonic() < end and self.tmux("display-message", "-p", "-t", "work", "#{window_name}") != (title or "9.8.76"):
+            time.sleep(0.1)
+        self.assertEqual(self.tmux("display-message", "-p", "-t", "work", "#{window_name}"), title or "9.8.76")
+        pane = self.phone.ask("GET", "/v2/agents")[1]["data"]["sessions"][0]["panes"][0]
+        return pane["window"], next(row["window"] for row in self.kovan.panes())
+
+    def test_her_folder_says_more(self):
+        self.assertEqual(self.named(None), ("0 garden", "0 garden"))
+        self.assertEqual(self.tmux("display-message", "-p", "-t", "work", "#{window_name}"), "9.8.76", "nothing is renamed at the computer")
+
+    def test_a_name_that_a_person_gave_stays(self):
+        self.assertEqual(self.named("1.2.3"), ("0 1.2.3", "0 1.2.3"))
+
+
 class Happening(Looking):
+    def test_one_who_runs_behind_a_small_program_of_hers(self):
+        (self.tmp / "starter.py").write_text("import subprocess, sys\nkid = subprocess.Popen(['cat'])\nopen(sys.argv[1], 'w').write(str(kid.pid))\nkid.wait()\n")
+        who = self.agents["work"] = self.pane("work", f"exec {sys.executable} -I {self.tmp}/starter.py {self.tmp}/kid")
+        end = time.monotonic() + 10
+        while not (self.tmp / "kid").exists() or not (self.tmp / "kid").read_text():
+            self.assertLess(time.monotonic(), end)
+            time.sleep(0.02)
+        she, now = "%d.%d" % ask.family(int((self.tmp / "kid").read_text()))[0], int(time.time() * 1000)
+        for status, at, prompted in (("idle", self.at, None), ("busy", now - 20_000, now - 20_000), ("idle", now - 9_000, now - 20_000)):
+            self.note(she, status, at, kind="interactive", **({"promptedAt": prompted} if prompted else {}))
+            self.book.look()
+        row = self.asked()["agents"][0]
+        self.assertEqual((row["session"], row["process"]), ("work", who[1]), "under the number by which the phone knows her")
+        self.assertEqual(row["finished"], 1)
+
     def test_turns_questions_and_an_end(self):
         t, who = self.at, self.worker(status="busy")
         nobody = self.asked()
@@ -324,6 +376,18 @@ class Happening(Looking):
         with self.book.lock:
             self.assertEqual(self.book.db.execute("SELECT count(*) FROM changes").fetchone()[0], 0)
         self.assertEqual(self.asked(new["cursor"])["complete"], True)
+
+    def test_what_happened_keeps_the_names_of_its_hour(self):
+        t = self.at
+        self.worker(status="busy")
+        self.book.look()
+        self.turns("work", ("idle", t + 1000))
+        old = self.asked()
+        self.tmux("rename-session", "-t", "work", "garden")
+        self.book.look()
+        self.assertEqual(self.asked(), old, "a new name is nothing that has happened")
+        self.turns("work", ("busy", t + 2000), ("idle", t + 3000))
+        self.assertEqual([(row["session"], row["finished"]) for row in self.asked(old["cursor"])["agents"]], [("garden", 1)])
 
     def test_names_states_and_times_and_nothing_else(self):
         who = self.worker()

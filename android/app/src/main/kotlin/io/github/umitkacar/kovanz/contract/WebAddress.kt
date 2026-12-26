@@ -23,9 +23,10 @@ class WebAddress private constructor(val shown: String, val host: String) {
     companion object {
         private const val LONGEST = 2_048
         private val HERE = setOf("localhost", "[::1]", "0.0.0.0")
-        private val START = Regex("https?://", RegexOption.IGNORE_CASE)
-        /** Whose page, and the port. No name before an @, no sign written as %, and no letter of another alphabet that looks like ours. */
-        private val AUTHORITY = Regex("(\\[[0-9A-Fa-f:.]+]|[A-Za-z0-9._-]*[A-Za-z0-9][A-Za-z0-9._-]*)(?::([0-9]{0,5}))?")
+        /** These letters and no other that Unicode calls the same. */
+        private val START = Regex("[Hh][Tt][Tt][Pp][Ss]?://")
+        /** Whose page, and the port. No name before an @, no sign written as %, and no letter of another alphabet that looks like ours. There is one way to read it, also when it is long and none. */
+        private val AUTHORITY = Regex("(\\[[0-9A-Fa-f:.]+]|(?=[._-]*[A-Za-z0-9])[A-Za-z0-9._-]+)(?::([0-9]{0,5}))?")
 
         /** Null: no page, or an address that is made to be taken for another one. `https://bank.example@other.example` leads to the second. */
         fun of(text: String): WebAddress? {
@@ -46,9 +47,12 @@ class WebAddress private constructor(val shown: String, val host: String) {
                 from = start + 4
                 // In the middle of a word it is a part of something else.
                 if (start > 0 && Character.isLetterOrDigit(text.codePointBefore(start))) continue
+                if (START.matchAt(text, start) == null) continue
                 var end = start
-                while (end < text.length) { val sign = text.codePointAt(end); if (!belongs(sign)) break; end += Character.charCount(sign) }
-                while (end > start && isPunctuation(text, start, end)) end--
+                while (end < text.length && end - start <= LONGEST) { val sign = text.codePointAt(end); if (!belongs(sign)) break; end += Character.charCount(sign) }
+                // Longer than any address: where it ends is not looked for.
+                if (end - start > LONGEST) continue
+                end = withoutPunctuation(text, start, end)
                 val address = of(text.substring(start, end)) ?: continue
                 found += Found(start..<end, address)
                 from = maxOf(from, end)
@@ -59,15 +63,27 @@ class WebAddress private constructor(val shown: String, val host: String) {
         private fun belongs(sign: Int): Boolean = if (sign < 0x80) sign in 0x21..0x7E && sign.toChar() !in "<>\"'`{}|\\^" else
             Character.isAlphabetic(sign) || Character.getType(sign).toByte().let { it == Character.DECIMAL_DIGIT_NUMBER || it == Character.LETTER_NUMBER || it == Character.OTHER_NUMBER }
 
-        /** The point behind a sentence is no part of the address in it, and neither is the bracket that was opened before it. */
-        private fun isPunctuation(text: String, start: Int, end: Int): Boolean {
-            fun count(sign: Char) = (start until end).count { text[it] == sign }
-            return when (text[end - 1]) {
-                '.', ',', ';', ':', '!', '?', '*', '_', '~' -> true
-                ')' -> count(')') > count('(')
-                ']' -> count(']') > count('[')
-                else -> false
+        /**
+         * Where an address ends that goes to [end] at most. The point behind a sentence is no part of the address in it, and neither is the
+         * bracket that was opened before it. The brackets are counted once, and not again for each one that goes.
+         */
+        private fun withoutPunctuation(text: String, start: Int, end: Int): Int {
+            // So many more are closed than opened.
+            var round = 0
+            var square = 0
+            for (at in start until end) when (text[at]) { ')' -> round++; '(' -> round--; ']' -> square++; '[' -> square-- }
+            var last = end
+            while (last > start) {
+                val goes = when (text[last - 1]) {
+                    '.', ',', ';', ':', '!', '?', '*', '_', '~' -> true
+                    ')' -> round-- > 0
+                    ']' -> square-- > 0
+                    else -> false
+                }
+                if (!goes) break
+                last--
             }
+            return last
         }
 
         /** What is not of the plain alphabet goes to a browser as numbers. So the person sees it too: a letter that only looks like ours shows itself. */

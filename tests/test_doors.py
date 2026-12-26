@@ -314,6 +314,8 @@ class Command(unittest.TestCase):
                         self.assertTrue(line, said)
                         said += line
                     self.assertEqual("This computer's firewall is on." in said, on == "yes", said)
+                    serve.kill()
+                    serve.wait()   # it writes into the folder until it has ended
 
 
 if __name__ == "__main__":

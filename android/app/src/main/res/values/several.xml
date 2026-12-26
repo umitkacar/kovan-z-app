@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One message to several agents. The iPhone app has none, so these words are ours. -->
+<resources>
+    <string name="write_to_several">Write to several</string>
+    <string name="write_to_these">Write to these · %d</string>
+    <string name="most_at_a_time">At most %d at a time</string>
+    <string name="who_gets_the_message">Who gets the message?</string>
+    <string name="untick_all">Untick all</string>
+    <string name="gets_it_at_once">Gets it at once</string>
+    <string name="gets_it_when_free">Gets it when she is ready, within two hours</string>
+    <string name="she_ended_with_a_question">She ended with a question</string>
+    <string name="last_words_not_read">Her last words could not be read</string>
+    <string name="last_words_are_read">Her last words are being read…</string>
+    <string name="she_asks_and_gets_nothing">Waits for your answer, so she cannot get it</string>
+    <string name="earlier_one_in_doubt">It is not certain whether she got your last message, so she cannot get this one</string>
+    <string name="cannot_be_written_to">Nobody can write to her from here</string>
+    <string name="has_ended_and_gets_nothing">She has ended</string>
+    <string name="no_longer_ticked">No longer ticked: %s</string>
+    <string name="each_works_on_it">Each of them will work on it.</string>
+    <string name="your_message_to_several">Your message to all of them</string>
+    <string name="several_not_a_command">A message to several cannot begin with /, !, #, &amp; or @.</string>
+    <string name="several_too_short">A text this short can be taken for an answer. Write at least four words.</string>
+    <string name="who_gets_it">Who gets it · %d</string>
+    <string name="message_to_several">Message to several</string>
+    <string name="sending_so_many">Sending: %1$d of %2$d</string>
+    <string name="keep_the_app_open">Keep the app open.</string>
+    <string name="you_can_leave_now">You can leave the app now.</string>
+    <string name="she_has_it">Has it</string>
+    <string name="waits_there_until">Waits at the computer, until %s</string>
+    <string name="did_not_get_it_yet">Did not get it yet</string>
+    <string name="not_certain_look_at_her">Not certain. Look at her before you write it again.</string>
+    <string name="too_late_for_her">Did not get it. Two hours have passed, and her last words could not be read.</string>
+    <string name="taken_back_from_her">Taken back</string>
+    <string name="an_agent_that_has_ended">An agent that has ended</string>
+    <string name="put_away">Hide this</string>
+    <string name="those_that_wait_still_go">Whoever still waits gets it all the same.</string>
+    <string name="not_all_taken_back">The computer did not answer for all of them, so some may still get it. Try again to take it back.</string>
+    <string name="nothing_taken_back">Nothing could be taken back.</string>
+    <string name="change_the_message">Change the message</string>
+    <string name="your_text_is_kept">Your text is in the text field again.</string>
+    <string name="computer_took_the_phone_off">The computer does not know this phone any more.</string>
+    <string name="written_to_several">[Written at %s to several agents at once]</string>
+    <string name="send_to_the_last">Send to the one that is left</string>
+    <string name="send_to_the_rest">Send to the %d that are left</string>
+    <string name="take_back_the_last">Take back the one that waits</string>
+    <string name="take_back_the_waiting">Take back the %d that wait</string>
+    <string name="to_write_to_several">To write to several agents</string>
+    <string name="has_answered">Answered</string>
+    <string name="has_answered_now">Answered since you last looked</string>
+    <string name="what_answered_means">“Answered” means that she rests now. She may have been stopped in the middle; then these words are only the beginning.</string>
+    <string name="at_work_so_far">At work. So far she wrote:</string>
+    <string name="has_it_and_no_word_yet">Has it, no answer yet</string>
+    <string name="rests_without_a_word">At rest, and wrote no answer</string>
+    <string name="then_the_talk_went_on">She wrote this, then the talk went on</string>
+    <string name="another_message_came_before">Another message came before these words. They may belong to that one.</string>
+    <string name="so_far_she_wrote">So far she wrote:</string>
+    <string name="what_stood_before_is_in_her_talk">What she wrote before that stands in her talk.</string>
+    <string name="a_question_is_in_it">There may be a question in it</string>
+    <string name="your_message_at">Your message · %s</string>
+    <string name="no_answer_begun_anew">Her conversation was begun anew, so no answer stands here</string>
+    <string name="her_answer_was_not_read">Her answer could not be read</string>
+    <string name="so_many_have_answered">%1$d of %2$d have answered.</string>
+    <plurals name="write_to_agents">
+        <item quantity="one">Write to %d agent</item>
+        <item quantity="other">Write to %d agents</item>
+    </plurals>
+    <plurals name="send_to_agents">
+        <item quantity="one">Send to %d agent</item>
+        <item quantity="other">Send to %d agents</item>
+    </plurals>
+    <plurals name="sending_to_agents">
+        <item quantity="one">Sending to %d agent.</item>
+        <item quantity="other">Sending to %d agents.</item>
+    </plurals>
+    <plurals name="so_many_have_it">
+        <item quantity="one">%d has it.</item>
+        <item quantity="other">%d have it.</item>
+    </plurals>
+    <plurals name="so_many_wait">
+        <item quantity="one">%1$d waits at the computer, until %2$s.</item>
+        <item quantity="other">%1$d wait at the computer, until %2$s.</item>
+    </plurals>
+    <plurals name="so_many_did_not">
+        <item quantity="one">%d did not get it.</item>
+        <item quantity="other">%d did not get it.</item>
+    </plurals>
+    <plurals name="so_many_not_certain">
+        <item quantity="one">It is not certain whether %d got it.</item>
+        <item quantity="other">It is not certain whether %d got it.</item>
+    </plurals>
+    <plurals name="so_many_taken_back">
+        <item quantity="one">%d was taken back.</item>
+        <item quantity="other">%d were taken back.</item>
+    </plurals>
+    <plurals name="stopped_before">
+        <item quantity="one">Sending has stopped. %d did not get it yet.</item>
+        <item quantity="other">Sending has stopped. %d did not get it yet.</item>
+    </plurals>
+    <plurals name="so_many_ask_you">
+        <item quantity="one">%d asks you.</item>
+        <item quantity="other">%d ask you.</item>
+    </plurals>
+    <plurals name="so_many_at_work">
+        <item quantity="one">%d is at work.</item>
+        <item quantity="other">%d are at work.</item>
+    </plurals>
+</resources>

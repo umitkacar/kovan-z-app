@@ -17,8 +17,10 @@
         <item quantity="one">Okunamayan %d oturum</item>
         <item quantity="other">Okunamayan %d oturum</item>
     </plurals>
+    <string name="stopped_at_an_error">Bir hatada durdu, sizi bekliyor.</string>
     <string name="choose_an_agent">Bir ajan seçin</string>
     <string name="her_terminal_and_your_talk">Terminali ve onunla sohbetiniz burada açılır.</string>
+    <string name="computer_is_busy">Bilgisayar şu anda meşgul. Uygulama denemeyi sürdürüyor.</string>
     <string name="server_error">Sunucu hatası: %s</string>
     <string name="unexpected_reply">Beklenmeyen yanıt (%s).</string>
     <string name="server_does_not_offer">Bilgisayardaki sunucu bunu sunmuyor.</string>

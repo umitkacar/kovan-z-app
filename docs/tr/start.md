@@ -29,7 +29,8 @@ https://raw.githubusercontent.com/umitkacar/kovan-z-app/main/docs/tr/start.md
   bana göster.
 - Önce neyin kurulu olduğuna bak, yalnızca eksikleri kur.
 - sudo isteyen her şeyi ben çalıştırırım: komutu ver, sonra bekle.
-- ~/.claude içindeki hiçbir dosyayı bana göstermeden değiştirme.
+- ~/.claude içindeki bir dosyayı, yapacağın değişikliği bana göstermeden
+  değiştirme.
 - "kovan-app serve" kendi penceresinde açık kalmalı. Satırı söyle,
   orada ben başlatırım.
 - "kovan-app pair" komutunu bana bırak: bir kod gösterir, altı rakamı
@@ -88,9 +89,11 @@ iPhone'da Kovan-Z'yi açın, **Eşleştirme kodunu okut** düğmesine dokunun, k
 
 **Birden çok bilgisayarınız mı var?** Her birini aynı yolla eşleştirin; en çok sekiz olur. Aynı anda biri açıktır: değiştirmek için kovanın üstündeki adına dokunun. Yazdıklarınız yalnızca adı orada duran bilgisayara gider. Birincisi [telefonu ötekilere de götürebilir](start.md#i̇kinci-bilgisayar-kod-okutmadan).
 
+**Yalnızca izlediğiniz bilgisayar.** KOVAN, dışarıdan kimsenin yazmayacağı biçimde ayarlanabilir. Uygulama bunu ajanın yanında söyler. Orada okuyabilir ve ajanın sorularını yanıtlayabilirsiniz, yazamazsınız.
+
 ## Bilgisayar yeniden başlayınca
 
-Bir terminal açıp 2. adımdaki satırı çalıştırın. Eşleşmiş telefonlar eşleşmiş kalır. Kovan o sırada boştur: ilk ajanı telefondan başlatın ya da bilgisayarda `kovan start` yazın. KOVAN orada eski pencerelerinizi geri getirsin mi diye sorar: <kbd>Enter</kbd> getirir, içlerindeki ajanları başlatmaz. Her ajanın yanında onu kaldığı yerden sürdüren satır durur, örneğin `claude --continue`.
+Bir terminal açıp 2. adımdaki satırı çalıştırın. Eşleşmiş telefonlar eşleşmiş kalır. Kovan o sırada boştur: ilk ajanı telefondan başlatın ya da bilgisayarda `kovan start` yazın. KOVAN orada eski pencerelerinizi geri getirsin mi diye sorar: <kbd>Enter</kbd> getirir, içlerindeki ajanları başlatmaz. Her pencerenin yanında, içindeki ajanı kaldığı yerden sürdüren satır durur, örneğin `claude --continue`.
 
 ## Telefonda İzin ver ve Reddet
 
@@ -100,16 +103,22 @@ Claude Code sorularını telefonunuza iletebilir. Bunun için bir ayar gerekir v
 kovan-app hook --print claude
 ```
 
-Bu komut birkaç satır yazar, hiçbir şeyi değiştirmez. Satırları bilgisayardaki `~/.claude/settings.json` dosyasına, orada duranların yanına koyun. Dosyada `hooks` bölümü zaten varsa yalnız içindeki `PermissionRequest` bölümünü ekleyin. Bundan sonra başlattığınız Claude Code oturumları telefonda **İzin ver** ve **Reddet** gösterir. Soru bilgisayarda da durur; ilk yanıt geçerlidir.
+Bu komut birkaç satır yazar, hiçbir şeyi değiştirmez. Satırları bilgisayardaki `~/.claude/settings.json` dosyasına, orada duranların yanına koyun. Dosyada `hooks` bölümü zaten varsa yalnız içindeki `PermissionRequest` bölümünü ekleyin. Bundan sonra başlattığınız Claude Code oturumları telefonda **İzin ver** ve **Reddet** gösterir. Soru bilgisayarda da durur; ilk yanıt geçerlidir. Yardımcı bir ajanın sorusu önce telefonda bekler; biri bilgisayarda o ajanın penceresini kullanınca ekrana da gelir.
 
 Bu ayar olmadan, telefondan da terminalde yanıtlarsınız.
 
 ## Çalışan bir ajana yazma
 
-Her zamanki gibi yazın. Ajan çalışırken mesajınız sohbette **Hazır olunca gidecek** yazısıyla durur ve ajan işini bitirince kendiliğinden gider. Bilgisayarda değil telefonunuzda bekler; bu yüzden o zamana kadar sohbeti açık tutun. Daha önce sohbetten çıkarsanız bir şey kaybolmaz: döndüğünüzde yazdıklarınız yazı alanında durur, yeniden gönderirsiniz.
+Her zamanki gibi yazın. Ajan çalışırken bilgisayarınız mesajı saklar ve ajan hazır olunca ona iletir; en çok iki saat bekletir. Ne zamana kadar beklediği sayfada yazar. Telefonu kilitleyebilir ya da uygulamayı kapatabilirsiniz. Siz yazdıktan sonra ajan yeni bir şey söylediyse, mesajı saat kaçta yazdığınız ona bildirilir.
 
-- **Geri al**, yazdıklarınızı yazı alanına döndürür.
-- **Şimdi gönder** beklemez. Ajan sözünü yarıda keser ve mesajınızı okur; çalışan bir komut arka planda sürer. Bu düğme Claude Code'da, bilgisayar onun sürümünü tanıyorsa görünür.
+Ajana iletilemeyen mesaj geri gelir ve nedenini söyler. Ajanın sohbetinde ya da **Gelen** sekmesinde **Geri gelenler** başlığı altında durur; hiçbir şey kendiliğinden yeniden gönderilmez.
+
+Sayfada **O zamana kadar bu sohbeti açık tutun** yazıyorsa mesaj telefonunuzda bekler ve yalnızca sohbet açıkken gider. Bilgisayardaki `kovan-app` eskidir ya da bu ajan için saklayabileceği kadar, yani beş mesaj saklıyordur.
+
+Gönderirken bağlantı koparsa uygulama bilgisayara mesajın ne olduğunu sorar. Kendiliğinden ikinci kez göndermez. Yanıt gelmezse mesajın ulaşmış olabileceğini söyler. O zaman yeniden göndermeden önce terminale bakın.
+
+- **Geri al**, bilgisayar mesajı bırakınca yazdıklarınızı yazı alanına döndürür.
+- **Şimdi gönder** beklemez. Ajan sözünü yarıda keser ve mesajınızı okur; çalışan bir komut arka planda sürer. Bu düğme Claude Code'da, bilgisayar onun sürümünü tanıyorsa görünür. Claude Code güncellendikten sonra görünmüyorsa bilgisayarda `kovan-app check --try` yazın. Komut, tuşu kendi açtığı bir ajanda, hesabınızı ve interneti kullanmadan dener. Yaklaşık beş, en çok on dakika sürer.
 
 Ajan size bir şey sorarken ona mesaj gitmez. Önce sorusunu yanıtlayın.
 
@@ -139,7 +148,7 @@ Sonra sohbette isteyin: "Bunu PDF yap ve telefonuma ver." Dosya bir kart olarak 
 
 ## Neyin değiştiğini görme
 
-Ajanın sayfasında üstteki menüyü açıp **Bu klasördeki değişiklikler**'e dokunun. Git'teki son commit'ten bu yana hangi dosyaların değiştiğini görürsünüz; birine dokununca satırları açılır. Burada yalnızca okursunuz: telefondan hiçbir şey geri alınmaz, commit edilmez.
+Ajanın sayfasında üstteki menüyü açıp **Bu klasördeki değişiklikler**'e dokunun. Git'teki son commit'ten bu yana hangi dosyaların değiştiğini görürsünüz; birine dokununca satırları açılır. Burada yalnızca okursunuz: telefondan hiçbir şey commit'e hazırlanmaz, geri alınmaz ya da commit edilmez.
 
 Bilmeniz gereken üç şey var. Git neyin değiştiğini bilir, kimin değiştirdiğini bilmez; değişikliklerin hepsi bu ajandan olmayabilir. Ajanın commit ettikleri listede görünmez. `.env` gibi çoğu zaman gizli bilgi taşıyan dosyaların yalnızca adı görünür, satırları görünmez; onlara bilgisayarda bakın. Bu sayfa, Git ile tutulan bir klasörde çalışan Claude Code içindir.
 
@@ -151,7 +160,7 @@ Bu, Claude Code ve Codex için çalışır; başka bir ajan yeniden çalışmaya
 
 ## Evde ve dışarıda
 
-Evde telefon, bilgisayarınızla kendi Wi-Fi ağınız üzerinden doğrudan konuşur. Dışarıda, size özel bir ağ olan [Tailscale](https://tailscale.com) üzerinden bağlanır: telefonda da bilgisayarda da açık kalsın. Kovan-Z birinden ötekine kendisi geçer, bir kez eşleştirmeniz yeter. İki yol için sunucuyu iki adresle başlatın; ikincisini `tailscale ip -4` gösterir:
+Evde telefon, bilgisayarınızla kendi Wi-Fi ağınız üzerinden doğrudan konuşur. Dışarıda, size özel bir ağ olan [Tailscale](https://tailscale.com) üzerinden bağlanır: telefonda da bilgisayarda da açık kalsın. Kovan-Z birinden ötekine kendisi geçer, bir kez eşleştirmeniz yeter. İki yol için çalışan sunucuyu kapatın (penceresinde <kbd>Ctrl</kbd>+<kbd>C</kbd>; ajanlarınız çalışmayı sürdürür) ve iki adresle yeniden başlatın; ikincisini `tailscale ip -4` gösterir:
 
 ```sh
 kovan-app serve -L kovan --host lan --host 100.64.0.10
@@ -184,13 +193,13 @@ chmod 600 ~/.config/kovan-app/machines.toml
 
 Bir bilgisayar daha eklemek için iki adı da değiştirip bu satırları yeniden çalıştırın: Yenisi alta eklenir, yazılı olanlar kalır. Bir ad yalnız bir kez geçebilir.
 
-Şimdi birinci bilgisayarın sunucusunu bu dosyayla başlatın. 2. adımda kullandığınız `--host lan` gibi ekleri yine yazın:
+Şimdi birinci bilgisayarda çalışan sunucuyu kapatın (penceresinde <kbd>Ctrl</kbd>+<kbd>C</kbd>; ajanlarınız çalışmayı sürdürür) ve bu dosyayla yeniden başlatın. 2. adımda kullandığınız `--host lan` gibi ekleri yine yazın:
 
 ```sh
 kovan-app serve -L kovan --machines ~/.config/kovan-app/machines.toml
 ```
 
-**Telefonda** kovanın üstündeki ada dokunun. Birinci bilgisayarın adını taşıyan "bunları tanıyor" başlığının altında öteki durur. Ona, sonra **Ekle: studio** düğmesine dokunun; yüzünüzü gösterin ya da telefonun parolasını girin. İkinci bilgisayarda kimsenin `y` yanıtı vermesi gerekmez.
+**Telefonda** **Ayarlar**, **Bilgisayarlar**'ı açın. (Zaten iki bilgisayarınız varsa kovanın üstündeki ada dokunmak da oraya götürür.) Birinci bilgisayarın adını taşıyan "bunları tanıyor" başlığının altında öteki durur. Ona, sonra **Ekle: studio** düğmesine dokunun; yüzünüzü gösterin ya da telefonun parolasını girin. İkinci bilgisayarda kimsenin `y` yanıtı vermesi gerekmez.
 
 **Neye güveniyorsunuz:** Telefon, ikinci bilgisayarın sizin olduğuna birincisi öyle söylediği için inanır. Birincisinden emin değilseniz bunun yerine ikincisinin ekranındaki kodu okutun.
 
@@ -207,10 +216,10 @@ Birinci bilgisayardan çıkardığınız telefon, siz onu orada da çıkarana ka
 
 ## Kaldırmak isterseniz
 
-1. Telefonda: Ayarlar, **Bu telefonun eşleştirmesini kaldır**.
-2. İzin ver ve Reddet için ayarı eklediniz mi? Önce `~/.claude/settings.json` içinden `kovan-app` yazan `PermissionRequest` bölümünü çıkarın; yoksa Claude Code artık olmayan bir programı çağırır.
+1. Telefonda: Ayarlar, **Bağlantı ayrıntıları**, **Bu telefonun eşleştirmesini kaldır**.
+2. İzin ver ve Reddet için ayarı eklediniz mi? Önce `~/.claude/settings.json` içinden `kovan-app` yazan `PermissionRequest` bölümünü çıkarın; yoksa Claude Code artık olmayan bir programı çağırır. `kovan-app give --print claude` komutunun satırlarını `~/.claude/CLAUDE.md` dosyasına eklediyseniz onları da çıkarın.
 3. `kovan-app serve` penceresini kapatın.
-4. `~/kovan-app` klasörünü ve `~/.local/bin/kovan-app` dosyasını silin. Eşleştirmeler, işler ve dosyalar `~/.local/state/kovan-app` klasöründedir: onu da silin.
+4. `~/kovan-app` klasörünü ve `~/.local/bin/kovan-app` dosyasını silin. Eşleştirmeler, işler ve dosyalar `~/.local/state/kovan-app` klasöründedir: onu da silin. `serve`'ü `--state-dir` ile başlattıysanız ya da `XDG_STATE_HOME` kullanıyorsanız oradadır.
 
 Başka bir şey mi oldu? Her iletinin yanıtı [Sorun giderme](troubleshooting.md) sayfasında.
 

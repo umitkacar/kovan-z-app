@@ -184,10 +184,16 @@ extension Pairing {
 /// The page of one pane. It names its computer: the same session and the same pane exist on another one too.
 public struct HiveTarget: Hashable, Sendable {
     public let computer: String, session: String, pane: String, title: String
+    /// The person comes for her question, and its card stands in the talk. Another target than the one without it, so a page of hers that is
+    /// open already becomes a new one at the card.
+    public let atQuestion: Bool
 
-    public init(computer: String, session: String, pane: String, title: String) {
-        (self.computer, self.session, self.pane, self.title) = (computer, session, pane, title)
+    public init(computer: String, session: String, pane: String, title: String, atQuestion: Bool = false) {
+        (self.computer, self.session, self.pane, self.title, self.atQuestion) = (computer, session, pane, title, atQuestion)
     }
+
+    /// The same agent, wherever on her page the person wants to go.
+    public func leads(to other: HiveTarget) -> Bool { (computer, session, pane) == (other.computer, other.session, other.pane) }
 
     /// Whoever is there now. Nobody, when these are the sessions of another computer.
     public func pane(in sessions: [SessionGroup], of computer: String) -> Pane? {

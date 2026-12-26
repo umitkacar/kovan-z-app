@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import io.github.umitkacar.kovanz.agents.Ending
+import io.github.umitkacar.kovanz.contract.Reach
 import io.github.umitkacar.kovanz.link.ComputerWays
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -16,8 +17,8 @@ import kotlinx.coroutines.launch
  * written, what is on its way and what was answered stay when a page goes. [scope] is for what must not end with a page, and ends
  * with the pairing. [isOpen] says whether the door is.
  */
-class HerRoom(val talk: TalkRoom, /** What a page of hers asks the computer for. */ val ways: ComputerWays, val scope: CoroutineScope, private val isOpen: () -> Boolean = { true }) : FilePlace() {
-    val answering = Answering()
+class HerRoom(val talk: TalkRoom, /** What a page of hers asks the computer for. */ val ways: ComputerWays, val scope: CoroutineScope, /** Where my answers to her are kept. */ book: AnswerBook? = null, private val isOpen: () -> Boolean = { true }) : FilePlace() {
+    val answering = Answering(book = book)
     val stopping = Stopping()
     val ending = Ending()
     val commands = HerCommands(talk.agent, ways)
@@ -29,6 +30,17 @@ class HerRoom(val talk: TalkRoom, /** What a page of hers asks the computer for.
 
     /** The person comes with something for the talk, so it stands before them and not her terminal. */
     var wantsTalk by mutableStateOf(false)
+    /** And the talk goes to my message there. */
+    var wantsMine by mutableStateOf(false)
+    /** The person comes because she asks. Her talk begins at the question, or goes there when it stands open already. */
+    var wantsQuestion by mutableStateOf(false)
+
+    /** [onHerCard]: they come to answer it. Only a card with choices takes an answer, so for any other question her terminal stays first. */
+    fun leadsToQuestion(reach: Reach?, onHerCard: Boolean) {
+        if (reach?.asks != true) return
+        wantsQuestion = true
+        if (onHerCard && reach.question?.isAnswerable == true) wantsTalk = true
+    }
 
     internal override val basket: FileBasket get() = talk.basket
     override val mostFiles: Int get() = talk.mostFiles
@@ -40,4 +52,7 @@ class HerRoom(val talk: TalkRoom, /** What a page of hers asks the computer for.
         wantsTalk = true
         if (files.isNotEmpty()) scope.launch(start = CoroutineStart.UNDISPATCHED) { bring(files, more) }
     }
+
+    /** The person has touched a message of mine that came back from her. */
+    fun leadsToMine() { wantsMine = true; wantsTalk = true }
 }

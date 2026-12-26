@@ -14,6 +14,8 @@ struct AgentPage: View {
     let target: HiveTarget
     /// Beside the hive there is no way back: the place at the right becomes free.
     var close: (() -> Void)?
+    /// What the person has come for.
+    var begins = Side.terminal
     /// The first agent that was certain here. Nobody else ever takes her place on this page.
     @State private var opened: AgentID?
     /// She is an agent and no other program. It decides the words, not the rights.
@@ -39,6 +41,8 @@ struct AgentPage: View {
 
     private func open(_ agent: AgentID) {
         (isAgent, isShell) = (pane?.isAgent ?? true, false)
+        let first = target.atQuestion ? Side.talk : begins
+        if side != first { side = first }
         opened = agent
     }
 
@@ -133,7 +137,7 @@ struct AgentPage: View {
                 // Without her `reach` is nil: nothing can be sent, what was read stays.
                 // The talk stays behind the terminal: a message that waits for her still goes.
                 ZStack {
-                    TalkScreen(agent: opened, name: target.title, pane: hers, reach: hers?.reach, left: model.readingAsked, source: source, front: side == .talk) {
+                    TalkScreen(agent: opened, name: target.title, pane: hers, reach: hers?.reach, left: model.readingAsked, source: source, atQuestion: target.atQuestion, front: side == .talk, isUnderWindow: closes || searches || readsChanges) {
                         side = .terminal
                     }
                     .opacity(side == .talk ? 1 : 0)

@@ -108,7 +108,7 @@ class IntroducePageTest {
             Failure.NotSaved to "This phone could not keep the pairing. On studio, take the phone off again: kovan-app revoke",
             Failure.NoKey(NoSignature.Why.NO_SCREEN_LOCK) to "First set a screen lock on this phone: a PIN, a pattern or a password. Then pair it.",
             Failure.NoKey(NoSignature.Why.NOT_RELEASED) to "Unlock the phone once with your PIN, pattern or password. Then try again.",
-            Failure.NoKey(NoSignature.Why.FAILED) to "The phone could not sign, so nothing was sent. Unlock it and try again. If it stays so, unpair in Settings and pair again.",
+            Failure.NoKey(NoSignature.Why.FAILED) to "The phone could not use its key, so nothing was sent. Lock the phone, unlock it with your PIN, pattern or password, and try again.",
         )) {
             phase = Phase.Failed(failure)
             screen.onNodeWithTag("said").assertTextEquals(words)

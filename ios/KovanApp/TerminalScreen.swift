@@ -17,6 +17,7 @@ struct TerminalScreen: View {
     /// Another agent may be in her place by now. True: the page has turned to that one.
     var opensAnother: () -> Bool = { false }
 
+    @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.verticalSizeClass) private var height
     @Environment(\.isBesideTheHive) private var isBesideTheHive
@@ -33,6 +34,8 @@ struct TerminalScreen: View {
                                name: String(localized: "The picture of the terminal"),
                                copyTitle: String(localized: "Copy", comment: "Button over marked text in the terminal"),
                                openAddress: { address = $0 }, ink: Ink.text, paper: Ink.paper, cursor: Ink.cursor)
+                    // Who was away for one reading has a new line, and a canvas of the old one would never open it.
+                    .id(ObjectIdentifier(live))
                     // The first letter does not touch the edge of the glass.
                     .padding(.horizontal, isOnItsSide ? 0 : 8)
                     .padding(.top, 4)
@@ -91,6 +94,7 @@ struct TerminalScreen: View {
         if live == nil || wasMissing {
             wasMissing = false
             live = LiveTerminal(agent: agent, source: source, isShell: isShell.wrappedValue)
+            live?.returned = { [weak model, agent] in model?.wrote(to: agent) }
         }
         live?.takesKeys = reach.canType
     }

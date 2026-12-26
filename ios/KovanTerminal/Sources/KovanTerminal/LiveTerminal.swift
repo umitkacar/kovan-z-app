@@ -45,6 +45,9 @@ public final class LiveTerminal {
     @ObservationIgnored private var tries = 0
     @ObservationIgnored private var opening: Task<Void, Never>?
 
+    /// The person has sent off what they typed.
+    @ObservationIgnored public var returned: (() -> Void)?
+
     /// For the canvas.
     @ObservationIgnored var keyPressed: (() -> Void)?
 
@@ -211,6 +214,7 @@ public final class LiveTerminal {
         // The old picture stays until there is a new one: this line may only say again that she has ended.
         let session = TerminalSession(engine: engine, clears: true)
         self.session = session
+        session.returned = { [weak self] in self?.returned?() }
         isFitted = false
         var known = 0
         session.changed = { [weak self, weak session] in
@@ -226,8 +230,8 @@ public final class LiveTerminal {
             switch session.phase {
             case .opening: break
             case .live:
-                self.tries = 0
-                self.hasLookedAgain = false
+                // Open alone is not back: a line that breaks before each picture would be tried for ever.
+                if session.hasPicture { (self.tries, self.hasLookedAgain) = (0, false) }
                 self.phase = .live
             case .ended(let end):
                 self.session = nil

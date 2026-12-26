@@ -24,7 +24,7 @@ class TalkVoiceTest {
         override fun beSilent() { told += "silent" }
         override fun close() { told += "closed" }
     }
-    private val voice = TalkVoice(mouth, { if (it == TURKISH) "Kod ekranda." else "The code is on the screen." }, { quiet += it })
+    private val voice = TalkVoice(mouth, { _, it -> if (it == TURKISH) "Kod ekranda." else "The code is on the screen." }, { quiet += it })
 
     @Test fun anAnswerIsReadInItsOwnLanguageAndTheHiveIsQuiet() {
         voice.press("1", "Hazır, şimdi bak:\n```\nx\n```", ENGLISH)

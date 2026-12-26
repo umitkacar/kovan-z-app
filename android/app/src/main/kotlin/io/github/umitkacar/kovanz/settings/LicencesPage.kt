@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,6 +30,7 @@ import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.joy.Page
 import io.github.umitkacar.kovanz.joy.Section
+import io.github.umitkacar.kovanz.talk.canBeCopied
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -82,7 +84,7 @@ private fun Parts(parts: List<Part>, open: (Part) -> Unit, close: () -> Unit) = 
 }
 
 @Composable
-private fun Terms(part: Part, close: () -> Unit) = Page(R.string.open_source_licences, close) {
+private fun Terms(part: Part, close: () -> Unit) = Page(R.string.open_source_licences, close) { SelectionContainer { Column {
     val colors = LocalPalette.current
     Column(Modifier.padding(16.dp, 8.dp), Arrangement.spacedBy(4.dp)) {
         Text(part.name, Modifier.semantics { heading() }, colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
@@ -91,6 +93,6 @@ private fun Terms(part: Part, close: () -> Unit) = Page(R.string.open_source_lic
     // The terms are English in every language of the app: a screen reader must read them so.
     val english = TextStyle(localeList = LocaleList("en"))
     for (text in part.texts) Section(null, null) {
-        Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) { for (words in paragraphs(text)) Text(words, color = colors.textPrimary, fontSize = 13.sp, lineHeight = 19.sp, style = english) }
+        Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) { for (words in paragraphs(text)) Text(words, Modifier.canBeCopied(words), colors.textPrimary, fontSize = 13.sp, lineHeight = 19.sp, style = english) }
     }
-}
+} } }

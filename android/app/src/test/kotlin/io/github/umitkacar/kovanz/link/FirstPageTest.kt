@@ -2,6 +2,7 @@ package io.github.umitkacar.kovanz.link
 
 import android.content.ClipboardManager
 import android.content.Intent
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -57,6 +58,7 @@ class FirstPageTest {
         phone.onNodeWithText("Tüm ajanlarınız tek kovanda").assertIsDisplayed()
         phone.onNodeWithText("Bilgisayar olmadan göz atın").performClick()
         phone.onNodeWithText("Örnek kovan").assertExists()
+        assertEquals("bilgisayarınızla eşleştirmek", phone.onNodeWithText("Eşleştir").fetchSemanticsNode().config[SemanticsActions.OnClick].label)
     }
 
     @Test fun oneTapLeadsToTheSampleAndBackLeadsHere() {
@@ -64,6 +66,7 @@ class FirstPageTest {
             phone.onNodeWithText(LOOK_AROUND).performClick()
             phone.onNodeWithText("Sample hive").assertExists()
             assertEquals(1, bars())
+            assertEquals("pair with your computer", phone.onNodeWithText("Pair").fetchSemanticsNode().config[SemanticsActions.OnClick].label)
             phone.activityRule.scenario.recreate()
             assertEquals("it outlives a turn of the phone", 1, bars())
             leave()

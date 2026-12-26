@@ -55,6 +55,8 @@
 | `kovan-app devices` | telefonlarınızı kimlikleriyle gösterir |
 | `kovan-app revoke DEVICE_ID` | bu telefonun erişimi hemen kesilir |
 
+Bunu telefonla eşleştirdiğiniz her bilgisayarda yapın: her biri telefonun erişimine kendisi karar verir.
+
 Ajanlarınız çalışmayı sürdürür.
 
 ## Hiçbiri uymuyor

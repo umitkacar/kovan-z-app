@@ -52,6 +52,7 @@ import io.github.umitkacar.kovanz.contract.Pane
 import io.github.umitkacar.kovanz.contract.Session
 import io.github.umitkacar.kovanz.hasLargeLetters
 import io.github.umitkacar.kovanz.hive.HiveReading
+import io.github.umitkacar.kovanz.hive.LooksAgain
 import io.github.umitkacar.kovanz.hive.OldReading
 import io.github.umitkacar.kovanz.hive.Pulled
 import io.github.umitkacar.kovanz.joy.Outcome
@@ -117,7 +118,9 @@ fun NewAgentPage(
     val isLast = hasLargeLetters()
     Box(Modifier.testTag("beginning").fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.safeDrawing), Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 560.dp).padding(horizontal = 16.dp)) {
-            Bar(stringResource(R.string.new_agent), leave)
+            // Where the page itself offers to look again, or has nothing more to read, the head does not.
+            val looksAgain = phase != Beginning.Phase.Silent && phase != Beginning.Phase.Unsigned && phase != Beginning.Phase.Sending && phase !is Beginning.Phase.Began
+            Bar(stringResource(R.string.new_agent), leave) { if (looksAgain) LooksAgain { scope.launch { beginning.look(beginning.chosen ?: last) } } }
             ComputerLine(Modifier.padding(start = 16.dp, bottom = 8.dp))
             if (reading.isOld) OldReading(reading)
             Pulled({ beginning.look(beginning.chosen ?: last) }, Modifier.weight(1f).fillMaxWidth()) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {

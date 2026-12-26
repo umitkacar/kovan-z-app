@@ -128,11 +128,11 @@ class Ways(
      * Whatever may do something, such as a message or an answer, goes a second time only when it surely never left the phone; else the
      * other way is ready for the next call, and the one who sent it decides with its id whether it goes again. A call that has no
      * answer after a while lets the phone look for another way, while it goes on waiting: a dead address reports no error, it is only
-     * silent.
+     * silent. [doubtMs] is that while: longer for a call that the computer itself keeps waiting when all is well.
      */
-    suspend fun <T> reach(isReading: Boolean, once: suspend (Address) -> T): T {
+    suspend fun <T> reach(isReading: Boolean, doubtMs: Long = DOUBT_MS, once: suspend (Address) -> T): T {
         val address = current
-        return try { onWay(address, once) } catch (e: NoAnswer) {
+        return try { onWay(address, doubtMs, once) } catch (e: NoAnswer) {
             val next = find()
             // Who is not the paired computer was told nothing, and what was not sent was heard by nobody.
             val mayGoAgain = isReading || e.why != NoAnswer.Why.LINE
@@ -141,12 +141,12 @@ class Ways(
         }
     }
 
-    private suspend fun <T> onWay(address: Address, once: suspend (Address) -> T): T = coroutineScope {
+    private suspend fun <T> onWay(address: Address, doubtMs: Long, once: suspend (Address) -> T): T = coroutineScope {
         // It listens before the call goes out: a death that nobody hears is not told again.
         val death = async(start = CoroutineStart.UNDISPATCHED) { deaths.first { it == address } }
         val answer = async { runCatching { once(address) } }
         val doubt = launch {
-            delay(DOUBT_MS)
+            delay(doubtMs)
             // On its own: whoever has an answer meanwhile does not wait for the end of the search.
             scope.launch { findAnother() }
         }

@@ -8,6 +8,7 @@ import threading
 import time
 
 from . import talk
+from .ask import in_its_line
 
 
 class Waiting:
@@ -53,7 +54,7 @@ class Waiting:
                 failed = self.failed(process, note)
             if question is None and not failed and status != "waiting" and not (status is None and row.get("state") == "blocked"):
                 continue
-            about = {"kind": "question" if question else "stopped" if failed else "waiting", "agent": str(row.get("session", ""))[:80],
+            about = {"kind": "question" if question else "stopped" if failed else "waiting", "agent": in_its_line(str(row.get("session", "")))[:80],
                      "pin": row["pin_text"], "process": process}
             if question:
                 about["question"] = question

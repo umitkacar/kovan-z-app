@@ -4,6 +4,7 @@ import android.content.Context
 import android.text.format.DateFormat
 import androidx.annotation.DrawableRes
 import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.hasLongDay
 import java.text.SimpleDateFormat
 import java.util.Date
 
@@ -46,7 +47,7 @@ data class Lines(
 
         private fun date(context: Context, wallMs: Long): String {
             val locale = context.resources.configuration.locales[0]
-            return SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, if (DateFormat.is24HourFormat(context)) "dMMMHmm" else "dMMMhmma"), locale).format(Date(wallMs))
+            return SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, if (hasLongDay(context)) "dMMMHmm" else "dMMMhmma"), locale).format(Date(wallMs))
         }
 
         /** Where the clock comes in: the sentence goes on to it as it is. */

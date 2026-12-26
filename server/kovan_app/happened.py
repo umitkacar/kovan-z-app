@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 
 from . import ask, talk
+from .ask import in_its_line
 from .kovan import KovanError, lives
 from .screen import PaneGone
 
@@ -51,22 +52,38 @@ def notes(home: Path | None = None) -> dict[str, tuple[str | None, int, int, int
     while the number AND the start of the process are those of her note: a number can belong to another program by now."""
     found = {}
     for file in (home or Path.home()).joinpath(".claude", "sessions").glob("*.json"):
-        if not file.stem.isdigit() or not (first := ask.family(int(file.stem))[:1]):
+        if not file.stem.isdigit() or not (first := ask.family(int(file.stem))[:2]):
             continue
-        process = f"{first[0][0]}.{first[0][1]}"
+        process, *starter = (f"{pid}.{started}" for pid, started in first)
         if not lives(process):
             continue
         with contextlib.suppress(talk.NoTalk):
             said = talk.note(process, home)
+            process = seen_as(process, starter, said, home)
             status = said.get("status")
             found[process] = (status if isinstance(status, str) else None,
                               *(at if type(at := said.get(key)) is int else 0 for key in ("statusUpdatedAt", "promptedAt", "startedAt")))
     return found
 
 
+def seen_as(process: str, starter: list[str], said: dict, home: Path | None) -> str:
+    """The number under which KOVAN and the phone know her: that of the program that has started her, where it speaks by her note (behind.py)."""
+    with contextlib.suppress(talk.NoTalk):
+        if starter and talk.note(starter[0], home)["pid"] == said["pid"]:
+            return starter[0]
+    return process
+
+
 def broken(error: sqlite3.DatabaseError) -> bool:
     """Whether the book itself is at fault. A full disk, or another host that writes in it now, is no reason to begin anew."""
     return not isinstance(error, sqlite3.OperationalError) or "no such" in str(error)
+
+
+def her_name(row: dict) -> str:
+    """As a phone shows her while she runs. KOVAN's own name for one whom nobody has named is that of her program and her pane, "claude %5":
+    then it is the name of her window."""
+    name, window = str(row.get("name", "")), str(row.get("window", "")).partition(" ")[2].strip()
+    return in_its_line(window if window and (name == row["pane"] or name.endswith(f" {row['pane']}")) else name)
 
 
 class Happened:
@@ -236,7 +253,7 @@ class Happened:
     def _panes(self) -> dict[str, dict] | None:
         try:
             return {row["process_text"]: {"pin": row["pin_text"], "pane": row["pane"], "session": str(row.get("session", ""))[:NAME_MAX],
-                                          "name": str(row.get("name", ""))[:NAME_MAX]} for row in self.kovan.panes() if row["process_text"]}
+                                          "name": her_name(row)[:NAME_MAX]} for row in self.kovan.panes() if row["process_text"]}
         except (KovanError, PaneGone, OSError):
             return None
 

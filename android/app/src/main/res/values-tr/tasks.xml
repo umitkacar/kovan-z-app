@@ -23,6 +23,8 @@
     <string name="claude_code_asks_at_the_computer">Claude Code, bilgisayarda bu klasöre güvenip güvenemeyeceğini soruyor.</string>
     <string name="the_agents_for_tasks_are_all">İş yapan ajanların hepsi meşgul. Bu, boş bir yer bekliyor.</string>
     <string name="she_ended_before_the_task_was">İş bitmeden kapandı. Bilgisayara bakın.</string>
+    <string name="the_task_was_not_given_to_her">İş ajana verilmedi: sohbeti yeniden başlatıldı.</string>
+    <string name="her_conversation_was_begun_anew">İş bitmeden sohbeti yeniden başlatıldı. Bilgisayara bakın.</string>
     <string name="it_waited_for_a_day_so">Bir gün bekledi, kimse başlamadı. Hâlâ istiyorsanız yeniden verin.</string>
     <string name="nobody_knows_whether_she_got_it">Ona ulaşıp ulaşmadığı bilinmiyor. Yeniden vermeden önce bilgisayara bakın.</string>
     <string name="the_computer_did_not_allow_it">Sırası geldiğinde bilgisayar buna artık izin vermedi.</string>
@@ -35,6 +37,7 @@
     <string name="only_the_beginning_the_whole_answer">Bu yalnızca başı. Yanıtın tamamı sohbetinde.</string>
     <string name="answer_her">Yanıt verin</string>
     <string name="open_her_page">Sayfasını aç</string>
+    <string name="from_this_phone">bu telefondan</string>
     <string name="task">İş</string>
     <string name="delete_this_task">Bu iş silinsin mi?</string>
     <string name="its_text_and_her_answer_go">Metni ve yanıtı bilgisayardaki listeden silinir. Yaptığı iş kalır.</string>

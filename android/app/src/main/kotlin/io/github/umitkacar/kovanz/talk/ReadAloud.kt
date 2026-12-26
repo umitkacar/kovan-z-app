@@ -46,16 +46,17 @@ import java.util.Locale
 fun rememberTalkVoice(asks: Boolean, isReading: (Boolean) -> Unit, mouth: (Context) -> Mouth = ::PhoneMouth): TalkVoice {
     val context = LocalContext.current
     val tells by rememberUpdatedState(isReading)
-    val voice = remember(context) { TalkVoice(mouth(context), { context.codeWords(it) }, { tells(it) }) }
+    val voice = remember(context) { TalkVoice(mouth(context), { what, language -> context.lookWords(what, language) }, { tells(it) }) }
     DisposableEffect(voice) { onDispose(voice::close) }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { voice.stop() }
+    // Also when something only lies over the app: nobody hears her words behind it.
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { voice.stop() }
     LaunchedEffect(asks) { if (asks) voice.stop() }
     return voice
 }
 
 /** In the language of the answer and not in that of the app: the voice of the answer says it. */
-private fun Context.codeWords(language: SpokenText.Language): String =
-    createConfigurationContext(Configuration(resources.configuration).apply { setLocale(Locale.forLanguageTag(language.tag)) }).getString(R.string.code_is_on_the_screen)
+private fun Context.lookWords(what: Spoken, language: SpokenText.Language): String =
+    createConfigurationContext(Configuration(resources.configuration).apply { setLocale(Locale.forLanguageTag(language.tag)) }).getString(if (what == Spoken.Table) R.string.table_is_on_the_screen else R.string.code_is_on_the_screen)
 
 /** Under her newest words. [item]: their place in the talk. */
 @Composable

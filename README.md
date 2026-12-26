@@ -78,10 +78,10 @@ You read the hive in one look, as a bee reads a dance.
 
 ## Start
 
-1. Run [KOVAN](https://github.com/umitkacar/kovan-z) and your agents on your Mac or Linux computer.
-2. Start the small server there: `kovan-app serve -L kovan --host lan`
-3. Show a code: `kovan-app pair`
-4. Scan it with the iPhone and compare six digits.
+1. On your Mac or Linux computer, install [KOVAN](https://github.com/umitkacar/kovan-z) and [the small server](docs/start.md#1-get-the-small-server), and start your agent in KOVAN.
+2. Start the server and leave its window open: `kovan-app serve -L kovan --host lan`
+3. In a second window, show a code: `kovan-app pair`
+4. Scan it with the iPhone. When both show the same six digits, answer `y` on the computer.
 
 [Every step, with the commands to copy](docs/start.md) · it also has a text that you can give to Claude Code or Codex, and they do the computer's part.
 

@@ -1,3 +1,4 @@
+import AVFoundation
 import KovanKit
 import SwiftUI
 import VisionKit
@@ -66,11 +67,12 @@ struct PairView: View {
                 if link != nil { (error, usedUp) = (nil, false) }
             }
             .sheet(isPresented: $scanning) {
-                ScannerView { text in
+                ScanSheet { text in
                     scanning = false
                     ask(text)
+                } paste: {
+                    (scanning, pasteOpen) = (false, true)
                 }
-                .ignoresSafeArea()
             }
         }
     }
@@ -89,8 +91,18 @@ struct PairView: View {
     @ViewBuilder private var invite: some View {
         PairSteps()
         if !ScannerView.available {
-            Text("The camera scanner is not available on this device.")
-                .font(.footnote).foregroundStyle(Theme.textSecondary)
+            // Two texts and not one with a choice in it: the tool that collects them sees only the first of those.
+            Group {
+                if ScannerView.isSwitchedOff {
+                    Text("The camera is off for this app in the settings of the phone. Turn it on there, or paste the text of the code.")
+                } else {
+                    Text("The camera scanner is not available on this device.")
+                }
+            }
+            .font(.footnote).foregroundStyle(Theme.textSecondary)
+            if ScannerView.isSwitchedOff, let place = URL(string: UIApplication.openSettingsURLString) {
+                Link(destination: place) { Text("Open the settings").fingertip() }.foregroundStyle(Theme.color(.honey))
+            }
         }
         DisclosureGroup("Or paste the code text", isExpanded: $pasteOpen) {
             VStack(spacing: 12) {
@@ -253,9 +265,56 @@ struct PairView: View {
     }
 }
 
+/// The camera, or the words that it did not open: a dark page says nothing, and there is another way to give the code.
+private struct ScanSheet: View {
+    let found: (String) -> Void
+    let paste: () -> Void
+    @Environment(\.openURL) private var openURL
+    @State private var attempt = 0
+    @State private var hasFailed = false
+
+    var body: some View {
+        if hasFailed {
+            // In the largest letters it is higher than a small glass.
+            ViewThatFits(in: .vertical) {
+                words
+                ScrollView { words }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.background.ignoresSafeArea())
+        } else {
+            ScannerView(found: found, failed: { hasFailed = true }).id(attempt).ignoresSafeArea()
+        }
+    }
+
+    private var words: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "camera.fill").font(.largeTitle).foregroundStyle(Theme.textSecondary).accessibilityHidden(true)
+            // Whoever has said No to iOS gets no picture by trying again.
+            if ScannerView.isSwitchedOff, let place = URL(string: UIApplication.openSettingsURLString) {
+                Text("The camera is off for this app in the settings of the phone. Turn it on there, or paste the text of the code.").font(.body).foregroundStyle(Theme.textPrimary)
+                Button("Open the settings") { openURL(place) }.buttonStyle(HoneyButtonStyle())
+            } else {
+                Text("The camera did not open. Try again, or paste the text of the code.").font(.body).foregroundStyle(Theme.textPrimary)
+                Button("Try again") { (attempt, hasFailed) = (attempt + 1, false) }.buttonStyle(HoneyButtonStyle())
+            }
+            Button(action: paste) { Text("Paste the code text").fingertip() }.foregroundStyle(Theme.color(.honey))
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(28)
+    }
+}
+
 /// Camera QR scanner (VisionKit). Calls back once with the first QR payload.
 struct ScannerView: UIViewControllerRepresentable {
     let found: (String) -> Void
+    /// Another app holds the camera, the owner of the phone has switched it off, or it does not come: once at most.
+    let failed: () -> Void
+    /// So long a camera may take to begin.
+    static let patience = Duration.seconds(6)
+
+    static var isSwitchedOff: Bool { [.denied, .restricted].contains(AVCaptureDevice.authorizationStatus(for: .video)) }
 
     @MainActor static var available: Bool {
         DataScannerViewController.isSupported && DataScannerViewController.isAvailable
@@ -269,20 +328,48 @@ struct ScannerView: UIViewControllerRepresentable {
             isHighFrameRateTrackingEnabled: false,
             isHighlightingEnabled: true
         )
-        vc.delegate = context.coordinator
+        let coordinator = context.coordinator
+        vc.delegate = coordinator
         try? vc.startScanning()
+        // It says by itself when it breaks off, and nothing when it never began.
+        coordinator.watch = Task { [weak vc, weak coordinator] in
+            // Nothing scans before the person has answered whether this app may use the camera, and that may take as long as it takes.
+            while AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
+                try? await Task.sleep(for: .milliseconds(300))
+                if Task.isCancelled { return }
+            }
+            guard let vc, !vc.isScanning else { return }
+            do { try vc.startScanning() } catch { coordinator?.fail(); return }
+            try? await Task.sleep(for: Self.patience)
+            if !Task.isCancelled, !vc.isScanning { coordinator?.fail() }
+        }
         return vc
     }
 
     func updateUIViewController(_ vc: DataScannerViewController, context: Context) {}
 
-    func makeCoordinator() -> Coordinator { Coordinator(found: found) }
+    static func dismantleUIViewController(_ vc: DataScannerViewController, coordinator: Coordinator) {
+        coordinator.watch?.cancel()
+        vc.stopScanning()
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(found: found, failed: failed) }
 
     final class Coordinator: NSObject, DataScannerViewControllerDelegate {
         let found: (String) -> Void
+        let failed: () -> Void
         var done = false
+        var watch: Task<Void, Never>?
 
-        init(found: @escaping (String) -> Void) { self.found = found }
+        init(found: @escaping (String) -> Void, failed: @escaping () -> Void) { (self.found, self.failed) = (found, failed) }
+
+        func fail() {
+            guard !done else { return }
+            done = true
+            failed()
+        }
+
+        func dataScanner(_ dataScanner: DataScannerViewController, becameUnavailableWithError error: DataScannerViewController.ScanningUnavailable) { fail() }
 
         func dataScanner(_ scanner: DataScannerViewController, didAdd items: [RecognizedItem], allItems: [RecognizedItem]) {
             guard !done else { return }

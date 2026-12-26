@@ -1,6 +1,11 @@
 package io.github.umitkacar.kovanz.talk
 
 import io.github.umitkacar.kovanz.contract.FileKind
+import io.github.umitkacar.kovanz.contract.Keep
+import io.github.umitkacar.kovanz.contract.Kept
+import io.github.umitkacar.kovanz.contract.Refusal
+import io.github.umitkacar.kovanz.several.SeveralMemory
+import io.github.umitkacar.kovanz.talk.TalkMemory.AtTheComputer
 import io.github.umitkacar.kovanz.talk.TalkMemory.KeptFile
 import io.github.umitkacar.kovanz.talk.TalkMemory.Note
 import io.github.umitkacar.kovanz.talk.TalkMemory.Outgoing
@@ -30,6 +35,55 @@ class TalkMemoryTest {
         val note = Note(draft = "see /clear", outgoing = Outgoing("and !rm", pasted = listOf("!rm")), pasted = listOf("/clear"))
         assertTrue(memory.save(note, "a"))
         assertEquals(note, TalkMemory(folder).load("a"))
+    }
+
+    /** What the computer has said of it as well: an app that begins without a network shows that. */
+    @Test fun whatTheComputerKeepsSurvivesANewStart() {
+        val message = Outgoing("run the tests", tried = true, files = listOf(KeptFile(UUID.randomUUID(), "plan.pdf", FileKind.PDF)), pasted = listOf("!rm"), keep = Keep("[Saat 14:38, son sözlerinizden önce yazıldı]", 1_797_801_040_000, talk = "s-1"), sentMs = 1_797_801_049_282, pairing = "0123456789abcdef", steadyMs = 77_000, late = "[Saat 14:38, belki son sözlerinizden önce yazıldı]", start = 12)
+        val note = Note(outgoing = Outgoing("and then", keep = Keep("[x]", 0, always = true), sentMs = 5), kept = Kept.Why.entries.map { AtTheComputer(message.copy(id = UUID.randomUUID()), 7, back = it, isKnown = it != Kept.Why.UNCERTAIN, name = if (it == Kept.Why.LATE) "ada" else null) } + AtTheComputer(message, 9, Refusal.Why.QUESTION) + AtTheComputer.unknown(message).copy(isWanted = true) + AtTheComputer.cutOff(message), mayBeRead = true)
+        assertTrue(memory.save(note, "a"))
+        assertEquals(note, TalkMemory(folder).load("a"))
+    }
+
+    /** Her talk may have written something newer since the Inbox has read the note. */
+    @Test fun aNameChangesNothingElse() {
+        val message = Outgoing("run the tests", tried = true, keep = Keep("[x]", 0), sentMs = 5)
+        val late = AtTheComputer(message, 7, back = Kept.Why.LATE)
+        assertTrue(memory.save(Note(draft = "still writing", kept = listOf(late)), "a"))
+        val old = memory
+        assertEquals(listOf(late), old.kept())
+        assertTrue(memory.change(message.id, late.copy(back = Kept.Why.ENDED)))
+        assertTrue(old.names(message.id, "ada"))
+        assertEquals(Note(draft = "still writing", kept = listOf(late.copy(back = Kept.Why.ENDED, name = "ada"))), memory.load("a"))
+        // Nothing can be written now, and nothing has to be.
+        assertTrue(File(folder, folder.listFiles()!!.single().name + ".next/x").mkdirs())
+        assertTrue("the same name", old.names(message.id, "ada"))
+        assertFalse("another one", old.names(message.id, "eve"))
+        assertTrue(File(folder, folder.listFiles()!!.single { it.isDirectory }.name).deleteRecursively())
+        assertTrue(memory.change(message.id, late.copy(back = null)))
+        assertTrue(old.names(message.id, "ada"))
+        assertEquals("one that waits by now has none", listOf(late.copy(back = null)), memory.kept())
+        assertTrue(memory.change(message.id, null))
+        assertFalse("one that is gone stays gone", old.names(message.id, "ada"))
+        assertEquals(Note(draft = "still writing"), memory.load("a"))
+    }
+
+    /** What the person has decided stands above a name. */
+    @Test fun aNameTakesNoWishAway() {
+        val message = Outgoing("run the tests", tried = true, keep = Keep("[x]", 0, talk = "s-1"), sentMs = 5)
+        val wanted = AtTheComputer.unknown(message).copy(isWanted = true)
+        assertTrue(memory.save(Note(kept = listOf(wanted)), "a"))
+        assertTrue(memory.names(message.id, "ada"))
+        assertEquals(listOf(wanted.copy(name = "ada")), memory.kept())
+    }
+
+    /** The phone went dark in the middle of a writing: no page shows these words, and no unpairing may be needed to be rid of them. */
+    @Test fun aHalfWrittenNoteDoesNotStay() {
+        assertTrue(memory.save(Note(draft = "whole"), "a"))
+        val half = File(folder, folder.listFiles()!!.single().name + ".next")
+        half.writeText("private wor")
+        memory.prune()
+        assertEquals(listOf(false, "whole"), listOf(half.exists(), memory.load("a").draft))
     }
 
     /** Its folder goes with a new task, and so does the one of the task that may have been made. */
@@ -94,6 +148,22 @@ class TalkMemoryTest {
         assertEquals(Note(), memory.load("old"))
         assertEquals("new", memory.load("new").draft)
         assertTrue("what cannot be read is not judged", damaged.exists())
+    }
+
+    /** It names no agent and stands in no note, and private words can be in it as in every draft. */
+    @Test fun whatIsBeingWrittenToSeveralGoesAsEveryDraft() {
+        val now = 1_800_000_000_000L
+        fun saved(name: String, ageDays: Int) = File(folder, "$name.beside").setLastModified(now - ageDays * day)
+        SeveralMemory(memory).saveDraft("private words")
+        assertTrue(saved("several-draft", 29))
+        memory.prune(nowMs = now)
+        assertEquals("private words", SeveralMemory(memory).loadDraft())
+        assertTrue(memory.saveBeside("several", "a message that somebody may have"))
+        assertTrue(memory.saveBeside("answers", "what was answered"))
+        for (name in listOf("several-draft", "several", "answers")) assertTrue(saved(name, 31))
+        memory.prune(nowMs = now)
+        assertEquals("", SeveralMemory(memory).loadDraft())
+        assertEquals("the others have a time of their own", listOf("answers.beside", "several.beside"), folder.list().orEmpty().sorted())
     }
 
     @Test fun aNoteThatCannotBeReadIsNotReplaced() {

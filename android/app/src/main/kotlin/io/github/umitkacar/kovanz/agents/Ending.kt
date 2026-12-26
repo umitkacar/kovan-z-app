@@ -8,6 +8,7 @@ import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.NotTheContract
 import io.github.umitkacar.kovanz.contract.Refusal
 import io.github.umitkacar.kovanz.contract.Reply
+import io.github.umitkacar.kovanz.contract.Tap
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -83,6 +84,8 @@ class Ending(private val nowMs: () -> Long = SystemClock::elapsedRealtime, priva
 
     var phase by mutableStateOf<Phase>(Phase.Idle)
         private set
+    /** The person has not said yes, or it did not count. */
+    val waitsForAYes: Boolean get() = phase == Phase.Idle || phase is Phase.Asks || phase == Phase.MovedOn
     private var sinceMs = 0L
     /** When the word of the computer came, and how she stood on the card that it is about. */
     private var saidMs = Long.MAX_VALUE
@@ -117,11 +120,12 @@ class Ending(private val nowMs: () -> Long = SystemClock::elapsedRealtime, priva
         if (nowMs() - sinceMs < SETTLING_MS) return false
         phase = Phase.Sending
         val id = UUID.randomUUID()
+        val tap = Tap(nowMs())
         var result = CloseResult.NO_ANSWER
         var isDoubtful = false
         try {
             for (attempt in 1..TRIES) {
-                result = way.close(agent, seen, id)
+                result = way.close(agent, seen, id, tap)
                 // About a try whose answer was lost these say nothing.
                 if (isDoubtful && result in ABOUT_THIS_TRY) result = CloseResult.NO_ANSWER
                 if (result == CloseResult.NO_ANSWER) isDoubtful = true

@@ -1,6 +1,7 @@
 package io.github.umitkacar.kovanz.link
 
 import android.app.Application
+import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
 import android.os.SystemClock
@@ -16,9 +17,12 @@ import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.agents.Beginning
 import io.github.umitkacar.kovanz.agents.Beginnings
 import io.github.umitkacar.kovanz.alerts.AlertSwitch
+import io.github.umitkacar.kovanz.alerts.HeldUp
 import io.github.umitkacar.kovanz.alerts.Listening
 import io.github.umitkacar.kovanz.alerts.Notices
 import io.github.umitkacar.kovanz.alerts.tellsOff
+import io.github.umitkacar.kovanz.answers.MyAnswers
+import io.github.umitkacar.kovanz.answers.nameOf
 import io.github.umitkacar.kovanz.board.BoardRoom
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.Call
@@ -36,6 +40,7 @@ import io.github.umitkacar.kovanz.happened.HappenedRoom
 import io.github.umitkacar.kovanz.hive.HiveCall
 import io.github.umitkacar.kovanz.hive.HiveReading
 import io.github.umitkacar.kovanz.hive.HiveStory
+import io.github.umitkacar.kovanz.hive.Round
 import io.github.umitkacar.kovanz.hive.SeenEnds
 import io.github.umitkacar.kovanz.hive.isAgent
 import io.github.umitkacar.kovanz.joy.AppGate
@@ -52,16 +57,24 @@ import io.github.umitkacar.kovanz.settings.AppLanguage
 import io.github.umitkacar.kovanz.settings.LanguageStore
 import io.github.umitkacar.kovanz.settings.Settings as Choices
 import io.github.umitkacar.kovanz.settings.SettingsStore
+import io.github.umitkacar.kovanz.several.SeveralMemory
+import io.github.umitkacar.kovanz.several.SeveralPlace
+import io.github.umitkacar.kovanz.several.SeveralRoom
 import io.github.umitkacar.kovanz.share.Shared
 import io.github.umitkacar.kovanz.share.Wish
+import io.github.umitkacar.kovanz.talk.CameBack
 import io.github.umitkacar.kovanz.talk.GivenFolder
 import io.github.umitkacar.kovanz.talk.HerRoom
+import io.github.umitkacar.kovanz.talk.OneBack
+import io.github.umitkacar.kovanz.talk.OwnSentences
 import io.github.umitkacar.kovanz.talk.PhonePress
+import io.github.umitkacar.kovanz.talk.TalkMemory
 import io.github.umitkacar.kovanz.talk.TalkRoom
 import io.github.umitkacar.kovanz.tasks.TaskRoom
 import io.github.umitkacar.kovanz.terminal.LiveTerminal
 import io.github.umitkacar.kovanz.terminal.TerminalStore
 import io.github.umitkacar.kovanz.terminal.Terminals
+import java.io.File
 import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.time.Duration.Companion.seconds
@@ -85,7 +98,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** A sentence for the person, and what stands in it. */
-data class Notice(@param:StringRes val words: Int, val detail: String? = null, val mayBeListed: Boolean = false, val staysPaired: Boolean = false, /** The computer that it is about, when that is not the one on the glass. */ val about: String? = null, /** Only at the computer it can be ended, and that is said with it. */ val endsThere: Boolean = false)
+data class Notice(@param:StringRes val words: Int, val detail: String? = null, val mayBeListed: Boolean = false, val staysPaired: Boolean = false, /** The computer that it is about, when that is not the one on the glass. */ val about: String? = null, /** Only at the computer it can be ended, and that is said with it. */ val endsThere: Boolean = false, /** The computer can still type what it has. */ val mayStillGo: Boolean = false, /** The messages are still on this phone. */ val messagesStay: Boolean = false)
 
 /** Which computers this phone is paired with and which of them is open, how a pairing goes, and the last reading. It outlives a turn of the phone. */
 class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
@@ -101,6 +114,8 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
         })
     }
     private val computers = Computers(app)
+    /** The person keeps them, whatever computer is paired. */
+    val sentences = OwnSentences(File(app.noBackupFilesDir, "sentences.json"))
 
     /** False until the stores were read: nobody knows yet, and nothing is said. */
     var isKnown by mutableStateOf(false); private set
@@ -130,9 +145,21 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
     var paired by mutableStateOf(emptyList<PairedComputer>()); private set
     /** What each is called here, by its id. */
     var names by mutableStateOf(emptyMap<String, String>()); private set
+    /** A talk and the line that leads to its computer: another one while that is not the open one. Never that of another pairing. */
+    private class TalkByLine(var line: Computer) { lateinit var talk: TalkRoom; /** What the hive called her when it was left. */ var name: String? = null }
+    /** By pairing, those that were left with a message on its way. As long as the app runs. */
+    private val staying = mutableMapOf<String, Map<AgentId, TalkByLine>>()
     val others = OtherComputers { one ->
         val line = Computer(one, this.keys, computers.store(one.id), isOpen = false)
-        object : OtherComputers.Line { override suspend fun agents() = line.agents(); override fun close() = line.close() }
+        val stay = staying[one.key].orEmpty()
+        for (its in stay.values) its.line = line
+        object : OtherComputers.Line {
+            private var running: Set<AgentId>? = null
+            override suspend fun agents() = line.agents().also { running = CameBack.running(it) }
+            override val back = CameBack(ComputerWays(line::ask), computers.memory(one), { stay.values.map { it.talk } }, calls = { agent -> stay[agent]?.name }, agents = { running })
+            /** It is the open one now and has them back, or its pairing is gone. */
+            override fun close() { if (staying[one.key] === stay) staying -= one.key; line.close() }
+        }
     }
     /** What the bee on the home screen may say. */
     private val outside = Board(app)
@@ -167,17 +194,38 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
     /** The address that is used now. Another [computer] has another one. */
     val way: StateFlow<Address>? get() = line?.way
     private val rooms = mutableMapOf<AgentId, HerRoom>()
+    /** By agent of the open computer. */
+    private val talks = mutableMapOf<AgentId, TalkByLine>()
     /** The tasks of the computer. It holds the id of a task that may have arrived, so it outlives the page and a turn of the phone. */
     var tasks by mutableStateOf<TaskRoom?>(null); private set
+    /** One message to several agents. It holds the ids of messages that may have arrived, so it outlives the page too. */
+    var several by mutableStateOf<SeveralPlace?>(null); private set
     /** The two lists that the owner of the computer names for this phone. Nothing of them is kept on the phone. */
     var board by mutableStateOf<BoardRoom?>(null); private set
+    /** The way of the person through those who need them. Each computer has its own. */
+    var round by mutableStateOf(Round()); private set
+    /** My messages that came back from the open one. */
+    private var cameBack by mutableStateOf<CameBack?>(null)
+    /** And from the others. */
+    val allBack: List<OneBack> get() = cameBack?.let { of -> of.all.map { OneBack(it, null, of) } }.orEmpty() + others.messages.flatMap { (id, of) -> of.all.map { OneBack(it, names[id].orEmpty(), of) } }
     /** Why something does not work, asked for by the person. */
     var check by mutableStateOf<ConnectionCheck?>(null); private set
+    /** What I allowed and denied from this phone at the open computer. */
+    var answers by mutableStateOf<MyAnswers?>(null); private set
     /** The look at what happened, while its page is open: it asks from one place all the time, so it outlives a turn of the phone and her page over it. */
     private var visit: HappenedRoom? = null
     /** Whether this phone listens to the open computer while the app is closed. */
     var alerts by mutableStateOf<AlertSwitch?>(null); private set
     private val listening by lazy { Listening(app) }
+    /** After it nobody listens with the key of an older pairing. */
+    private var swept: Job? = null
+    /** The open computer was paired anew, and its alerts, which were on, are not on again. It stands until the person has read it, also after a new start. */
+    var alertsLost by mutableStateOf<Notice?>(null); private set
+    fun knowsOfTheAlerts() {
+        alertsLost = null
+        val pairing = alerts?.pairing ?: return
+        viewModelScope.launch(Dispatchers.IO) { listening.knowsLost(pairing) }
+    }
     /** The folder of the last task. */
     var project by mutableStateOf<String?>(null); private set
     /** The page for a new agent. A start that is on its way outlives the page too. */
@@ -217,6 +265,7 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
                 SampleVisit.place(getApplication()).deleteRecursively()
                 listening.sweep(isStart = true)
                 readLanguage()
+                sentences.read()
                 // Read here once: the main thread finds it in the memory.
                 SoundStore(getApplication()).choice
                 habits.letters
@@ -268,7 +317,7 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
         names = computers.names(all)
         outside.pairingsChanged()
         // Whoever was paired anew has another key now, and the one that listened before goes with the old pairing.
-        viewModelScope.launch { listens(withContext(Dispatchers.IO) { listening.sweep(); listening.isAny }) }
+        swept = viewModelScope.launch { listens(withContext(Dispatchers.IO) { listening.sweep(); listening.isAny }) }
     }
 
     /** The service looks at what is written down, or ends. */
@@ -278,7 +327,12 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
     fun isInFront(isIt: Boolean) {
         isResumed = isIt
         seesWhoWaits()
+        // What is said next to them would find no key: it signs only while the app is in front.
+        if (!isIt) several?.leavesTheFront()
         if (!isIt) outside.leaves()
+        // Android ends the listening of an app that its settings restrict, and begins it by itself never again. One that goes on is not disturbed.
+        // It never ends here: the switch may be writing down its "on" in this moment.
+        else if (isKnown) viewModelScope.launch { if (withContext(Dispatchers.IO) { listening.isAny }) listens(true) }
     }
 
     /** The hive says itself who waits, so an alert that stands there is over. A closed door says nothing: whoever turns away there has seen nobody. */
@@ -290,19 +344,23 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
 
     /**
      * The only place where the open computer changes. What was read from another one goes with it: its agents never stand under a new
-     * name. What was written to them stays with their computer.
+     * name. What was written to them stays with their computer. [isNew]: it was paired in this moment.
      */
-    private fun belongsTo(paired: PairedComputer?) {
+    private fun belongsTo(paired: PairedComputer?, isNew: Boolean = false) {
         val isAnother = paired?.key != computer?.key
         if (paired != null) leaveSample()
         // A copy of a file from an agent goes with its computer. At the start it is what a sudden end has left.
         if (isAnother || !isKnown) GivenFolder(getApplication<Application>()).clear()
         if (isAnother) {
+            for ((agent, its) in talks) reading.sessions.nameOf(agent).ifEmpty { null }?.let { its.name = it }
             reading = HiveReading(seen = paired?.let { computers.ends(it.id) } ?: SeenEnds())
             story = HiveStory()
             call = null
             rooms.values.forEach { it.shelf.leave(); it.scope.cancel() }
             rooms.clear()
+            // One that is taken off or paired anew has none of the old pairing.
+            computer?.takeIf { left -> paired != null && this.paired.any { it.key == left.key } }?.let { left -> staying[left.key] = talks.filterValues { it.talk.staysBehind() } }
+            talks.clear()
             // Nobody looks at that page now, so nobody is led to whoever begins.
             computer?.let { left -> beginning?.takeIf { it.phase == Beginning.Phase.Sending }?.let { it.leave(); beginnings[left.key] = it } }
             line?.close()
@@ -310,21 +368,35 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
             project = paired?.let { computers.last(Computers.Folder.TASK, it.id) }
             beganIn = paired?.let { computers.last(Computers.Folder.AGENT, it.id) }
             visit = null
+            answers = paired?.let { MyAnswers(computers.memory(it.id)) }
             tasks?.scope?.cancel()
             tasks = line?.let { line ->
                 val ways = ComputerWays(line::ask)
                 TaskRoom(ways, ways, PhonePress, scope = untilAnother(), memory = computers.memory(checkNotNull(paired).id)) { gate.isOpen }
             }
+            round = Round()
+            several?.ends()
+            several = line?.let { line ->
+                val notes = computers.memory(checkNotNull(paired))
+                val ways = ComputerWays(line::ask)
+                val memory = SeveralMemory(notes)
+                SeveralPlace(SeveralRoom(ways, memory, start = { Moment.now(getApplication()).start }), memory, ways, untilAnother()) { TalkRoom.isInDoubt(it, notes) }
+            }
+            cameBack = line?.let { of -> CameBack(ComputerWays(of::ask), computers.memory(checkNotNull(paired)), { rooms.values.map { it.talk } }, calls = { agent -> reading.sessions.nameOf(agent).ifEmpty { null } }) { reading.takeIf { it.link == HiveReading.Link.LIVE }?.let { CameBack.running(it.sessions) } } }
             board = line?.let { BoardRoom(ComputerWays(it::ask)) { gate.isOpen } }
             beginning = line?.let { beginningOf(checkNotNull(paired), it) }
             further = emptyList()
             leaveIntroduction()
-            alerts = line?.let { line -> AlertSwitch(checkNotNull(paired).key, listening, viewModelScope, line::load, ::listens).also { it.look() } }
+            alertsLost = null
+            alerts = line?.let { line -> AlertSwitch(checkNotNull(paired).key, listening, viewModelScope, line::load) { isAny -> if (alerts?.isOn == true) alertsLost = null; listens(isAny) }.also { it.look() } }
             check = line?.let { line -> ConnectionCheck(viewModelScope) { try { line.check() } catch (e: NoSignature) { unsigned(e); null } } }
+            // Before anybody else reads their notes: a second talk over one note would say the same words once more.
+            line?.let { line -> for ((agent, its) in staying.remove(checkNotNull(paired).key).orEmpty()) { its.line = line; its.talk.isOpenedAgain(); rooms[agent] = roomOf(its, line) } }
         }
         computer = paired
         if (paired == null && isKnown) placed()
         others.are(this.paired.filter { it.id != paired?.id })
+        alerts?.let { goOn(it, isNew) }
     }
 
     /** Another computer is another hive. A pairing that runs is not left for it. */
@@ -358,8 +430,8 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
     fun knowsThatItIsOver() { isAlertOver = false }
 
     /**
-     * The one way for every touch from outside: to the computer that was heard, or else to the open one, and to another one only when
-     * nobody waits there. An alert leads to her where one agent alone waits, and else to the hive; the home screen leads to the hive, which calls for her. Only when her turn has failed the hive does not call, so the home screen leads to her too. What was read before the touch counts for nothing.
+     * The one way for every touch from outside. Where alerts have ended it leads to their page, first on the open computer. Else to the computer that was heard, or else to the open one, and to another one only when
+     * nobody waits there. An alert leads to her where one agent alone waits, and else to the hive; the home screen leads to the hive, which calls for her. What was read before the touch counts for nothing.
      */
     fun follow(touch: Touch) {
         if (this.touch !== touch) return
@@ -370,6 +442,7 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
         pairsAnother = false
         walk?.cancel()
         walk = viewModelScope.launch {
+            if (touch.from == Touch.From.ENDED) return@launch leadsToTheAlerts()
             val heard = Listening.waiting
             val seen = mutableSetOf<String>()
             var isCertain = true
@@ -383,7 +456,7 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
                 // The person has gone somewhere else meanwhile.
                 if (computer?.key != here.key) return@launch
                 val waiting = now?.let { HiveCall.waiting(it.sessions) }.orEmpty()
-                if (waiting.isNotEmpty()) { led = waiting.singleOrNull()?.takeIf { (_, pane) -> touch.from == Touch.From.ALERT || pane.hasFailed }?.let { (session, pane) -> Led(here.key, session.id, pane.id) } ?: Led(here.key); return@launch }
+                if (waiting.isNotEmpty()) { led = waiting.singleOrNull()?.takeIf { touch.from == Touch.From.ALERT }?.let { (session, pane) -> Led(here.key, session.id, pane.id) } ?: Led(here.key); return@launch }
                 isCertain = isCertain && now != null && HiveCall.isWhole(now.sessions)
                 // The hive is the place, whatever the others say; a silent one can take its time.
                 led = Led(here.key)
@@ -394,6 +467,14 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
                 if (next == null) isAlertOver = touch.from == Touch.From.ALERT && isCertain && paired.all { it.id in seen || glances[it.id] == Glance.Answers(0) }
             }
         }
+    }
+
+    /** Switched on again meanwhile: then there is nothing to show, and the app stays where it is. */
+    private suspend fun leadsToTheAlerts() {
+        val ended = withContext(Dispatchers.IO) { listening.ended() }
+        val there = computer?.takeIf { it.key in ended } ?: paired.firstOrNull { it.key in ended } ?: return
+        if (there.key != computer?.key) goes(there.id)
+        if (computer?.key == there.key) led = Led(there.key, toAlerts = true)
     }
 
     /** A reading that begins from now on. Null: the computer does not answer in a while, and the hive says that by itself. */
@@ -410,6 +491,8 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
     }
 
     fun rename(id: String, to: String) { computers.rename(id, to); names = computers.names(paired) }
+
+    suspend fun looksForWhatCameBack() { cameBack?.look() }
 
     suspend fun lookAtOthers() = others.look(paired.filter { it.id != computer?.id })
 
@@ -478,8 +561,15 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
     /** What the app knows about this agent of the computer. The same one until the computer is another one. */
     fun room(agent: AgentId): HerRoom = rooms.getOrPut(agent) {
         val of = checkNotNull(line)
-        val ways = ComputerWays(of::load, of::ask)
-        HerRoom(TalkRoom(agent, ways, computers.memory(checkNotNull(computer).id), fileWay = ways, press = PhonePress), ways, untilAnother()) { gate.isOpen }
+        val its = TalkByLine(of)
+        val ways = ComputerWays({ its.line.load(it) }) { its.line.ask(it) }
+        its.talk = TalkRoom(agent, ways, computers.memory(checkNotNull(computer)), fileWay = ways, press = PhonePress, start = { Moment.now(getApplication()).start.takeIf { it >= 0 } })
+        roomOf(its, of)
+    }
+    private fun roomOf(its: TalkByLine, of: Computer): HerRoom {
+        val agent = its.talk.agent
+        talks[agent] = its
+        return HerRoom(its.talk, ComputerWays(of::load, of::ask), untilAnother(), answers?.of(agent) { reading.sessions.nameOf(agent) }) { gate.isOpen }
     }
 
     /** The page of what happened opens, or is there again after her page. */
@@ -490,6 +580,7 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
     fun looked(room: HappenedRoom) { if (room === visit) room.hasBeenSeen() }
     /** The next visit begins behind this one. */
     fun leaves(room: HappenedRoom) { looked(room); if (room === visit) visit = null }
+    fun leavesTheVisit() { visit?.let(::leaves) }
 
     /** The person has seen that they are done: by the page of one, or by a word in the list. A page of another computer, or one that nobody could see, says nothing. */
     fun hasSeen(panes: List<Pane>, on: PairedComputer) {
@@ -501,7 +592,14 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
     }
 
     /** The app comes to the front. */
-    fun comesBack() { viewModelScope.launch(Dispatchers.IO) { GivenFolder(getApplication<Application>()).clearOld() } }
+    fun comesBack() {
+        answers?.dropOld()
+        viewModelScope.launch(Dispatchers.IO) {
+            GivenFolder(getApplication<Application>()).clearOld()
+            // Also at those that nobody opens: seven days are seven days there too.
+            for (one in computers.all()) MyAnswers.dropOld(computers.memory(one.id))
+        }
+    }
 
     /** From Android 13 on the phone's own settings can change it too. */
     fun readLanguage() { language = languages.language; ownLanguage = languages.own }
@@ -555,7 +653,7 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
                 opened = null
                 pairsAnother = false
                 knows(withContext(Dispatchers.IO) { computers.all() })
-                belongsTo(paired)
+                belongsTo(paired, isNew = true)
                 // Without a screen lock the door would open for everybody: that is no offer, and the next pairing may still bring it.
                 offersDoor = phone?.hasScreenLock == true && !choices.chosen.hasDoor && !SettingsStore(getApplication()).wasOffered
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
@@ -563,10 +661,26 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
                 // A code counts once.
                 val isUsedUp = codeWasShown || e is NotPaired
                 if (isUsedUp) opened = null
-                failure = sentence(e)?.copy(mayBeListed = codeWasShown, staysPaired = isUsedUp && computer != null)
+                // Nothing was paired yet, so nothing of it is lost.
+                val said = if (e is NoSignature && e.why == NoSignature.Why.LOST) Notice(R.string.pairing_failed, e.why.name.lowercase()) else sentence(e)
+                failure = said?.copy(mayBeListed = codeWasShown, staysPaired = isUsedUp && computer != null)
             }
             pairing = null
         }
+    }
+
+    /**
+     * The computer was paired anew and its alerts were on: they stay on, without a touch. The old half ends before the new one begins, so
+     * nobody hears twice. Later than in that moment nothing goes by itself: then it is said that they are off.
+     */
+    private fun goOn(its: AlertSwitch, isNew: Boolean) = viewModelScope.launch {
+        swept?.join()
+        if (!withContext(Dispatchers.IO) { listening.isLost(its.pairing) } || its !== alerts) return@launch
+        // An alert that nobody can see is none.
+        if (!getApplication<Application>().getSystemService(NotificationManager::class.java).areNotificationsEnabled()) return@launch its.cannot(HeldUp.NOT_ALLOWED.word)
+        if (isNew) its.turn(true)?.join()
+        // Over the hive the reason alone would not say that it is about the alerts. It stands on their page.
+        if (!its.isOn && its === alerts) alertsLost = Notice(R.string.alerts_not_switched, about = nameBesideOthers(computer))
     }
 
     /** Takes the pairing off this phone. The computer hears only that nobody listens here any more: its owner cuts the phone off there, and reads how. */
@@ -615,7 +729,7 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
     }
 
     /** Takes it off, and shows another one if there is any. False: it stands there still. */
-    private suspend fun isGone(leaving: PairedComputer): Boolean {
+    private suspend fun isGone(leaving: PairedComputer, /** What was written to its agents could not be removed. */ stays: () -> Unit = { failure = Notice(R.string.unsent_messages_stay, staysPaired = computer != null) }): Boolean {
         // Before anything else: from now on nobody is trusted because this one says so.
         if (computer?.key == leaving.key) leaveIntroduction()
         val (all, isClear) = withContext(NonCancellable + Dispatchers.IO) {
@@ -630,7 +744,7 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
         knows(all)
         // One that was opened or paired anew meanwhile keeps its place.
         if (computer?.key == leaving.key || computer == null) belongsTo(computers.open(all)) else others.are(all.filter { it.id != computer?.id })
-        if (!isClear) failure = Notice(R.string.unsent_messages_stay, staysPaired = computer != null)
+        if (!isClear) stays()
         return true
     }
 
@@ -654,17 +768,27 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
         viewModelScope.launch {
             before?.join()
             val all = withContext(Dispatchers.IO) { computers.all() }
-            if (all.map { it.key } != paired.map { it.key }) { knows(all); belongsTo(computers.open(all)) }
+            if (all.map { it.key } != paired.map { it.key }) { knows(all); belongsTo(computers.open(all), isNew = true) }
         }
     }
 
     /** What a reading brought, for the pages and for the hive. Behind the closed door and during the opening the hive says nothing. */
-    internal fun hears(sessions: List<Session>, nowMs: Long, beganMs: Long? = null, inbox: Inbox? = null) {
+    internal fun hears(sessions: List<Session>, nowMs: Long, beganMs: Long? = null, inbox: Inbox? = null, agedMs: Long = 0) {
+        reading = reading.read(sessions, nowMs, beganMs, inbox, agedMs)
+        tells(story.read(sessions, nowMs))
+    }
+
+    /** The computer says that nothing is new: what the pages are drawn from stays as it is, and is of now. */
+    internal fun hearsNothingNew(nowMs: Long, beganMs: Long? = null, agedMs: Long = 0) {
+        reading = reading.again(nowMs, beganMs, agedMs)
+        tells(story.again(reading.sessions, nowMs))
+    }
+
+    private fun tells(next: HiveStory) {
         val before = story
-        reading = reading.read(sessions, nowMs, beganMs, inbox)
-        story = before.read(sessions, nowMs)
-        computer?.let { outside.read(it.key, sessions, story.tally) }
-        call = HiveCall.next(call, sessions)
+        story = next
+        computer?.let { outside.read(it.key, reading.sessions, story.tally) }
+        call = HiveCall.next(call, reading.sessions)
         if (gate.isOpen && joy.hasOpened) joy.dance.hears(before, story)
     }
 
@@ -681,6 +805,8 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
 
     private suspend fun read(paired: PairedComputer, line: Computer) {
         var isDoubted = false
+        // What the pages show.
+        var shown: Computer.Look? = null
         while (computer?.key == paired.key) {
             val round = ++begun
             try {
@@ -688,7 +814,9 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
                 val seen = line.look()
                 // Meanwhile the phone may belong to another computer.
                 if (computer?.key != paired.key) return
-                hears(seen.sessions, System.currentTimeMillis(), beganMs, seen.inbox)
+                if (seen.sessions === shown?.sessions && reading.isRead) hearsNothingNew(System.currentTimeMillis(), beganMs, seen.agedMs)
+                else hears(seen.sessions, System.currentTimeMillis(), beganMs, seen.inbox, seen.agedMs)
+                shown = seen
                 notice = null
                 isDoubted = false
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
@@ -699,15 +827,29 @@ class AppModel(app: Application, keys: Keys?) : AndroidViewModel(app) {
                 val isOff = isUnknown && isDoubted || reading.link == HiveReading.Link.OFF
                 if (computer?.key == paired.key && !isAway) { reading = if (isOff) reading.off() else fault(e)?.let { reading.failed(it, isNamed = isUnknown || silence(e) != null) } ?: reading.lost(); story = if (isOff) HiveStory() else story.lostTheComputer(); if (isOff) { call = null; outside.off(paired.key) } else outside.silent(paired.key) }
                 isDoubted = isUnknown
-                val isOver = e is NoSignature && e.why == NoSignature.Why.LOST
                 if (computer?.key != paired.key) return
                 notice = if (e is NoAnswer || isUnknown && isOff) null else if (isUnknown) Notice(R.string.phone_not_known_now) else silence(e)
-                if (isOver) { val name = nameBesideOthers(paired); if (!isGone(paired)) belongsTo(null); if (name != null) { notice = null; if (paired.key !in asked) failure = Notice(R.string.key_lost, about = name) }; return }
+                // Whoever leaves the app now hears it all the same: behind this nothing is left that could say it.
+                if (e is NoSignature && e.why == NoSignature.Why.LOST) return withContext(NonCancellable) { losesTheKey(paired) }
             }
             ended.value = round
             // Nobody hurries a doubt: a computer that is too busy needs the pause.
             if (reading.link == HiveReading.Link.OFF) delay(OFF_MS) else if (isDoubted) delay(DOUBT_MS) else withTimeoutOrNull(3_000) { wish.receive() }
         }
+    }
+
+    /** The messages go with the pairing, so they are looked for before it goes. What became of them is said behind it. */
+    private suspend fun losesTheKey(paired: PairedComputer) {
+        val plain = notice
+        val name = nameBesideOthers(paired)
+        val had = withContext(Dispatchers.IO) { computers.memory(paired).let { it.lying() + SeveralMemory(it).lying() } }
+        var stays = false
+        if (!isGone(paired) { stays = true }) { stays = had != TalkMemory.Lying(); belongsTo(null) }
+        val words = if (stays || had == TalkMemory.Lying(mayStillGo = had.mayStillGo)) R.string.key_lost else if (had.isOnlyHere) R.string.key_lost_with_messages else R.string.key_lost_perhaps_with_messages
+        val lost = Notice(words, about = name, mayStillGo = had.mayStillGo || !had.isWhole, messagesStay = stays)
+        if (name == null) { if (notice === plain) notice = lost; return }
+        notice = null
+        if (paired.key !in asked) failure = lost
     }
 
     /** The readings that have begun, and the last one that has ended. */

@@ -18,10 +18,10 @@ val commit = runCatching {
 }.getOrDefault("")
 
 // The version of the newest iPhone release whose features this app has whole, as the parity list shows.
-val appVersion = "0.5.7"
+val appVersion = "1.1.0"
 
 // A repair of Android alone keeps the version and raises this by one. With a new version it is 0 again.
-val appRepair = 0
+val appRepair = 1
 
 // What Android compares: a repair is above its version and below the next one. Android takes no code above 2100000000.
 val appCode = appVersion.split(".").map(String::toInt).let { (major, minor, patch) ->
@@ -240,6 +240,8 @@ tasks.withType<Test>().configureEach {
     val contract = rootDir.resolve("../tests/contract/v2")
     val sounds = rootDir.resolve("../ios/KovanApp/Sounds")
     inputs.files(texts, fileTree(contract), fileTree(sounds), fileTree("src/main")).withPathSensitivity(PathSensitivity.RELATIVE)
+    // Robolectric closes a file as Android does, by the number that Java keeps to itself. Without this the picture of a PDF page cannot be read in a test.
+    jvmArgs("--add-opens=java.base/jdk.internal.access=ALL-UNNAMED")
     systemProperty("kovanz.contract", contract.path)
     systemProperty("kovanz.sounds", sounds.path)
     systemProperty("kovanz.texts", texts.path)

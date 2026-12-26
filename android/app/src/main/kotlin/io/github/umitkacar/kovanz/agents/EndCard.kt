@@ -46,6 +46,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.NoForeignWindows
+import io.github.umitkacar.kovanz.NotAllowed
+import io.github.umitkacar.kovanz.OneLine
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.Worker
 import io.github.umitkacar.kovanz.allowsOnlyInSight
@@ -96,9 +98,9 @@ internal fun EndCard(ending: Ending, name: String, place: String, pane: Pane?, e
     // While the word is on its way nobody leaves it behind.
     Dialog({ if (phase != Ending.Phase.Sending) done() }) {
         NoForeignWindows()
-        var isCovered by remember { mutableStateOf(false) }
+        var held by remember { mutableStateOf<NotAllowed?>(null) }
         Column(
-            Modifier.testTag("ending").seesTheSightFree { isCovered = false }.widthIn(max = 480.dp).background(colors.background, RoundedCornerShape(28.dp)).verticalScroll(rememberScrollState()).padding(20.dp),
+            Modifier.testTag("ending").seesTheSightFree { held = null }.widthIn(max = 480.dp).background(colors.background, RoundedCornerShape(28.dp)).verticalScroll(rememberScrollState()).padding(20.dp),
             Arrangement.spacedBy(16.dp),
         ) {
             Head(name, place, pane, isOpen = phase != Ending.Phase.Over && (phase !is Ending.Phase.Failed || phase.why == CloseResult.LATE))
@@ -107,9 +109,9 @@ internal fun EndCard(ending: Ending, name: String, place: String, pane: Pane?, e
                     Now(pane)
                     if (pane?.isBackground == true || pane?.reach?.runsBehind == true) Word(R.string.program_ends_with_her, colors.of(PaneLook.Tone.HONEY))
                     Word(R.string.her_talk_stays, colors.textSecondary)
-                    if (isCovered) Covered()
+                    held?.let { Covered(it) }
                     Column {
-                        Close(pane != null, Modifier.allowsOnlyInSight { isCovered = true }, end)
+                        Close(pane != null, Modifier.allowsOnlyInSight { held = it }, end)
                         Plain(R.string.keep_her, done)
                     }
                 }
@@ -147,7 +149,7 @@ private fun Head(name: String, place: String, pane: Pane?, /** The question stil
     CellBee(pane?.look ?: PaneLook.DOWN, pane?.worker ?: Worker.of(name))
     Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
         Text(if (isOpen) stringResource(R.string.close_her, name) else name, color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text(cleanLine(pane?.reach?.folder ?: place), color = colors.textSecondary, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+        OneLine(cleanLine(pane?.reach?.folder ?: place), color = colors.textSecondary, fontSize = 15.sp)
         ComputerLine()
     }
 }

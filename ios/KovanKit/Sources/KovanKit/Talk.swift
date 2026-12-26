@@ -22,6 +22,8 @@ public struct TalkItem: Identifiable, Equatable, Sendable, Decodable {
     public let said: UUID?
     /// What a phone sent along with it.
     public let files: [File]
+    /// It was written earlier than it was typed, and she was told so. The computer leaves that line out of the words.
+    public let written: Date?
 
     public struct File: Decodable, Equatable, Sendable {
         public let name: String
@@ -43,8 +45,9 @@ public struct TalkItem: Identifiable, Equatable, Sendable, Decodable {
         ((try? c.decodeIfPresent([Odd].self, forKey: key)) ?? []).compactMap(\.file)
     }
 
-    public init(id: String, at: Date, who: Who, body: Body, said: UUID? = nil) {
+    public init(id: String, at: Date, who: Who, body: Body, said: UUID? = nil, written: Date? = nil) {
         files = []
+        self.written = written
         self.id = id
         self.at = at
         self.who = who
@@ -54,11 +57,12 @@ public struct TalkItem: Identifiable, Equatable, Sendable, Decodable {
 
     enum CodingKeys: String, CodingKey {
         case id, who, text, cut, work, said, files
-        case atMS = "at_ms"
+        case atMS = "at_ms", writtenMS = "written_ms"
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        written = ((try? c.decodeIfPresent(Int64.self, forKey: .writtenMS)) ?? nil).map { Date(timeIntervalSince1970: Double($0) / 1000) }
         id = try c.decode(String.self, forKey: .id)
         at = Date(timeIntervalSince1970: Double(try c.decode(Int64.self, forKey: .atMS)) / 1000)
         who = try c.decode(Who.self, forKey: .who)
@@ -185,6 +189,8 @@ public enum SayResult: Equatable, Sendable {
     case agentEnded, changed
     /// Nothing was typed: she cannot take a message now.
     case notReady(Why)
+    /// The computer has it and gives it to her later, or it came back. Never `.sent` or `.uncertain`: those have a word of their own here.
+    case kept(KeptFate)
     /// Nothing was typed: the text is too long or holds signs that are not writing.
     case badText
     /// This try typed nothing: the clocks of the phone and the computer are too far apart.

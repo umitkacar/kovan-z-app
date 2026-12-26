@@ -4,6 +4,7 @@ import io.github.umitkacar.kovanz.agents.Beginning.Phase
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.Project
 import io.github.umitkacar.kovanz.contract.Reply
+import io.github.umitkacar.kovanz.contract.Tap
 import io.github.umitkacar.kovanz.contract.Task
 import io.github.umitkacar.kovanz.outside.Moment
 import java.util.UUID
@@ -31,13 +32,16 @@ class BeginningAndEndTest {
         var ends = mutableListOf<CloseResult>()
         val began = mutableListOf<Pair<String, UUID>>()
         val closed = mutableListOf<Pair<String, UUID>>()
+        val taps = mutableListOf<Tap>()
+        var onFolders: () -> Unit = {}
+        var onClose: () -> Unit = {}
         var hold: CompletableDeferred<Unit>? = null
         fun set(asks: Boolean?) { folders = listOf(folder("garden", asks)) + folders.drop(1) }
         var holdFolders: CompletableDeferred<Unit>? = null
         var isReading = false
-        override suspend fun folders(): FoldersRead { holdFolders?.let { isReading = true; it.await() }; return read ?: FoldersRead.Page(folders) }
-        override suspend fun begin(project: String, id: UUID): BeginResult { began += project to id; hold?.await(); return starts.removeFirstOrNull() ?: BeginResult.NoAnswer }
-        override suspend fun close(agent: AgentId, seen: String, id: UUID): CloseResult { closed += seen to id; hold?.await(); return ends.removeFirstOrNull() ?: CloseResult.NO_ANSWER }
+        override suspend fun folders(): FoldersRead { onFolders(); holdFolders?.let { isReading = true; it.await() }; return read ?: FoldersRead.Page(folders) }
+        override suspend fun begin(project: String, id: UUID, tap: Tap): BeginResult { began += project to id; taps += tap; hold?.await(); return starts.removeFirstOrNull() ?: BeginResult.NoAnswer }
+        override suspend fun close(agent: AgentId, seen: String, id: UUID, tap: Tap): CloseResult { closed += seen to id; taps += tap; onClose(); hold?.await(); return ends.removeFirstOrNull() ?: CloseResult.NO_ANSWER }
         companion object { fun folder(name: String, asks: Boolean?) = Project(name, name, "~/$name", 0, null, asks) }
     }
     private val id = AgentId("1.2.3", "70.99")
@@ -61,6 +65,32 @@ class BeginningAndEndTest {
         page.look(null)
         assertEquals("a second tap starts nobody", listOf("garden"), desk.began.map { it.first })
         assertEquals(Phase.Began(her), page.phase)
+    }
+
+    /** The folders are read between the tap and the call, and that can take its time. */
+    @Test fun aStartCountsFromTheTapAndNotFromTheFolders() = runBlocking {
+        val desk = Desk()
+        var now = 5_000L
+        val page = Beginning(desk, pauseMs = 0, nowMs = { now })
+        page.look(null)
+        desk.onFolders = { now += 40_000 }
+        page.start()
+        assertEquals(List(Beginning.TRIES) { Tap(5_000) }, desk.taps)
+        assertEquals("nobody knows whether she started", Phase.Unsure, page.phase)
+        desk.taps.clear()
+        page.start()
+        assertEquals("another tap is one of its own", Tap(45_000), desk.taps.first())
+    }
+
+    @Test fun anEndCountsFromItsTap() = runBlocking {
+        val desk = Desk()
+        var now = 5_000L
+        val ending = Ending({ now }, pauseMs = 0)
+        ending.ask("m")
+        now += Ending.SETTLING_MS
+        desk.onClose = { now += 20_000 }
+        ending.end(id, desk)
+        assertEquals(List(Ending.TRIES) { Tap(5_000 + Ending.SETTLING_MS) }, desk.taps)
     }
 
     @Test fun whereSheWouldNotAskTheFirstTapOnlySaysSo() = runBlocking {

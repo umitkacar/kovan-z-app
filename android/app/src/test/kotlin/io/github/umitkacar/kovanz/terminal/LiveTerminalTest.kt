@@ -7,7 +7,9 @@ import io.github.umitkacar.kovanz.contract.TerminalWord.FitWhy
 import io.github.umitkacar.kovanz.link.LineEvent
 import io.github.umitkacar.kovanz.link.TerminalLink
 import io.github.umitkacar.kovanz.terminal.OpenTerminal.Phase
+import java.io.File
 import java.io.IOException
+import java.util.Base64
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -19,6 +21,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -75,9 +78,9 @@ private class Line(private val answersLooks: Boolean = true) : TerminalLink {
 @RunWith(RobolectricTestRunner::class)
 class LiveTerminalTest {
     private var now = 100_000L
-    private val times = LiveTerminal.Times(patience = 2_000, pauses = listOf(20, 30, 40), quiet = 10, fit = 120, trust = 150)
+    private val times = LiveTerminal.Times(patience = 2_000, pauses = listOf(20, 30, 40), quiet = 10, hidden = 40, fit = 120, trust = 150)
 
-    private inner class Desk(scope: CoroutineScope) {
+    private inner class Desk(scope: CoroutineScope, times: LiveTerminal.Times) {
         val lines = mutableListOf<Line>()
         val asked = mutableListOf<Boolean>()
         /** What the next opening brings: a line, or null for no way to the computer. */
@@ -109,9 +112,43 @@ class LiveTerminalTest {
     /** All that can happen by now has happened. */
     private suspend fun settle() = delay(25)
 
-    private fun desk(work: suspend Desk.() -> Unit) = runBlocking {
+    private fun desk(times: LiveTerminal.Times = this.times, work: suspend Desk.() -> Unit) = runBlocking {
         val page = Job(coroutineContext.job)
-        try { Desk(this + page).work() } finally { page.cancelAndJoin() }
+        try { Desk(this + page, times).work() } finally { page.cancelAndJoin() }
+    }
+
+    // The place that the glass follows
+
+    @Test fun whereAnAgentHidesTheCursorTheSightIsAtHerLastWords() = desk {
+        val line = open()
+        assertEquals(Cursor(0, 0), live.glass?.sight)
+        line.paint("\u001b[?25l\u001b[3;1H\u001b[2KDo you want?\u001b[1;1H")
+        until("her last words") { live.glass?.sight == Cursor(2, 0) }
+        assertNull("no cursor is drawn for it", live.glass?.cursor)
+        line.paint("\u001b[4;1H\u001b[2K2. No\u001b[1;1H")
+        until("she goes on") { live.glass?.sight == Cursor(3, 0) }
+        line.paint("\u001b[2;3H\u001b[?25h")
+        until("it is shown again") { live.glass?.sight == Cursor(1, 2) }
+    }
+
+    /** Each picture hides the cursor first and comes in several pieces. Until it is whole the glass stays where it was. */
+    @Test fun aPictureOnItsWayMovesNothing() = desk(LiveTerminal.Times(quiet = 10, hidden = 60_000)) {
+        val events = JSONObject(File(System.getProperty("kovanz.contract")!!).resolveSibling("terminal/vim.json").readText()).getJSONArray("events").run { List(length()) { getJSONArray(it) } }
+        until("a line") { lines.isNotEmpty() }
+        val size = events.first().getJSONObject(1)
+        line.tell(TerminalWord.Open(size.getInt("columns"), size.getInt("rows"), false, false))
+        var seen: Cursor? = null
+        var pieces = 0
+        for (event in events) if (event.getString(0) == "b") {
+            val before = live.glass
+            line.events.trySend(LineEvent.Bytes(Base64.getDecoder().decode(event.getString(1))))
+            settle()
+            val now = live.glass
+            if (now?.cursor != null) seen = now.cursor
+            else if (now != null && now !== before) pieces += 1
+            assertEquals(seen, now?.sight)
+        }
+        assertTrue("many end without the cursor, or this shows nothing: $pieces", pieces > 20)
     }
 
     // The keys

@@ -2,6 +2,8 @@ package io.github.umitkacar.kovanz.sample
 
 import android.app.Application
 import android.app.NotificationManager
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -15,6 +17,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import io.github.umitkacar.kovanz.MainActivity
+import io.github.umitkacar.kovanz.filesThatHold
 import io.github.umitkacar.kovanz.joy.Joy
 import io.github.umitkacar.kovanz.joy.OpeningRun
 import io.github.umitkacar.kovanz.link.AppModel
@@ -131,6 +134,23 @@ class WholeSampleTest {
         phone.onNodeWithText("Got it. Starting now.").assertIsDisplayed()
     }
 
+    /** The hive is prepared, and the sentences are the person's. Whoever has no computer any more takes them off in Settings. */
+    @Test fun theSentencesOfThePersonAreNoPartOfIt() {
+        looksAround()
+        phone.runOnUiThread { model.sentences.keep("How far are you?") }
+        open("help-desk")
+        write("Good morning")
+        phone.onNodeWithTag("send").performClick()
+        pass(4)
+        phone.onNodeWithTag("field").assertIsDisplayed()
+        val offered = phone.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions)).fetchSemanticsNodes().flatMap { it.config[SemanticsActions.CustomActions] }.map { it.label }
+        assertEquals("$offered", emptyList<String>(), offered.filter { "entence" in it })
+        back()
+        if (phone.onAllNodesWithText("Settings").fetchSemanticsNodes().isEmpty()) back()
+        phone.onNodeWithText("Settings").performClick()
+        phone.onNodeWithText("Your sentences").performScrollTo().assertIsDisplayed()
+    }
+
     @Test fun aTaskIsGivenAndDone() {
         looksAround()
         phone.onNodeWithText("Tasks").performClick()
@@ -220,6 +240,30 @@ class WholeSampleTest {
         looksAround()
         assertNotEquals("another visit", visit, model.sample)
         assertEquals("", model.sample!!.room(SampleComputer.agent("help-desk")).talk.draft)
+    }
+
+    /** A name can say for whom somebody works. One has a draft here, one a message that waits, and of one a file is open. */
+    @Test fun aNameOfAnAgentStandsInNoFile() {
+        looksAround()
+        val names = model.sample!!.reading.sessions.single().panes.map { it.name }
+        assertTrue("$names", names.size == 7 && "ios-builder" in names)
+        open("help-desk")
+        write("half a sentence")
+        back()
+        open("ios-builder")
+        write("Count the bees")
+        phone.onNodeWithTag("send").performClick()
+        pass(1)
+        back()
+        open("docs-writer")
+        phone.onNodeWithTag("given").performClick()
+        waitsFor("given-page")
+        back(); back()
+        phone.onNodeWithText("Inbox").performClick()
+        phone.onNodeWithText("What happened").performClick()
+        waitsFor("did")
+        for (words in listOf("half a sentence", "Count the bees")) assertEquals("what is kept is found: $words", 1, app.filesThatHold(words).size)
+        assertEquals(emptyMap<String, List<String>>(), names.associateWith(app::filesThatHold).filterValues { it.isNotEmpty() })
     }
 
     @Test fun whatASuddenEndHasLeftGoesWithTheNextStart() {

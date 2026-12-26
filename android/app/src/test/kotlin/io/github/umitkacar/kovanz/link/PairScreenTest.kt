@@ -130,6 +130,8 @@ class PairScreenTest {
         press("Pair")
         assertEquals("the pages have the voice of the app", listOf("wings-tap"), speaker.heard())
         compare()
+        screen.onNodeWithTag("welcome").assertExists()
+        screen.onNodeWithTag("wheel", useUnmergedTree = true).assertExists()
         assertEquals("the hand feels that there is something to compare", HapticFeedbackConstants.CONFIRM, felt())
         computer.ask("y")
         waitsFor("test-host")
@@ -520,10 +522,23 @@ class PairScreenTest {
         keys.refusal = NoSignature.Why.NOT_RELEASED
         waitsFor("Unlock the phone once with your PIN, pattern or password. Then try again.")
         waitsFor("demo")
+        assertTrue(talk().save(TalkMemory.Note(outgoing = TalkMemory.Outgoing("Good morning", tried = true)), "her"))
         keys.refusal = NoSignature.Why.LOST
-        waitsFor("The key of this phone cannot be used. Pair it once more. On the computer, kovan-app revoke removes the old entry.")
+        waitsFor("This phone has lost its key and is no longer paired. Pair it again. On the computer, kovan-app revoke removes its old entry and what still waits there.")
+        // The loss stands there at once, and what became of the messages when they have been looked for. The computer types them without this phone.
+        waitsFor("Messages that your computer already has can still reach your agents, for two hours at most.")
         waitsFor("Pair with your computer")
         assertNull(Computers(app).open())
+    }
+
+    /** Nothing was paired yet, so no pairing is over. */
+    @Test fun aKeyThatIsLostWhilePairingEndsNoPairing() {
+        open(link())
+        waitsFor("Pair with test-host?")
+        keys.refusal = NoSignature.Why.LOST
+        press("Pair")
+        waitsFor("Pairing failed: lost.")
+        assertFalse(has("This phone has lost its key and is no longer paired. Pair it again. On the computer, kovan-app revoke removes its old entry and what still waits there."))
     }
 
     /** The person at the computer takes the phone off the list. The hive goes, and what the person wrote only by their own hand. */

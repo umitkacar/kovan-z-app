@@ -2,17 +2,22 @@
 
     python3 android/tools/package.py check FILE --names NAMES    yes or no for each question; ends with 1 when there is a no
     python3 android/tools/package.py same ONE OTHER              which files of two packages differ; ends with 1 when one does
+    python3 android/tools/package.py signed CHECKED SIGNED --certificate SHA256
+                                                                 whether SIGNED is the APK that was checked, with that signature and nothing else
 
 NAMES is a text file with one word in each line that must not stand in a package: names of people and of computers. It stays outside
-the repository, for the same reason. It needs Python only. What a package may ask of the phone stands in AndroidManifest.xml; what the
+the repository, for the same reason. It needs Python only; "signed" asks apksigner of the Android SDK as well. What a package may ask of the phone stands in AndroidManifest.xml; what the
 libraries add to that is named here, and everything else is a no."""
 import argparse
+import hashlib
+import os
 import re
 import struct
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
+import zlib
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
@@ -39,6 +44,9 @@ LARGE = {r"(dex/)?classes\d*\.dex": 8 * MB, r"assets/dance-film\.mp4": 4 * MB, r
 # Smaller ones may stand there twice: a mark of a library is a few letters.
 TWICE = 2 * KB
 PAGE = 16 * KB
+# The parts of an APK Signing Block that apksigner writes for one key: the ways 2 and 3 of signing, and what fills it up.
+WAYS_OF_SIGNING = (0x7109871A, 0xF05368C0)
+FILLING = 0x42726577
 
 # What is looked for, and letters of which one stands in every form of it.
 OF_TESTS = re.compile(rb"androidx[./]test[./]|androidx[./]compose[./]ui[./]test[./]|ui-test|org[./](?:junit|robolectric|hamcrest)[./]"), (b"test", b"junit", b"robolectric", b"hamcrest")
@@ -149,18 +157,78 @@ def written_xml(node: bytes) -> Element:
     return element
 
 
+# What the build writes into a row of the table beside name, sum and lengths: who made it, what it needs, the marks, the way of packing, the time
+# (1981 in an APK, 1980 in an AAB), the disk, the inner and the outer rights. Nobody shows them, so words could stand there.
+ROW = ((0, 0x14, 0x300), (0, 0x14), (0, 8, 0x800, 0x808), (0, 8), (0x02210821, 0x00210000), (0,), (0,), (0, 0o100644 << 16))
+
+
+def beside_the_files(z: zipfile.ZipFile, data: bytes) -> list[str]:
+    """What stands in the archive and in none of its files. The build lays one file behind the other, with zeros before one that has to begin at a round number."""
+    out, at = [], 0
+    heads, row = {}, z.start_dir
+    for e in z.infolist():
+        heads[struct.unpack_from("<I", data, row + 42)[0]] = data[row + 6:row + 28]
+        said = struct.unpack_from("<4HI", data, row + 4) + struct.unpack_from("<HHI", data, row + 34)
+        if any(value not in may for value, may in zip(said, ROW)):
+            out.append(f"in the table: {e.filename}")
+        row += 46 + sum(struct.unpack_from("<3H", data, row + 28))
+    for e in sorted(z.infolist(), key=lambda e: e.header_offset):
+        name = e.filename.encode()
+        begin = e.header_offset + 30 + len(name)
+        if e.is_dir():
+            out.append(f"a folder: {e.filename}")
+        if e.comment:
+            out.append(f"a comment: {e.filename}")
+        if e.header_offset != at or data[begin - len(name):begin] != name:
+            out.append(f"before {e.filename}")
+        extra = data[begin:begin + struct.unpack_from("<H", data, e.header_offset + 28)[0]]
+        # In an AAB the time of the file stands there.
+        out += [f"beside its name: {e.filename}" for x in (extra, e.extra) if any(x) and x != b"UT\5\0\1\0\0\0\0"]
+        at = begin + len(extra) + e.compress_size
+        inside = data[at - e.compress_size:at]
+        if e.compress_type == zipfile.ZIP_DEFLATED:
+            stream = zlib.decompressobj(-15)
+            if len(stream.decompress(inside)) != e.file_size or not stream.eof or stream.unused_data:
+                out.append(f"behind {e.filename}")
+        elif e.compress_size != e.file_size:
+            out.append(f"behind {e.filename}")
+        # What the table says of the file stands in its head too. In an AAB the sum and the two lengths stand behind the file instead.
+        head, sums = heads[e.header_offset][:10], heads[e.header_offset][10:]
+        if e.flag_bits & 8:
+            is_same, at = data[at:at + 16] == b"PK\7\x08" + sums, at + 16
+            sums = bytes(12)
+        else:
+            is_same = True
+        if not is_same or data[e.header_offset + 4:e.header_offset + 26] != head + sums:
+            out.append(f"another head: {e.filename}")
+    if at != z.start_dir:
+        out.append("between the files and their table")
+    # Behind the last row stands the end of the archive. What that row says of its lengths is compared with nothing else.
+    if row != len(data) - 22 or data[-2:] != b"\0\0" or data[-22:-18] != b"PK\5\6" or struct.unpack_from("<II", data, len(data) - 10) != (len(data) - 22 - z.start_dir, z.start_dir) \
+            or struct.unpack_from("<4H", data, len(data) - 18) != (0, 0, len(z.infolist()), len(z.infolist())):
+        out.append("behind the table")
+    return out
+
+
 class Package:
     def __init__(self, file: Path):
         self.file = file
-        with zipfile.ZipFile(file) as z:
-            files = [e for e in z.infolist() if not e.is_dir()]
-            self.entries = {e.filename: e for e in files}
-            # Of two files with one name, a reader sees the one and a phone perhaps the other.
-            self.doubles = sorted({e.filename for e in files if self.entries[e.filename] is not e})
-            self.bytes = {name: z.read(name) for name in self.entries}
-            # A signature of today stands in front of the list of files, one of old times among the files.
-            z.fp.seek(max(0, z.start_dir - 16))
-            self.signatures = ["APK Signing Block"] * (z.fp.read(16) == b"APK Sig Block 42") + [n for n in self.entries if SIGNATURE.fullmatch(n)]
+        data = file.read_bytes()
+        try:
+            with zipfile.ZipFile(file) as z:
+                # The name alone makes a folder of it, whatever stands in it.
+                files = [e for e in z.infolist() if not e.is_dir() or e.file_size]
+                self.entries = {e.filename: e for e in files}
+                # Of two files with one name, a reader sees the one and a phone perhaps the other.
+                self.doubles = sorted({e.filename for e in files if self.entries[e.filename] is not e})
+                self.bytes = {name: z.read(name) for name in self.entries}
+                # A signature of today stands in front of the list of files, one of old times among the files.
+                self.table = z.start_dir
+                self.beside = beside_the_files(z, data)
+                z.fp.seek(max(0, z.start_dir - 16))
+                self.signatures = ["APK Signing Block"] * (z.fp.read(16) == b"APK Sig Block 42") + [n for n in self.entries if SIGNATURE.fullmatch(n)]
+        except (zipfile.BadZipFile, zlib.error, struct.error, RuntimeError, ValueError, OSError, EOFError) as e:
+            raise SystemExit(f"{file} is damaged: {e}")
         self.is_bundle = "BundleConfig.pb" in self.entries
         self.modules = sorted({n.split("/")[0] for n in self.entries if re.match(r"[^/]+/manifest/", n)}) if self.is_bundle else ["base"]
         self.manifest = written_xml(self.bytes["base/manifest/AndroidManifest.xml"]) if self.is_bundle else binary_xml(self.bytes["AndroidManifest.xml"])
@@ -243,8 +311,8 @@ def strings_in(data: bytes) -> bytes:
 
 
 def strings_of_dex(data: bytes) -> list[bytes]:
-    """Every string of the code, or nothing if this is no whole DEX file."""
-    if not re.match(rb"dex\n\d{3}\0", data) or len(data) < 0x70:
+    """Every string of the code, or nothing if this is no whole DEX file. From version 041 on one file can hold several, and this reads one."""
+    if not re.match(rb"dex\n0(3\d|40)\0", data) or len(data) < 0x70:
         return []
     count, at = struct.unpack_from("<II", data, 0x38)
     if not count or at + 4 * count > len(data):
@@ -258,12 +326,12 @@ def strings_of_dex(data: bytes) -> list[bytes]:
     return out
 
 
-def text_of(name: str, data: bytes) -> bytes:
+def text_of(data: bytes) -> bytes:
     """Where a short word means something. The shrinker gives thousands of classes a name of one to four letters and no package, Lut; is one of them,
-    and libraries keep tables in a string, with zeros in it. Neither is a text."""
+    and OkHttp keeps a table of all letters of the world in one string of many thousands, with zeros in it. Neither is a text."""
     if whole := strings_of_dex(data):
-        # A class with a package stands there as La/b/C; and its L is no letter of a word.
-        return b"\n".join(re.sub(rb"^\[*L(?=[^;]*;$)", b"", s) for s in whole if b"\xc0\x80" not in s and not re.fullmatch(rb"\[*L[^/;]{1,4};", s))
+        # A class with a package stands there as La/b/C; or as La/b/C< and its L is no letter of a word.
+        return b"\n".join(re.sub(rb"^\[*L(?=[^;<]*[;<]$)", b"", s) for s in whole if not (len(s) > 10_000 and b"\xc0\x80" in s) and not re.fullmatch(rb"\[*L[^/;<]{1,4}[;<]", s))
     return strings_in(data)
 
 
@@ -290,7 +358,7 @@ def words_in(package: Package, words: list[str]) -> list[str]:
         if name.endswith(OF_THE_WORLD):
             continue
         small = data.lower()
-        said = text_of(name, data).lower() if any(len(word.encode()) < 5 for word in words) else b""
+        said = text_of(data).lower() if any(len(word.encode()) < 5 for word in words) else b""
         found += [f"{word} in {name}" for word in words
                   if any(stands_alone(w, small if len(word.encode()) > 4 or step == 2 else said, step) or step == 1 and stands_alone(w, name.lower().encode(), 1) for w, step in forms[word])]
     return found
@@ -350,6 +418,7 @@ def check(package: Package, names: list[str] | None, of: str) -> list[tuple[bool
     manifest, app, ours = package.manifest, package.application, named()
     say(package.modules == ["base"], "one part, the app itself", package.modules)
     say(not package.doubles, "each file once", package.doubles or f"{len(package.entries)} files")
+    say(not package.beside, "nothing beside the files", package.beside or "nothing")
     say(manifest.of.get("package") == ID and "sharedUserId" not in manifest.of, "application id", [manifest.of.get("package")] + [f"shared with {u}" for k, u in manifest.of.items() if k == "sharedUserId"])
 
     version = set_in_build("appVersion")
@@ -378,6 +447,8 @@ def check(package: Package, names: list[str] | None, of: str) -> list[tuple[bool
     ways = [f"another way into {n}" for e in parts if (n := full_name(e)) in own_parts and n in is_open and content(Element("", {}, e.all("intent-filter"))) != content(Element("", {}, own_parts[n].all("intent-filter")))]
     looks = [content(Element("", {}, m.all("queries"))) for m in (manifest, ours)]
     say(not ways and looks[0] == looks[1], "what comes in and which apps are looked for, as the manifest names it", ways + ["other apps are looked for"] * (looks[0] != looks[1]) or "the same")
+    fixed = [f"{full_name(e)}: {m.of.get('name')}" for e in parts for m in e.all("meta-data") if m.of.get("name") == "android.app.shortcuts"]
+    say(not fixed, "no words of the icon that are fixed in the package", fixed or "none")
     hung = {m.of.get("name") for e in app.all("provider") for m in e.all("meta-data") if m.of.get("value") == "androidx.startup"}
     # The app has no class of its own that Android calls first.
     first = {app.of[k] for k in ("name", "appComponentFactory") if k in app.of} - {FACTORY}
@@ -436,6 +507,99 @@ def same(one: Package, other: Package) -> list[str]:
     return out
 
 
+def pieces_of(data: bytes) -> list[bytes]:
+    """What a signature is made of: a length, that many bytes, the next length. Whatever does not fit is an error."""
+    out = []
+    while data:
+        if len(data) < 4 or (size := struct.unpack_from("<I", data)[0]) > len(data) - 4:
+            raise ValueError("bytes behind it")
+        out.append(data[4:4 + size])
+        data = data[4 + size:]
+    return out
+
+
+def in_the_block(block: bytes) -> list[str]:
+    """What stands in the APK Signing Block and is no signature. Anybody can write there without the key: the package holds all the same, and no file shows it."""
+    size = len(block) - 8
+    if size < 24 or struct.unpack_from("<Q", block)[0] != size or struct.unpack_from("<Q", block, size - 16)[0] != size:
+        return ["its two lengths differ"]
+    at, last, seen, out = 8, size - 16, set(), []
+    while at < last:
+        length, number = struct.unpack_from("<QI", block, at) if at + 12 <= last else (0, 0)
+        if not 4 <= length <= last - at - 8:
+            return [*out, "a part that does not fit"]
+        part, at = block[at + 12:at + 8 + length], at + 8 + length
+        if number in seen:
+            out.append(f"{number:#x} twice")
+        seen.add(number)
+        if number == FILLING:
+            out += [f"{number:#x} is not empty"] * any(part)
+        elif number not in WAYS_OF_SIGNING:
+            out.append(f"{number:#x}")
+        else:
+            # What is signed, in the third way the two versions of Android it is for, the signatures, the key. One of each.
+            try:
+                (signers,) = pieces_of(part)
+                (signer,) = pieces_of(signers)
+                content = 4 + struct.unpack_from("<I", signer)[0]
+                versions = 0 if number == WAYS_OF_SIGNING[0] else 8
+                signatures, _ = pieces_of(signer[content + versions:])
+                (one,) = pieces_of(signatures)
+                (_,) = pieces_of(one[4:])
+            except (ValueError, struct.error):
+                out.append(f"{number:#x} is more than one signature")
+    return out
+
+
+def signed(checked: Package, other: Package, certificate: str) -> list[tuple[bool, str, str]]:
+    """The check of a package refuses a signature. This one says that nothing but the signature came after it."""
+    tools = sorted(Path(os.environ.get("ANDROID_HOME") or "/nowhere").glob("build-tools/*/apksigner"), key=lambda p: [int(n) for n in re.findall(r"\d+", p.parent.name)])
+    if checked.is_bundle or other.is_bundle:
+        raise SystemExit("an AAB is signed for the way to the store alone, and the store checks that itself: this is for an APK")
+    if not tools:
+        raise SystemExit("needs ANDROID_HOME with build-tools: apksigner")
+    wanted = certificate.replace(":", "").replace(" ", "").lower()
+    if not re.fullmatch("[0-9a-f]{64}", wanted):
+        raise SystemExit("--certificate wants the SHA-256 of the certificate, 64 signs")
+    out = []
+
+    def say(is_good: object, question: str, found: object) -> None:
+        out.append((bool(is_good), question, ", ".join(map(str, found)) if isinstance(found, (list, tuple)) else str(found)))
+
+    def of_the_signer(*words: str) -> tuple[int, str]:
+        run = subprocess.run([tools[-1], *words], capture_output=True, text=True)
+        return run.returncode, run.stdout + run.stderr
+    old, new = checked.file.read_bytes(), other.file.read_bytes()
+    say(not checked.signatures and not checked.beside, "the checked one has no signature and nothing beside its files",
+        checked.signatures + checked.beside or f"SHA-256 {hashlib.sha256(old).hexdigest()}")
+    # The block stands between the files and their table. Before and behind it each byte is the old one, but for the place of the table in the last lines.
+    end = new.rfind(b"APK Sig Block 42")
+    table, begin = (end + 16, end + 8 - struct.unpack_from("<Q", new, end - 8)[0]) if end >= 8 else (0, 0)
+    files = checked.table
+    is_same = files <= begin < table and new == old[:files] + bytes(begin - files) + new[begin:table] + old[files:-6] + struct.pack("<I", table) + old[-2:]
+    changed = [f"only in {p.file.name}: {n}" for p, q in ((checked, other), (other, checked)) for n in sorted(p.entries.keys() - q.entries.keys())]
+    changed += [f"other content: {n}" for n in sorted(checked.entries.keys() & other.entries.keys()) if checked.bytes[n] != other.bytes[n]]
+    say(is_same, "every byte of the checked one", f"SHA-256 {hashlib.sha256(new).hexdigest()} with the signature" if is_same else
+        changed or "the same files, and other bytes around them: sign with --alignment-preserved true")
+    hidden = in_the_block(new[begin:table]) if 0 <= begin < table else ["no block"]
+    say(not hidden, "nothing in the block but the signature", hidden or "nothing")
+    code, said = of_the_signer("verify", "--print-certs", "--min-sdk-version", set_in_build("minSdk"), str(other.file))
+    # Beside the third way no Android of ours reads the second, and apksigner does not either, unless it is asked as an older one.
+    if struct.pack("<I", WAYS_OF_SIGNING[0]) in new[begin:table]:
+        older, more = of_the_signer("verify", "--print-certs", "--min-sdk-version", "24", "--max-sdk-version", "27", str(other.file))
+        code, said = code or older, said + more
+    say(code == 0, "the signature holds", "yes" if code == 0 else " ".join(said.split())[:300] or "apksigner says nothing")
+    found = sorted(set(re.findall(r"certificate SHA-256 digest: ([0-9a-f]{64})", said)))
+    say(found == [wanted], "it is of this certificate alone", found or "none")
+    # Android can give an app of an older key what is meant for ours, and the words above name the newest key alone.
+    code, line = of_the_signer("lineage", "--in", str(other.file))
+    say(code and "does not contain a valid lineage" in line, "no older key goes before it", "none" if code else "there is one")
+    # Everybody can read this name in the package.
+    names = sorted(set(re.findall(r"certificate DN: (.*)", said)))
+    say(names and not any("Android Debug" in n for n in names), "it is no key of a debug build", names or "no name")
+    return out
+
+
 def main(words: list[str]) -> int:
     ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     what = ask.add_subparsers(dest="what", required=True)
@@ -446,13 +610,20 @@ def main(words: list[str]) -> int:
     two = what.add_parser("same")
     two.add_argument("one", type=Path)
     two.add_argument("other", type=Path)
+    three = what.add_parser("signed")
+    three.add_argument("checked", type=Path)
+    three.add_argument("signed", type=Path)
+    three.add_argument("--certificate", required=True, help="its SHA-256, as the one who has the key says it")
     said = ask.parse_args(words)
     if said.what == "same":
         found = same(Package(said.one), Package(said.other))
         print("\n".join(found) or "the same bytes")
         return 1 if found else 0
-    names = [w.strip() for w in said.names.read_text(encoding="utf-8").splitlines() if w.strip()] if said.names else None
-    answers = check(Package(said.file), names, said.commit or commit())
+    if said.what == "signed":
+        answers = signed(Package(said.checked), Package(said.signed), said.certificate)
+    else:
+        names = [w.strip() for w in said.names.read_text(encoding="utf-8").splitlines() if w.strip()] if said.names else None
+        answers = check(Package(said.file), names, said.commit or commit())
     for is_good, question, found in answers:
         print(f"{'yes' if is_good else 'NO '}  {question}: {found}")
     return 0 if all(a[0] for a in answers) else 1

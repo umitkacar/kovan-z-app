@@ -147,6 +147,10 @@ public final class AlertSwitch: ObservableObject {
     /// whose alerts go by way of another asks that one first.
     public func open() async {
         await start()
+        if phase == .on, keys.key(of: computer)?.way == nil, case let word = await source.alertWord(), word.by == nil, word.answer == .state(.off) {
+            told = nil // it threw the address away while the app was running, and has to hear it again
+            await start()
+        }
         await alone {
             let word = await source.alertWord()
             hear(word)

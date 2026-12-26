@@ -21,6 +21,8 @@ KOVAN_IOS_TEAM="ABCDE12345" scripts/install-ios.sh --launch
 
 Betik uygulamayı derler, Apple Development kimliğinizle imzalar ve telefona yükler. Birden çok telefon bağlıysa `--device` ile `xcrun devicectl list devices` çıktısındaki UDID'yi ekleyin. Depoda hazır bir ekip kimliği yoktur.
 
+Android paketi yapmak için: [Make a package for Android](../develop.md#make-a-package-for-android) (İngilizce).
+
 ## Test edin
 
 ```sh

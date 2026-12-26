@@ -81,6 +81,7 @@ class OpeningPageTest {
 
     @Test fun aReadersTouchEndsIt() {
         show(OpeningRun.Kind.MOVES)
+        assertEquals("skip the opening", opening().fetchSemanticsNode().config[SemanticsActions.OnClick].label)
         opening().performSemanticsAction(SemanticsActions.OnClick)
         screen.mainClock.advanceTimeByFrame()
         assertEquals("end", told.last())

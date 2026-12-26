@@ -132,6 +132,24 @@ class Taken(unittest.TestCase):
         self.store.sweep(now=True)
         self.assertEqual(([f["name"] for f in self.store.of("s")], len(list((self.home / "state" / "given").iterdir()))), (["b.pdf"], 1))
 
+    def test_a_sweep_while_she_gives(self):
+        real, folder = self.store._open, self.home / "state" / "given"
+
+        def swept():
+            self.store._open = real
+            given.Given(self.home / "state", lambda: self.now).sweep(now=True)
+            return real()
+        self.store._open = swept   # between the copy and its line in the list
+        self.assertEqual(self.store.take("s", self.file("a.pdf"))["name"], "a.pdf")
+        self.assertEqual([f["name"] for f in self.store.of("s")], ["a.pdf"])
+        left = folder / f"{'0' * 16}.part"
+        left.write_bytes(PDF)
+        self.store.sweep(now=True)
+        self.assertTrue(left.exists())
+        os.utime(left, (time.time() - 2 * given.SWEEP_S,) * 2)
+        self.store.sweep(now=True)
+        self.assertFalse(left.exists(), "what a stop in the middle has left")
+
     @unittest.skipUnless(os.getuid(), "root may do everything")
     def test_when_nothing_can_be_written(self):
         os.chmod(self.home / "state", 0o500)
@@ -154,6 +172,7 @@ class Taken(unittest.TestCase):
         self.assertEqual(([f["name"] for f in self.store.of("one")], len(self.store.of("two"))), (["3.pdf", "4.pdf"], 3), "the room of all")
         folder = self.home / "state" / "given"
         (folder / f"{'0' * 16}.part").write_bytes(b"left")
+        os.utime(folder / f"{'0' * 16}.part", (time.time() - 2 * given.SWEEP_S,) * 2)
         (folder / "of somebody.txt").write_bytes(b"stays")
         self.now += given.KEEP_MS - 1   # the last one is a moment younger than seven days, the one before it just as old
         self.store.sweep(now=True)
@@ -262,8 +281,10 @@ class FromAnAgent(test_terminal.Live):
         done = subprocess.run(["/bin/sh", "-c", self.command + '"Ders 2.pdf"'], capture_output=True, text=True, cwd=self.tmp)
         self.assertEqual((done.returncode, done.stderr), (1, "Not given: only Claude Code in a pane of KOVAN can give a file to the phone.\n"))
         self.pane("shell", f'cd {self.tmp}; {self.command} "Ders 2.pdf" 2> said; exec sleep 60')
-        time.sleep(1)
-        self.assertIn("only Claude Code", (self.tmp / "said").read_text(), "a shell in a pane is no agent")
+        end, said = time.monotonic() + 15, self.tmp / "said"
+        while time.monotonic() < end and not (said.exists() and said.read_text()):
+            time.sleep(0.1)
+        self.assertIn("only Claude Code", said.read_text(), "a shell in a pane is no agent")
         self.assertEqual(self.given(), [])
 
     def test_a_give_that_nobody_reads_holds_nobody_up(self):

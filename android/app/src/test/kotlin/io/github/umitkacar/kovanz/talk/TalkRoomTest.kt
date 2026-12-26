@@ -10,6 +10,7 @@ import io.github.umitkacar.kovanz.contract.Session
 import io.github.umitkacar.kovanz.contract.TalkItem
 import io.github.umitkacar.kovanz.contract.TalkItem.Who
 import io.github.umitkacar.kovanz.contract.TalkPage
+import io.github.umitkacar.kovanz.contract.Tap
 import io.github.umitkacar.kovanz.contract.Work
 import io.github.umitkacar.kovanz.talk.TalkRoom.Failure
 import io.github.umitkacar.kovanz.talk.TalkRoom.Fate
@@ -76,11 +77,12 @@ class TalkRoomTest {
         }
         /** Every try that was to reach her in the middle of her work. */
         val now = mutableListOf<String>()
+        val taps = mutableListOf<Tap>()
         /** Then she takes nothing that does not say so. */
         var isAtWork = false
         /** Holds the next message before the computer has heard of it. */
         var line: CompletableDeferred<Unit>? = null
-        override suspend fun sayNow(text: String, agent: AgentId, id: UUID, files: List<UUID>): SayResult { now += text; return hears(text, id, isNow = true) }
+        override suspend fun sayNow(text: String, agent: AgentId, id: UUID, files: List<UUID>, tap: Tap): SayResult { now += text; taps += tap; return hears(text, id, isNow = true) }
         override suspend fun say(text: String, agent: AgentId, id: UUID, files: List<UUID>): SayResult = hears(text, id, isNow = false)
         private suspend fun hears(text: String, id: UUID, isNow: Boolean): SayResult {
             asked += 1
@@ -120,6 +122,25 @@ class TalkRoomTest {
         update(atWork(), State.WORKING)
     }
 
+    /** A look can be on its way when the person taps, and the message waits for the end of it. */
+    @Test fun aNowCountsFromTheTapAndNotFromTheCall() = runBlocking {
+        var steady = 5_000L
+        val room = TalkRoom(agent, her, TalkMemory(folder), { 5_000L }, steadyMs = { steady }).also { it.update(reach(), State.WORKING) }
+        room.look()
+        room.draft = "stop at the third"
+        room.send()
+        room.update(atWork(), State.WORKING)
+        her.slow = CompletableDeferred()
+        val look = launch { room.look() }
+        yield()
+        val tap = launch { room.sendNow() }
+        yield()
+        steady += 60_000
+        her.slow!!.complete(Unit)
+        listOf(look, tap).forEach { it.join() }
+        assertEquals(listOf(Tap(5_000)), her.taps)
+    }
+
     @Test fun aMessageGoesInTheMiddleOfHerWorkOnlyWhenThePersonSaysSo() = runBlocking {
         val room = waiting("stop at the third")
         assertTrue(room.canSendNow)
@@ -142,6 +163,35 @@ class TalkRoomTest {
         listOf(launch { room.look() }, launch { room.sendNow() }, launch { room.sendNow() }).forEach { it.join() }
         assertEquals(1 to listOf("the blue one"), her.asked to her.typed)
         assertEquals("only while it waits", Fate.Sent to false, room.fate to room.canSendNow)
+    }
+
+    /** The reason stands where the button would stand, and nowhere else. */
+    @Test fun whyItCannotGoNowIsSaidOnlyWhereItWouldGo() = runBlocking {
+        val fails = reach().copy(notNow = Reach.NotNow.FAILS)
+        val room = room(State.WORKING)
+        room.look()
+        room.update(fails, State.WORKING)
+        assertNull("no message waits", room.whyNotNow)
+        room.draft = "stop at the third"
+        room.send()
+        assertEquals(Reach.NotNow.FAILS to false, room.whyNotNow to room.canSendNow)
+        room.sendNow()
+        assertEquals("nothing is tried", Fate.Waiting(Why.WORKING) to 0, room.fate to her.asked)
+        for ((what, one) in listOf(
+            "she takes it" to (fails.copy(takesNow = true) to State.WORKING), "she rests" to (fails to State.IDLE), "she asks" to (fails.copy(asks = true) to State.WORKING),
+            "nobody can type" to (fails.copy(refusal = Why.SPLIT) to State.WORKING), "the computer says nothing" to (reach() to State.WORKING), "she is gone" to (null to State.WORKING),
+        )) {
+            room.update(one.first, one.second)
+            assertNull(what, room.whyNotNow)
+        }
+        room.update(fails, State.WORKING)
+        assertEquals(Reach.NotNow.FAILS, room.whyNotNow)
+        room.takeBack()
+        assertNull("it was taken back", room.whyNotNow)
+        // A command never goes now, so her version is not the reason.
+        room.draft = "/clear"
+        room.send()
+        assertEquals(Fate.Waiting(Why.WORKING) to null, room.fate to room.whyNotNow)
     }
 
     @Test fun aCommandIsNoMessageForTheMiddleOfHerWork() = runBlocking {
@@ -217,6 +267,32 @@ class TalkRoomTest {
         room.update(reach(), State.IDLE)
         room.look()
         assertEquals("at rest it goes as any other", 1 to 1, her.typed.size to her.now.size)
+    }
+
+    /** The button stands there again as if nobody had pressed it. So the page says that the press was heard. */
+    @Test fun aPressThatDoesNothingIsSaid() = runBlocking {
+        val room = waiting("later, then")
+        val id = room.outgoing!!.id
+        assertNull(room.didNotGo)
+        her.next += SayResult.NotReady(Why.WORKING)
+        room.sendNow()
+        assertEquals(id, room.didNotGo)
+        her.isAtWork = true
+        room.look()
+        assertEquals("there is time to read it", id, room.didNotGo)
+        // A draft came into her field: that is said in its own words, and the button is gone.
+        her.next += SayResult.NotReady(Why.DRAFT)
+        room.sendNow()
+        assertNull(room.didNotGo)
+        room.look()
+        her.next += SayResult.NotReady(Why.WORKING)
+        room.sendNow()
+        assertEquals(id, room.didNotGo)
+        room.update(atWork().copy(takesNow = false), State.IDLE)
+        assertNull("she rests, and it goes by itself", room.didNotGo)
+        room.update(atWork(), State.WORKING)
+        room.sendNow()
+        assertEquals(Fate.Sent to null, room.fate to room.didNotGo)
     }
 
     /** A look had the message in its hand when the finger came down, or asked again behind a lost answer. A no is a no for both. */
@@ -352,6 +428,241 @@ class TalkRoomTest {
         assertEquals(Fate.Sent, room.fate)
         room.look()
         assertEquals(1, her.asked)
+    }
+
+    // For the talk that it was written in
+
+    /** Written in a talk with words, while she works. */
+    private suspend fun written(words: String = "delete them"): TalkRoom {
+        her.add("Shall I delete the old ones?")
+        return room(State.WORKING).apply { look(); draft = words; send(); assertEquals(Fate.Waiting(Why.WORKING), fate) }
+    }
+    private suspend fun TalkRoom.rests() { update(reach(), State.IDLE); repeat(3) { look() } }
+
+    @Test fun aMessageGoesIntoNoTalkThatWasBegunBehindIt() = runBlocking {
+        val room = written()
+        her.newRecord("r2")
+        room.look()
+        assertEquals("said at once, and not only when she rests", Fate.Failed(Failure.CLEARED), room.fate)
+        room.rests()
+        her.add("What next?")
+        room.rests()
+        assertEquals("nothing is even tried", 0 to emptyList<String>(), her.asked to her.typed)
+        room.takeBack()
+        assertEquals("delete them" to null, room.draft to room.outgoing)
+        room.send()
+        assertEquals("the person has seen this one, and says it once more", listOf("delete them"), her.typed)
+    }
+
+    @Test fun inTheSameTalkItGoesAsBefore() = runBlocking {
+        val room = written()
+        her.add("They are of last year.")
+        room.rests()
+        assertEquals(listOf("delete them") to Fate.Sent, her.typed to room.fate)
+    }
+
+    /** The clear comes while the app is not there. The words are a draft then, and no note has to say for which talk they were. */
+    @Test fun behindARestartNothingGoesByItself() = runBlocking {
+        written()
+        her.newRecord("r2")
+        val next = room()
+        next.rests()
+        assertEquals("delete them" to null, next.draft to next.outgoing)
+        assertEquals(0, her.asked)
+    }
+
+    /** Neither a broken line nor a talk without a name is another talk, and none of them says that it is the same one. */
+    @Test fun untilHerTalkIsKnownAgainItWaits() = runBlocking {
+        for (trouble in listOf(TalkRead.Lost, TalkRead.NoTalk)) {
+            val asked = her.asked
+            val room = written()
+            her.trouble = trouble
+            room.rests()
+            assertTrue("$trouble", room.fate is Fate.Waiting)
+            assertEquals("$trouble", asked, her.asked)
+            her.trouble = null
+            room.rests()
+            assertEquals("$trouble", Fate.Sent, room.fate)
+            // The next room finds nothing of it in the note.
+            her.add("delete them", Who.ME, room.newest)
+            room.look()
+            assertNull("$trouble", room.outgoing)
+        }
+        val room = written("the last one")
+        her.trouble = TalkRead.Lost
+        room.rests()
+        her.trouble = null
+        her.newRecord("r2")
+        room.rests()
+        assertEquals(Fate.Failed(Failure.CLEARED) to 2, room.fate to her.typed.size)
+    }
+
+    /** The words stand there all the same, and the person writes with regard to them. */
+    @Test fun whoeverWritesWhileHerTalkHasNoNameWritesForTheLastOne() = runBlocking {
+        her.add("Shall I delete the old ones?")
+        val room = room()
+        room.look()
+        her.trouble = TalkRead.NoTalk
+        room.look()
+        assertEquals("they stand there still", 1, room.reading.items.size)
+        room.draft = "delete them"
+        room.send()
+        room.look()
+        assertEquals(Fate.Waiting(Why.UNKNOWN) to 0, room.fate to her.asked)
+        her.trouble = null
+        her.newRecord("r2")
+        her.add("What next?")
+        room.look()
+        assertEquals(Fate.Failed(Failure.CLEARED) to 0, room.fate to her.asked)
+    }
+
+    /** The app is new, and only its note knows which talk the person had before them. */
+    @Test fun whoeverWritesBeforeTheFirstLookWritesForTheTalkOfTheNote() = runBlocking {
+        her.add("Shall I delete the old ones?")
+        room().run { look(); seen(reading.items.last().id); save() }
+        her.trouble = TalkRead.Lost
+        val room = room()
+        room.look()
+        room.draft = "delete them"
+        room.send()
+        assertEquals(Fate.Waiting(Why.UNKNOWN) to 0, room.fate to her.asked)
+        her.trouble = null
+        her.newRecord("r2")
+        her.add("What next?")
+        room.look()
+        assertEquals(Fate.Failed(Failure.CLEARED) to 0, room.fate to her.asked)
+    }
+
+    /** With its first word a talk gets a file on the computer, and another name. */
+    @Test fun theFirstWordOfATalkMakesNoOtherOneOfIt() = runBlocking {
+        val room = room(State.WORKING)
+        room.look()
+        room.draft = "and in blue"
+        room.send()
+        her.newRecord("r2")
+        her.add("Good morning.")
+        room.look()
+        assertEquals(Fate.Waiting(Why.WORKING), room.fate)
+        her.newRecord("r3")
+        her.add("Something else.")
+        room.rests()
+        assertEquals("from there on it belongs to that one", Fate.Failed(Failure.CLEARED) to 0, room.fate to her.asked)
+    }
+
+    @Test fun whoeverHasNoTalkGetsItWhenSheRests() = runBlocking {
+        her.trouble = TalkRead.NoTalk
+        val room = room(State.WORKING)
+        room.look()
+        room.draft = "hello"
+        room.send()
+        room.rests()
+        assertEquals(listOf("hello"), her.typed)
+    }
+
+    /** The first try may have been typed, and a second one would be typed into the next talk. */
+    @Test fun aDoubtIsNotAskedForInAnotherTalk() = runBlocking {
+        her.add("Shall I?")
+        val room = room()
+        room.look()
+        her.next += SayResult.NoAnswer
+        room.draft = "yes"
+        room.send()
+        assertEquals(Fate.Unsure to 1, room.fate to her.asked)
+        her.newRecord("r2")
+        room.rests()
+        assertEquals(Fate.Uncertain to 1, room.fate to her.asked)
+        assertEquals(emptyList<String>(), her.typed)
+    }
+
+    /** The tap meets what the page shows, also when the look before it has brought another talk. */
+    @Test fun nowGoesIntoTheTalkOfTheMessageOrNowhere() = runBlocking {
+        val room = written()
+        room.update(atWork(), State.WORKING)
+        val slow = CompletableDeferred<Unit>()
+        her.slow = slow
+        val look = launch { room.look() }
+        while (!look.isActive) yield()
+        yield()
+        her.newRecord("r2")
+        val tap = launch { room.sendNow() }
+        yield()
+        her.slow = null
+        slow.complete(Unit)
+        look.join()
+        tap.join()
+        assertEquals(Fate.Failed(Failure.CLEARED) to emptyList<String>(), room.fate to her.now)
+    }
+
+    // She rests, and an older computer calls it her work
+
+    private var clockMs = 0L
+    private suspend fun held(isBackground: Boolean = true): TalkRoom {
+        val room = TalkRoom(agent, her, TalkMemory(folder), { 5_000L }, steadyMs = { clockMs }).also { it.update(reach(), State.IDLE, isBackground) }
+        her.isAtWork = true
+        room.draft = "the red one"
+        room.send()
+        return room
+    }
+    private suspend fun TalkRoom.asks(times: Int, everyMs: Long) = repeat(times) { clockMs += everyMs; look() }
+
+    @Test fun aComputerThatWaitsForHerProgramIsNamedAfterAMinute() = runBlocking {
+        val room = held()
+        room.asks(10, 2_000)
+        assertEquals("a newer one says it for some seconds too", Fate.Waiting(Why.WORKING) to false, room.fate to room.isHeldByHerProgram)
+        room.asks(19, 2_000)
+        assertFalse("58 seconds", room.isHeldByHerProgram)
+        room.asks(1, 2_000)
+        assertTrue(room.isHeldByHerProgram)
+        // It ends, or the computer is updated: the message goes, and the word with it.
+        her.isAtWork = false
+        room.asks(1, 2_000)
+        assertEquals(Triple(Fate.Sent, false, listOf("the red one")), Triple(room.fate, room.isHeldByHerProgram, her.typed))
+    }
+
+    @Test fun theWordStaysWhileItIsAskedForOnceMore() = runBlocking {
+        val room = held()
+        room.asks(2, 30_000)
+        assertTrue("three times, and a minute from the first to the last", room.isHeldByHerProgram)
+        her.line = CompletableDeferred()
+        val look = launch { room.look() }
+        while (room.fate != Fate.Sending) yield()
+        assertTrue(room.isHeldByHerProgram)
+        her.line!!.complete(Unit)
+        look.join()
+        assertTrue(room.isHeldByHerProgram)
+        room.takeBack()
+        assertFalse(room.isHeldByHerProgram)
+        room.send()
+        assertFalse("the next one begins its own minute", room.isHeldByHerProgram)
+    }
+
+    /** Whoever leaves the talk and comes back after an hour has not been refused for an hour. */
+    @Test fun aPauseBeginsTheMinuteAnew() = runBlocking {
+        val room = held()
+        room.asks(5, 2_000)
+        room.asks(1, 3_600_000)
+        assertFalse(room.isHeldByHerProgram)
+        room.asks(29, 2_000)
+        assertFalse(room.isHeldByHerProgram)
+        room.asks(1, 2_000)
+        assertTrue(room.isHeldByHerProgram)
+    }
+
+    @Test fun anythingElseIsNotHerProgram() = runBlocking {
+        val room = held()
+        room.asks(29, 2_000)
+        her.next += SayResult.NotReady(Why.DRAFT)
+        room.asks(2, 2_000)
+        assertFalse("somebody was writing there in between", room.isHeldByHerProgram)
+        room.asks(29, 2_000)
+        room.update(reach(), State.WORKING)
+        room.update(reach(), State.IDLE, isBackground = true)
+        room.asks(1, 2_000)
+        assertFalse("she has worked in between", room.isHeldByHerProgram)
+        room.takeBack()
+        val other = held(isBackground = false)
+        other.asks(40, 2_000)
+        assertEquals("no program runs", Fate.Waiting(Why.WORKING) to false, other.fate to other.isHeldByHerProgram)
     }
 
     /** Her server runs all day. The message does not wait for its end. */

@@ -43,6 +43,9 @@
     <string name="control_once">sonraki tuş için</string>
     <string name="control_off">kapalı</string>
     <!-- Only on Android: its engine says when it does not know something. -->
-    <string name="screen_not_certain">Bu ekran kesin olarak gösterilemiyor (%s).</string>
+    <string name="screen_not_certain">Uygulama bu ekranı doğru gösteremiyor. Yeniden açın ya da bilgisayara bakın.</string>
     <string name="picture_of_the_terminal">Terminalin görüntüsü</string>
+    <string name="copy_this_line">Bu satırı kopyala</string>
+    <string name="older_lines">Daha eski satırlar</string>
+    <string name="newer_lines">Daha yeni satırlar</string>
 </resources>

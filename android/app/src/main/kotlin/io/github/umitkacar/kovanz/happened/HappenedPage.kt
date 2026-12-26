@@ -37,7 +37,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -52,8 +51,8 @@ import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.Happened
 import io.github.umitkacar.kovanz.contract.Pane
 import io.github.umitkacar.kovanz.contract.Session
-import io.github.umitkacar.kovanz.hasLargeLetters
 import io.github.umitkacar.kovanz.hive.CellBee
+import io.github.umitkacar.kovanz.hive.HerName
 import io.github.umitkacar.kovanz.hive.HiveReading
 import io.github.umitkacar.kovanz.hive.OldReading
 import io.github.umitkacar.kovanz.hive.PaneLook
@@ -104,7 +103,8 @@ private fun LazyListScope.content(told: Happened, span: HappenedRoom.Span?, read
     if (span != null) item { Head(span) }
     if (told.rows.isEmpty()) item { Said(R.string.nothing_has_happened_since_then, R.string.only_claude_code_tells_this_so, R.drawable.queen_still) }
     fun isOpen(row: Happened.Row) = beside != null && reading.sessions.pageOf(row.agent)?.let { (session, pane) -> session.id to pane.id } == beside
-    rows(told.rows, ::isOpen) { row ->
+    // With her last time: whoever does something new goes to the head, and the reader is not taken along.
+    rows(told.rows, ::isOpen, key = { "${it.agent.pin}\n${it.agent.process}\n${listOfNotNull(it.finishedMs, it.askedMs, it.beganMs, it.endedMs).maxOrNull()}" }) { row ->
         val page = reading.sessions.pageOf(row.agent)
         // The name that she has in the hive. The one of then when she is not there any more, and then nothing opens.
         if (page == null) HappenedRow(row, row.name, Worker.of(row.name), false, null)
@@ -115,7 +115,7 @@ private fun LazyListScope.content(told: Happened, span: HappenedRoom.Span?, read
 }
 
 /** Where this very program runs now. */
-private fun List<Session>.pageOf(agent: AgentId): Pair<Session, Pane>? = firstNotNullOfOrNull { session -> session.panes.firstOrNull { it.reach?.agent == agent }?.let { session to it } }
+internal fun List<Session>.pageOf(agent: AgentId): Pair<Session, Pane>? = firstNotNullOfOrNull { session -> session.panes.firstOrNull { it.reach?.agent == agent }?.let { session to it } }
 
 /** From when on the page tells. */
 @Composable
@@ -132,14 +132,14 @@ private fun Head(span: HappenedRoom.Span) = Column(Modifier.testTag("since").pad
 
 /** One agent: her bee, her name, and a line for each kind of thing that she did. */
 @Composable
-private fun HappenedRow(row: Happened.Row, name: String, worker: Worker, /** Her page stands beside the list. */ isOpen: Boolean, open: (() -> Unit)?) {
+internal fun HappenedRow(row: Happened.Row, name: String, worker: Worker, /** Her page stands beside the list. */ isOpen: Boolean, open: (() -> Unit)?) {
     val colors = LocalPalette.current
     Row(
         Modifier.testTag("did").fillMaxWidth().then(if (open == null) Modifier else Modifier.clickable(role = Role.Button, onClick = open)).padding(16.dp, 14.dp).semantics(mergeDescendants = true) { if (isOpen) selected = true },
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
         BeforeWords({ CellBee(row.look, worker) }, Modifier.weight(1f)) { place -> Column(place, Arrangement.spacedBy(3.dp)) {
-            Text(name, color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = if (hasLargeLetters()) 3 else 1, overflow = TextOverflow.Ellipsis)
+            HerName(name)
             @Composable fun often(count: Int, lastMs: Long?, once: Int, more: Int): String { val last = lastMs?.let { timeText(it) } ?: "–"; return if (count == 1) stringResource(once, last) else stringResource(more, count, last) }
             if (row.finished > 0) Did(often(row.finished, row.finishedMs, R.string.her_turn_ended_once, R.string.her_turn_ended_times_last), R.drawable.ic_check, colors.leaf)
             if (row.asked > 0) Did(often(row.asked, row.askedMs, R.string.she_asked_once, R.string.she_asked_times_last), R.drawable.ic_asked, colors.textSecondary)

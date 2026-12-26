@@ -2,6 +2,7 @@
 what Claude Code does: the first answer counts, and whoever loses is told. The number of answers is counted on both sides."""
 
 import contextlib
+import http.client
 import io
 import json
 import os
@@ -21,7 +22,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / "server"))
 sys.path.insert(0, str(Path(__file__).parent))
 import test_terminal  # noqa: E402
-from kovan_app import ask, cli, signed  # noqa: E402
+from kovan_app import alerts, ask, cli, signed  # noqa: E402
+from kovan_app.kovan import touched_ms  # noqa: E402
+from kovan_app.screen import core_path  # noqa: E402
 
 V2 = Path(__file__).parent / "contract" / "v2"
 PROGRAM = Path(__file__).parent.parent / "server" / "kovan-app"
@@ -125,6 +128,28 @@ class Described(unittest.TestCase):
             q = ask.described(bash(command))
             self.assertEqual((q["command"], q["command_altered"], [c["role"] for c in q["choices"]]), (shown, True, ["deny"]), ascii(command))
 
+    def test_a_name_stays_in_its_line(self):
+        """It stands below a question on the same page. What people call things stays as it is, also what a command may not hold."""
+        heap = "\\u033f" * 30
+        for name, shown in (("H" + "\u033f" * 30, "H" + heap), ("H" + "\u033f\ufe0f" * 9, "H" + "\\u033f\\ufe0f" * 9), ("1\ufe0f\u20e3" + "\u033f" * 30, "1\ufe0f\u20e3" + heap),
+                            ("a\u20dd", "a\\u20dd"), *((n, n) for n in ("Bah\u00e7e I\u015f\u0131klar\u0131", "Bahc\u0327e", "\u2699\ufe0f build", "1\ufe0f\u20e3 first",
+                                                                "\U0001f469\u200d\U0001f4bb Ada", "\u1019\u103c\u1014\u103a\u1019\u102c", "\ua995\ua9bd", ""))):
+            self.assertEqual(ask.in_its_line(name), shown, ascii(name))
+
+    def test_a_long_text_is_not_waited_for(self):
+        """Only the beginning is shown, so only that is gone through. What is just as long as a card can hold keeps its yes."""
+        text = "Tie\u0302\u0301ng Vie\u0323\u0302t, \u011f\u00fc\u015f\u0131\u00f6\u00e7 "   # with its marks apart, as a Mac writes it
+        begun = time.monotonic()
+        for tool, given in (("Bash", {"command": text * 100_000, "description": text * 100_000}), ("Write", {"file_path": "/a", "content": text * 100_000}),
+                            (text * 100_000, {"a": 1})):
+            q = ask.described({"tool_name": tool, "tool_input": given})
+            self.assertEqual((q["command_cut"], [c["role"] for c in q["choices"]]), (True, ["deny"]))
+            self.assertLessEqual((len(q["command"]), len(q["tool"]), len(q["title"]), len(q["detail"] or "")), (ask.COMMAND_MAX, ask.NAME_MAX, 200, 500))
+        self.assertLess(time.monotonic() - begun, 3)
+        for more, roles in ((0, ["allow", "deny"]), (1, ["deny"])):
+            q = ask.described(bash("x" * (ask.COMMAND_MAX + more)))
+            self.assertEqual((q["command_cut"], [c["role"] for c in q["choices"]]), (bool(more), roles))
+
     def test_a_heap_stops_nothing(self):
         """To put them in order takes some Pythons the square of their number: 64,000 took 18 s, and nobody could stop her meanwhile."""
         heap = "a" + "\u0345" * 100_000 + "\u0334" * 100_000
@@ -155,6 +180,46 @@ class Described(unittest.TestCase):
             self.assertEqual((q["kind"], q["answerable"], q["choices"]), (kind, False, []))
         for strange in ({}, {"tool_name": None, "tool_input": 5}, {"tool_name": "MultiEdit", "tool_input": {"edits": [1, {}]}}):
             self.assertTrue(ask.described(strange)["title"])
+
+    def test_her_own_questions_are_read_in_lines(self):
+        """Not as the input of a tool: a voice said every bracket of it. Nothing is left out without a word."""
+        def shown(given):
+            return ask.described({"tool_name": "AskUserQuestion", "tool_input": given})
+        colour = {"question": "Which colour?", "header": "Colour", "multiSelect": False,
+                  "options": [{"label": "Red", "description": "a warm one"}, {"label": "Blue", "description": ""}]}
+        days = {"question": "Which days?", "header": "", "multiSelect": True, "options": [{"label": "Monday", "description": "early"}]}
+        q = shown({"questions": [colour, days]})
+        self.assertEqual(q["command"], "[Colour] Which colour?\n- Red: a warm one\n- Blue\n\nWhich days? (more than one can be chosen)\n- Monday: early")
+        self.assertEqual((q["kind"], q["answerable"], q["choices"], q["command_altered"]), ("choice", False, [], False))
+        self.assertEqual(shown({"questions": [{**colour, "question": "a\u202eb"}]})["command"][:20], "[Colour] a\\u202eb\n- ")
+        self.assertEqual(shown({"questions": [days], "answers": {}, "metadata": {"source": "x"}})["command"].split("\n"),
+                         ["Which days? (more than one can be chosen)", "- Monday: early", "", '{"metadata": {"source": "x"}}'])
+        self.assertEqual(shown({"questions": [{**colour, "options": [{"label": "a\nb", "description": "c\n- Green: not offered"}]}]})["command"],
+                         "[Colour] Which colour?\n- a\n  b: c\n  - Green: not offered", "a line end makes no choice that is none")
+        self.assertEqual(shown({"questions": [{**colour, "header": "x\ny", "question": "Which?\n- Green: not offered\n\nAnd now?"}]})["command"],
+                         "[x\n  y] Which?\n  - Green: not offered\n  \n  And now?\n- Red: a warm one\n- Blue", "nor one more question")
+        for strange in ({}, {"questions": []}, {"questions": "x"}, {"questions": [{**colour, "new": 1}]},
+                        {"questions": [{**colour, "question": 5}]}, {"questions": [{**colour, "question": ""}]}, {"questions": [{**colour, "options": None}]},
+                        {"questions": [{**colour, "multiSelect": "yes"}]}, {"questions": [{**colour, "options": [{"label": "Red", "preview": "x"}]}]},
+                        {"questions": [{**colour, "options": ["Red"]}]}, {"questions": [{**colour, "options": [{"description": "no label"}]}]}):
+            self.assertEqual(json.loads(shown(strange)["command"]), strange, "another shape stands there whole, as it came")
+
+    def test_the_words_of_the_host_have_a_code(self):
+        """A phone says them in its own language. It finds them by their line and at its end, so that nothing of hers is taken for one."""
+        several, everywhere = ask.OWN_WORDS["several"], ask.OWN_WORDS["everywhere"]
+        one = {"question": f"Which?\n{several}", "header": "Days", "multiSelect": True, "options": [{"label": f"a {several}"}]}
+        for tool, given, codes in (("AskUserQuestion", {"questions": [one, {**one, "multiSelect": False}, one]}, [("several", 1), ("several", 9)]),
+                                   ("Edit", {"file_path": "/a", "old_string": everywhere, "new_string": "x\ny", "replace_all": True}, [("everywhere", 4)]),
+                                   ("MultiEdit", {"file_path": "/a", "edits": [{"old_string": "a", "new_string": "b", "replace_all": True},
+                                                                               {"old_string": "c", "new_string": everywhere}]}, [("everywhere", 3)]),
+                                   ("Edit", {"file_path": "/a\nb", "old_string": "a", "new_string": "b", "replace_all": True}, []),
+                                   ("Edit", {"file_path": "/a", "old_string": "a" * 9000, "new_string": "b", "replace_all": True}, []),
+                                   ("Bash", {"command": f"echo {everywhere}"}, [])):
+            with self.subTest(tool=tool, codes=codes):
+                q = ask.described({"tool_name": tool, "tool_input": given})
+                self.assertEqual([(w["code"], w["line"]) for w in q["own_words"]], codes)
+                for word in q["own_words"]:
+                    self.assertTrue(q["command"].split("\n")[word["line"]].endswith(word["text"]), word)
 
     def test_the_shape_is_that_of_the_contract(self):
         panes = json.loads((V2 / "agents.json").read_text())["reply"]["body"]["data"]["sessions"][0]["panes"]
@@ -231,7 +296,7 @@ def one(event):
     said = hook.stdout.read().decode()
     open("log", "a").write(json.dumps([event["tool_input"]["command"], said and json.loads(said)["hookSpecificOutput"]["decision"]["behavior"]]) + "\n")
 print("READY", flush=True)
-for line in sys.stdin:
+for line in filter(str.strip, sys.stdin):
     threading.Thread(target=one, args=(json.loads(line),), daemon=True).start()
 '''
 
@@ -312,6 +377,23 @@ class Asking(test_terminal.Live):
         self.assertEqual(self.answer(who, first["hash"], 1), self.changed("desk"))
         self.heard(("desk", "1"))
         self.assertEqual(self.question()["hash"], second["hash"], "the second one still waits")
+
+    def test_a_lost_reply_and_a_second_press_while_the_next_one_stands(self):
+        """The line breaks behind the first yes, and before the person presses again she asks in the very same words."""
+        who = self.agent(bash("swift test"), bash("swift test"))
+        first, id = self.question(), str(uuid.uuid4())
+        data = json.dumps({"id": id, "pin": who[0], "process": who[1], "hash": first["hash"], "n": 1}).encode()
+        line = http.client.HTTPSConnection(*self.phone.address, context=self.phone.context, timeout=20)
+        line.request("POST", "/v2/answer", data, self.phone.headers("POST", "/v2/answer", data))
+        line.close()   # and nobody has read what came back
+        second = self.question(other=first["hash"])
+        self.assertEqual(second["command"], first["command"])
+        self.assertEqual(self.answer(who, first["hash"], 1, id), self.SENT, "the phone asks what became of it")
+        self.assertEqual(self.answer(who, first["hash"], 1), self.changed("phone"), "another press on the old card")
+        self.assertEqual(self.question()["hash"], second["hash"], "the next one still waits")
+        self.heard(("hook", "allow"))
+        self.assertEqual(self.answer(who, second["hash"], 2), self.SENT)
+        self.heard(("hook", "allow"), ("hook", "deny"))
 
     def test_a_tap_that_was_long_on_its_way(self):
         who = self.agent(bash("x"))
@@ -504,6 +586,29 @@ class Asking(test_terminal.Live):
         self.pane("work", "printf 'Bash command\\n\\n Do you want to proceed?\\n 1. Yes\\n 2. No\\nREADY'; exec cat")
         self.assertIsNone(self.question(wait=0.5))
 
+    def test_a_hook_whose_agent_was_killed(self):
+        """It waits as long as she lives, and not half a day longer."""
+        hook = [sys.executable, "-B", str(PROGRAM), "--state-dir", str(self.phones), "hook", "claude"]
+        event = json.dumps({"hook_event_name": "PermissionRequest", **bash("rm a")})
+        she = subprocess.Popen([sys.executable, "-I", "-c", f"""
+import subprocess, time
+hook = subprocess.Popen({hook!r}, stdin=subprocess.PIPE, start_new_session=True)
+hook.stdin.write({event!r}.encode()); hook.stdin.close(); print(hook.pid, flush=True); time.sleep(300)"""], stdout=subprocess.PIPE, text=True)
+        self.addCleanup(she.wait)
+        self.addCleanup(she.kill)
+        pid = int(she.stdout.readline())
+        self.addCleanup(she.stdout.close)
+
+        def lives():
+            return bool(subprocess.run(["ps", "-o", "pid=", "-p", str(pid)], capture_output=True, text=True).stdout.strip())
+        time.sleep(ask.ALONE_S + 2)
+        self.assertTrue(lives(), "she lives, and so it waits")
+        she.kill()
+        end = time.monotonic() + ask.ALONE_S + 5
+        while lives() and time.monotonic() < end:
+            time.sleep(0.1)
+        self.assertFalse(lives())
+
     def test_a_program_outside_the_pane_asks_nothing_for_her(self):
         self.pane("work", "exec cat")
         path = self.phones / ask.SOCKET
@@ -634,8 +739,8 @@ class AtTheComputer(Asking):
 
     def asks(self, command, helper=None):
         event = {"tool_input": {"command": command}, **({"agent_id": helper} if helper else {})}
-        self.tmux("send-keys", "-t", "work", "-l", json.dumps(event))
-        self.tmux("send-keys", "-t", "work", "Enter")
+        self.tmux("send-keys", "-t", "work:0", "-l", json.dumps(event))
+        self.tmux("send-keys", "-t", "work:0", "Enter")
 
     def stands(self, command, seconds=1.5):
         end = time.monotonic() + seconds
@@ -691,7 +796,7 @@ class AtTheComputer(Asking):
         pid, start = (int(n) for n in self.her[1].split("."))
         since = self.began
         for status, at, look, over in (
-                ("waiting", -30, 5_000, False), ("waiting", 450, 5_000, False), ("waiting", 450, 90_000_000, False), ("waiting", 3_000, 5_000, None),
+                ("waiting", -30, 5_000, False), ("waiting", 700, 5_000, False), ("waiting", 450, 90_000_000, False), ("waiting", 3_000, 5_000, None),
                 ("busy", 3_000, 5_000, True), ("idle", 3_000, 5_000, True), ("busy", 300, 5_000, True),
                 ("busy", 100, 500, False), ("busy", 100, 999, False),      # her "waiting" can still come
                 ("busy", -2_000, 5_000, False), ("waiting", -2_000, 5_000, False)):   # of what was before
@@ -699,8 +804,8 @@ class AtTheComputer(Asking):
                 self.note(status, since + at)
                 for helper in (None, "a1"):
                     q = ask.Question(None, [(pid, start)], {"tool_name": "Bash", "tool_input": {}, "agent_id": helper}, since)
-                    for next in (False, True):   # None: only when she has asked something else since
-                        self.assertEqual(q.over(since + look, next), helper is None and (next if over is None else over))
+                    for next, near in ((None, False), (since + 1_500, True), (since + 3_400, True), (since + 4_100, False)):   # over is None: only with the next one near
+                        self.assertEqual(q.over(since + look, next), helper is None and (near if over is None else over))
 
     def test_her_note_says_late_that_she_waits(self):
         """On a computer with too much to do. Nobody has answered, and it stays."""
@@ -720,6 +825,17 @@ class AtTheComputer(Asking):
         one = self.stands(self.question()["command"], 2.5)
         self.assertEqual(self.answer(self.her, one["hash"], 2)[1], {"version": 2, "result": "sent"})
         self.stands({"rm a": "rm b", "rm b": "rm a"}[one["command"]], 1.5)
+
+    def test_the_second_comes_later_and_her_note_is_late(self):
+        """Two of one answer, side by side, the second some seconds behind. The time of her note is near neither, and nobody has answered."""
+        self.asks("rm a")
+        since = self.stands("rm a", 0.4)["since_ms"]
+        self.note("waiting", since + 1500)
+        self.stands("rm a", 3.5)
+        self.asks("rm b")
+        q = self.stands("rm a", 2)
+        self.assertEqual(self.answer(self.her, q["hash"], 2)[1], {"version": 2, "result": "sent"})
+        self.stands("rm b", 1)
 
     def test_two_at_the_same_moment(self):
         """Tools that may run side by side: a hook for each, and one time of her status until the last one is answered."""
@@ -821,6 +937,135 @@ class AtTheComputer(Asking):
         q = self.stands("rm h", 0.6)
         self.assertEqual(self.answer(self.her, q["hash"], 1)[1], {"version": 2, "result": "sent"})
         self.heard(("rm a", ""), ("rm h", "allow"))
+
+    def test_her_own_comes_before_that_of_a_helper(self):
+        """Both wait. Hers stands there first, and then the helper's, and each takes its answer."""
+        self.asks("rm h", helper="a1")
+        self.stands("rm h", 0.6)
+        self.asks("rm a")
+        self.note("waiting")
+        time.sleep(0.6)
+        self.asks("rm i", helper="a2")
+        q = self.stands("rm a", 1.5)
+        self.assertEqual(self.answer(self.her, q["hash"], 2)[1], {"version": 2, "result": "sent"})
+        for command in ("rm h", "rm i"):   # the oldest first, as before
+            q = self.stands(command, 0.6)
+            self.assertEqual(self.answer(self.her, q["hash"], 1)[1], {"version": 2, "result": "sent"})
+        self.heard(("rm a", "deny"), ("rm h", "allow"), ("rm i", "allow"))
+
+    CTRL_B = b"\x02"   # a key for the terminal itself: the program in the pane gets nothing of it
+
+    def test_a_helpers_question_goes_to_the_screen_when_somebody_is_there(self):
+        """It is not on the screen as long as its hook waits. Her own is, and stays on the phone as well."""
+        types = self.person("work")
+        self.asks("rm h", helper="a1")
+        q = self.stands("rm h", 3 * ask.THERE_S)   # somebody has the window open, and touches nothing
+        self.asks("rm a")
+        self.note("waiting")
+        time.sleep(1)
+        self.stands("rm a", 0.5)
+        types(self.CTRL_B)
+        self.heard(("rm h", ""), wait=ask.THERE_S + ask.REST_MS / 1000 + 4)
+        self.assertEqual(self.answer(self.her, q["hash"], 1), (409, {"version": 2, "error": "question_changed"}), "neither sent nor answered there")
+        self.stands("rm a", ask.THERE_S + 1)
+
+    def test_not_under_a_hand_that_types(self):
+        """The question would come up between two keys, and the next one could be its Yes. It comes when the hand rests."""
+        types = self.person("work")
+        self.asks("rm h", helper="a1")
+        end = time.monotonic() + ask.THERE_S + ask.REST_MS / 1000 + 4
+        while time.monotonic() < end:
+            types(b"\r")
+            time.sleep(0.7)
+            self.assertEqual(self.question()["command"], "rm h")
+        rested = time.monotonic()
+        self.heard(("rm h", ""), wait=ask.THERE_S + ask.REST_MS / 1000 + 4)
+        self.assertGreater(time.monotonic() - rested, 2)
+
+    def test_nobody_hears_but_somebody_types(self):
+        self.addCleanup(setattr, alerts, "COME_MS", alerts.COME_MS)
+        alerts.COME_MS = 0
+        types = self.person("work")
+        self.store.revoke(self.phone.id)
+        self.asks("rm h", helper="a1")
+        end = time.monotonic() + ask.THERE_S + ask.REST_MS / 1000 + 3
+        while time.monotonic() < end:
+            types(b"\r")
+            time.sleep(0.7)
+        self.assertFalse((self.tmp / "log").exists())
+        self.heard(("rm h", ""), wait=ask.THERE_S + ask.REST_MS / 1000 + 4)
+
+    def test_a_terminal_in_control_mode(self):
+        """It says nothing of its keys, so nobody is seen there. Whether a hand types a Mac says itself, whatever the window."""
+        its = subprocess.Popen([str(core_path(test_terminal.KOVAN)), "-f", "/dev/null", "-S", self.sock, "-C", "attach", "-t", "work"],
+                               stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
+        for ends in (its.wait, its.kill, its.stdin.close):
+            self.addCleanup(ends)
+        time.sleep(1.2)
+        family = ask.family(int(self.her[1].split(".")[0]))
+        came, _ = self.kovan.typed_at_the_computer(family)
+        time.sleep(1.2)
+        its.stdin.write(b"send-keys -t work Enter\ndisplay-message -p x\n")
+        its.stdin.flush()
+        time.sleep(0.5)
+        (last, hand), touched = self.kovan.typed_at_the_computer(family), touched_ms()
+        self.assertEqual(last, came, "its keys are not seen")
+        self.assertEqual(touched is None, sys.platform != "darwin")
+        if touched is None:
+            self.assertEqual(hand, last)
+        else:
+            self.assertLess(touched, time.time() * 1000 + 1_000)
+            self.assertGreaterEqual(hand, last)
+            self.assertAlmostEqual(hand, max(last, touched), delta=2_000)
+
+    def test_somebody_in_another_session_is_not_there(self):
+        self.tmux("new-session", "-d", "-s", "other", "cat")
+        types = self.person("other")
+        self.asks("rm h", helper="a1")
+        self.stands("rm h", 1.2)   # her terminal counts in whole seconds
+        types(b"x")
+        self.stands("rm h", ask.THERE_S + ask.REST_MS / 1000 + 2)
+
+    def test_somebody_at_another_window_of_her_session_is_not_there(self):
+        """One session with a window for each agent: whoever types to one of them does not see the others."""
+        self.tmux("new-window", "-t", "work", "cat")
+        types = self.person("work")
+        self.asks("rm h", helper="a1")
+        self.stands("rm h", 1.2)   # her terminal counts in whole seconds
+        types(b"x")
+        self.stands("rm h", ask.THERE_S + ask.REST_MS / 1000 + 2)
+        types(self.CTRL_B + b"0")   # and goes to hers
+        self.heard(("rm h", ""), wait=ask.THERE_S + ask.REST_MS / 1000 + 4)
+
+    def test_what_a_phone_types_is_nobody_at_the_computer(self):
+        self.asks("rm h", helper="a1")
+        self.stands("rm h", 1.2)
+        line = self.line(*self.her).read(lambda x: x.picture)
+        self.assertEqual(line.status, 101)
+        line.type(b"\r")
+        line.read(seconds=1)
+        self.stands("rm h", ask.THERE_S + ask.REST_MS / 1000 + 2)
+
+    def test_a_helpers_question_waits_for_hours(self):
+        """Nobody is at the computer, and a phone hears of it: whoever reads the alert late finds it still."""
+        self.asks("rm h", helper="a1")
+        self.stands("rm h", 0.5)
+        handler = self.server.RequestHandlerClass
+        for one in (self.store, handler.desk, handler.alerts):
+            one.clock = lambda now=one.clock: now() + 2 * 3_600_000
+        q = self.stands("rm h", 2 * ask.THERE_S + 1)
+        self.assertEqual(self.answer(self.her, q["hash"], 1)[1], {"version": 2, "result": "sent"})
+
+    def test_no_phone_hears_of_a_helpers_question(self):
+        self.addCleanup(setattr, alerts, "COME_MS", alerts.COME_MS)
+        alerts.COME_MS = 3_000
+        self.asks("rm h", helper="a1")
+        self.asks("rm a")
+        self.note("waiting")
+        time.sleep(1)
+        self.store.revoke(self.phone.id)
+        self.assertFalse((self.tmp / "log").exists(), "one could still come")
+        self.heard(("rm h", ""), wait=10)
 
     def test_nobody_can_say(self):
         """Half a note, or none: it stays."""

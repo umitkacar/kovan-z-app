@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.text.TextRange
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -65,6 +66,21 @@ class PastedTest {
         assertEquals("no end of signs makes no end of words", true, Pasted.commandsIn("/".repeat(100_000)).size <= 13)
     }
 
+    /** What a finger has marked by staying there is not given away for it. */
+    @Test fun aSentenceGoesInWhereTheCursorStands() {
+        for ((before, marked, after) in listOf(
+            Triple("", TextRange(0), "Go on.|"), Triple("First", TextRange(5), "First Go on.|"), Triple("First ", TextRange(6), "First Go on.|"), Triple("then", TextRange(0), "Go on.| then"),
+            Triple("First then", TextRange(6), "First Go on.| then"), Triple("First then", TextRange(5), "First Go on.| then"), Triple("First then", TextRange(0, 5), "First Go on.| then"), Triple("First then", TextRange(5, 0), "First Go on.| then"), Triple("a\nb", TextRange(1), "a Go on.|\nb"),
+        )) {
+            var there = before
+            val mine = FieldWords({ there }, { there = it })
+            mine.field.edit { selection = marked }
+            mine.puts("Go on.")
+            assertEquals("$before $marked", after, mine.field.run { text.replaceRange(selection.start, selection.end, "|").toString() })
+            assertEquals("it is written at once", after.replace("|", ""), there)
+        }
+    }
+
     /** A key and the tap on the button can come before the field is looked at. The words that were sent stay away. */
     @Test fun theLastKeyIsWrittenOnce() = runBlocking {
         var there by mutableStateOf("ab")
@@ -83,7 +99,7 @@ class PastedTest {
     }
 
     @Test fun noMessageBeginsLikeACommand() {
-        for (command in listOf("!touch rung", "/clear", "#remember", "@/etc/passwd", "！touch")) {
+        for (command in listOf("!touch rung", "/clear", "#remember", "@/etc/passwd", "& do it elsewhere", "！touch", "＆ do it")) {
             for (before in listOf("", "  ", "\n", "\u200B")) for (blank in listOf("", "\n\n", "\u200B", "\uFEFF ")) assertEquals("> $command" to true, words(blank + command).wordsBehind(before))
             assertEquals("behind words it is none", command to false, words(command).wordsBehind("look at "))
         }

@@ -28,8 +28,8 @@ public enum LockScreenAnswer {
     public static func give(_ tap: Tap, to alert: HiveAlert?, wasSeen: Bool = true, by source: any AgentSource,
                             pause: Duration = .seconds(1), limit: Duration = limit) async -> Outcome {
         guard tap == .deny || wasSeen else { return .notPossible }
-        let door = Door()
-        let work = Task { await door.close(with: await answer(tap, to: alert, by: source, pause: pause, through: door)) }
+        let door = Door(), time = tap == .deny ? .withoutEnd : TapTime()
+        let work = Task { await door.close(with: await TapTime.hold(time) { await answer(tap, to: alert, by: source, pause: pause, through: door) }) }
         let clock = Task {
             try? await Task.sleep(for: limit)
             if !Task.isCancelled { await door.close(with: nil) }

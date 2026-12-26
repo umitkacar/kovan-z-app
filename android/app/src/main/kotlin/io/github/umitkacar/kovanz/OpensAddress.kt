@@ -19,6 +19,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.umitkacar.kovanz.contract.WebAddress
 
+/**
+ * What [all], each another one, are called for the ear: by the host, and two pages of one host with what stands behind it. Compose
+ * finds an action by its name and takes the first of that name, so no two are ever called the same.
+ */
+internal fun namesOf(all: List<WebAddress>): List<String> {
+    val short = all.map { one -> if (all.count { it.host == one.host } > 1) one.shown.substringAfter("://") else one.host }
+    val names = all.zip(short) { one, name -> if (short.count { it == name } > 1) one.shown else name }
+    return if (names.distinct().size == names.size) names else all.map { it.shown }
+}
+
 /** Asks before a page is opened. An agent writes the words around an address, so the person sees the whole of it, and whose it is. */
 @Composable
 fun OpensAddress(address: WebAddress, done: () -> Unit) {
@@ -29,7 +39,7 @@ fun OpensAddress(address: WebAddress, done: () -> Unit) {
     AlertDialog(
         onDismissRequest = done,
         // On a phone without a browser the question stays, and the address can still be copied.
-        confirmButton = { Choice(R.string.open_in_the_browser) { if (runCatching { web.openUri(address.shown) }.isSuccess) done() } },
+        confirmButton = { LateYes({ if (runCatching { web.openUri(address.shown) }.isSuccess) done() }, address) { Text(stringResource(R.string.open_in_the_browser), color = colors.honey) } },
         dismissButton = {
             Choice(R.string.copy_the_address) { phone.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, address.shown)); done() }
             Choice(R.string.cancel, done)

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="your_sentences">Your sentences</string>
+    <string name="sentences_and_commands">Sentences and commands</string>
+    <string name="keep_this_sentence">Keep this sentence</string>
+    <string name="keep_what_stands_in_the_field">Keep the text in the field</string>
+    <string name="stay_on_a_message_to_keep_it">Press and hold one of your messages to keep it here.</string>
+    <string name="kept_in_your_sentences">Kept in “Your sentences”</string>
+    <string name="removed">Removed</string>
+    <string name="so_many_sentences_are_kept">%1$d sentences are kept. Remove one first.</string>
+    <string name="only_so_many_letters">Only up to %1$d letters can be kept.</string>
+    <string name="sentence_not_saved">It could not be saved. Nothing was changed.</string>
+    <string name="not_removed">It could not be removed.</string>
+    <string name="remove_this">Remove: %1$s</string>
+    <string name="remove_all">Remove all</string>
+    <string name="remove_all_your_sentences">Remove all your sentences?</string>
+    <string name="sentences_stay_on_this_phone">They stay on this phone, also when you unpair a computer. They go into no backup.</string>
+</resources>

@@ -22,6 +22,7 @@
     <string name="file_any">File</string>
     <string name="file_cannot_be_read">This file cannot be read</string>
     <string name="file_may_be_too_large">It may be too large, or not on the phone yet.</string>
+    <string name="too_many_files">Too many files: at most %d can go at once. Remove some.</string>
     <plurals name="files_left_out">
         <item quantity="one">%1$d file was left out. At most %2$d can go at once.</item>
         <item quantity="other">%1$d files were left out. At most %2$d can go at once.</item>
@@ -29,6 +30,10 @@
     <plurals name="files_not_taken_yet">
         <item quantity="one">%d file was left out. This computer takes none here yet.</item>
         <item quantity="other">%d files were left out. This computer takes none here yet.</item>
+    </plurals>
+    <plurals name="files_wait">
+        <item quantity="one">%d file waits for your next message.</item>
+        <item quantity="other">%d files wait for your next message.</item>
     </plurals>
     <plurals name="files_not_arrived">
         <item quantity="one">%d file had not arrived when the app was closed. Add it again.</item>
@@ -44,5 +49,15 @@
     <string name="given_not_shared">This file could not be shared.</string>
     <string name="given_page_of">Page %1$d of %2$d</string>
     <string name="given_first_pages">The file has %2$d pages. The first %1$d are shown here. Share it to read all of it.</string>
+    <string name="given_phone_reads_no_words">This phone cannot read the words of a PDF. Share the file to copy words or to open an address in it.</string>
+    <string name="given_file_gives_no_words">The words of this file could not be read. Share it to copy words or to open an address in it.</string>
+    <string name="given_no_words_here">There are no words here that can be copied.</string>
+    <string name="given_too_long_to_copy">This text is too long to copy all of it at once. Share the file.</string>
+    <plurals name="given_to_copy">
+        <item quantity="one">%1$d line, %2$d characters</item>
+        <item quantity="other">%1$d lines, %2$d characters</item>
+    </plurals>
     <string name="share">Share</string>
+    <string name="larger">Larger</string>
+    <string name="smaller">Smaller</string>
 </resources>

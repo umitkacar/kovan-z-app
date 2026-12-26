@@ -4,10 +4,14 @@ import androidx.compose.runtime.snapshots.Snapshot
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.FileKind
 import io.github.umitkacar.kovanz.contract.FileLimits
+import io.github.umitkacar.kovanz.contract.Keep
+import io.github.umitkacar.kovanz.contract.Kept
 import io.github.umitkacar.kovanz.contract.Pane.State
 import io.github.umitkacar.kovanz.contract.Reach
+import io.github.umitkacar.kovanz.contract.Refusal.Why
 import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.contract.TalkPage
+import io.github.umitkacar.kovanz.contract.Tap
 import io.github.umitkacar.kovanz.link.ComputerWays
 import io.github.umitkacar.kovanz.talk.FileBasket.About
 import io.github.umitkacar.kovanz.talk.FileBasket.Attachment.State.Coming
@@ -55,6 +59,8 @@ class AttachingTest {
             went += files
             return SayResult.Sent
         }
+        override suspend fun sayKept(text: String, agent: AgentId, id: UUID, files: List<UUID>, keep: Keep, now: Tap?) = SayResult.Taken(Kept.Waits(Why.WORKING, Long.MAX_VALUE))
+        override suspend fun dropSaid(id: UUID) = DropResult.DROPPED
         override suspend fun limits(): LimitsRead { askedForLimits += 1; return limits }
         override suspend fun put(bytes: ByteArray, name: String, id: UUID): PutResult {
             arriving += id
@@ -92,6 +98,23 @@ class AttachingTest {
         assertEquals(listOf(listOf(id)), computer.went)
         assertTrue(room.files.isEmpty())
         assertEquals(listOf("notes.txt"), room.outgoing!!.files.map { it.name })
+    }
+
+    /** The field is free while a message waits at the computer, so there may be others when it comes back. */
+    @Test fun filesThatComeBackToOthersMayBeTooMany() = runBlocking {
+        val room = room(State.WORKING).also { it.update(reach.copy(keeps = true), State.WORKING); it.look() }
+        room.attach("a")
+        room.attach("b")
+        room.draft = "one"
+        room.send("[Written]")
+        room.attach("c")
+        room.draft = "two"
+        assertTrue(room.canSend)
+        room.takeBack(room.newest!!)
+        assertEquals("no file is lost", listOf("a.txt", "b.txt", "c.txt"), room.files.map { it.name })
+        assertEquals("the computer takes two", 1 to false, room.tooMany to room.canSend)
+        room.detach(room.files[0].id)
+        assertEquals(0 to true, room.tooMany to room.canSend)
     }
 
     @Test fun theWordsWaitForWhatWasChosenAndIsNotReadYet() = runBlocking {

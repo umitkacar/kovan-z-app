@@ -16,6 +16,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -23,16 +24,24 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
@@ -47,16 +56,26 @@ import io.github.umitkacar.kovanz.HiveTheme
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.Call
+import io.github.umitkacar.kovanz.contract.FileKind
+import io.github.umitkacar.kovanz.contract.Keep
+import io.github.umitkacar.kovanz.contract.Kept
+import io.github.umitkacar.kovanz.contract.Pane
+import io.github.umitkacar.kovanz.contract.Reach
 import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.contract.Session
 import io.github.umitkacar.kovanz.hive.ComputerHive
 import io.github.umitkacar.kovanz.hive.HiveReading
+import io.github.umitkacar.kovanz.hive.HiveSearch
 import io.github.umitkacar.kovanz.hive.HiveStory
+import io.github.umitkacar.kovanz.hive.Left
 import io.github.umitkacar.kovanz.hive.Look
 import io.github.umitkacar.kovanz.hive.LookStore
 import io.github.umitkacar.kovanz.link.ComputerWays
 import io.github.umitkacar.kovanz.link.Notice
+import io.github.umitkacar.kovanz.talk.AllBack
+import io.github.umitkacar.kovanz.talk.CameBack
 import io.github.umitkacar.kovanz.talk.HerRoom
+import io.github.umitkacar.kovanz.talk.OneBack
 import io.github.umitkacar.kovanz.talk.PhotoPress
 import io.github.umitkacar.kovanz.talk.TalkMemory
 import io.github.umitkacar.kovanz.talk.TalkRoom
@@ -67,8 +86,11 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.time.Duration
+import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -112,17 +134,22 @@ class ShareToItsPlaceTest {
         else if (call.path == "/v2/file") limits()
         else reply(if (isGiving) "task-new" else call.path.removePrefix("/v2/"))
     }
-    private val tasks = TaskRoom(ways, ways, { jpeg }, pauseMs = 1, scope = MainScope())
+    private fun roomOfTasks(memory: TalkMemory? = null) = TaskRoom(ways, ways, { jpeg }, pauseMs = 1, scope = MainScope(), memory = memory)
+    private var tasks = roomOfTasks()
     private val rooms = mutableMapOf<AgentId, HerRoom>()
     private fun room(agent: AgentId) = rooms.getOrPut(agent) { HerRoom(TalkRoom(agent, ways, TalkMemory(File(place.root, "talk")), fileWay = ways, press = PhotoPress { jpeg }, pauseMs = 1), ways, MainScope()) }
 
     private var reading by mutableStateOf(HiveReading().read(Session.all(reply("agents")), 1797801049282))
     private var shared by mutableStateOf<Shared?>(null)
     private var wish by mutableStateOf<Wish?>(null)
-    private fun draw() {
+    private var back by mutableStateOf<AllBack?>(null)
+    /** With this it is as in the app: whatever the computer says about them changes the page. */
+    private var ofTheComputer by mutableStateOf<CameBack?>(null)
+    private val work = MainScope()
+    private fun draw(sets: (@Composable () -> Unit) -> Unit = { phone.setContent(it) }) {
         LookStore(phone.activity).look = Look.LIST
-        phone.setContent { HiveTheme { ComputerHive(reading, HiveStory(), null, "test-host", ::room, {}, {}, tasks = { open, close -> TasksPage(tasks, reading, true, null, {}, open, close) },
-            outside = if (shared == null && wish == null) null else FromOutside(shared, wish, tasks) { shared = null; wish = null }) } }
+        sets { HiveTheme { ComputerHive(reading, HiveStory(), null, "test-host", ::room, {}, {}, tasks = { open, close -> TasksPage(tasks, reading, true, null, {}, open, close) },
+            back = ofTheComputer?.let { of -> AllBack(of.all.map { OneBack(it, null, of) }, { shared = Shared(it) }) { work.launch { of.remove(it.one.message.id) } } } ?: back, outside = if (shared == null && wish == null) null else FromOutside(shared, wish, tasks) { shared = null; wish = null }, leaves = { if (it == Left.TASKS) tasks.leaves() }) } }
     }
     private fun hands(words: String = "", files: List<Uri> = emptyList(), more: Int = 0) = phone.runOnIdle { shared = Shared(words, files = files, more = more) }
 
@@ -141,6 +168,186 @@ class ShareToItsPlaceTest {
     private fun isOn(tag: String) = phone.onAllNodesWithTag(tag).fetchSemanticsNodes().singleOrNull()?.config?.contains(SemanticsProperties.Disabled) == false
     private fun toATask() { until { isOn("to-task") }; phone.onNodeWithTag("to-task").performClick(); until { count("text") == 1 } }
     private fun toHer(name: String = "work %0") { until { count("share") == 1 }; phone.onNodeWithText(name).performClick(); until { count("share") == 0 } }
+
+    private fun cameBack(words: String, why: Kept.Why = Kept.Why.ENDED, files: List<TalkMemory.KeptFile> = emptyList()) =
+        OneBack(CameBack.One(TalkMemory.Outgoing(words, files = files), why), null, CameBack(ways, TalkMemory(File(place.root, "talk"))))
+    private val removed = mutableListOf<String>()
+    private fun gives(words: String? = null) {
+        if (count("inbox") == 0 && words != null) phone.onNodeWithText("Inbox").performClick()
+        if (words != null) phone.onNode(hasTestTag("came-back") and hasText(words, substring = true)).performClick()
+        phone.onNodeWithText("Give it to another agent").performClick()
+        until { count("share") == 1 }
+    }
+    private fun drawsWhatCameBack(vararg all: OneBack) { back = AllBack(all.toList(), { shared = Shared(it) }) { removed += it.one.message.text }; draw() }
+
+    /** Its words are never in two places and never in none. A field that was written down outlives the app. */
+    @Test fun whatCameBackGoesWhenItsWordsHaveAPlace() {
+        drawsWhatCameBack(cameBack("first"))
+        gives("first")
+        toHer()
+        assertEquals(listOf("first"), removed)
+        val agent = rooms.keys.single()
+        assertEquals("the phone has it there after the app has ended", "first", TalkMemory(File(place.root, "talk")).load(agent.pin + "\n" + agent.process).draft)
+    }
+
+    /** The words wait outside of the page and come back with it, so the page has to know then whose they are. */
+    @Test fun whatCameBackGoesAlsoWhenThePhoneWasTurnedMeanwhile() {
+        val one = cameBack("first")
+        back = AllBack(listOf(one), { shared = Shared(it) }) { removed += it.one.message.text }
+        val turned = StateRestorationTester(phone)
+        draw { turned.setContent(it) }
+        gives("first")
+        turned.emulateSavedInstanceStateRestore()
+        back = AllBack(listOf(OneBack(one.one.copy(), null, one.of)), {}) { removed += it.one.message.text }
+        toHer()
+        assertEquals("one place, and not two", listOf("first") to "first", removed to rooms.values.single().talk.draft)
+    }
+
+    /** A try can still be on its way, so nothing is given on before the computer has let go of it. */
+    @Test fun aDoubtIsGivenBehindTheWordOfTheComputer() {
+        val message = TalkMemory.Outgoing("first", tried = true, keep = Keep("[x]", 0), sentMs = System.currentTimeMillis())
+        val memory = TalkMemory(File(place.root, "away"))
+        assertTrue(memory.save(TalkMemory.Note(outgoing = message), "she"))
+        var says = 502 to "\"error\":\"kovan_failed\""
+        val asked = mutableListOf<String>()
+        val of = CameBack(ComputerWays { call ->
+            asked += call.path
+            val (status, body) = if (call.path == "/v2/kept") 200 to "\"kept\":[]" else says
+            Reply.read(status, "{\"version\":2,$body}".toByteArray())
+        }, memory)
+        runBlocking { of.look() }
+        ofTheComputer = of
+        draw()
+        phone.onNodeWithText("Inbox").performClick()
+        phone.onNodeWithTag("came-back").performClick()
+        phone.onNodeWithText("It is not certain whether your message arrived").assertExists()
+        passes(2)
+        for ((answer, word) in listOf(says to "The computer did not answer. Look again in a moment.", (409 to "\"error\":\"begun\"") to "The agent has this message, or may have it. If you still want to send it again, copy its words.")) {
+            says = answer
+            phone.onNodeWithText("Give it to another agent").performClick()
+            until { has(word) }
+            assertEquals("it stays where it is", null to 0, shared to count("share"))
+        }
+        says = 200 to "\"result\":\"dropped\""
+        gives()
+        assertEquals("first", shared?.words)
+        phone.onAllNodesWithContentDescription("Back").onLast().performClick()
+        until { count("share") == 0 }
+        phone.onNodeWithText("You took it back. Nothing was sent to her.").assertExists()
+        gives()
+        assertEquals("free is free", listOf("/v2/kept", "/v2/say/drop", "/v2/say/drop", "/v2/say/drop"), asked)
+        toHer()
+        until { memory.kept().isEmpty() }
+        assertEquals("first", rooms.values.single().talk.draft)
+    }
+
+    /** With a long message the buttons stand at the lower edge of the glass, and what the computer says of it below them. A screen reader says only what comes onto the glass. */
+    private fun theWordComesOntoTheGlass(button: String, word: String, press: () -> Unit) {
+        val message = TalkMemory.Outgoing((1..80).joinToString("\n") { "line $it" }, tried = true, keep = Keep("[x]", 0), sentMs = System.currentTimeMillis())
+        val memory = TalkMemory(File(place.root, "away"))
+        assertTrue(memory.save(TalkMemory.Note(outgoing = message), "she"))
+        val answered = CompletableDeferred<Unit>()
+        val of = CameBack(ComputerWays { call ->
+            val isLook = call.path == "/v2/kept"
+            if (!isLook) answered.await()
+            Reply.read(if (isLook) 200 else 502, "{\"version\":2,${if (isLook) "\"kept\":[]" else "\"error\":\"kovan_failed\""}}".toByteArray())
+        }, memory)
+        runBlocking { of.look() }
+        ofTheComputer = of
+        draw()
+        phone.onNodeWithText("Inbox").performClick()
+        phone.onNodeWithTag("came-back").performClick()
+        passes(2)
+        phone.onNodeWithText(button).performScrollTo()
+        phone.onNodeWithTag("stays").assertIsNotDisplayed()
+        press()
+        phone.mainClock.autoAdvance = false
+        val heights = (1..60).flatMap {
+            phone.mainClock.advanceTimeByFrame()
+            phone.waitForIdle()
+            phone.onAllNodesWithText("Asking the computer", useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot.height }
+        }
+        phone.mainClock.autoAdvance = true
+        assertTrue("it came: $heights", heights.isNotEmpty())
+        assertEquals("and never where nobody sees it", emptyList<Float>(), heights.filter { it <= 1f })
+        answered.complete(Unit)
+        until { has(word) }
+        passes(2)
+        val said = phone.onNodeWithText(word, useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode()
+        assertEquals("all of it", said.size.height.toFloat(), said.boundsInRoot.height, 1f)
+    }
+    @Test @Config(qualifiers = "en-rUS-w400dp-h700dp") fun whyItCannotBeGivenIsSeen() =
+        theWordComesOntoTheGlass("Give it to another agent", "The computer did not answer. Look again in a moment.") { phone.onNodeWithText("Give it to another agent").performClick() }
+    @Test @Config(qualifiers = "en-rUS-w400dp-h700dp") fun whyItWasNotRemovedIsSeen() = theWordComesOntoTheGlass("Remove", "It was not removed: the computer did not answer. Try again.") {
+        phone.onNodeWithText("Remove").performClick()
+        passes(10)
+        phone.onAllNodesWithText("Remove").onLast().performClick()
+    }
+
+    /** Her talk would send them as well when it opens. */
+    @Test fun whatHasNotLeftGoesToOneAlone() {
+        var atMs = 0L
+        val her = TalkRoom(AgentId("9.9.9", "9.9"), ways, TalkMemory(File(place.root, "away")), steadyMs = { atMs }, pauseMs = 1)
+        her.update(Reach(her.agent, true, null, false, null, emptyList()), Pane.State.WORKING)
+        her.draft = "first"
+        runBlocking { her.send() }
+        ofTheComputer = CameBack(ways, TalkMemory(File(place.root, "away")), { listOf(her) })
+        // Before that nobody says that it was not sent.
+        atMs += 60_000
+        runBlocking { checkNotNull(ofTheComputer).look() }
+        draw()
+        gives("first")
+        assertEquals("before anybody is chosen", TalkRoom.Fate.Failed(TalkRoom.Failure.GIVEN_ON), her.fate)
+        phone.onAllNodesWithContentDescription("Back").onLast().performClick()
+        until { count("share") == 0 }
+        phone.onNodeWithText("Not sent to her, because you wanted to give it to another agent.").assertExists()
+        gives()
+        toHer()
+        until { her.outgoing == null }
+        assertEquals("first", rooms.values.single().talk.draft)
+    }
+
+    @Test fun whatCameBackStaysWhenThePersonTurnsBack() {
+        drawsWhatCameBack(cameBack("first"))
+        gives("first")
+        phone.onAllNodesWithContentDescription("Back").onLast().performClick()
+        until { count("share") == 0 }
+        phone.onNodeWithTag("came-back-page").assertExists()
+        assertEquals(emptyList<String>(), removed)
+        gives()
+        hands("what another app brought meanwhile")
+        toHer()
+        assertEquals("other words have a place now", emptyList<String>(), removed)
+    }
+
+    @Test fun whatCameBackWithFilesStays() {
+        drawsWhatCameBack(cameBack("first", files = listOf(TalkMemory.KeptFile(UUID.randomUUID(), "plan.pdf", FileKind.PDF))))
+        gives("first")
+        toHer()
+        assertEquals("the files did not go along", emptyList<String>(), removed)
+    }
+
+    /** The phone cannot write the field of the new task down, so the words would be gone with the app. */
+    @Test fun whatCameBackStaysWhenItsNewPlaceIsNotWrittenDown() {
+        // No folder can stand where a file does.
+        tasks = roomOfTasks(TalkMemory(File(place.newFile(), "talk")))
+        drawsWhatCameBack(cameBack("first"))
+        gives("first")
+        toATask()
+        until { text("text") == "first" }
+        assertEquals(true to emptyList<String>(), tasks.isNotSaved to removed)
+    }
+
+    /** As in the app: the next one finds them in the field of the new task. */
+    @Test fun whatCameBackGoesWhenTheNewTaskIsWrittenDown() {
+        val folder = File(place.root, "tasks")
+        tasks = roomOfTasks(TalkMemory(folder))
+        drawsWhatCameBack(cameBack("first"))
+        gives("first")
+        toATask()
+        until { removed.isNotEmpty() }
+        assertEquals(listOf("first") to "first", removed to TalkMemory(folder).load("new-task").run { draft + next })
+    }
 
     @Test fun nothingIsReadOrSentBeforeThePersonHasChosen() {
         draw()
@@ -348,6 +555,16 @@ class ShareToItsPlaceTest {
         assertEquals(1, opened.size)
     }
 
+    /** The list of the tasks stood there. It is left first, and then the file opens the page for a new one. */
+    @Test fun aFileOpensANewTaskFromTheirListToo() {
+        opensATask()
+        phone.runOnUiThread { phone.activity.onBackPressedDispatcher.onBackPressed() }
+        until { count("tasks") == 1 && count("text") == 0 }
+        hands(files = listOf(file("a.txt")))
+        toATask()
+        until { count("file") == 1 }
+    }
+
     @Test fun aSilentComputerOffersNoPlace() {
         reading = reading.lost()
         draw()
@@ -357,8 +574,8 @@ class ShareToItsPlaceTest {
         phone.onNodeWithTag("to-task").assertIsNotEnabled()
         assertEquals("nobody of an old reading", 0, count("agent"))
         assertTrue(has("Computer unreachable"))
-        phone.runOnIdle { reading = reading.failed(Notice(R.string.server_error, "503: busy"), isNamed = false) }
-        until { has("Server error 503: busy") }
+        phone.runOnIdle { reading = reading.failed(Notice(R.string.computer_is_busy), isNamed = false) }
+        until { has("The computer is busy at this moment. The app keeps trying.") }
         assertFalse("it has answered", has("Computer unreachable"))
         phone.runOnIdle { reading = HiveReading().read(Session.all(reply("agents")), 1797801049282) }
         toATask()
@@ -382,6 +599,19 @@ class ShareToItsPlaceTest {
         phone.runOnIdle { wish = Wish.WHO_WAITS }
         until { count("tasks") + count("writing") == 0 }
         assertTrue("the page of who waits", phone.onAllNodes(isSelected() and hasText("Inbox")).fetchSemanticsNodes().isNotEmpty())
+        phone.runOnIdle { wish = Wish.FIND_AN_AGENT }
+        until { count("wanted") == 1 }
+        assertEquals("the field, and nobody asked for yet", "" to null, text("wanted") to wish)
+    }
+
+    /** From inside nothing leads to the search of so small a hive. The icon has promised it. */
+    @Test fun theIconFindsInASmallHiveToo() {
+        draw()
+        passes(4)
+        assertTrue(reading.sessions.sumOf { it.panes.size } < HiveSearch.FROM)
+        assertEquals("no way to it", 0, count("finds"))
+        phone.runOnIdle { wish = Wish.FIND_AN_AGENT }
+        until { count("wanted") == 1 }
     }
 
     /** The icon was touched while something waited for its place: the person says that first, and it is not thrown away. */

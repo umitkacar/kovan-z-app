@@ -2,12 +2,14 @@ package io.github.umitkacar.kovanz.link
 
 import android.app.Application
 import android.content.Context
+import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.Call
 import io.github.umitkacar.kovanz.contract.NoSignature
 import io.github.umitkacar.kovanz.contract.PhoneKey
 import io.github.umitkacar.kovanz.contract.Refusal
+import io.github.umitkacar.kovanz.contract.Tap
 import io.github.umitkacar.kovanz.talk.SayResult
 import java.io.File
 import java.io.FileNotFoundException
@@ -27,6 +29,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.WebSocketListener
 import org.json.JSONArray
@@ -54,6 +58,7 @@ class PairingTest {
     private val store by lazy { PairedStore(File(folder.root, "computer.json")) }
     private fun host(word: String) = computer.ask(word)
 
+    private val tap get() = Tap(SystemClock.elapsedRealtime())
     private fun offer() = Offer.read(host("pair").getString("link"))
     private fun pairer(clock: () -> Long = System::currentTimeMillis) = Pairer(keys, store, every = 100.milliseconds, patience = 20.seconds, network = 500.milliseconds, clock = clock)
 
@@ -231,6 +236,8 @@ class PairingTest {
             host("y")
             val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
             while (!isWriting()) { assertTrue("it comes to the writing", System.nanoTime() < end); Thread.sleep(5) }
+            // A thread that has written and waits at its next step can look the same for a moment; the file cannot.
+            assertFalse("nothing is written while another one has the place", store.isThere)
             pairing.cancel()
         }
         pairing.join()
@@ -326,9 +333,9 @@ class PairingTest {
         val agent = AgentId("p", "1")
         val id = "00000000-0000-4000-8000-000000000001"
         val writing = listOf(
-            Call.claim("a".repeat(43), "x", ByteArray(65)), Call.say(agent, id, "x"), Call.answer(agent, id, "5d41402abc4b2a76", 1), Call.stop(agent, id, "1"),
-            Call.file(id, "x.txt", ByteArray(1)), Call.forgetFile(id), Call.give(id, "3f2a9c1e5b7d4860", "x"), Call.drop(id), Call.forget(id),
-            Call.begin(id, "3f2a9c1e5b7d4860"), Call.close(agent, id, "9f86d081884c7d65"), Call.passes(), Call.endPassing("cf0931e168b49e98"),
+            Call.claim("a".repeat(43), "x", ByteArray(65)), Call.say(agent, id, "x"), Call.answer(agent, id, "5d41402abc4b2a76", 1, tap), Call.stop(agent, id, "1"),
+            Call.file(id, "x.txt", ByteArray(1)), Call.forgetFile(id), Call.give(id, "3f2a9c1e5b7d4860", "x", tap = tap), Call.drop(id), Call.forget(id),
+            Call.begin(id, "3f2a9c1e5b7d4860", tap), Call.close(agent, id, "9f86d081884c7d65", tap), Call.passes(), Call.endPassing("cf0931e168b49e98"),
         )
         for (door in listOf("gone", "408", "503")) for (call in writing + Call.agents()) {
             val offer = odd(door)
@@ -353,8 +360,8 @@ class PairingTest {
         val pinned = PinnedLine(offer.address, offer.fingerprint)
         val line = SignedLine(pinned, offer.fingerprint, "0123456789abcdef", key)
         // Every call that the app can make has its page by now, so this one is made by hand.
-        val other = Call::class.java.getDeclaredConstructor(String::class.java, String::class.java, String::class.java, ByteArray::class.java).apply { isAccessible = true }
-        val others = listOf("GET" to "/v2/tomorrow", "POST" to "/v2/agents", "GET" to "/v2/say", "POST" to "/v2/terminal").map { (method, path) -> other.newInstance(method, path, "", ByteArray(0)) }
+        val other = Call::class.java.getDeclaredConstructor(String::class.java, String::class.java, String::class.java, ByteArray::class.java, Tap::class.java).apply { isAccessible = true }
+        val others = listOf("GET" to "/v2/tomorrow", "POST" to "/v2/agents", "GET" to "/v2/say", "POST" to "/v2/terminal").map { (method, path) -> other.newInstance(method, path, "", ByteArray(0), null) }
         for (call in others) {
             val name = "${call.method} ${call.path}"
             assertEquals(name, failing<NotInThisVersion> { runBlocking { line.send(call) } }.message)
@@ -367,10 +374,10 @@ class PairingTest {
         }
         assertEquals("nothing was signed and nothing went out", 0 to emptyList<String>(), signed to calls())
         val may = listOf(
-            Call.agents(), Call.talk(agent), Call.lines(agent), Call.say(agent, id, "x"), Call.say(agent, id, "x", listOf(id)), Call.answer(agent, id, "5d41402abc4b2a76", 1), Call.stop(agent, id, "1"),
+            Call.agents(), Call.talk(agent), Call.lines(agent), Call.say(agent, id, "x"), Call.say(agent, id, "x", listOf(id)), Call.answer(agent, id, "5d41402abc4b2a76", 1, tap), Call.stop(agent, id, "1"),
             Call.fileLimits(), Call.file(id, "x.txt", ByteArray(1)), Call.forgetFile(id),
-            Call.check(), Call.commands(agent), Call.changes(agent), Call.change(agent, "5b1c0a9d3e7f2468"), Call.happened(), Call.happened("5b0c9e2f7a1d4c38-1c2"), Call.board(), Call.feed(), Call.projects(), Call.tasks(), Call.give(id, "3f2a9c1e5b7d4860", "x"), Call.drop(id), Call.forget(id),
-            Call.begin(id, "3f2a9c1e5b7d4860"), Call.close(agent, id, "9f86d081884c7d65"), Call.passes(), Call.endPassing("cf0931e168b49e98"),
+            Call.check(), Call.commands(agent), Call.changes(agent), Call.change(agent, "5b1c0a9d3e7f2468"), Call.happened(), Call.happened("5b0c9e2f7a1d4c38-1c2"), Call.board(), Call.feed(), Call.projects(), Call.tasks(), Call.give(id, "3f2a9c1e5b7d4860", "x", tap = tap), Call.drop(id), Call.forget(id),
+            Call.begin(id, "3f2a9c1e5b7d4860", tap), Call.close(agent, id, "9f86d081884c7d65", tap), Call.passes(), Call.endPassing("cf0931e168b49e98"),
         )
         for (call in may) runBlocking { line.send(call) }
         assertEquals("and the same line does carry what may go", may.size to may.map { it.target }, signed to calls())
@@ -382,6 +389,19 @@ class PairingTest {
         val line = PinnedLine(offer.address, offer.fingerprint, timeoutMs = 700L)
         assertEquals(NoAnswer.Why.LINE, failing<NoAnswer> { runBlocking { line.send(Call.agents()) } }.why)
         assertTrue(TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - began) < 5)
+    }
+
+    /** OkHttp alone would let five go. */
+    @Test fun noCallWaitsBehindOthersThatGetNoAnswer() {
+        val offer = odd("mute")
+        val line = PinnedLine(offer.address, offer.fingerprint)
+        val heard = runBlocking {
+            val going = List(10) { launch(Dispatchers.IO) { runCatching { line.send(Call.agents()) } } }
+            val began = System.nanoTime()
+            while (calls().size < going.size && TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - began) < 6) delay(100.milliseconds)
+            calls().size.also { going.forEach { it.cancel() } }
+        }
+        assertEquals("before the first of them has given up", 10, heard)
     }
 
     /** Through the whole of a pairing: two are here already, and the file of one cannot be read just then. Its key stays, and so does the pairing. */

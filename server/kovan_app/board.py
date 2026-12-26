@@ -26,6 +26,7 @@ from itertools import islice
 from pathlib import Path
 
 from .alike import LIKE, alikes
+from .ask import A_HEAP
 from .talk import clean
 
 SETTING = "boards.json"
@@ -92,24 +93,45 @@ def read(fd: int, start: int, size: int) -> bytes:
 
 FORMS_OF_I = {ord(sign): "i" for sign in "Iıİ"}
 LOOKS = {sign: looks for sign, (looks, _) in LIKE.items()}
-UNSEEN = {"Cf", "Cc", "Mn"}   # what joins, turns or marks letters; an end of a line and a tab part words and stay
+UNSEEN = {"Cf", "Cc"}   # what joins letters or turns them; an end of a line and a tab part words and stay
+MARKS = {"Mn", "Me"}
+MAY_BE_HEAPS = re.compile("[\u0300-\U0010ffff]{%d,}" % (A_HEAP + 1))
 
 
-def folded(text: str) -> str:
+def folded(text: str) -> set[str]:
     """The same for every way to write the same word: capitals, other forms of a letter, letters that only look like it, signs
-    that nobody sees, letters without their marks (Ayşe, Ayse). I, ı, İ and i are one."""
-    text = seen(text)   # first, or an unseen sign keeps a letter and its mark apart
-    if not text.isascii():
-        for _ in range(2):   # another form can hide a letter that looks like one, and so can a capital
-            text = unicodedata.normalize("NFKC", text.translate(LOOKS)).translate(LOOKS).translate(FORMS_OF_I).casefold()
-        text = seen(unicodedata.normalize("NFKD", text), marks=True)   # a letter without its mark is the same: an address of mail has none
-    return text.lower()
+    that nobody sees, letters without their marks (Ayşe, Ayse). I, ı, İ and i are one. In two readings, and a name is there when one
+    of them has it: a capital can look like a Latin letter when its small one does not (Ε, ε), so either the looks are asked first or the case."""
+    text = without(UNSEEN, text)   # first, or an unseen sign keeps a letter and its mark apart
+    if text.isascii():
+        return {text.lower()}
+    looks = text = MAY_BE_HEAPS.sub(without_heaps, text)
+    for _ in range(2):   # another form can hide a letter that looks like one, and so can a capital
+        looks = unicodedata.normalize("NFKC", looks.translate(LOOKS)).translate(LOOKS).translate(FORMS_OF_I).casefold()
+    case = bare(bare(text).translate(FORMS_OF_I).casefold()).translate(LOOKS)
+    return {bare(looks).lower(), case.lower()}
 
 
-def seen(text: str, marks: bool = False) -> str:
+def bare(text: str) -> str:
+    """A letter without its mark is the same: an address of mail has none."""
+    return without(MARKS, unicodedata.normalize("NFKD", text))
+
+
+def without(kinds: set[str], text: str) -> str:
     if text.isascii() and text.isprintable():
         return text
-    return "".join(sign for sign in text if sign in "\n\r\t" or (its := unicodedata.category(sign)) not in UNSEEN or its == "Mn" and not marks)
+    return "".join(sign for sign in text if sign in "\n\r\t" or unicodedata.category(sign) not in kinds)
+
+
+def without_heaps(run: re.Match) -> str:
+    """No letter bears so many marks, and to sort them takes some Pythons the square of their number. By their kind and not by their
+    class: some without a class fall apart into two that have one."""
+    kept, marks = [], 0
+    for sign in run[0]:
+        marks = marks + 1 if unicodedata.category(sign)[0] == "M" else 0
+        if marks <= A_HEAP:
+            kept.append(sign)
+    return "".join(kept)
 
 
 def never(names: list[str]) -> re.Pattern | None:
@@ -117,8 +139,8 @@ def never(names: list[str]) -> re.Pattern | None:
     is no letter parts words: "-", "_", an apostrophe, and a digit, too, unless the name begins with one. The signs inside a
     name may be others or none. In doubt it is the name."""
     found = []
-    for name in names:
-        parts = [part for part in re.split(r"[\W_]+", folded(name)) if part]
+    for way in (way for name in names for way in sorted(folded(name))):
+        parts = [part for part in re.split(r"[\W_]+", way) if part]
         if not parts:
             raise ValueError("a name without a letter")
         before = r"[^\W_]" if parts[0][0].isdigit() else r"[^\W\d_]"
@@ -227,7 +249,7 @@ def shown(row: dict | None, kind, hides: re.Pattern | None) -> dict | None:
     if row is None:
         return None
     try:
-        return None if hides and any(hides.search(folded(text)) for text in texts(row)) else kind(row)
+        return None if hides and any(hides.search(way) for text in texts(row) for way in folded(text)) else kind(row)
     except (ValueError, RecursionError):
         return None
 

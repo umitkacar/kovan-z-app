@@ -43,6 +43,7 @@ class Listening:
         self.lines: dict[str, object] = {}               # the newest call of each phone
         self.calls: dict[str, deque[float]] = {}
         self.turn, self.waits, self.seen = word(), 0, float("-inf")
+        self.whom: set[str] = set()                      # who waits by this state, by the names of `Waiting`
         self.over = False
 
     # What the host does meanwhile
@@ -70,12 +71,15 @@ class Listening:
     def look(self) -> None:
         there = self.who.look()
         # One digit cannot say two things: an agent that failed again and again would cover the question of another one.
-        waits = int(any(about["kind"] != "stopped" and self.who.long(name) for name, about in there.items()))
+        whom = {name for name, about in there.items() if about["kind"] != "stopped" and self.who.long(name)}
         with self.news:
             self.seen = time.monotonic()
-            if waits != self.waits:
-                self.turn, self.waits = word(), waits
+            # Another one who begins to wait is news too: else a question that stands for hours would cover a permission. That one of
+            # several has got her answer is none.
+            if whom - self.whom or bool(whom) != bool(self.waits):
+                self.turn, self.waits = word(), int(bool(whom))
                 self.news.notify_all()
+            self.whom = whom
 
     # What a phone asks
 

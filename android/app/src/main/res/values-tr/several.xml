@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One message to several agents. The iPhone app has none, so these words are ours. -->
+<resources>
+    <string name="write_to_several">Birkaç ajana birden yaz</string>
+    <string name="write_to_these">Bunlara yaz · %d</string>
+    <string name="most_at_a_time">Bir seferde en çok %d ajan</string>
+    <string name="who_gets_the_message">Mesaj kimlere gitsin?</string>
+    <string name="untick_all">İşaretleri kaldır</string>
+    <string name="gets_it_at_once">Hemen alır</string>
+    <string name="gets_it_when_free">Hazır olunca alır, en geç iki saat içinde</string>
+    <string name="she_ended_with_a_question">Son mesajında bir soru var</string>
+    <string name="last_words_not_read">Son sözleri okunamadı</string>
+    <string name="last_words_are_read">Son sözleri okunuyor…</string>
+    <string name="she_asks_and_gets_nothing">Yanıtınızı bekliyor, bu yüzden bu mesajı alamaz</string>
+    <string name="earlier_one_in_doubt">Son mesajınızın ona ulaşıp ulaşmadığı belli değil, bu yüzden bunu alamaz</string>
+    <string name="cannot_be_written_to">Buradan ona yazılamıyor</string>
+    <string name="has_ended_and_gets_nothing">Bu ajan kapandı</string>
+    <string name="no_longer_ticked">Artık işaretli değil: %s</string>
+    <string name="each_works_on_it">Her biri bu mesaj üzerinde çalışacak.</string>
+    <string name="your_message_to_several">Hepsine gidecek mesajınız</string>
+    <string name="several_not_a_command">Birkaç ajana giden mesaj /, !, #, &amp; ya da @ ile başlayamaz.</string>
+    <string name="several_too_short">Bu kadar kısa bir metin yanıt sanılabilir. En az dört kelime yazın.</string>
+    <string name="who_gets_it">Kimler alacak · %d</string>
+    <string name="message_to_several">Birkaç ajana mesaj</string>
+    <string name="sending_so_many">Gönderiliyor: %1$d / %2$d</string>
+    <string name="keep_the_app_open">Uygulamayı açık tutun.</string>
+    <string name="you_can_leave_now">Artık uygulamadan çıkabilirsiniz.</string>
+    <string name="she_has_it">Aldı</string>
+    <string name="waits_there_until">Bilgisayarda bekliyor, en geç %s</string>
+    <string name="did_not_get_it_yet">Henüz almadı</string>
+    <string name="not_certain_look_at_her">Belli değil. Yeniden yazmadan önce sayfasına bakın.</string>
+    <string name="too_late_for_her">Mesajı almadı. İki saat geçti ve son sözleri okunamamıştı.</string>
+    <string name="taken_back_from_her">Geri alındı</string>
+    <string name="an_agent_that_has_ended">Kapanmış bir ajan</string>
+    <string name="put_away">Listeden çıkar</string>
+    <string name="those_that_wait_still_go">Bekleyen mesajlar yine de gider.</string>
+    <string name="not_all_taken_back">Bilgisayar hepsi için yanıt vermedi; bazıları mesajı yine de alabilir. Geri almayı yeniden deneyin.</string>
+    <string name="nothing_taken_back">Hiçbiri geri alınamadı.</string>
+    <string name="change_the_message">Mesajı değiştir</string>
+    <string name="your_text_is_kept">Metniniz yeniden yazı alanında.</string>
+    <string name="computer_took_the_phone_off">Bilgisayar bu telefonu artık tanımıyor.</string>
+    <string name="written_to_several">[Saat %s, birkaç ajana birden yazıldı]</string>
+    <string name="send_to_the_last">Kalan ajana gönder</string>
+    <string name="send_to_the_rest">Kalan %d ajana gönder</string>
+    <string name="take_back_the_last">Bekleyen mesajı geri al</string>
+    <string name="take_back_the_waiting">Bekleyen %d mesajı geri al</string>
+    <string name="to_write_to_several">Birkaç ajana birden yazmak için</string>
+    <string name="has_answered">Yanıtladı</string>
+    <string name="has_answered_now">Son baktığınızdan beri yanıtladı</string>
+    <string name="what_answered_means">“Yanıtladı”, ajanın artık durduğunu söyler. Yarıda durdurulmuş olabilir; o zaman yazdıkları yalnızca başıdır.</string>
+    <string name="at_work_so_far">Çalışıyor. Şimdiye kadar yazdığı:</string>
+    <string name="has_it_and_no_word_yet">Mesajı aldı, henüz yanıt yok</string>
+    <string name="rests_without_a_word">Durdu, yanıt yazmadı</string>
+    <string name="then_the_talk_went_on">Bunu yazdı, sonra sohbet sürdü</string>
+    <string name="another_message_came_before">Bu sözlerden önce başka bir mesaj geldi. Bu sözler onun yanıtı olabilir.</string>
+    <string name="so_far_she_wrote">Şimdiye kadar yazdığı:</string>
+    <string name="what_stood_before_is_in_her_talk">Daha önce yazdıkları sohbetinde duruyor.</string>
+    <string name="a_question_is_in_it">Son mesajında bir soru olabilir</string>
+    <string name="your_message_at">Mesajınız · %s</string>
+    <string name="no_answer_begun_anew">Sohbeti yeniden başlatıldı, bu yüzden burada yanıt yok</string>
+    <string name="her_answer_was_not_read">Yanıtı okunamadı</string>
+    <string name="so_many_have_answered">Yanıtlayan: %1$d / %2$d</string>
+    <plurals name="write_to_agents">
+        <item quantity="one">%d ajana yaz</item>
+        <item quantity="other">%d ajana yaz</item>
+    </plurals>
+    <plurals name="send_to_agents">
+        <item quantity="one">%d ajana gönder</item>
+        <item quantity="other">%d ajana gönder</item>
+    </plurals>
+    <plurals name="sending_to_agents">
+        <item quantity="one">%d ajana gönderiliyor.</item>
+        <item quantity="other">%d ajana gönderiliyor.</item>
+    </plurals>
+    <plurals name="so_many_have_it">
+        <item quantity="one">%d ajan aldı.</item>
+        <item quantity="other">%d ajan aldı.</item>
+    </plurals>
+    <plurals name="so_many_wait">
+        <item quantity="one">%1$d mesaj bilgisayarda bekliyor, en geç %2$s.</item>
+        <item quantity="other">%1$d mesaj bilgisayarda bekliyor, en geç %2$s.</item>
+    </plurals>
+    <plurals name="so_many_did_not">
+        <item quantity="one">%d ajan almadı.</item>
+        <item quantity="other">%d ajan almadı.</item>
+    </plurals>
+    <plurals name="so_many_not_certain">
+        <item quantity="one">%d ajanın alıp almadığı belli değil.</item>
+        <item quantity="other">%d ajanın alıp almadığı belli değil.</item>
+    </plurals>
+    <plurals name="so_many_taken_back">
+        <item quantity="one">%d mesaj geri alındı.</item>
+        <item quantity="other">%d mesaj geri alındı.</item>
+    </plurals>
+    <plurals name="stopped_before">
+        <item quantity="one">Gönderme durdu. %d ajan henüz almadı.</item>
+        <item quantity="other">Gönderme durdu. %d ajan henüz almadı.</item>
+    </plurals>
+    <plurals name="so_many_ask_you">
+        <item quantity="one">%d ajan size soru soruyor.</item>
+        <item quantity="other">%d ajan size soru soruyor.</item>
+    </plurals>
+    <plurals name="so_many_at_work">
+        <item quantity="one">%d ajan çalışıyor.</item>
+        <item quantity="other">%d ajan çalışıyor.</item>
+    </plurals>
+</resources>

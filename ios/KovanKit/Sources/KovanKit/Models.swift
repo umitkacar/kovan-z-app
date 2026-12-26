@@ -169,19 +169,28 @@ public struct InboxReport: Decodable, Sendable {
 }
 
 extension InboxReport {
-    /// With everybody who has a question here and does not stand in KOVAN's list as one who waits. She stands there once: what KOVAN
-    /// says of her beside that, news for example, goes away as long as her question is there.
+    /// With everybody who needs the person here and does not stand in KOVAN's list as one who waits. She stands there once: what KOVAN
+    /// says of her beside that, news for example, goes away as long as that is so.
     public func calling(in sessions: [SessionGroup]) -> InboxReport {
         func name(_ session: String, _ pane: String) -> String { session + "\n" + pane }
-        let listed = Set(items.filter { $0.kind == "pane" && $0.isWaiting }.map { name($0.session, $0.id) })
+        // Her question is what the person can answer now. A row that says her turn has failed, or wants a look, gives way to it.
+        let asks = Set(sessions.flatMap { group in group.agentPanes.filter(\.isAsking).map { name(group.session, $0.id) } })
+        let listed = Set(items.filter { $0.kind == "pane" && $0.isWaiting && ($0.state == PaneState.blocked.rawValue || !asks.contains(name($0.session, $0.id))) }
+            .map { name($0.session, $0.id) })
         let more = sessions.flatMap { group in group.agentPanes.filter { $0.needsPerson && !listed.contains(name(group.session, $0.id)) }.map { (group.session, $0) } }
         guard !more.isEmpty else { return self }
         let asking = Set(more.map { name($0.0, $0.1.id) })
         return InboxReport(self, items: items.filter { $0.kind != "pane" || !asking.contains(name($0.session, $0.id)) } + more.map { InboxItem(asking: $0.1, in: $0.0) })
     }
 
-    private init(_ told: InboxReport, items: [InboxItem]) {
-        (capturedMS, self.items, itemsMissing, errors) = (told.capturedMS, items, told.itemsMissing, told.errors)
+    /// The same list, looked at later: whatever waits has waited so much longer.
+    func still(at ms: Int64) -> InboxReport {
+        guard capturedMS > 0, ms > capturedMS else { return self }
+        return InboxReport(self, items: items.map { $0.older(by: ms - capturedMS) }, at: ms)
+    }
+
+    private init(_ told: InboxReport, items: [InboxItem], at ms: Int64? = nil) {
+        (capturedMS, self.items, itemsMissing, errors) = (ms ?? told.capturedMS, items, told.itemsMissing, told.errors)
         (complete, working, idle, unknown) = (told.complete, told.working, told.idle, told.unknown)
     }
 }
@@ -220,8 +229,15 @@ public struct InboxItem: Decodable, Identifiable, Sendable {
         to = try c.decodeIfPresent(String.self, forKey: .to)
     }
 
+    fileprivate func older(by ms: Int64) -> InboxItem { ageMS == nil ? self : InboxItem(self, ageMS: ageMS.map { $0 + ms }) }
+
+    private init(_ told: InboxItem, ageMS: Int64?) {
+        (kind, state, session, id, task) = (told.kind, told.state, told.session, told.id, told.task)
+        (name, window, self.ageMS, needsReview, from, to) = (told.name, told.window, ageMS, told.needsReview, told.from, told.to)
+    }
+
     fileprivate init(asking pane: Pane, in session: String) {
-        (kind, state, self.session, id, task) = ("pane", PaneState.blocked.rawValue, session, pane.id, pane.task)
+        (kind, state, self.session, id, task) = ("pane", pane.hasFailed ? Self.turnFailed : PaneState.blocked.rawValue, session, pane.id, pane.task)
         (name, window, ageMS, needsReview, from, to) = (pane.name, pane.window, nil, false, nil, nil)
     }
 }

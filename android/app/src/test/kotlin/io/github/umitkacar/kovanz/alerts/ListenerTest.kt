@@ -20,7 +20,10 @@ import io.github.umitkacar.kovanz.link.Pairer
 import io.github.umitkacar.kovanz.link.SoftKeys
 import io.github.umitkacar.kovanz.link.TestHost
 import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.concurrent.thread
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -127,6 +130,12 @@ class ListenerTest {
         assertEquals("the word of the last state goes along; after a break it asks for the state of now", listOf("", "%022d".format(1), "%022d".format(2), "", "%022d".format(4)), turns)
     }
 
+    /** The digit stays and its name is another one: somebody new waits. */
+    @Test fun somebodyNewIsHeardThoughTheDigitStays() {
+        listens(door("hears-0111u"))
+        assertEquals(listOf(false, true, true, true), heard)
+    }
+
     /** When a computer was last heard is asked by the page and by the home screen, and most answers say nothing new. */
     @Test fun eachAnswerIsAnAnswerAlsoWhenItSaysNothingNew() = runBlocking {
         val computer = Computer(paired, keys, store)
@@ -227,6 +236,49 @@ class ListenerTest {
         delay(3_500)
         assertEquals(emptyList<Boolean>(), reached)
         listening.cancel()
+    }
+
+    /** Stands at a second address of the computer, takes every line and says nothing. [work] gets how many have come. */
+    private suspend fun besideASilentAddress(port: Int, work: suspend (Address, () -> Int) -> Unit) {
+        val lines = CopyOnWriteArrayList<AutoCloseable>()
+        val there = Address("127.0.0.9", port)
+        ServerSocket(port, 50, InetAddress.getByName(there.host)).use { silent ->
+            thread(isDaemon = true) { try { while (true) lines += silent.accept() } catch (_: java.io.IOException) {} }
+            try { work(there) { lines.size } } finally { lines.forEach { it.close() } }
+        }
+    }
+
+    private suspend fun hearsOnAll(to: PairedComputer) = Listener(to, { ear }, pauses = quick, accepts = { true }).listen(network) { heard += it }
+
+    /** The computer holds a call for minutes when all is well. A look at every address in each round would wake the phone for nothing. */
+    @Test fun quietRoundsLookForNoOtherWay() = runBlocking {
+        val to = door("hears-0qqqq")
+        besideASilentAddress(to.addresses.single().port) { silent, knocks ->
+            val listening = async(Dispatchers.IO) { hearsOnAll(to.copy(addresses = to.addresses + silent)) }
+            // A slow first call may have looked around, and its search is over by then.
+            until { calls().size == 3 }
+            val before = knocks()
+            until { calls().size == 6 }
+            assertEquals("three rounds, and nothing new in them", listOf(false) to before, heard.toList() to knocks())
+            listening.cancel()
+        }
+    }
+
+    /** Else each quiet round would end in a look at every address again. */
+    @Test fun itsPatienceIsLongerThanThatOfTheComputer() {
+        val host = File(System.getProperty("kovanz.main")!!).resolve("../../../../server/kovan_app/listening.py").readText()
+        val holdsMs = Regex("""^HOLD_S = ([\d.]+)""", RegexOption.MULTILINE).find(host)!!.groupValues[1].toDouble() * 1_000
+        assertTrue("$holdsMs", Listener.Pauses().heldMs >= holdsMs + 5_000)
+    }
+
+    /** The first call is answered at once, so silence is a doubt there. */
+    @Test fun theFirstCallStillFindsTheOtherWaySoon() = runBlocking {
+        val to = door("hears-0")
+        besideASilentAddress(to.addresses.single().port) { silent, _ ->
+            val listening = async(Dispatchers.IO) { hearsOnAll(to.copy(addresses = listOf(silent) + to.addresses)) }
+            withTimeout(8_000) { while (heard.isEmpty()) delay(20) }
+            listening.cancel()
+        }
     }
 
     @Test fun aKeyThatIsGoneEndsIt() {

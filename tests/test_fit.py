@@ -333,6 +333,21 @@ class Fits(test_terminal.Live):
                 keeper.wait(8)
                 self.assertEqual(self.left(), [])
 
+    def test_a_narrower_size_that_does_not_come(self):
+        """The phone is turned from wide to narrow, and tmux refuses in that moment."""
+        self.agent()
+        tool = self.tmp / "tool"
+        tool.write_text('#!/bin/sh\ncase "$*" in *"resize-window"*"-x 54 "*) echo "fork: Resource temporarily unavailable" >&2; exit 1;; esac\n'
+                        f'exec {core_path(test_terminal.KOVAN)} "$@"\n')
+        tool.chmod(0o755)
+        fitted = fit.Fit([str(tool), "-S", self.sock], self.tmux("list-panes", "-t", "work", "-F", "#{pane_id}"), self.phones)
+        fitted.begin(90, 20)
+        self.assertEqual(self.size(), ("90x20", "manual"))
+        with self.assertRaises(fit.Refused):
+            fitted.begin(54, 30)
+        self.soon(("118x32", ""), wait=8)
+        self.assertEqual(self.left(), [])
+
     def test_a_start_does_not_disturb_a_keeper_at_work(self):
         line = self.ready(*self.agent())
         self.fit(line)

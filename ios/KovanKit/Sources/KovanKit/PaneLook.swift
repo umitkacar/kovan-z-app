@@ -16,7 +16,12 @@ public struct PaneLook: Equatable, Sendable {
     public let bee: Bee
     public let unseen: Bool
 
-    public init(state: PaneState, attention: Bool, background: Bool = false) {
+    public init(state: PaneState, attention: Bool, background: Bool = false, hasFailed: Bool = false) {
+        guard !hasFailed else {
+            // The Inbox's own word for it. She calls as with a question, and the dot of the unseen would say less than that.
+            (word, tone, bee, unseen) = ("turn failed", .coral, .calling, false)
+            return
+        }
         switch state {
         case .working: (word, tone, bee) = ("working", .honey, .busy)
         case .blocked: (word, tone, bee) = ("needs you", .coral, .calling)
@@ -34,12 +39,22 @@ public struct PaneLook: Equatable, Sendable {
 }
 
 public extension Pane {
-    var look: PaneLook { PaneLook(state: needsPerson ? .blocked : state, attention: attention, background: background) }
+    var look: PaneLook { PaneLook(state: isAsking ? .blocked : state, attention: attention, background: background, hasFailed: hasFailed) }
 
-    /// Nothing goes on here before the person answers. KOVAN says so when it has read it from her screen (`blocked`). A question that her
-    /// hook has brought stands there all the same: seconds before KOVAN sees it, and also when an agent asks out of a command of hers
-    /// and is at work for KOVAN the whole time. The hive, the queen, the comb and the Inbox ask this one place.
-    var needsPerson: Bool { state == .blocked || reach?.asks == true }
+    /// Her question can be answered on its card. Any other one is answered in her terminal.
+    var asksOnCard: Bool { reach?.question?.open.isEmpty == false }
+
+    /// She waits for an answer. KOVAN says so when it has read it from her screen (`blocked`). A question that her hook has brought
+    /// stands there all the same: seconds before KOVAN sees it, and also when an agent asks out of a command of hers and is at work for
+    /// KOVAN the whole time.
+    var isAsking: Bool { state == .blocked || reach?.asks == true }
+
+    /// Her last turn ended in an error, and she goes on only when a person does something. KOVAN has no state of its own for it: it
+    /// says `unknown` and this one reason. Whoever asks something has not failed.
+    var hasFailed: Bool { !isAsking && state == .unknown && detail == "last_turn_failed" }
+
+    /// Nothing goes on here before the person does something. The hive, the queen, the comb and the Inbox ask this one place.
+    var needsPerson: Bool { isAsking || hasFailed }
 
     /// A program that she started runs on, and ends with her. Her own note says it, or KOVAN alone, when it reads it from her screen.
     var leavesAProgram: Bool { background || reach?.background == true }
@@ -98,5 +113,45 @@ public extension SessionGroup {
             for (id, label) in shown where count[label, default: 0] > 1 { shown[id] = "\(label) \(id)" }
         }
         return shown
+    }
+}
+
+public extension SessionGroup {
+    /// The name over her in the hive. Whoever is begun from a phone gets a session named after the folder, in plain letters alone, and a window
+    /// with the folder's own: "kovan-Bah-e-I-klar" and "Bahçe Işıkları". The second one is for people. It counts only when it is the same
+    /// name, so that no window can put another one over a session.
+    var heading: String {
+        let prefix = "kovan-"
+        guard session.hasPrefix(prefix), panes.count == 1, let window = panes.first.map({ Pane.windowTitle($0.window) }) else { return session }
+        let name = String(session.dropFirst(prefix.count))
+        // The second one in the same folder has "-2" behind both.
+        if let number = name.firstMatch(of: #/-[0-9]+$/#)?.output, window.hasSuffix(number),
+           Self.isOne(name.dropLast(number.count), of: String(window.dropLast(number.count))) { return window }
+        return Self.isOne(name[...], of: window) ? window : session
+    }
+
+    /// Both are cut at 30 signs. Where letters fall away the name of the session goes further than that of the window.
+    private static func isOne(_ name: Substring, of folder: String) -> Bool {
+        guard !folder.isEmpty else { return false }
+        let plain = plain(folder)
+        return name == plain || folder.count == 30 && plain != "task" && name.hasPrefix(plain)
+    }
+
+    /// As the computer makes the name of a session (tasks.py, _launch).
+    private static func plain(_ folder: String) -> String {
+        let plain = folder.precomposedStringWithCanonicalMapping.replacing(#/[^A-Za-z0-9_-]+/#, with: "-").trimmingCharacters(in: CharacterSet(charactersIn: "-")).prefix(30)
+        return plain.isEmpty ? "task" : String(plain)
+    }
+}
+
+public extension AgentID {
+    /// She runs no more, and that is certain: a whole reading of her computer has everybody, and not her. Before the first reading, while a
+    /// session cannot be read, or when the computer does not know who is in a pane, nobody can say it.
+    func hasEnded(in sessions: [SessionGroup]?) -> Bool {
+        guard let sessions, !sessions.contains(where: \.unavailable) else { return false }
+        return sessions.flatMap(\.agentPanes).allSatisfy { pane in
+            guard let agent = pane.reach?.agent, agent.process != nil else { return false }
+            return agent != self
+        }
     }
 }

@@ -22,6 +22,7 @@ caffeinate -is kovan-app serve -L kovan
 ```
 
 - `caffeinate -is`, sunucu çalışırken Mac'in uyumasını önler (uyuyan bir Mac telefona yanıt veremez). Pencereyi kapatmak ya da Ctrl-C ikisini de durdurur.
+- Bunu bir ajana değil, kendi terminalinizden başlatın. Yine de bir ajan başlattıysa `serve`, o ajanın oturumuna ait olduğunu bildiği ayarları unutur; böylece telefondan başlatılan ajanlara geçmezler. Benzeyen ama tanımadığı bir ayar kalır ve `serve` açılırken adını yazar. Kendi ayarlarınız ve oturum açma bilginiz kalır.
 - `-L kovan`, yukarıda `kovan start` komutunun kullandığı sunucudur. Telefon tam olarak `serve`'in adını verdiği sunucuyu görür: oturumlarınızı listeleyen `kovan` komutlarındaki `-L AD` ya da `-S /tam/yol/soket` değerinin aynısını kullanın. İkisi de yoksa `serve` tmux'un varsayılan sunucusunu okur; telefon eşleşir ama oturum göstermez.
 - Eşleştirmeden önce bu sunucunun beklediğiniz oturumları listelediğine bakın: `kovan -L kovan inbox --all --json`.
 - `kovan`, `PATH` içinde değilse `--kovan /tam/yol/kovan` ekleyin.

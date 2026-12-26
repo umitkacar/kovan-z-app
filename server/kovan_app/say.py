@@ -25,7 +25,7 @@ from pathlib import Path
 
 from . import keys
 from .screen import PaneGone
-from .talk import NoTalk
+from .talk import NoTalk, messages
 from .terminal import View
 
 TEXT_MAX = 16_384       # bytes
@@ -115,15 +115,16 @@ class Said:
             if id in mine:
                 return False
             mine[id] = {"result": "unknown", "mark": mark(text), "process": process, "at_ms": self.clock()}
-            for old in sorted(mine, key=lambda i: mine[i]["at_ms"])[:-KEPT]:
+            for old in list(mine)[:-KEPT]:   # as they were written down, and not by a clock that can go back
                 del mine[old]
             self._write(data)
             return True
 
-    def sent(self, phone: str, id: str) -> None:
+    def sent(self, phone: str, id: str, more: dict | None = None) -> None:
+        """`more`: what the answer says beside it, for a phone that asks again."""
         with self._open() as data:
             if id in data.get(phone, {}):
-                data[phone][id]["result"] = "sent"
+                data[phone][id].update(result="sent", **({"more": more} if more else {}))
                 self._write(data)
 
     def undo(self, phone: str, id: str) -> None:
@@ -182,13 +183,16 @@ def faint_after(code: str, faint: bool) -> bool:
 
 
 def named(items: list[dict], said: list[tuple[str, str, int]]) -> None:
-    """Gives the words of a person in the talk the id under which a phone said them: the last one before it."""
+    """Gives the words of a person in the talk the id under which a phone said them: the last one before it that no other has. The same words
+    typed at the computer behind it are nobody's."""
+    given: set[str] = set()
     for item in items:
         if item["who"] == "me" and "text" in item:
             words = mark(item["text"])
-            ids = [id for id, one, at in said if one == words and at - 2_000 <= item["at_ms"] <= at + 3_600_000]
+            ids = [id for id, one, at in said if one == words and id not in given and at - 2_000 <= item["at_ms"] <= at + 3_600_000]
             if ids:
                 item["said"] = ids[-1]
+                given.add(ids[-1])
 
 
 def stands(text: str, written: str) -> bool:
@@ -202,17 +206,19 @@ class Speaker:
     """Types one message into one agent. `open` gives the command and the size of KOVAN's own view, `same` raises when the
     agent has ended, `state` gives (KOVAN's word for the pane, her own status), `screen` (rows, cursor, whether somebody
     scrolls there), `turn` the name of the turn in which she works, or None, `arrived` whether something else than her
-    empty field shows that she took a text, `key` by which one it is sent (keys.py) and `learn` is told whether a new one did its work, and
+    empty field shows that she took a text, `key` by which one it is sent (keys.py), or None when nobody knows, and `learn` is told whether a new one did its work, and
     `queue` what was written to her and what she has not read yet, or None."""
 
     def __init__(self, open, same, state, screen, turn=lambda: None, arrived=lambda text, since_ms: False, key=lambda: keys.ENTER,
                  learn=lambda sends: None, queue=lambda: None):
         self.open, self.same, self.state, self.screen, self.turn, self.arrived = open, same, state, screen, turn, arrived
         self.key, self.learn, self.queue = key, learn, queue
+        self.goes_on: int | None = None   # so many messages waited in her terminal when she was stopped. None: nobody knows
         self.asked = b""
 
     def ready(self, now: bool = False) -> None:
         """`now`: she may be at work, as long as nobody else's words wait there: the key would hurry those too, or take a draft's place."""
+        waits = self.queue() if now else None   # it takes a moment: first, so that all else is as it is now
         state, status = self.state()
         rows, cursor, scrolled = self.screen()
         found = field(rows)
@@ -220,7 +226,7 @@ class Speaker:
             raise NotReady("question")
         if scrolled:
             raise NotReady("scrolled")
-        if (state == "working" or status == "busy") and not (now and self.queue() == [] and not self.aside()):
+        if (state == "working" or status == "busy") and not (now and waits == [] and not self.aside()):
             raise NotReady("working")
         if status not in (READY | {"busy"} if now else READY) or found is None:
             raise NotReady("unknown")
@@ -236,6 +242,8 @@ class Speaker:
         if key == keys.NEW and slash:   # her record does not say in one place what became of a command: nothing can be learned from it
             key = keys.ENTER
         self.ready(now)
+        if key is None:   # her note could not be read a moment ago, so nobody knows by which key
+            raise NotReady("unknown")
         command, columns, rows = self.open()
         view = View(command, columns, rows)
         try:
@@ -322,6 +330,7 @@ class Speaker:
         view = View(command, columns, rows)
         try:
             self.pump(view, 5, lambda drawn: drawn > 0)
+            self.goes_on = messages(self.queue())   # it takes a moment: before the last look, and not between that and the key
             self.same()
             self.works(turn)
             begin()

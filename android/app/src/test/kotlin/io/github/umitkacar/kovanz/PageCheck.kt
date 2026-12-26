@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.ViewRootForTest
@@ -278,20 +279,25 @@ internal class PageCheck(private val screen: ComposeTestRule) {
         val text = layout.layoutInput
         val isLarge = text.style.fontSize.run { isSp && (value >= 24 || value >= 18.66f && (text.style.fontWeight?.weight ?: 400) >= 700) }
         val need = if (isLarge) 3f else 4.5f
-        val colours = (listOf(text.style.color) + text.text.spanStyles.map { it.item.color }).filter { it.isSpecified }
-        val grounds = groundsOf(counts, colours).ifEmpty { return null }
+        // What a search has found stands on a ground of its own, and not on that of the words around it.
+        val (marked, parts) = text.text.spanStyles.map { it.item }.partition { it.background.isSpecified && it.background.alpha == 1f }
+        marked.minOfOrNull { ratio(it.color.takeOrElse { text.style.color }.compositeOver(it.background), it.background) }?.let { if (it < need - 0.05f) return "%.1f of %.1f".format(it, need) }
+        val colours = (listOf(text.style.color) + parts.map { it.color }).filter { it.isSpecified }
+        val grounds = groundsOf(counts.filterKeys { one -> marked.none { it.background.isLike(one) } }, colours).ifEmpty { return null }
         colours.minOfOrNull { colour -> grounds.minOf { ratio(colour.compositeOver(it), it) } }?.let { if (it < need - 0.05f) return "%.1f of %.1f".format(it, need) }
         // What was drawn: a page that is pale as a whole shows only there. A thin letter does not reach its full colour.
         val drawn = counts.keys.maxOf { ratio(it, grounds.first()) }
         return if (drawn < need * 0.7f) "%.1f of %.1f as drawn".format(drawn, need) else null
     }
 
+    private fun Color.isLike(other: Color) = abs(red - other.red) + abs(green - other.green) + abs(blue - other.blue) < 0.06f
+
     /**
      * What lies behind letters of [colours]. A ground that goes from one colour to another has many, each of them rarer than that of thick
      * letters, so the letters do not count, and what is nearly the same counts together. The first one has the most of the place.
      */
     private fun groundsOf(counts: Map<Color, Int>, colours: List<Color>): List<Color> {
-        val (letters, rest) = counts.entries.partition { (one) -> colours.any { abs(it.red - one.red) + abs(it.green - one.green) + abs(it.blue - one.blue) < 0.06f } }
+        val (letters, rest) = counts.entries.partition { (one) -> colours.any { it.isLike(one) } }
         // Letters never fill the half of their place: there the ground has their colour.
         if (letters.sumOf { it.value } * 2 > counts.values.sum()) return listOf(letters.maxBy { it.value }.key)
         val alike = rest.groupBy { (one) -> Triple((one.red * 15).roundToInt(), (one.green * 15).roundToInt(), (one.blue * 15).roundToInt()) }.values.sortedByDescending { all -> all.sumOf { it.value } }

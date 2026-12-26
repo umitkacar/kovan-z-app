@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.ViewModelProvider
 import io.github.umitkacar.kovanz.joy.Joy
 import io.github.umitkacar.kovanz.joy.OpeningRun
@@ -46,6 +47,8 @@ class EveryPageTest {
         listOf(
             OnPurpose(null, PageCheck.Kind.SAME_NAME, "2 places: ${say(R.string.hive)}", "The place below and the way to look at it, as on the iPhone. One is a tab, the other one of two in the group Layout, and both say so."),
             OnPurpose("the hive", PageCheck.Kind.CUT, "PR", "A cell has one line for what she works on, as on the iPhone. The ear gets it whole, and a touch opens her page."),
+            OnPurpose("the search in the hive", PageCheck.Kind.ORDER, "upwards: ", "The field and the states stand below the rows, by the thumb, and are heard before them: whoever hears the page types first."),
+            OnPurpose("nobody is found", PageCheck.Kind.ORDER, "upwards: ", "The field and the states stand below the rows, by the thumb, and are heard before them: whoever hears the page types first."),
         )
     }
 
@@ -76,7 +79,7 @@ class EveryPageTest {
 
     /** One page that cannot be reached does not hide what is wrong with the others. */
     private fun page(name: String, isPage: Boolean = true, way: () -> Unit) {
-        try { goesHome(); way(); check.look(name, isPage) } catch (e: Throwable) { notReached += "$name: ${e.toString().lineSequence().first().take(300)}" }
+        try { goesHome(); way(); check.look(name, isPage) } catch (e: Throwable) { notReached += "$name: ${e.withItsWay()}" }
     }
     private fun her(name: String) { press(R.string.list); press(hasTestTag("agent") and hasText(name)); waitsFor("title") }
     private fun talk(name: String) { her(name); press(R.string.talk) }
@@ -103,6 +106,8 @@ class EveryPageTest {
         page("the hive") {}
         page("a code that was opened") { phone.runOnUiThread { ViewModelProvider(phone.activity)[AppModel::class.java].open(CODE) } }
         page("the list") { press(R.string.list) }
+        page("the search in the hive") { press("finds"); phone.onNodeWithTag("wanted").performTextInput("e"); waitsFor("hits") }
+        page("nobody is found") { press("finds"); phone.onNodeWithTag("wanted").performTextInput("zzz"); waitsFor("nobody") }
         page("the Inbox") { press(R.string.tab_inbox) }
         page("what happened") { press(R.string.tab_inbox); press(R.string.what_happened); waitsFor("did") }
         page("a new agent") { press("begins"); waitsFor(hasText(say(R.string.start))) }

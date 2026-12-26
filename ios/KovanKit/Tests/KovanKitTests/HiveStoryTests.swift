@@ -93,6 +93,28 @@ final class HiveStoryTests: XCTestCase {
         }
     }
 
+    /// One who has stopped at an error stands at the queen too. The computer calls her unknown, with this one reason.
+    func testATurnThatFailedCallsOnceAndIsNoDoubt() throws {
+        func run(_ states: String...) throws -> HiveStory {
+            var story = HiveStory()
+            for (n, state) in states.enumerated() {
+                let row = state == "failed" ? #""unknown","detail":"last_turn_failed""# : "\"\(state)\""
+                let json = #"{"session":"main","id":"$main","panes":[{"id":"%1","name":"a","window":"0 w","agent":"claude","state":\#(row)}]}"#
+                story.read([try JSONDecoder().decode(SessionGroup.self, from: Data(json.utf8))], at: t0 + Double(n) * 3)
+            }
+            return story
+        }
+        let fell = try run("working", "failed")
+        XCTAssertEqual([fell.workers.first?.place], [.atQueen])
+        XCTAssertEqual([fell.beat?.kind], [.needsYou])
+        XCTAssertEqual([fell.tally.waiting, fell.tally.unclear], [1, 0])
+        XCTAssertEqual(fell.mood, .calling)
+        XCTAssertEqual(try run("working", "failed", "failed", "failed").beat?.count, 1, "she stays, and is not called again")
+        XCTAssertEqual(try run("working", "blocked", "failed").beat?.count, 1, "from a question to an error is one call")
+        XCTAssertEqual(try run("working", "failed", "working", "done").beat?.kind, .honey)
+        XCTAssertNil(try run("failed", "failed").beat, "whoever stood so before the app came is no news")
+    }
+
     func testAnAgentThatStillWaitsAfterUnknownIsNotFeltAgain() throws {
         XCTAssertEqual(try story("working", "blocked", "unknown", "blocked").beat?.count, 1)
         XCTAssertEqual(try story("working", "blocked", "unknown", "unknown", "blocked").beat?.count, 1)

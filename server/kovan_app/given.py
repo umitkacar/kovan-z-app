@@ -298,7 +298,9 @@ class Given:
             for found in os.listdir(self.folder):
                 if re.fullmatch(DISK, found) and found not in known:
                     with contextlib.suppress(FileNotFoundError):
-                        os.unlink(self.folder / found)
+                        # A new part may be one that an agent gives in this moment, from a process of its own.
+                        if not found.endswith(".part") or time.time() - os.lstat(self.folder / found).st_mtime > SWEEP_S:
+                            os.unlink(self.folder / found)
 
 
 def give(state: Path, files: list[str], ask_path: Path) -> int:

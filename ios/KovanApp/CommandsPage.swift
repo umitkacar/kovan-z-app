@@ -63,7 +63,8 @@ struct CommandRow: View {
         VStack(alignment: .leading, spacing: 3) {
             (Text(verbatim: "/" + command.name).foregroundStyle(Theme.textPrimary) + Text(verbatim: command.hint.map { " " + $0 } ?? "").foregroundStyle(Theme.textSecondary))
                 .font(.system(.body, design: .monospaced).weight(.semibold))
-                .lineLimit(isShort ? 1 : 3)
+                // Two long names can differ at their ends alone.
+                .lineLimit(isShort ? 2 : nil).truncationMode(.middle)
             // In the list its group says it.
             if isShort, command.origin == .project { Text("From this project").font(.footnote.weight(.semibold)).foregroundStyle(Theme.color(.honey)) }
             if !command.about.isEmpty {

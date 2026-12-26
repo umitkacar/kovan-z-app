@@ -143,7 +143,7 @@ struct AnswerButtons: View {
             }
             Button {
                 #if canImport(UIKit)
-                UIPasteboard.general.string = text
+                UIPasteboard.general.string = TalkText.copied(text)
                 #endif
                 copied = true
             } label: {

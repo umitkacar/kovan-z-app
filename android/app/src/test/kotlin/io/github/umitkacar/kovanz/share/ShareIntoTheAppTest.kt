@@ -1,7 +1,9 @@
 package io.github.umitkacar.kovanz.share
 
 import android.app.Application
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ShortcutManager
 import android.net.Uri
 import android.os.Bundle
@@ -84,7 +86,9 @@ class ShareIntoTheAppTest {
     @After fun close() { shown?.close(); MainActivity.models = null; MainActivity.owner = ::PhoneOwner }
 
     private fun send() = Intent(app, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Count the bees").putExtra(Intent.EXTRA_STREAM, file)
-    private fun wish(wish: Wish) = Intent(app, MainActivity::class.java).setAction("io.github.umitkacar.kovanz.wish.${wish.name}")
+    private val icon = app.getSystemService(ShortcutManager::class.java)
+    /** What the icon gives to Android. */
+    private fun wish(wish: Wish) = Intent(icon.dynamicShortcuts.single { it.id == wish.name }.intent!!)
     /** A computer that never answers. */
     private fun paired() = Computers(app).write(PairedComputer(listOf(Address("127.0.0.1", 1)), "ab".repeat(32), "0123456789abcdef", "home", soft.make()))
     private fun open(intent: Intent) { shown = ActivityScenario.launch(intent) }
@@ -239,21 +243,48 @@ class ShareIntoTheAppTest {
     }
 
     /** The words of the icon stand outside the door: they name nobody, and are there beside a computer alone. */
-    @Test fun theIconOffersTwoPagesBesideAComputer() {
-        val icon = app.getSystemService(ShortcutManager::class.java)
+    @Test fun theIconOffersThreePagesBesideAComputer() {
         open(Intent(app, MainActivity::class.java))
         until { has("Pair with your computer") }
         assertEquals(emptyList<Any>(), icon.dynamicShortcuts)
         shown!!.close()
         paired()
-        open(wish(Wish.WHO_WAITS))
+        open(Intent(app, MainActivity::class.java))
         until { has("The hive is closed") }
-        assertEquals(listOf("New task", "Who waits"), icon.dynamicShortcuts.sortedBy { it.rank }.map { it.shortLabel.toString() })
+        assertEquals(listOf("New task", "Who waits", "Find an agent"), icon.dynamicShortcuts.sortedBy { it.rank }.map { it.shortLabel.toString() })
+        // Another app can say the same words to the door that is open to all. It gets the app, and no page.
+        comes(wish(Wish.WHO_WAITS).setComponent(ComponentName(app, MainActivity::class.java)))
+        goesOn(5)
+        assertNull(model().ofTheIcon)
+        comes(wish(Wish.WHO_WAITS))
+        assertEquals(Wish.WHO_WAITS, model().ofTheIcon)
         assertFalse(has("Inbox"))
         answers(true)
         until { model().ofTheIcon == null }
+        val laidOnTheHomeScreen = wish(Wish.WHO_WAITS)
         shown!!.onActivity { model().unpair() }
         until { model().computer == null }
         assertEquals(emptyList<Any>(), icon.dynamicShortcuts)
+        // Android leaves one there that a person has laid beside the app. It leads to the first page, and nothing waits for another day.
+        comes(laidOnTheHomeScreen)
+        until { has("Pair with your computer") }
+        assertNull(model().ofTheIcon)
+    }
+
+    /**
+     * Each goes to the place that no other app can call. None is fixed in the package: Android throws the open page away for those,
+     * and they would stand there without a computer too.
+     */
+    @Test fun theIconLeadsByThePlaceThatIsOursAlone() {
+        Wish.offer(app, isPaired = true)
+        assertEquals(setOf("NEW_TASK", "WHO_WAITS", "FIND_AN_AGENT"), icon.dynamicShortcuts.map { it.id }.toSet())
+        icon.dynamicShortcuts.forEach {
+            val intent = it.intent!!
+            assertFalse(it.id, app.packageManager.getActivityInfo(intent.component!!, 0).exported)
+            assertEquals(it.id, Wish.of(intent)?.name)
+            assertTrue("nothing beside the word", intent.data == null && intent.extras?.isEmpty != false)
+        }
+        val parts = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_ACTIVITIES or PackageManager.GET_META_DATA).activities!!
+        assertEquals(emptyList<String>(), parts.filter { it.metaData?.containsKey("android.app.shortcuts") == true }.map { it.name })
     }
 }

@@ -15,6 +15,7 @@ import io.github.umitkacar.kovanz.contract.FileKind
 import io.github.umitkacar.kovanz.contract.GivenFile
 import io.github.umitkacar.kovanz.contract.Happened
 import io.github.umitkacar.kovanz.contract.HerCommand
+import io.github.umitkacar.kovanz.contract.Keep
 import io.github.umitkacar.kovanz.contract.Keys
 import io.github.umitkacar.kovanz.contract.NoSignature
 import io.github.umitkacar.kovanz.contract.NotTheContract
@@ -22,13 +23,17 @@ import io.github.umitkacar.kovanz.contract.PhoneKey
 import io.github.umitkacar.kovanz.contract.Refusal
 import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.contract.Session
+import io.github.umitkacar.kovanz.contract.Tap
+import io.github.umitkacar.kovanz.contract.TooLate
 import io.github.umitkacar.kovanz.happened.HappenedRead
 import io.github.umitkacar.kovanz.hive.HiveReading
 import io.github.umitkacar.kovanz.search.LinesRead
 import io.github.umitkacar.kovanz.settings.Chosen
 import io.github.umitkacar.kovanz.settings.SettingsStore
 import io.github.umitkacar.kovanz.talk.AnswerResult
+import io.github.umitkacar.kovanz.talk.DropResult
 import io.github.umitkacar.kovanz.talk.GivenResult
+import io.github.umitkacar.kovanz.talk.KeptRead
 import io.github.umitkacar.kovanz.talk.LimitsRead
 import io.github.umitkacar.kovanz.talk.PutResult
 import io.github.umitkacar.kovanz.talk.SayResult
@@ -71,7 +76,7 @@ class ComputerWaysTest {
 
     /** The word for each way when no answer came: talk, limits, say, put, stop, those of the tasks, and the lines. */
     private fun words(ways: ComputerWays) = runBlocking {
-        listOf(ways.latest(her), ways.limits(), ways.say("x", her, id, emptyList()), ways.put(ByteArray(1), "x", id), ways.stop("1", her, id), ways.read(), ways.give("x", "p", id, emptyList()), ways.drop("t"), ways.forget("t"), ways.lines(her), ways.happened(null), ways.board(), ways.feed()).also { ways.forget(id) }
+        listOf(ways.latest(her), ways.limits(), ways.say("x", her, id, emptyList()), ways.put(ByteArray(1), "x", id), ways.stop("1", her, id), ways.read(), ways.give("x", "p", id, emptyList(), Tap(0)), ways.drop("t"), ways.forget("t"), ways.lines(her), ways.happened(null), ways.board(), ways.feed()).also { ways.forget(id) }
     }
 
     private fun others(tasks: TasksRead, happened: HappenedRead, list: ListRead<Nothing>) = listOf(tasks, GiveResult.NoAnswer, RemoveResult.NO_ANSWER, RemoveResult.NO_ANSWER, LinesRead.Lost, happened, list, list)
@@ -90,10 +95,35 @@ class ComputerWaysTest {
         val bodies = mutableListOf<JSONObject>()
         val ways = ComputerWays { call -> bodies += JSONObject(String(call.body)); Reply.read(200, """{"version":2,"result":"sent"}""".toByteArray()) }
         val file = UUID.randomUUID()
-        assertEquals(listOf(SayResult.Sent, SayResult.Sent), listOf(ways.say("x", her, id, listOf(file)), ways.sayNow("x", her, id, listOf(file))))
+        assertEquals(listOf(SayResult.Sent, SayResult.Sent), listOf(ways.say("x", her, id, listOf(file)), ways.sayNow("x", her, id, listOf(file), Tap(0))))
         assertEquals(listOf(false, true), bodies.map { it.optBoolean("now") })
         assertEquals("the same message, with the same file", listOf(file.toString(), file.toString()), bodies.map { it.getJSONArray("files").getString(0) })
         assertEquals(listOf(id.toString(), id.toString()), bodies.map { it.getString("id") })
+    }
+
+    /** A list that cannot be read is none, and only a computer that does not know the call is an older one. */
+    @Test fun whatTheListOfThoseThatWaitMeans() = runBlocking {
+        assertEquals(KeptRead.Rows(emptyList()), saying(200, """"kept":[]""").kept())
+        for ((status, body) in listOf(200 to """"kept":[{"id":"x"}]""", 200 to """"rows":[]""", 503 to """"error":"busy"""", 401 to """"error":"unauthorized"""")) assertEquals(body, KeptRead.Lost, saying(status, body).kept())
+        assertEquals(KeptRead.NotThere, saying(404, """"error":"not_found"""").kept())
+        for (why in NoAnswer.Why.entries) assertEquals(KeptRead.Lost to DropResult.NO_ANSWER, failing(NoAnswer(why)).run { kept() to dropSaid(id) })
+        assertEquals(listOf(DropResult.DROPPED, DropResult.UNKNOWN, DropResult.UNKNOWN, DropResult.NO_ANSWER, DropResult.BEGUN, DropResult.NOT_THERE, DropResult.NO_ANSWER),
+            listOf(200 to """"result":"dropped"""", 200 to """"result":"unknown"""", 200 to """"result":"a word of tomorrow"""", 200 to """"result":7""", 409 to """"error":"begun"""", 404 to """"error":"not_found"""", 502 to """"error":"kovan_failed"""").map { (status, body) -> saying(status, body).dropSaid(id) })
+    }
+
+    /** The reason belongs to the last call alone: whoever is reached again, or has no line, does not read of a key. */
+    @Test fun whyThePhoneDidNotSignIsKnownUntilTheNextCall() = runBlocking {
+        var trouble: Exception? = null
+        val ways = ComputerWays { trouble?.let { throw it }; Reply.read(404, """{"version":2,"error":"not_found"}""".toByteArray()) }
+        assertEquals(null, ways.noSignature)
+        for (why in NoSignature.Why.entries) for (next in listOf(null, NoAnswer(NoAnswer.Why.LINE), NoAnswer(NoAnswer.Why.NOT_SENT), NotTheContract("x"))) {
+            trouble = NoSignature(why)
+            ways.latest(her)
+            assertEquals(why, ways.noSignature)
+            trouble = next
+            ways.stop("1", her, id)
+            assertEquals("$why, then $next", null, ways.noSignature)
+        }
     }
 
     @Test fun onlyWhatNeverLeftThePhoneIsCalledNotSent() {
@@ -106,23 +136,35 @@ class ComputerWaysTest {
 
     /** Whether she started, or was closed, is uncertain only when the computer may have heard it. */
     @Test fun aBeginningAndAnEndThatNobodyHeardAreNoDoubt() {
-        fun ends(why: Exception) = runBlocking { failing(why).run { listOf(folders(), begin("p", id), close(her, "1", id)) } }
+        fun ends(why: Exception) = runBlocking { failing(why).run { listOf(folders(), begin("p", id, Tap(0)), close(her, "1", id, Tap(0))) } }
         for (why in NoSignature.Why.entries) assertEquals(why.name, listOf(FoldersRead.Unsigned, BeginResult.Unsigned, CloseResult.UNSIGNED), ends(NoSignature(why)))
         for (why in NoAnswer.Why.entries - NoAnswer.Why.LINE) assertEquals(why.name, listOf(FoldersRead.Lost, BeginResult.NotReached, CloseResult.NOT_REACHED), ends(NoAnswer(why)))
         for (why in listOf(NoAnswer(NoAnswer.Why.LINE), IllegalStateException())) assertEquals(listOf(FoldersRead.Lost, BeginResult.NoAnswer, CloseResult.NO_ANSWER), ends(why))
     }
 
+    /** The words go all the same, under the same id. They only do not break off her work any more. */
+    @Test fun ofATapThatIsTooOldTheMessageGoesAndItsNowDoesNot() = runBlocking {
+        val bodies = mutableListOf<JSONObject>()
+        val ways = ComputerWays { call -> if (call.tap != null) throw TooLate(); bodies += JSONObject(String(call.body)); Reply.read(200, """{"version":2,"result":"sent"}""".toByteArray()) }
+        val keep = Keep("[x]", 5, talk = "s-1")
+        assertEquals(listOf(SayResult.Sent, SayResult.Sent), listOf(ways.sayNow("x", her, id, emptyList(), Tap(0)), ways.sayKept("x", her, id, emptyList(), keep, Tap(0))))
+        assertEquals(List(2) { id.toString() to false }, bodies.map { it.getString("id") to it.has("now") })
+        assertEquals("it can still be kept for her", listOf(false, true), bodies.map { it.has("keep") })
+        assertEquals("nothing was started, ended or allowed", listOf(BeginResult.Late, GiveResult.Late, CloseResult.LATE, AnswerResult.LATE), listOf(ways.begin("p", id, Tap(0)), ways.give("x", "p", id, emptyList(), Tap(0)), ways.close(her, "1", id, Tap(0)), ways.answer(1, "a", her, id, Tap(0))))
+        assertEquals("a no is said", AnswerResult.SENT, ways.answer(2, "a", her, id, null))
+    }
+
     @Test fun theEndOfThePageIsTheOnlyThingThrown() {
         val ways = failing(CancellationException())
-        for (call in listOf<suspend () -> Any?>({ ways.latest(her) }, { ways.limits() }, { ways.say("x", her, id, emptyList()) }, { ways.put(ByteArray(1), "x", id) }, { ways.forget(id) }, { ways.stop("1", her, id) }, { ways.read() }, { ways.give("x", "p", id, emptyList()) }, { ways.drop("t") }, { ways.forget("t") }, { ways.lines(her) }, { ways.commands(her) }, { ways.answer(1, "a", her, id) }))
+        for (call in listOf<suspend () -> Any?>({ ways.latest(her) }, { ways.limits() }, { ways.say("x", her, id, emptyList()) }, { ways.put(ByteArray(1), "x", id) }, { ways.forget(id) }, { ways.stop("1", her, id) }, { ways.read() }, { ways.give("x", "p", id, emptyList(), Tap(0)) }, { ways.drop("t") }, { ways.forget("t") }, { ways.lines(her) }, { ways.commands(her) }, { ways.answer(1, "a", her, id, Tap(0)) }))
             assertThrows(CancellationException::class.java) { runBlocking { call() } }
         // An answer without a signature gives the choice back to the person.
-        assertThrows(NoSignature::class.java) { runBlocking { failing(NoSignature(NoSignature.Why.AWAY)).answer(1, "a", her, id) } }
-        for (why in listOf(NoAnswer(NoAnswer.Why.LINE), NotTheContract("x"), IllegalStateException())) assertEquals(AnswerResult.NO_ANSWER, runBlocking { failing(why).answer(1, "a", her, id) })
+        assertThrows(NoSignature::class.java) { runBlocking { failing(NoSignature(NoSignature.Why.AWAY)).answer(1, "a", her, id, Tap(0)) } }
+        for (why in listOf(NoAnswer(NoAnswer.Why.LINE), NotTheContract("x"), IllegalStateException())) assertEquals(AnswerResult.NO_ANSWER, runBlocking { failing(why).answer(1, "a", her, id, Tap(0)) })
     }
 
     @Test fun everyWordAboutAnAnswerKeepsItsMeaning() {
-        fun read(status: Int, body: String) = runBlocking { saying(status, body).answer(1, "a", her, id) }
+        fun read(status: Int, body: String) = runBlocking { saying(status, body).answer(1, "a", her, id, Tap(0)) }
         assertEquals(AnswerResult.SENT, read(200, """"result":"sent""""))
         assertEquals(AnswerResult.UNCERTAIN, read(200, """"result":"unknown""""))
         assertEquals("a word of tomorrow is no yes", AnswerResult.UNCERTAIN, read(200, """"result":"a_new_word""""))
@@ -150,7 +192,7 @@ class ComputerWaysTest {
     /** Whoever answers is not out of reach, on no page. */
     private val faults = listOf(
         Triple(502, "kovan_failed", Notice(R.string.check_kovan_off)), Triple(401, "clock", Notice(R.string.check_clock)), Triple(401, "unauthorized", Notice(R.string.phone_not_known_now)),
-        Triple(400, "bad_request", Notice(R.string.server_error, "400: bad request")), Triple(503, "busy", Notice(R.string.server_error, "503: busy")), Triple(500, "a_word_of_tomorrow", Notice(R.string.server_error, "500")),
+        Triple(400, "bad_request", Notice(R.string.server_error, "400: bad request")), Triple(503, "busy", Notice(R.string.computer_is_busy)), Triple(500, "a_word_of_tomorrow", Notice(R.string.server_error, "500")),
     )
 
     @Test fun anOlderComputerDoesNotTellWhatHappened() {
@@ -238,7 +280,7 @@ class ComputerWaysTest {
         fun ways(port: Int) = ComputerWays(Computer(PairedComputer(listOf(Address("127.0.0.1", port)), offer.fingerprint, "0123456789abcdef", "n", keys.make()), keys, PairedStore(File(folder.root, "$port.json")))::ask)
         val gone = ways(computer.ask("odd gone").getInt("odd"))
         assertEquals("it may have heard everything", open(), words(gone))
-        assertEquals(AnswerResult.NO_ANSWER, gone.answer(1, "a", her, id))
+        assertEquals(AnswerResult.NO_ANSWER, gone.answer(1, "a", her, id, Tap(0)))
         assertEquals("nobody listens there", notSent(), words(ways(1)))
         computer.ask("odd gone")
         for (why in NoSignature.Why.entries - NoSignature.Why.LOST) {
@@ -261,8 +303,8 @@ class ComputerWaysTest {
         val ways = ComputerWays(Computer(paired, keys, store)::ask)
         val read = ways.read()
         assertEquals("$read", emptyList<Any>(), (read as TasksRead.Page).tasks)
-        assertEquals(GiveResult.NoProject, ways.give("x", "3f2a9c1e5b7d4860", id, emptyList()))
-        assertEquals("an empty text is none", GiveResult.BadText, ways.give("", "3f2a9c1e5b7d4860", UUID.randomUUID(), emptyList()))
+        assertEquals(GiveResult.NoProject, ways.give("x", "3f2a9c1e5b7d4860", id, emptyList(), Tap(SystemClock.elapsedRealtime())))
+        assertEquals("an empty text is none", GiveResult.BadText, ways.give("", "3f2a9c1e5b7d4860", UUID.randomUUID(), emptyList(), Tap(SystemClock.elapsedRealtime())))
     }
 
     /** The real computer takes the bytes that were signed, once, and forgets them when it is told so. */

@@ -113,7 +113,7 @@ struct HelpView: View {
         ]
         case .lost: [
             Text("On the computer, `kovan-app devices` lists your phones, and `kovan-app revoke` with the ID cuts one off."),
-            Text("Your agents keep running. Nothing of theirs is stored on the phone."),
+            Text("Your agents keep running. What they write is not stored on the phone."),
         ]
         }
     }

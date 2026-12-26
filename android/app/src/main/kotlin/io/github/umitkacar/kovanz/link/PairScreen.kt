@@ -1,8 +1,10 @@
 package io.github.umitkacar.kovanz.link
 
+import android.animation.ValueAnimator
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -27,7 +30,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,13 +40,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
@@ -61,6 +70,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -71,10 +81,13 @@ import io.github.umitkacar.kovanz.Hexagon
 import io.github.umitkacar.kovanz.LettersUpTo
 import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.NoForeignWindows
+import io.github.umitkacar.kovanz.NotAllowed
 import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.WhenLeft
 import io.github.umitkacar.kovanz.allowsOnlyInSight
 import io.github.umitkacar.kovanz.contract.TalkText.cleanLine
 import io.github.umitkacar.kovanz.hasLargeLetters
+import io.github.umitkacar.kovanz.hasStoodAMoment
 import io.github.umitkacar.kovanz.isOnItsSide
 import io.github.umitkacar.kovanz.joy.Outcome
 import io.github.umitkacar.kovanz.joy.Tells
@@ -84,8 +97,8 @@ import io.github.umitkacar.kovanz.seesTheSightFree
 import io.github.umitkacar.kovanz.settings.HelpButton
 import io.github.umitkacar.kovanz.settings.HelpTopic
 import io.github.umitkacar.kovanz.settings.webPage
-import io.github.umitkacar.kovanz.talk.Answering
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** The name that a computer gives itself. When nothing of it can be seen, its address stands there. */
 internal fun shownName(name: String?, address: Address?) = cleanLine(name).trim().ifEmpty { address?.host.orEmpty() }
@@ -96,9 +109,22 @@ internal fun beginning(fingerprint: String) = fingerprint.take(16).chunked(4).jo
 /** What went wrong with the end of a pairing. The help for a new one says nothing about it. */
 private val ofTakingOff = setOf(R.string.could_not_unpair, R.string.unsent_messages_stay, R.string.computer_may_list_it)
 
+/** On a lower glass the hive would push the yes out of sight. Larger letters need a higher one. */
+private const val WITH_THE_HIVE = 700
+
 /** How a phone is paired (PairView.swift of the iPhone app), plain. A number to compare or a link to answer comes before everything else, and before the camera too. */
 @Composable
-internal fun PairScreen(model: AppModel, phoneEye: (Context) -> Eye = ::PhoneEye) = WithScanner(model.pairing == null && model.opened == null, model::read, phoneEye) { scan ->
+internal fun PairScreen(model: AppModel, phoneEye: (Context) -> Eye = ::PhoneEye) {
+    val field = remember { FocusRequester() }
+    val place = rememberScrollState()
+    val reading = rememberCoroutineScope()
+    // What comes of a text stands at the head of the page. The page goes there first: a screen reader says only what comes onto the glass.
+    val read: (String) -> Unit = { text -> reading.launch { try { place.scrollTo(0) } finally { model.read(text) } } }
+    WithScanner(model.pairing == null && model.opened == null, read, phoneEye, { field.requestFocus() }) { scan -> PairPage(model, place, field, read, scan) }
+}
+
+@Composable
+private fun PairPage(model: AppModel, place: ScrollState, field: FocusRequester, read: (String) -> Unit, scan: @Composable () -> Unit) {
     val colors = LocalPalette.current
     val waits = model.pairing == null && model.opened == null
     // The main action is always in reach; it steps aside for the keyboard. With such letters, or on a low glass, it would lie over most of the page: there it comes last on the page itself.
@@ -110,9 +136,12 @@ internal fun PairScreen(model: AppModel, phoneEye: (Context) -> Eye = ::PhoneEye
     }
     Column(Modifier.fillMaxSize().background(colors.background), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).windowInsetsPadding(if (isFoot) WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal) else WindowInsets.safeDrawing).widthIn(max = 560.dp).padding(16.dp),
+            // The page ends at the keyboard. If it went on under it, the field could lie there.
+            Modifier.weight(1f).imePadding().verticalScroll(place).windowInsetsPadding(if (isFoot) WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal) else WindowInsets.safeDrawing).widthIn(max = 560.dp).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            // Small above a question and the digits, where they and their buttons leave it room.
+            if (!waits && model.failure == null && model.notice == null && !hasLargeLetters() && LocalConfiguration.current.run { screenHeightDp >= WITH_THE_HIVE * fontScale }) WelcomeHive(Modifier.fillMaxWidth().height(130.dp))
             Text(stringResource(R.string.pair_with_computer), Modifier.fillMaxWidth().semantics { heading() }, colors.textPrimary, fontSize = if (waits) 17.sp else 28.sp, fontWeight = FontWeight.Bold, textAlign = if (waits) TextAlign.Center else null)
             (model.failure ?: model.notice)?.let { NoticeCard(it, if (model.failure != null && it.words !in ofTakingOff) HelpTopic.PAIRING else null) }
             if (model.failure?.run { staysPaired || about != null } == true) PlainButton(stringResource(R.string.dismiss), model::dismiss)
@@ -120,8 +149,8 @@ internal fun PairScreen(model: AppModel, phoneEye: (Context) -> Eye = ::PhoneEye
             val link = model.opened
             when {
                 running != null -> Running(running, model::cancel)
-                link != null -> Opened(link, model::arrival, model::pair, model::dismiss)
-                else -> { Welcome(); Steps(); Paste(model::read); if (!isFoot) begins(); if (model.pairsAnother) PlainButton(stringResource(R.string.cancel), model::dismiss) }
+                link != null -> Opened(link, model.failure to model.notice, model::arrival, model::pair, model::dismiss)
+                else -> { Welcome(); Steps(); Paste(field, read); if (!isFoot) begins(); if (model.pairsAnother) PlainButton(stringResource(R.string.cancel), model::dismiss) }
             }
         }
         if (isFoot) Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).widthIn(max = 560.dp).padding(horizontal = 16.dp).padding(top = 10.dp, bottom = if (model.computer == null) 0.dp else 10.dp)) { begins() }
@@ -149,6 +178,8 @@ internal fun Notice.said(): AnnotatedString = withCode(if (detail == null) strin
 internal fun NoticeCard(notice: Notice, /** The question of the help that belongs to it. */ help: HelpTopic? = null, dismiss: (() -> Unit)? = null) = Card(LocalPalette.current.coral) {
     notice.about?.let { Text(stringResource(R.string.computer_named, it), color = LocalPalette.current.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
     Text(notice.said(), Modifier.testTag("notice").semantics { liveRegion = LiveRegionMode.Polite }, LocalPalette.current.textPrimary, fontSize = 15.sp)
+    if (notice.messagesStay) Text(stringResource(R.string.unsent_messages_stay), color = LocalPalette.current.textPrimary, fontSize = 15.sp)
+    if (notice.mayStillGo) Text(stringResource(R.string.may_still_reach_them), color = LocalPalette.current.textPrimary, fontSize = 15.sp)
     if (notice.staysPaired) Text(stringResource(R.string.stays_paired), color = LocalPalette.current.textPrimary, fontSize = 15.sp)
     if (notice.mayBeListed) Text(stringResource(R.string.may_be_listed), color = LocalPalette.current.textPrimary, fontSize = 15.sp)
     if (notice.endsThere) Text(withCode(stringResource(R.string.cut_off_there_too)), color = LocalPalette.current.textPrimary, fontSize = 15.sp)
@@ -162,15 +193,29 @@ private fun Card(edge: Color = LocalPalette.current.cellStroke.copy(alpha = 0.45
     Column(modifier.fillMaxWidth().clip(shape).background(LocalPalette.current.cellFill).border(1.dp, edge, shape).padding(16.dp), Arrangement.spacedBy(12.dp), content = content)
 }
 
+/** The ring of a button is as round as the button. */
+internal val LARGE_BUTTON = RoundedCornerShape(16.dp)
+
 /** The honey of the iPhone's button with dark letters on it, by day and at night. */
 @Composable
 internal fun HoneyButton(words: String, isOn: Boolean = true, modifier: Modifier = Modifier, press: () -> Unit) {
-    Box(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFFF5A623).copy(alpha = if (isOn) 1f else 0.4f))
-            .clickable(isOn, role = Role.Button, onClick = touched(press)).heightIn(52.dp).padding(12.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(words, color = Color(0xFF2C2113), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center) }
+    HoneyButton(isOn, modifier, press) { HoneyWords(words) }
 }
+
+/** The same with something else than words alone on it. */
+@Composable
+internal fun HoneyButton(isOn: Boolean, modifier: Modifier = Modifier, press: () -> Unit, what: @Composable () -> Unit) {
+    Box(
+        modifier.fillMaxWidth().clip(LARGE_BUTTON).background(Color(0xFFF5A623).copy(alpha = if (isOn) 1f else 0.4f))
+            .clickable(null, LocalPalette.current.marks(LARGE_BUTTON), isOn, role = Role.Button, onClick = touched(press)).heightIn(52.dp).padding(12.dp),
+        contentAlignment = Alignment.Center,
+    ) { what() }
+}
+
+internal val ON_HONEY = Color(0xFF2C2113)
+
+@Composable
+internal fun HoneyWords(words: String) = Text(words, color = ON_HONEY, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
 
 /** What stands in the place of the hive when the computer does not know this phone any more. What the person wrote is still there. */
 @Composable
@@ -188,12 +233,13 @@ internal fun OffTheList(/** The way to the other computers. Null with one. */ ot
 @Composable
 internal fun Unpair(unpair: () -> Unit) {
     var asks by rememberSaveable { mutableStateOf(false) }
+    WhenLeft { asks = false }
     if (!asks) PlainButton(stringResource(R.string.unpair_this_phone)) { asks = true }
     else Card {
         Text(stringResource(R.string.forget_the_pairing), color = LocalPalette.current.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         Text(stringResource(R.string.unsent_messages_go_too), color = LocalPalette.current.textPrimary, fontSize = 15.sp)
         Text(withCode(stringResource(R.string.cut_off_there_too)), color = LocalPalette.current.textSecondary, fontSize = 13.sp)
-        HoneyButton(stringResource(R.string.unpair)) { asks = false; unpair() }
+        HoneyButton(stringResource(R.string.unpair), hasStoodAMoment()) { asks = false; unpair() }
         PlainButton(stringResource(R.string.cancel)) { asks = false }
     }
 }
@@ -250,31 +296,40 @@ private fun Step(number: Int, words: String) {
     }, Modifier.semantics(mergeDescendants = true) {}) { place -> Text(words, place, colors.textPrimary, fontSize = 16.sp) }
 }
 
+/** So begins the text of a code. */
+private const val EXAMPLE = "kovan://pair?v=1&…"
+
 @Composable
-private fun Paste(read: (String) -> Unit) = Card {
+private fun Paste(field: FocusRequester, read: (String) -> Unit) = Card {
     val colors = LocalPalette.current
     var text by rememberSaveable { mutableStateOf("") }
     val name = stringResource(R.string.the_code_text)
     Text(stringResource(R.string.pair_paste), color = colors.textPrimary, fontSize = 16.sp)
     BasicTextField(
-        text, { text = it }, Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.background).heightIn(48.dp).padding(12.dp).semantics { contentDescription = name },
+        text, { text = it }, Modifier.focusRequester(field).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.background).heightIn(48.dp).padding(12.dp).semantics { contentDescription = name },
         textStyle = TextStyle(colors.textPrimary, 13.sp, fontFamily = FontFamily.Monospace), cursorBrush = SolidColor(colors.accent), maxLines = 4,
-    )
+        // A code is no word of a language: nobody corrects it.
+        keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false),
+    ) { letters ->
+        Box {
+            if (text.isEmpty()) Text(EXAMPLE, color = colors.textSecondary, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+            letters()
+        }
+    }
     HoneyButton(stringResource(R.string.pair), text.isNotBlank()) { read(text) }
 }
 
 /** Any app can open such a link. So nobody says yes while another app's window lies over it and may hide whose computer this is. */
 @Composable
-private fun Opened(link: String, arrival: (Offer) -> Computers.Arrival, pair: (String) -> Unit, dismiss: () -> Unit) {
-    var isCovered by remember { mutableStateOf(false) }
-    // A thumb that was on its way to something else must not meet the yes to a link that has just come.
-    var isSettled by remember(link) { mutableStateOf(false) }
-    LaunchedEffect(link) { delay(Answering.SETTLING_MS); isSettled = true }
-    Card(modifier = Modifier.seesTheSightFree { isCovered = false }) { Offered(link, arrival, isSettled, isCovered, Modifier.allowsOnlyInSight { isCovered = true }, pair, dismiss) }
+private fun Opened(link: String, /** What stands above it: the buttons move when it comes or goes. */ above: Any, arrival: (Offer) -> Computers.Arrival, pair: (String) -> Unit, dismiss: () -> Unit) {
+    var held by remember { mutableStateOf<NotAllowed?>(null) }
+    // A thumb that was on its way to something else must not meet the yes to a link that has just come, nor one that has just moved.
+    val isSettled = hasStoodAMoment(link to above)
+    Card(modifier = Modifier.seesTheSightFree { held = null }) { Offered(link, arrival, isSettled, held, Modifier.allowsOnlyInSight { held = it }, pair, dismiss) }
 }
 
 @Composable
-private fun Offered(link: String, arrival: (Offer) -> Computers.Arrival, isSettled: Boolean, isCovered: Boolean, inSight: Modifier, pair: (String) -> Unit, dismiss: () -> Unit) {
+private fun Offered(link: String, arrival: (Offer) -> Computers.Arrival, isSettled: Boolean, held: NotAllowed?, inSight: Modifier, pair: (String) -> Unit, dismiss: () -> Unit) {
     val colors = LocalPalette.current
     val offer = try { Offer.read(link) } catch (_: Offer.Invalid) { null }
     if (offer == null) {
@@ -297,13 +352,13 @@ private fun Offered(link: String, arrival: (Offer) -> Computers.Arrival, isSettl
         }
         words?.let { Text(stringResource(it), color = if (would == Computers.Arrival.NEW || would == Computers.Arrival.KNOWN) colors.textSecondary else colors.coral, fontSize = 13.sp) }
         if (would != Computers.Arrival.NO_ROOM) HoneyButton(stringResource(R.string.pair), isSettled, inSight) { pair(link) }
-        if (isCovered) Text(stringResource(R.string.another_app_draws_over), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, colors.coral, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        if (held != null) Text(stringResource(held.words), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, colors.coral, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         PlainButton(stringResource(R.string.cancel), dismiss)
     }
 }
 
 @Composable
-private fun Running(pairing: AppModel.Pairing, cancel: () -> Unit) = Card {
+internal fun Running(pairing: AppModel.Pairing, cancel: () -> Unit) = Card {
     val colors = LocalPalette.current
     val code = pairing.code
     Tells(code) { _, now -> Outcome.DIGITS.takeIf { now != null } }
@@ -317,10 +372,20 @@ private fun Running(pairing: AppModel.Pairing, cancel: () -> Unit) = Card {
                 // Six of them stand beside each other on the smallest phone too, and none may lose a part of its digit.
             ) { LettersUpTo(BESIDE_THE_PAGE) { Text("$digit", color = colors.textPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) } }
         }
+        Wheel()
         Text(stringResource(R.string.answer_y), Modifier.fillMaxWidth(), colors.textSecondary, fontSize = 13.sp, textAlign = TextAlign.Center)
     } else {
+        Wheel()
         Text(stringResource(if (pairing.waitsForNetwork) R.string.waits_for_network else R.string.pairing_runs), Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
             colors.textPrimary, fontSize = 16.sp, textAlign = TextAlign.Center)
     }
     PlainButton(stringResource(R.string.cancel), cancel)
+}
+
+/** Something is on its way. The words beside it say what, so the ear hears nothing of it. Who wants no movement sees it stand. */
+@Composable
+private fun Wheel() = Box(Modifier.testTag("wheel").fillMaxWidth(), Alignment.Center) {
+    val color = LocalPalette.current.accent
+    if (ValueAnimator.areAnimatorsEnabled()) CircularProgressIndicator(Modifier.testTag("turns").size(24.dp).clearAndSetSemantics {}, color, 2.dp)
+    else CircularProgressIndicator({ 0.75f }, Modifier.testTag("stands").size(24.dp).clearAndSetSemantics {}, color, 2.dp)
 }

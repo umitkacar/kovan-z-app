@@ -17,8 +17,10 @@
         <item quantity="one">%d session that could not be read</item>
         <item quantity="other">%d sessions that could not be read</item>
     </plurals>
+    <string name="stopped_at_an_error">She has stopped at an error and waits for you.</string>
     <string name="choose_an_agent">Choose an agent</string>
     <string name="her_terminal_and_your_talk">Her terminal and your talk with her open here.</string>
+    <string name="computer_is_busy">The computer is busy at this moment. The app keeps trying.</string>
     <string name="server_error">Server error %s</string>
     <string name="unexpected_reply">Unexpected reply (%s).</string>
     <string name="server_does_not_offer">The computer\'s server does not offer this.</string>

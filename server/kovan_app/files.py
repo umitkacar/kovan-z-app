@@ -207,7 +207,10 @@ class Files:
             part = self.folder / self.coming[phone]
         try:
             folder = self._place()
-            self._room(size)
+            if shutil.disk_usage(folder).free - size < FREE_MIN:
+                raise NoRoom
+            with self._open() as data:
+                self._too_many(data, size)   # whether there can be room at all, before a byte is taken
             self._write(part, digest, size, read)
             kind = kind_of(part)
             one = {"disk": f"{secrets.token_hex(8)}.{ENDING[kind]}", "digest": digest, "name": clean_name(name) if name else "",
@@ -222,6 +225,8 @@ class Files:
                     one["disk"] = mine[id]["disk"]   # so that a message that named it is still the same one
                 if not still():
                     raise NoFile
+                for old in self._too_many(data, size):   # only now that the new one is here and whole
+                    self._away(old)
                 os.rename(part, folder / one["disk"])
                 mine[id] = one
                 gone = [i for i in sorted(mine, key=lambda i: mine[i]["used_ms"]) if mine[i].get("gone")]
@@ -249,20 +254,19 @@ class Files:
         if seen.hexdigest() != digest:
             raise BadFile("broken")
 
-    def _room(self, size: int) -> None:
-        if shutil.disk_usage(self.folder).free - size < FREE_MIN:
+    def _too_many(self, data: dict, size: int) -> list[dict]:
+        """The oldest ones that have to go for a file of this size. None of them goes here."""
+        here = sorted((one["used_ms"], phone, id) for phone, mine in data.items() for id, one in mine.items() if not one.get("gone"))
+        full, old = sum(data[phone][id]["size"] for _, phone, id in here) + size - ROOM, []
+        for _, phone, id in here:
+            if full <= 0:
+                break
+            if not self._in_use(phone, id, data[phone][id]):
+                full -= data[phone][id]["size"]
+                old.append(data[phone][id])
+        if full > 0:
             raise NoRoom
-        with self._open() as data:
-            here = sorted((one["used_ms"], phone, id) for phone, mine in data.items() for id, one in mine.items() if not one.get("gone"))
-            full = sum(data[phone][id]["size"] for _, phone, id in here) + size - ROOM
-            for _, phone, id in here:
-                if full <= 0:
-                    break
-                if not self._in_use(phone, id, data[phone][id]):
-                    full -= data[phone][id]["size"]
-                    self._away(data[phone][id])
-            if full > 0:
-                raise NoRoom
+        return old
 
     # In use
 

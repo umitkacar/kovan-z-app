@@ -43,14 +43,23 @@ public final class Answering: ObservableObject {
     @Published public private(set) var agent: AgentID?
     @Published public private(set) var phase = Phase.ready
 
-    private var since = Date.distantPast
+    private var since: ContinuousClock.Instant?
     /// When the word of the computer came.
     private var answered = Date.distantFuture
     private let now: @Sendable () -> Date
-    private let pause: Duration
+    /// The clock of a phone can be set back. This one only goes forward, so no button stays without an answer for it.
+    private let steady: @Sendable () -> ContinuousClock.Instant
+    private let pause: Duration, counts: Duration
 
-    public init() { (now, pause) = ({ Date() }, .seconds(1)) }
-    init(now: @escaping @Sendable () -> Date, pause: Duration) { (self.now, self.pause) = (now, pause) }
+    public init() { (now, steady, pause, counts) = ({ Date() }, { .now }, .seconds(1), TapTime.counts) }
+    init(now: @escaping @Sendable () -> Date, steady: (@Sendable () -> ContinuousClock.Instant)? = nil, pause: Duration, counts: Duration = TapTime.counts) {
+        (self.now, self.steady, self.pause, self.counts) = (now, steady ?? Self.following(now), pause, counts)
+    }
+    /// The same time by a clock that only goes forward, for the played clock of a test.
+    static func following(_ now: @escaping @Sendable () -> Date) -> @Sendable () -> ContinuousClock.Instant {
+        let start = ContinuousClock.now, from = now()
+        return { start + .seconds(now().timeIntervalSince(from)) }
+    }
 
     /// The question of the last reading. The same one changes nothing. A new one waits a moment before it can be
     /// answered, also when it is the first: something else was at that place on the glass.
@@ -62,7 +71,7 @@ public final class Answering: ObservableObject {
     /// a later reading has only taken the tap for too old: the buttons come back.
     public func show(_ question: Question?, of agent: AgentID?, isCertain: Bool = true, asked: Date = .distantPast) {
         if isCertain, let question, question.hash == self.question?.hash, agent == self.agent, phase == .failed(.questionChanged), asked > answered {
-            (phase, since) = (.failed(.late), now())
+            (phase, since) = (.failed(.late), steady())
         }
         guard question != self.question || agent != self.agent else { return }
         if !isCertain, underway != nil { return }
@@ -70,7 +79,7 @@ public final class Answering: ObservableObject {
         (self.question, self.agent) = (question, agent)
         guard isAnother else { return }
         phase = .ready
-        since = now()
+        since = steady()
     }
 
     /// The question whose answer has left the phone. Its card has no buttons, so it may stay when the line breaks.
@@ -85,12 +94,12 @@ public final class Answering: ObservableObject {
     @discardableResult
     public func answer(_ n: Int, to hash: String, from source: any AgentSource) async -> Bool {
         guard let question, let agent, question.hash == hash, question.open.contains(where: { $0.n == n }),
-              phase == .ready || isFree, now().timeIntervalSince(since) >= Self.settling else { return false }
+              phase == .ready || isFree, since.map({ steady() - $0 >= .seconds(Self.settling) }) ?? true else { return false }
         phase = .sending(n)
-        let id = UUID()
+        let id = UUID(), tap = question.choices.first { $0.n == n }?.role == .deny ? .withoutEnd : TapTime(counts: counts)
         var result = AnswerResult.noAnswer
         for attempt in 1...Self.tries {
-            result = await source.answer(n, to: hash, of: agent, id: id)
+            result = await TapTime.hold(tap) { await source.answer(n, to: hash, of: agent, id: id) }
             // These are about this try alone. About a try whose answer was lost they say nothing.
             if attempt > 1, [.clock, .late, .notPossible, .unsigned].contains(result) { result = .noAnswer }
             guard result == .noAnswer, attempt < Self.tries else { break }

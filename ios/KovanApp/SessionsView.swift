@@ -62,7 +62,11 @@ struct SessionsView: View {
         }
     }
 
-    var hive: some View {
+    private enum Place { case question }
+
+    var hive: some View { ScrollViewReader { hive($0) } }
+
+    private func hive(_ proxy: ScrollViewProxy) -> some View {
         ScrollView {
             // Lazy, so that a comb scrolled away hears onDisappear and stops its clock.
             LazyVStack(alignment: .leading, spacing: 20) {
@@ -78,18 +82,22 @@ struct SessionsView: View {
                     let open = { target = HiveTarget(computer: model.computer, session: call.session, pane: call.pane, title: call.name) }
                     Group {
                         if let question = call.question, let source = model.source {
-                            QuestionCard(name: call.name, others: call.others, question: question, answering: model.answering, answer: { choice in
+                            QuestionCard(name: call.name, others: call.others, question: question, isFront: !begins && !changes, answering: model.answering, answer: { choice in
                                 Task { await model.answering.answer(choice.n, to: question.hash, from: source) }
-                            }, openTerminal: open)
+                            }, openTerminal: open, toHead: { word in if let word { proxy.scrollTo(word, anchor: .bottom) } else { proxy.scrollTo(Place.question, anchor: .top) } })
+                            .id(Place.question)
                         } else {
                             QuestionStrip(call: call, open: open)
                         }
                     }
+                    // Whatever comes below is drawn later, and may not lie over what somebody is about to allow.
+                    .zIndex(1)
                     .transition(.move(edge: .top).combined(with: .opacity))
                 }
+                GoThrough()
                 ForEach(model.sessions) { group in
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(clean(group.session))
+                        Text(clean(group.heading))
                             .font(.system(.title3, design: .rounded, weight: .bold))
                             .foregroundStyle(Theme.textPrimary)
                             .accessibilityAddTraits(.isHeader)
@@ -160,7 +168,7 @@ struct SessionsView: View {
                         }
                     }
                 } header: {
-                    Text(clean(group.session)).foregroundStyle(Theme.textSecondary)
+                    Text(clean(group.heading)).foregroundStyle(Theme.textSecondary)
                 }
                 .waxRows()
             }
@@ -179,8 +187,8 @@ struct SessionsView: View {
             if isBeside {
                 Button { target = hers } label: { PaneRow(pane: pane, name: name).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
                     .buttonStyle(.plain)
-                    .listRowBackground(target == hers ? Theme.cellLight : Theme.cellFill)
-                    .accessibilityAddTraits(target == hers ? .isSelected : [])
+                    .listRowBackground(target?.leads(to: hers) == true ? Theme.cellLight : Theme.cellFill)
+                    .accessibilityAddTraits(target?.leads(to: hers) == true ? .isSelected : [])
             } else {
                 NavigationLink { AgentPage(target: hers) } label: { PaneRow(pane: pane, name: name) }
             }

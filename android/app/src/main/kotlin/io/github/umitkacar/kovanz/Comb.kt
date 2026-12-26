@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,11 +89,11 @@ internal fun CombCell(
     /** False: her bee and the words are laid over the cells, because she moves. */ isWhole: Boolean = true,
 ) {
     val colors = LocalPalette.current
-    val shape = Hexagon(10.dp)
+    val shape = remember { Hexagon(10.dp) }
     val light = if (picture == null) 0.5f else 1f
     BoxWithConstraints(
         Modifier.testTag("cell").clearAndSetSemantics { contentDescription = spoken; if (open != null) { role = Role.Button; onClick { open(); true } } }
-            .then(if (open == null) Modifier else Modifier.clip(shape).clickable(role = Role.Button, onClick = open))
+            .then(if (open == null) Modifier else Modifier.clip(shape).clickable(null, colors.marks(shape), role = Role.Button, onClick = open))
             // Lit from above; the light ends where the words begin, because they need the plain colour.
             .background(Brush.verticalGradient(0f to (if (picture == null) colors.cellFill else colors.cellLight).copy(alpha = light), 0.42f to colors.cellFill.copy(alpha = light)), shape)
             .background(Brush.verticalGradient(0f to tone.copy(alpha = if (calls) 0.45f else 0f), 0.42f to tone.copy(alpha = 0f)), shape)
@@ -116,7 +117,7 @@ internal fun BoxWithConstraintsScope.CellWords(name: String, state: String, task
     val width = maxWidth
     val line = maxHeight * 0.105f
     Column(Modifier.fillMaxSize().padding(top = maxHeight * 0.40f), horizontalAlignment = Alignment.CenterHorizontally) {
-        Word(name, if (isEmpty) colors.textSecondary else colors.textPrimary, 12.sp, line, Modifier.padding(horizontal = width * 0.05f).background(plate), FontWeight.SemiBold)
+        Word(name, if (isEmpty) colors.textSecondary else colors.textPrimary, 12.sp, line, Modifier.padding(horizontal = width * 0.05f).background(plate), FontWeight.SemiBold, cut = TextOverflow.MiddleEllipsis)
         Row(Modifier.padding(horizontal = width * 0.08f).background(plate), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
             if (isUnseen) Box(Modifier.testTag("unseen").size(6.dp).background(colors.accent, CircleShape))
             Word(state, tone, 11.sp, line, Modifier.weight(1f, fill = false), FontWeight.SemiBold, FontFamily.Monospace)
@@ -127,11 +128,11 @@ internal fun BoxWithConstraintsScope.CellWords(name: String, state: String, task
 
 /** One line in a cell, never higher than its place there: smaller when it does not fit, and cut only when even that is too long. */
 @Composable
-private fun Word(text: String, color: Color, size: TextUnit, highest: Dp, modifier: Modifier, weight: FontWeight? = null, family: FontFamily? = null) {
+private fun Word(text: String, color: Color, size: TextUnit, highest: Dp, modifier: Modifier, weight: FontWeight? = null, family: FontFamily? = null, /** Where a word that is too long is cut. */ cut: TextOverflow = TextOverflow.Ellipsis) {
     val (least, most) = with(LocalDensity.current) { 9.dp.toSp() to minOf(size.toPx(), highest.toPx()).toSp() }
     BasicText(
         text, modifier, TextStyle(color, most, weight, fontFamily = family, textAlign = TextAlign.Center),
-        overflow = TextOverflow.Ellipsis, maxLines = 1,
+        overflow = cut, maxLines = 1,
         autoSize = TextAutoSize.StepBased(minFontSize = least, maxFontSize = most, stepSize = 0.5.sp),
     )
 }

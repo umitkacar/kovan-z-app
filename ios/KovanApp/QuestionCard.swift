@@ -1,24 +1,49 @@
 import KovanKit
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// What an agent asks, whole, and the answers she offers. The same card stands on the hive and in the talk.
 ///
-/// A person allows only what can be read here: a command is never cut and never scrolls out to the side.
+/// A person allows only what can be read here: a command is never cut and never scrolls out to the side, and a yes counts only when its first
+/// line has been on the glass.
 struct QuestionCard: View {
+    @Environment(\.scenePhase) private var scene
+    /// False behind the door of the app.
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityVoiceOverEnabled) private var isReadOut
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var textSize
     /// Who asks, where the place does not say it already.
     var name: String?
     /// How many others wait too.
     var others = 0
     let question: Question
+    /// False while something else lies over the card and it is drawn all the same.
+    var isFront = true
     @ObservedObject var answering: Answering
     let answer: (Question.Choice) -> Void
     let openTerminal: () -> Void
+    /// To the head of this card, or to the first word of a command that begins with nothing to read. A yes that does not count yet leads there.
+    let toHead: (Word?) -> Void
+    enum Word: Hashable { case first }
 
-    /// The buttons begin to count a moment after the question has come.
-    @State private var isSettled = false
-    /// "For good" is asked once more, whatever else stands on the card.
-    @State private var asksForGood: Question.Choice?
+    /// The question whose buttons count: a moment after it has come, and never for the next one in its place.
+    @State private var settled: String?
+    @State private var sight = CommandSight()
+    /// What VoiceOver's frame stands on.
+    @State private var framed: String?
+    /// The questions whose first line stands in the part of the page that is on the glass. Two for a moment: a card that goes still speaks when
+    /// the next one stands there already.
+    @State private var linesInSight: Set<String> = []
+    /// Where the reader's frame is asked to go. That it has come there only the system says.
+    @AccessibilityFocusState private var frame: Beginning?
+    private enum Beginning { case title, command }
+    /// "For good" is asked once more, whatever else stands on the card. It belongs to its question: another one can take the place meanwhile.
+    @State private var asksForGood: ForGood?
+
+    private struct ForGood { let question: String, choice: Question.Choice }
 
     private var allow: Question.Choice? { question.choices.first { $0.role == .allow } }
     private var isReadable: Bool { question.canBeAllowed }
@@ -31,14 +56,14 @@ struct QuestionCard: View {
         VStack(alignment: .leading, spacing: 12) {
             head
             if let command = question.command, !command.isEmpty {
-                CommandText(text: TalkText.clean(command), marked: question.lookAlikes.known.map(\.written))
+                CommandText(text: TalkText.clean(command), marked: question.lookAlikes.known.map(\.written), runs: question.runs, name: beginningName, isInSight: firstLine)
+                    .accessibilityFocused($frame, equals: .command)
             }
             // Named where the command stands, before her own words and before the buttons.
             if !question.lookAlikes.isEmpty { LookAlikeNotes(look: question.lookAlikes).foregroundStyle(Theme.warning) }
             // Hers, and she can write it over any command: under what will run, and smaller.
             if let detail = question.detail, !detail.isEmpty {
-                Text("In her words: \(TalkText.clean(detail))").font(.footnote).foregroundStyle(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                OwnLines(Text("In her words: \(TalkText.clean(detail))")).font(.footnote).foregroundStyle(Theme.textSecondary)
             }
             foot
         }
@@ -59,10 +84,57 @@ struct QuestionCard: View {
         .sounds(answering.phase)
         // Another question is another card: a finger that is down on the old one lets go.
         .id(question.hash)
-        .task(id: question.hash) {
-            isSettled = false
+        // The moment begins when the card can be seen, and not under a window that is about to close: its last tap must not fall on a yes.
+        .task(id: Seen(question: question.hash, isOnGlass: isOpen)) {
+            settled = nil
+            guard isOpen else { return }
             try? await Task.sleep(for: .seconds(Answering.settling))
-            isSettled = !Task.isCancelled
+            if !Task.isCancelled { settled = question.hash }
+        }
+        .onChange(of: Seen(question: question.hash, isOnGlass: linesInSight.contains(question.hash) && isOpen), initial: true) { _, now in
+            sight.shows(now.isOnGlass, of: now.question)
+        }
+        .hearsTheFrame { framed = $0 }
+        // What the frame stands on behind another app or a window is not read to anybody.
+        .onChange(of: Seen(question: question.hash, isOnGlass: framed == beginningName && isOpen), initial: true) { _, now in
+            sight.hears(now.isOnGlass, of: now.question)
+        }
+    }
+
+    private func askForGood(_ choice: Question.Choice) { asksForGood = ForGood(question: question.hash, choice: choice) }
+
+    /// Nothing lies over it.
+    private var isOpen: Bool { isFront && isEnabled && scene == .active }
+
+    /// By this the system names what has to be heard: the command, or the question itself when there is none. Another question has another name.
+    private var beginningName: String { "question.beginning." + question.hash }
+
+    private struct Seen: Equatable { let question: String, isOnGlass: Bool }
+
+    private var hasCommand: Bool { question.command?.isEmpty == false }
+
+    private var beginsEmpty: Bool { CommandSight.beginsEmpty(TalkText.clean(hasCommand ? question.command ?? "" : question.title)) }
+
+    private var firstLine: (Bool) -> Void {
+        { [hash = question.hash] isThere in if isThere { linesInSight.insert(hash) } else { linesInSight.remove(hash) } }
+    }
+
+    /// Who does not see where the page stands hears what the touch will do.
+    private func hint(_ choice: Question.Choice) -> Text {
+        if sight.takes(choice.role, of: question.hash, byEar: isReadOut) { return Text(verbatim: "") }
+        return hasCommand ? Text("Shows where the command begins") : Text("Shows where the question begins")
+    }
+
+    /// Whatever lets her go on. No dead button: a touch that does not count yet shows what there is to read.
+    private func choose(_ choice: Question.Choice, _ act: () -> Void) {
+        if sight.takes(choice.role, of: question.hash, byEar: isReadOut) { return act() }
+        withAnimation(reduceMotion ? nil : Theme.arrive) { toHead(beginsEmpty ? .first : nil) }
+        guard isReadOut else { return }
+        // The page first: a frame does not go to what is not on the glass yet. And away from there before, or nothing would change.
+        frame = nil
+        Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            frame = hasCommand ? .command : .title
         }
     }
 
@@ -80,11 +152,19 @@ struct QuestionCard: View {
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(Theme.color(.coral))
             if name != nil { ComputerLine() } // on her page it stands above already
-            Text(verbatim: Words.question(TalkText.clean(question.title)))
+            OwnLines(Text(verbatim: Words.question(TalkText.clean(question.title))))
                 .font(.system(.title3, design: .rounded).weight(.semibold))
                 .foregroundStyle(Theme.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier(hasCommand ? "" : beginningName)
+                .accessibilityFocused($frame, equals: .title)
+                // Without a command the question itself is what there is to read.
+                .overlay(alignment: .topLeading) {
+                    if !hasCommand {
+                        FirstLine(text: Words.question(TalkText.clean(question.title)), style: .title3, tell: firstLine)
+                            .font(.system(.title3, design: .rounded).weight(.semibold))
+                    }
+                }
         }
     }
 
@@ -112,14 +192,14 @@ struct QuestionCard: View {
                 (textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))) {
                     // One below the other, the lower one can lie under the edge of the glass: whoever sees one button sees the harmless one.
                     if textSize.isAccessibilitySize { no(deny) }
-                    if isReadable { Button { answer(allow) } label: { Text("Allow") }.buttonStyle(HoneyButtonStyle()) }
+                    if isReadable { Button { choose(allow) { answer(allow) } } label: { Text("Allow") }.buttonStyle(HoneyButtonStyle()).accessibilityHint(hint(allow)) }
                     if !textSize.isAccessibilitySize { no(deny) }
                     Button(action: openTerminal) { Image(systemName: "terminal") }
                         .buttonStyle(WaxButtonStyle(isNarrow: true))
                         .accessibilityLabel(Text("Answer in the terminal"))
                 }
                 if let always, isReadable {
-                    Button { asksForGood = always } label: {
+                    Button { choose(always) { askForGood(always) } } label: {
                         Text(verbatim: TalkText.clean(always.label))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.color(.honey))
@@ -127,30 +207,35 @@ struct QuestionCard: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityHint(hint(always))
                 }
             } else {
                 ForEach(question.open) { choice in
-                    Button { if choice.asksOnceMore { asksForGood = choice } else { answer(choice) } } label: {
+                    Button { choose(choice) { if choice.asksOnceMore { askForGood(choice) } else { answer(choice) } } } label: {
                         // The computer writes "No" for a no: the person reads it in the own language. Two of them keep their words.
                         Text(verbatim: choice.role == .deny && question.choices.count { $0.role == .deny } == 1 ? String(localized: "Deny") : TalkText.clean(choice.label))
                             .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .buttonStyle(WaxButtonStyle())
+                    .accessibilityHint(hint(choice))
                 }
                 terminal(true)
             }
         }
-        .disabled(!isSettled)
-        .confirmationDialog(Text(verbatim: TalkText.clean(asksForGood?.label ?? "")), isPresented: Binding { asksForGood != nil } set: { if !$0 { asksForGood = nil } },
-                            titleVisibility: .visible, presenting: asksForGood) { choice in
-            Button("Allow from now on") { answer(choice) }
+        .disabled(settled != question.hash)
+        .confirmationDialog(Text(verbatim: TalkText.clean(asksForGood?.choice.label ?? "")),
+                            isPresented: Binding { asksForGood?.question == question.hash } set: { if !$0 { asksForGood = nil } },
+                            titleVisibility: .visible, presenting: asksForGood) { asked in
+            // Asked again behind the second question too: this tap is the one that counts.
+            Button("Allow from now on") { if asked.question == question.hash { choose(asked.choice) { answer(asked.choice) } } }
         } message: { _ in
             Text("She will not ask you again for this.")
         }
         .whenLeft { asksForGood = nil }
+        .onChange(of: question.hash) { _, _ in asksForGood = nil }
         if !isReadable {
             Label { question.isCut ? Text("This command is longer than what came here. It can be allowed only at the computer.")
-                        : Text("This question has hidden characters. It can be allowed only at the computer.") } icon: { Image(systemName: "eye.slash") }
+                        : Text("This question has characters that cannot be shown safely here. It can be allowed only at the computer.") } icon: { Image(systemName: "eye.slash") }
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Theme.warning)
         }
@@ -193,7 +278,7 @@ struct QuestionCard: View {
         case .questionChanged, .changed: return Text("The question has changed. Nothing was sent.")
         case .late: return Text("Too late to be sure, so nothing was sent. Try again.")
         case .agentEnded: return Text("She has ended. Nothing was sent.")
-        case .unsigned: return Text("The phone could not sign, so nothing was sent. Unlock it and try again. If it stays so, unpair in Settings and pair again.")
+        case .unsigned: return Text("The phone could not use its key, so nothing was sent. That happens when it was locked at that moment. Try again. If it stays so, copy what you still need, then unpair in Settings and pair again.")
         case .clock: return Text("The clocks of the phone and the computer are too far apart. Nothing was sent.")
         default: return Text("This question can only be answered in the terminal.")
         }
@@ -205,6 +290,9 @@ private struct CommandText: View {
     let text: String
     /// Words that are not what they seem: they stand out in the command itself.
     let marked: [String]
+    let runs: Bool
+    let name: String
+    let isInSight: (Bool) -> Void
 
     private static let ink = Color(red: 0.055, green: 0.043, blue: 0.027), honey = Color(red: 1, green: 0.76, blue: 0.28)
 
@@ -216,17 +304,74 @@ private struct CommandText: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(verbatim: "$").foregroundStyle(Self.honey).accessibilityHidden(true)
-            Text(words)
+            if runs { Text(verbatim: "$").foregroundStyle(Self.honey).accessibilityHidden(true) }
+            OwnLines(Text(words))
                 .foregroundStyle(Color(red: 0.96, green: 0.92, blue: 0.84))
-                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier(name)
+                .overlay(alignment: .topLeading) { FirstLine(text: text, style: .footnote, tell: isInSight) }
         }
         .font(.system(.footnote, design: .monospaced))
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .background(Self.ink, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.cellStroke.opacity(0.5)))
+    }
+}
+
+/// The same words once more, up to the first that can be read, and not drawn. So their last line is the one that has to stand on the glass,
+/// wherever the lines break; and when that word itself breaks, the line of its first sign as well. It tells whether the middle of both stands
+/// in the part of the page that can be seen.
+private struct FirstLine: View {
+    let word: String, sign: String
+    let tell: (Bool) -> Void
+    @State private var hasWord = false
+    @State private var hasSign = false
+    @ScaledMetric private var half: CGFloat
+
+    init(text: String, style: Font.TextStyle, tell: @escaping (Bool) -> Void) {
+        (word, sign, self.tell) = (CommandSight.beginning(of: text), CommandSight.firstSign(of: text), tell)
+        _half = ScaledMetric(wrappedValue: style == .title3 ? 12 : 8, relativeTo: style)
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            lastLine(of: word) { hasWord = $0 }
+            lastLine(of: sign) { hasSign = $0 }
+        }
+        .onChange(of: hasWord && hasSign) { _, now in tell(now) }
+        .onDisappear { tell(false) }
+        // The way here ends with some of the command below its first word, and not with the word at the very edge.
+        .padding(.bottom, 140)
+        .id(QuestionCard.Word.first)
+    }
+
+    private func lastLine(of text: String, isThere: @escaping (Bool) -> Void) -> some View {
+        Text(verbatim: text)
+            .fixedSize(horizontal: false, vertical: true)
+            .hidden()
+            .accessibilityHidden(true)
+            .onGeometryChange(for: Bool.self) { [half] place in
+                guard let glass = place.bounds(of: .scrollView(axis: .vertical)) else { return false }
+                let middle = place.size.height - min(half, place.size.height / 2)
+                return glass.minY <= middle && middle <= glass.maxY
+            } action: { isThere($0) }
+            .onDisappear { isThere(false) }
+    }
+}
+
+private extension View {
+    /// The name of whatever VoiceOver's frame has come to, each time that it moves.
+    func hearsTheFrame(_ tell: @escaping (String?) -> Void) -> some View {
+#if canImport(UIKit)
+        onReceive(NotificationCenter.default.publisher(for: UIAccessibility.elementFocusedNotification)) { note in
+            let there = note.userInfo?[UIAccessibility.focusedElementUserInfoKey] as? NSObject
+            let name = #selector(getter: UIAccessibilityIdentification.accessibilityIdentifier)
+            tell(there?.responds(to: name) == true ? there?.perform(name)?.takeUnretainedValue() as? String : nil)
+        }
+#else
+        self
+#endif
     }
 }
 

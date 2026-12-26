@@ -34,6 +34,13 @@ class Reply private constructor(val status: Int, val body: JSONObject, val refus
     /** The reading itself. */
     val data: JSONObject get() = good().needObject("data")
 
+    /** The computer's word for all that stands in this answer but the time. Null: it has none that can be sent back; an older one gives none. */
+    val state: String? get() = good().text("state")?.takeIf(STATE::matches)
+    /** Nothing is new since the answer with this [state], and nothing more is said. */
+    val isSame: Boolean get() = good().isTrue("same")
+    /** When the computer made the answer, by its own clock. */
+    val capturedMs: Long? get() = good().number("captured_ms")
+
     /** True: it was done. False: the computer itself does not know, and the person looks at the terminal. */
     val isSent: Boolean get() = good().needText("result") == "sent"
 
@@ -69,6 +76,7 @@ class Reply private constructor(val status: Int, val body: JSONObject, val refus
     companion object {
         private val CODE = Regex("[0-9]{6}")
         private val SECRET = Regex("[A-Za-z0-9_-]{43}")
+        private val STATE = Regex("[A-Za-z0-9_-]{22}")
         /** What the computer calls this phone. It goes into a header of every call. */
         internal val DEVICE = Regex("[0-9a-f]{16}")
 

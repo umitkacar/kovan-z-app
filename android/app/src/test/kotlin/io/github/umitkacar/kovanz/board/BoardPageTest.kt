@@ -217,10 +217,10 @@ class BoardPageTest {
     /** Whoever answers with an error is there. */
     @Test fun eachListSaysWhatCameInItsPlace() {
         show()
-        way.board = ListRead.Lost(Notice(R.string.server_error, "503: busy"))
+        way.board = ListRead.Lost(Notice(R.string.computer_is_busy))
         way.feed = { _, _ -> ListRead.Lost(Notice(R.string.needs_screen_lock)) }
         phone.waitUntil(20_000) { room.boardFault != null && room.feedFault != null }
-        phone.onNodeWithText("Server error 503: busy", substring = true).assertExists()
+        phone.onNodeWithText("The computer is busy at this moment. The app keeps trying.", substring = true).assertExists()
         phone.onNodeWithText("Computer unreachable", substring = true).assertDoesNotExist()
         toMessages()
         phone.onNodeWithTag("old").assertExists()

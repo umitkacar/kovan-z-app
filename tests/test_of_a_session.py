@@ -15,7 +15,6 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "server"))
 sys.path.insert(0, str(Path(__file__).parent))
 import test_terminal  # noqa: E402
 from kovan_app import of_a_session, tasks  # noqa: E402
-from kovan_app.screen import core_path  # noqa: E402
 from kovan_app.store import Store  # noqa: E402
 
 KOVAN = test_terminal.KOVAN
@@ -51,7 +50,7 @@ class TheNames(unittest.TestCase):
 @unittest.skipUnless(KOVAN and os.path.isabs(KOVAN), "NOT RUN: needs KOVAN_BIN")
 class AHostThatAnAgentHasStarted(unittest.TestCase):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory(prefix="kof-", dir="/tmp", ignore_cleanup_errors=True)
+        folder = tempfile.TemporaryDirectory(prefix="kof-", dir="/tmp")
         self.addCleanup(folder.cleanup)
         self.tmp = Path(folder.name).resolve()
         self.sock = str(self.tmp / "s")
@@ -65,8 +64,7 @@ class AHostThatAnAgentHasStarted(unittest.TestCase):
         claude.chmod(0o755)
 
     def tmux(self, *args):
-        return subprocess.run([str(core_path(KOVAN)), "-f", "/dev/null", "-S", self.sock, *args], capture_output=True, text=True,
-                              timeout=20, check=False).stdout
+        return test_terminal.tmux(self.sock, *args)
 
     def host(self, **more):
         its = {"PATH": f"{self.tmp}/bin:/usr/bin:/bin", "HOME": str(self.tmp), "TMUX_TMPDIR": str(self.tmp), "SHELL": "/bin/sh", **more}

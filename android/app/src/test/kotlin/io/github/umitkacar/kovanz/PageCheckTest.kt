@@ -110,6 +110,16 @@ class PageCheckTest {
         Text(buildAnnotatedString { append("a part "); pushStyle(SpanStyle(Color(0xFFB5B5B5))); append("of it") }, color = Color.Black)
     })
 
+    /** What a search has found: letters in the colour of the page, on a mark. */
+    @Test fun markedWords() = assertEquals(listOf("x: PALE: 1.9 of 4.5: a pale mark", "x: PALE: 2.8 of 4.5: beside a mark"), wrongWith {
+        @Composable fun Marked(before: String, found: String, mark: Color, tone: Color = Color.Black) =
+            Text(buildAnnotatedString { append(before); pushStyle(SpanStyle(Color.White, background = mark)); append(found) }, color = tone)
+        Marked("web-", "shop", Color(0xFF8A5200))
+        Marked("", "logs", Color(0xFF8A5200))
+        Marked("a pale ", "mark", Color(0xFFBBBBBB))
+        Marked("beside a ", "mark", Color(0xFF8A5200), Color(0xFF999999))
+    })
+
     /** The most frequent colour of such a place is that of the thick letters. */
     @Test fun aGroundThatGoesFromOneColourToAnother() {
         val ground = Modifier.background(Brush.verticalGradient(listOf(Color(0xFFF5A624), Color(0xFFDE8F14)))).padding(8.dp)
@@ -160,10 +170,10 @@ class PageCheckTest {
         assertEquals(listOf("x: ORDER: upwards: \"last\", then \"first\""), wrong)
     }
 
-    // ---- one page over another
+    // ---- one page over another. What is wholly covered is not laid on the glass (Under), so all of these are places where it is.
 
     @Composable private fun Beneath(above: Color) = Box {
-        Under(true) { Column { Text("Allow", color = Color.Black); Text("Not now", color = Color(0xFF999999)) } }
+        Under(true, isSeen = true) { Column { Text("Allow", color = Color.Black); Text("Not now", color = Color(0xFF999999)) } }
         Box(Modifier.size(300.dp).background(above)) { Text("What lies above", Modifier.padding(top = 100.dp), Color.Black) }
     }
 
@@ -172,7 +182,7 @@ class PageCheckTest {
     /** With large letters on both there is something of the page above in the place of nearly every letter below. */
     @Test fun aPageFullOfLargeLettersCoversOneThatIsFullOfThem() = assertEquals(emptyList<String>(), wrongWith {
         Box {
-            Under(true) { Column { for (n in 1..6) Text("Allow this", color = Color.Black, fontSize = 44.sp) } }
+            Under(true, isSeen = true) { Column { for (n in 1..6) Text("Allow this", color = Color.Black, fontSize = 44.sp) } }
             Column(Modifier.fillMaxSize().background(Color.White).padding(top = 10.dp)) { for (n in 1..9) Text("MWMWMW", color = Color.Black, fontSize = 40.sp) }
         }
     })
@@ -183,7 +193,7 @@ class PageCheckTest {
 
     /** A letter through which something shines is as good a mark as a full one. */
     @Test fun lettersThatLetSomethingThroughAreSeenToo() = assertEquals(listOf("x: HIDDEN: it can be seen and is not read out: Half there"), wrongWith {
-        Under(true) { Text("Half there", color = Color(0xCC000000), fontSize = 17.sp) }
+        Under(true, isSeen = true) { Text("Half there", color = Color(0xCC000000), fontSize = 17.sp) }
     })
 
     /** The cells of the comb: one sentence for the ear, and three words for the eye. */

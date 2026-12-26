@@ -2,6 +2,40 @@ import KovanKit
 import XCTest
 
 final class PaneLookTests: XCTestCase {
+    /// Whoever comes for a question lands at its card, if there is one that can be answered.
+    func testAQuestionHasACardOnlyWhenItCanBeAnsweredThere() {
+        func pane(_ question: Question?, asks: Bool = true) -> Pane {
+            Pane(id: "%1", name: "ada", agent: "claude", state: .blocked, reach: AgentReach(agent: AgentID(pin: "p", process: "1.1"), talk: true, asks: asks, question: question))
+        }
+        let yes = Question.Choice(n: 1, label: "Yes", role: .allow), no = Question.Choice(n: 2, label: "No", role: .deny)
+        XCTAssertTrue(pane(Question(hash: "h", title: "Run it?", command: "ls", choices: [yes, no])).asksOnCard)
+        XCTAssertTrue(pane(Question(hash: "h", title: "Run it?", command: "ls", isCut: true, choices: [yes, no])).asksOnCard, "there is still a No")
+        XCTAssertFalse(pane(Question(hash: "h", title: "Run it?", isAnswerable: false, choices: [yes, no])).asksOnCard)
+        XCTAssertFalse(pane(nil).asksOnCard, "nobody could name it")
+        let plain = HiveTarget(computer: "c", session: "s", pane: "%1", title: "ada"), card = HiveTarget(computer: "c", session: "s", pane: "%1", title: "ada", atQuestion: true)
+        XCTAssertNotEqual(plain, card, "an open page of hers begins anew at the card")
+        XCTAssertTrue(plain.leads(to: card))
+        XCTAssertFalse(plain.leads(to: HiveTarget(computer: "d", session: "s", pane: "%1", title: "ada")))
+    }
+
+    /// "The agent has ended" is said of nobody who may be at work.
+    func testSheHasEndedOnlyWhenAWholeReadingIsWithoutHer() throws {
+        let ada = AgentID(pin: "p", process: "1.1")
+        func group(_ agents: AgentID?...) -> SessionGroup {
+            SessionGroup(session: "work", panes: agents.enumerated().map { n, agent in
+                Pane(id: "%\(n)", name: "a\(n)", agent: "claude", state: .idle, reach: agent.map { AgentReach(agent: $0, talk: true) })
+            })
+        }
+        XCTAssertFalse(ada.hasEnded(in: nil), "the computer has not answered yet")
+        XCTAssertTrue(ada.hasEnded(in: []), "nobody is there any more")
+        XCTAssertFalse(ada.hasEnded(in: [group(ada)]))
+        XCTAssertTrue(ada.hasEnded(in: [group(AgentID(pin: "p", process: "2.2"))]), "another one is in her place")
+        XCTAssertFalse(ada.hasEnded(in: [group(AgentID(pin: "p", process: nil))]), "nobody knows who that is")
+        XCTAssertFalse(ada.hasEnded(in: [group(nil)]))
+        let closed = try JSONDecoder().decode(SessionGroup.self, from: Data(#"{"session":"garden","panes":[],"unavailable":true}"#.utf8))
+        XCTAssertFalse(ada.hasEnded(in: [group(AgentID(pin: "q", process: "3.3")), closed]), "she may be in the one that cannot be read")
+    }
+
     func testEveryStateWithAndWithoutAttention() {
         let expected: [(PaneState, String, PaneLook.Tone, PaneLook.Bee, unseenWithAttention: Bool)] = [
             (.working, "working", .honey, .busy, true),
@@ -26,6 +60,16 @@ final class PaneLookTests: XCTestCase {
         }
     }
 
+    func testOneWhoHasStoppedAtAnErrorNeedsAPerson() {
+        func pane(_ state: PaneState, _ detail: String?) -> Pane { Pane(id: "%1", name: "a", agent: "claude", state: state, detail: detail, attention: true) }
+        let she = pane(.unknown, "last_turn_failed")
+        XCTAssertEqual([she.look.word, "\(she.look.tone)", "\(she.look.bee)"], ["turn failed", "coral", "calling"])
+        XCTAssertEqual([she.hasFailed, she.needsPerson, she.look.needsPerson, she.look.unseen, she.look.dimmed], [true, true, true, false, false])
+        for other in [pane(.unknown, nil), pane(.unknown, "composer_has_text"), pane(.idle, "last_turn_failed"), pane(.working, nil)] {
+            XCTAssertFalse(other.hasFailed || other.needsPerson, "\(other.state) \(other.detail ?? "-")")
+        }
+    }
+
     /// Her turn has ended and a program that she started runs on. She rests, takes a text, and says what runs.
     func testAProgramBehindHerIsNoWork() throws {
         func pane(_ state: String, _ mode: String?) throws -> Pane {
@@ -45,6 +89,32 @@ final class PaneLookTests: XCTestCase {
             XCTAssertEqual(other.state.rawValue, state)
             XCTAssertNotEqual(other.look.word, "background", state)
         }
+    }
+
+    /// The owner of the app names folders in Turkish: over the first agent that he began from the phone stood "kovan-Bah-e-I-klar".
+    func testTheHeadingHasTheLettersOfTheFolder() {
+        // The computer says a window with its place before the name: "0 Bahçe Işıkları".
+        func heading(_ session: String, _ windows: String...) -> String {
+            SessionGroup(session: session, panes: windows.enumerated().map { Pane(id: "%\($0.offset)", name: $0.element, window: "0 " + $0.element, agent: "claude", state: .idle) }).heading
+        }
+        XCTAssertEqual(heading("kovan-Bah-e-I-klar", "Bahçe Işıkları"), "Bahçe Işıkları")
+        XCTAssertEqual(heading("kovan-Bah-e-I-klar-2", "Bahçe Işıkları-2"), "Bahçe Işıkları-2")
+        XCTAssertEqual(heading("kovan-garden", "garden"), "garden")
+        XCTAssertEqual(heading("kovan-task", "çöğüş"), "çöğüş", "no plain letter is left of it")
+        XCTAssertEqual(heading("kovan-task-3", "çöğüş-3"), "çöğüş-3")
+        XCTAssertEqual(heading("kovan-build-2", "build-2"), "build-2", "a folder that ends with a number")
+        XCTAssertEqual(heading("kovan-m-teri-paneli-i-in-uzun-bir-kl", "müşteri paneli için uzun bir k"), "müşteri paneli için uzun bir k")
+        XCTAssertEqual(heading("kovan-m-teri-paneli-i-in-uzun-bir-kl-2", "müşteri paneli için uzun bir k-2"), "müşteri paneli için uzun bir k-2")
+        XCTAssertEqual(heading("kovan-2024", "2024"), "2024")
+        XCTAssertEqual(heading("kovan-task-2", "-2"), "kovan-task-2", "a window without a name of its own")
+        // Not begun from a phone, renamed, or shared by several: the session keeps its own name.
+        XCTAssertEqual(heading("work", "Bahçe"), "work")
+        XCTAssertEqual(heading("kovan-garden", "bank"), "kovan-garden")
+        XCTAssertEqual(heading("kovan-garden", "çöğüş"), "kovan-garden")
+        XCTAssertEqual(heading("kovan-garden-2", "garden-3"), "kovan-garden-2")
+        XCTAssertEqual(heading("kovan-garden", "garden", "garden"), "kovan-garden")
+        XCTAssertEqual(heading("kovan-garden", ""), "kovan-garden")
+        XCTAssertEqual(heading("kovan-garden"), "kovan-garden")
     }
 
     private func labels(_ panes: [(id: String, name: String, window: String)]) throws -> [String: String] {

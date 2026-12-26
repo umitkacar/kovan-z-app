@@ -23,6 +23,8 @@
     <string name="claude_code_asks_at_the_computer">Claude Code asks at the computer whether it can trust this folder.</string>
     <string name="the_agents_for_tasks_are_all">The agents for tasks are all busy. This one waits for a free place.</string>
     <string name="she_ended_before_the_task_was">She ended before the task was over. Look at the computer.</string>
+    <string name="the_task_was_not_given_to_her">The task was not given to her: her conversation was begun anew.</string>
+    <string name="her_conversation_was_begun_anew">Her conversation was begun anew before the task was over. Look at the computer.</string>
     <string name="it_waited_for_a_day_so">It waited for a day, so nobody began it. Give it anew if you still want it.</string>
     <string name="nobody_knows_whether_she_got_it">Nobody knows whether she got it. Look at the computer before you give it anew.</string>
     <string name="the_computer_did_not_allow_it">The computer did not allow it any more when its turn came.</string>
@@ -35,6 +37,7 @@
     <string name="only_the_beginning_the_whole_answer">Only the beginning. The whole answer is in her talk.</string>
     <string name="answer_her">Answer her</string>
     <string name="open_her_page">Open her page</string>
+    <string name="from_this_phone">from this phone</string>
     <string name="task">Task</string>
     <string name="delete_this_task">Delete this task?</string>
     <string name="its_text_and_her_answer_go">Its text and her answer go from the list on the computer. Her work stays.</string>

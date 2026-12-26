@@ -18,6 +18,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import io.github.umitkacar.kovanz.answers.MyAnswers
+import io.github.umitkacar.kovanz.answers.MyAnswersPage
+import io.github.umitkacar.kovanz.answers.nameOf
 import io.github.umitkacar.kovanz.board.BoardPage
 import io.github.umitkacar.kovanz.board.BoardRoom
 import io.github.umitkacar.kovanz.board.BoardWay
@@ -41,6 +44,7 @@ import io.github.umitkacar.kovanz.contract.Session
 import io.github.umitkacar.kovanz.contract.TalkFile
 import io.github.umitkacar.kovanz.contract.TalkPage
 import io.github.umitkacar.kovanz.contract.TalkText
+import io.github.umitkacar.kovanz.contract.Tap
 import io.github.umitkacar.kovanz.contract.Task
 import io.github.umitkacar.kovanz.happened.HappenedPage
 import io.github.umitkacar.kovanz.happened.HappenedRead
@@ -202,7 +206,7 @@ class NothingHiddenTest {
         memory.save(TalkMemory.Note(outgoing = TalkMemory.Outgoing("hello", tried = true, files = listOf(TalkMemory.KeptFile(UUID.randomUUID(), "plan.pdf$HIDDEN", FileKind.PDF)))), her.pin + "\n" + her.process)
         val room = TalkRoom(her, way, memory)
         var hers by mutableStateOf(pane)
-        show { TalkScreen("ada", hers, hers, room, remember { Answering() }, { _, _, _, _ -> AnswerResult.SENT }, {}, {}, openTerminal = {}) {} }
+        show { TalkScreen("ada", hers, hers, room, remember { Answering() }, { _, _, _, _, _ -> AnswerResult.SENT }, {}, {}, openTerminal = {}) {} }
         phone.waitUntil(10_000) { room.reading.items.isNotEmpty() }
         nothingIsHidden("110 test", "notes.txt", "plan.pdf", "swift test", "Run the tests", "Answer the question first")
         // A question that nobody could name: the last lines of her screen.
@@ -228,7 +232,7 @@ class NothingHiddenTest {
         phone.onNodeWithContentDescription("List").performClick()
         nothingIsHidden("work computer", "demo", "work %0")
         phone.onAllNodesWithTag("agent")[0].performClick()
-        nothingIsHidden("Run this command?", "swift test", "Run the tests", "Deny", "hidden characters", "110 test")
+        nothingIsHidden("Run this command?", "swift test", "Run the tests", "Deny", "shown safely", "110 test")
     }
 
     @Test fun onTheCardOfAQuestion() {
@@ -237,7 +241,7 @@ class NothingHiddenTest {
         val question = pane.reach!!.question!!
         val answering = Answering().also { it.show(question, pane.reach!!.agent) }
         show { AgentPage("ada", pane, TalkReading().withoutTalk(), asked = { QuestionCard(question, answering, openTerminal = {}) {} }, seen = {}, older = {}, close = {}) }
-        nothingIsHidden("Run this command?", "swift test", "“paypal", "Run the tests", "Deny", "hidden characters", "Answer the question first")
+        nothingIsHidden("Run this command?", "swift test", "“paypal", "Run the tests", "Deny", "shown safely", "Answer the question first")
         // Her own choices instead of a yes and a no.
         val own = question.copy(hash = "b", title = "Which one?$HIDDEN", choices = question.choices.map { it.copy(role = Question.Role.OTHER) })
         phone.runOnIdle { answering.show(own, pane.reach!!.agent) }
@@ -299,7 +303,7 @@ class NothingHiddenTest {
         val projects = Project.all(answer("projects.json") {})
         val way = object : TaskWay {
             override suspend fun read() = TasksRead.Page(tasks, projects)
-            override suspend fun give(text: String, project: String, id: UUID, files: List<UUID>) = GiveResult.NoAnswer
+            override suspend fun give(text: String, project: String, id: UUID, files: List<UUID>, tap: Tap) = GiveResult.NoAnswer
             override suspend fun drop(task: String) = RemoveResult.NO_ANSWER
             override suspend fun forget(task: String) = RemoveResult.NO_ANSWER
         }
@@ -319,6 +323,19 @@ class NothingHiddenTest {
         show { HappenedPage(room, HiveReading().read(agents(), 1), null, { _, _ -> }, {}) {} }
         phone.waitUntil(10_000) { room.phase == HappenedRoom.Phase.LIVE }
         nothingIsHidden("What happened", "work %0", "claude %2", "Her turn ended 3 times", "She asked once", "Began", "Closed", "Something may be missing", "Older ones are left out")
+    }
+
+    /** What was written down once is shown for a week. */
+    @Test fun whereMyAnswersAreTold() {
+        val sessions = agents()
+        val pane = sessions.single().panes.single { it.reach?.question != null }
+        val answers = MyAnswers(TalkMemory(File(place.root, "talk")))
+        answers.of(pane.reach!!.agent!!) { sessions.nameOf(pane.reach!!.agent!!) }.run { ends(begins(pane.reach!!.question!!, pane.reach!!.question!!.choices.first()), AnswerResult.SENT) }
+        var isThere by mutableStateOf(true)
+        show { MyAnswersPage(answers, HiveReading().read(if (isThere) sessions else emptyList(), 1), null, { _, _ -> }) {} }
+        nothingIsHidden("work %1", "Allowed · Bash")
+        phone.runOnIdle { isThere = false }
+        nothingIsHidden("work %1", "Allowed · Bash")
     }
 
     @Test fun onTheBoardOfTheOwner() {

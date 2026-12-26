@@ -6,6 +6,11 @@ struct QuestionStrip: View {
     let call: HiveCall
     let open: () -> Void
 
+    private var words: Text {
+        if call.hasFailed { return Text("She has stopped at an error and waits for you.") }
+        return call.asks.map { Text(verbatim: Words.question($0)) } ?? Text("She waits for your answer.")
+    }
+
     var body: some View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 4) {
@@ -13,12 +18,14 @@ struct QuestionStrip: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.color(.coral))
                 ComputerLine()
-                Text(verbatim: call.asks.map(Words.question) ?? String(localized: "She waits for your answer."))
+                words
                     .font(.system(.title3, design: .rounded).weight(.semibold))
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
-                Label("Answer", systemImage: "text.bubble.fill")
+                Group {
+                    if call.hasFailed { Label("Open her page", systemImage: "arrow.right.circle.fill") } else { Label("Answer", systemImage: "text.bubble.fill") }
+                }
                     .font(.headline)
                     .foregroundStyle(Color(red: 0.16, green: 0.10, blue: 0.03))
                     .frame(maxWidth: .infinity, minHeight: 46)

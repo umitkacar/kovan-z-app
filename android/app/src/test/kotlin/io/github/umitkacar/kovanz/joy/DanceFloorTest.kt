@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performTouchInput
 import io.github.umitkacar.kovanz.contract.Pane
 import io.github.umitkacar.kovanz.contract.Session
 import io.github.umitkacar.kovanz.hive.HiveStory
+import io.github.umitkacar.kovanz.isWhole
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -24,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** The film over the page. The film itself is a word here: a computer has no decoder of a phone. */
 @RunWith(RobolectricTestRunner::class)
@@ -55,6 +57,17 @@ class DanceFloorTest {
         show("ada")
         screen.onNodeWithText("a film").assertExists()
         screen.onNodeWithText("ada has finished").assertExists()
+    }
+
+    /** The second agent of a project has a "-2" behind its name. */
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "en-rUS-w320dp-h640dp") fun aLongNameIsWhole() {
+        show("release-notes-for-the-web-shop-2")
+        screen.isWhole("release-notes-for-the-web-shop-2 has finished", lines = 3)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "en-rUS-w320dp-h640dp", fontScale = 2f) fun aLongNameIsWholeInTheLargestLetters() {
+        show("release-notes-for-the-web-shop-2")
+        screen.isWhole("release-notes-for-the-web-shop-2 has finished", lines = 7)
     }
 
     @Test fun manyAreCounted() {

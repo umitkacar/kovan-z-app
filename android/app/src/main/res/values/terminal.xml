@@ -43,6 +43,9 @@
     <string name="control_once">for the next key</string>
     <string name="control_off">off</string>
     <!-- Only on Android: its engine says when it does not know something. -->
-    <string name="screen_not_certain">This screen cannot be shown for certain (%s).</string>
+    <string name="screen_not_certain">The app cannot show this screen correctly. Open it again, or look at the computer.</string>
     <string name="picture_of_the_terminal">The picture of the terminal</string>
+    <string name="copy_this_line">Copy this line</string>
+    <string name="older_lines">Older lines</string>
+    <string name="newer_lines">Newer lines</string>
 </resources>

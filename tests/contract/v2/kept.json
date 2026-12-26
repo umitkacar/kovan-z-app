@@ -1,0 +1,114 @@
+{
+ "about": "A message that waits at the computer. keep: line, when it was written, in the language of the person; seen_ms, the at_ms of her last word on the phone's page, 0 when there was none. talk: the source of that page, so that it is typed in no other talk. The line is typed only when she has said something behind that. The same id again says what has become of it. list: all that this phone has given: what was typed in the last 24 hours, what waits and what came back.",
+ "back": {
+  "body": {
+   "result": "back",
+   "version": 2,
+   "why": "ended"
+  },
+  "status": 200
+ },
+ "drop": {
+  "refused": {
+   "body": {
+    "error": "begun",
+    "version": 2
+   },
+   "status": 409
+  },
+  "reply": {
+   "body": {
+    "result": "dropped",
+    "version": 2
+   },
+   "status": 200
+  },
+  "request": {
+   "body": {
+    "id": "6F1C2D34-5B6A-4C7D-8E9F-0123456789AB"
+   },
+   "method": "POST",
+   "path": "/v2/say/drop"
+  },
+  "unknown": {
+   "about": "It was uncertain, and her record does not have it now either.",
+   "body": {
+    "result": "unknown",
+    "version": 2
+   },
+   "status": 200
+  }
+ },
+ "list": {
+  "reply": {
+   "body": {
+    "kept": [
+     {
+      "id": "5E0B1C23-4A59-4B6C-8D7E-FF0123456789",
+      "name": "garden",
+      "pin": "4242.1797800000.0.0.0.4250",
+      "process": "4260.1797800100000000",
+      "result": "sent"
+     },
+     {
+      "id": "6F1C2D34-5B6A-4C7D-8E9F-0123456789AB",
+      "name": "garden",
+      "pin": "4242.1797800000.0.0.0.4250",
+      "process": "4260.1797800100000000",
+      "result": "waits",
+      "until_ms": 1797808249282,
+      "why": "working"
+     },
+     {
+      "id": "7A2D3E45-6C7B-4D8E-9FA0-123456789ABC",
+      "name": "recipes",
+      "pin": "4242.1797800000.0.1.1.4251",
+      "process": "4271.1797800200000000",
+      "result": "back",
+      "why": "cleared"
+     }
+    ],
+    "version": 2
+   },
+   "status": 200
+  },
+  "request": {
+   "method": "GET",
+   "path": "/v2/kept"
+  }
+ },
+ "reply": {
+  "body": {
+   "result": "waits",
+   "until_ms": 1797808249282,
+   "version": 2,
+   "why": "working"
+  },
+  "status": 200
+ },
+ "request": {
+  "body": {
+   "id": "6F1C2D34-5B6A-4C7D-8E9F-0123456789AB",
+   "keep": {
+    "line": "[Saat 14:38, son sözlerinizden önce yazıldı]",
+    "seen_ms": 1797801040000,
+    "talk": "s-1"
+   },
+   "pin": "4242.1797800000.0.0.0.4250",
+   "process": "4260.1797800100000000",
+   "text": "Testleri çalıştır, sonra özetle."
+  },
+  "method": "POST",
+  "path": "/v2/say"
+ },
+ "whys": [
+  "late",
+  "ended",
+  "cleared",
+  "spoken",
+  "refused",
+  "no_file",
+  "uncertain",
+  "dropped"
+ ]
+}

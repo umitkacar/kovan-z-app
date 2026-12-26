@@ -9,6 +9,7 @@ import http.client
 import io
 import json
 import os
+import pty
 import re
 import secrets
 import select
@@ -481,12 +482,33 @@ def note(process, session, status="idle"):
     return {"pid": pid, "sessionId": session, "procStart": start, "status": status}
 
 
+def tmux(sock, *args):
+    """What the terminal server at `sock` answers. "kill-server" comes back when every program in the panes is gone: a shell that ends
+    writes its history into the home of the test, and so into a folder that somebody has just taken away."""
+    def ask(*args):
+        return subprocess.run([str(core_path(KOVAN)), "-f", "/dev/null", "-S", str(sock), *args], capture_output=True, text=True, timeout=20).stdout
+    if args != ("kill-server",):
+        return ask(*args)
+    left = {int(pid): name for pid, name in (row.split(" ", 1) for row in ask("list-panes", "-a", "-F", "#{pane_pid} #{pane_current_command}").splitlines())}
+    said, end = ask(*args), time.monotonic() + 10
+    while left:
+        for pid in list(left):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                del left[pid]
+        if left and time.monotonic() > end:
+            raise AssertionError(f"still there behind the end of its terminal: {left}")
+        time.sleep(0.02)
+    return said
+
+
 @unittest.skipUnless(KOVAN and os.path.isabs(KOVAN), "NOT RUN: needs KOVAN_BIN, a KOVAN with an own view on this system")
 class Live(unittest.TestCase):
     """A real KOVAN with its own server, the host, and a paired phone."""
 
     def setUp(self):
-        holder = tempfile.TemporaryDirectory(prefix="kvt-", dir="/tmp", ignore_cleanup_errors=True)   # a program may still end
+        holder = tempfile.TemporaryDirectory(prefix="kvt-", dir="/tmp")
         self.addCleanup(holder.cleanup)
         self.tmp = Path(holder.name)
         old = dict(os.environ)
@@ -508,8 +530,7 @@ class Live(unittest.TestCase):
         self.phone = self.paired()
 
     def tmux(self, *args):
-        return subprocess.run([str(core_path(KOVAN)), "-f", "/dev/null", "-S", self.sock, *args], capture_output=True, text=True,
-                              timeout=20).stdout.rstrip("\n")
+        return tmux(self.sock, *args).rstrip("\n")
 
     def paired(self, allow=True):
         phone = Phone(self.tmp, self.server.server_address, self.server.RequestHandlerClass.gate.fingerprint)
@@ -537,6 +558,29 @@ class Live(unittest.TestCase):
         row = next(p for p in seen["panes"] if p["session"] == name)
         return pin_text(row["pin"]), process_text(row["process"])
 
+    def person(self, name):
+        """Somebody at the computer, before the session of this name. Gives what types there."""
+        fd, theirs = pty.openpty()
+        its = subprocess.Popen([str(core_path(KOVAN)), "-f", "/dev/null", "-S", self.sock, "attach", "-t", name], stdin=theirs, stdout=theirs,
+                               stderr=theirs, env={**os.environ, "TERM": "xterm-256color"}, start_new_session=True)
+        os.close(theirs)
+
+        def drawn():
+            with contextlib.suppress(OSError):
+                while os.read(fd, 65_536):
+                    pass
+        reader = threading.Thread(target=drawn, daemon=True)
+        reader.start()
+
+        def leaves():
+            its.kill()
+            its.wait()
+            reader.join(5)
+            os.close(fd)
+        self.addCleanup(leaves)
+        time.sleep(1.2)   # to have come counts as well, by the second
+        return lambda data: os.write(fd, data)
+
     def line(self, *who, phone=None, **more):
         line = (phone or self.phone).open(*who, **more)
         self.addCleanup(line.close)
@@ -559,6 +603,16 @@ class Live(unittest.TestCase):
 
 @unittest.skipUnless(KOVAN and os.path.isabs(KOVAN), "NOT RUN: needs KOVAN_BIN, a KOVAN with an own view on this system")
 class LiveTerminal(Live):
+    def test_a_program_that_ends_late_leaves_no_folder(self):
+        its = Live()
+        try:
+            its.setUp()
+            its.pane("late", "trap 'sleep 0.7; mkdir -p \"$HOME\"; echo x > \"$HOME/history\"; exit' HUP TERM; while :; do sleep 0.1; done")
+        finally:
+            its.doCleanups()
+        time.sleep(1.5)
+        self.assertFalse(its.tmp.exists(), "it has written into its home behind the test")
+
     def test_colours_come_and_turkish_letters_go_byte_for_byte(self):
         who = self.pane("work", r"stty raw -echo; printf '\033[32mREADY\033[0m'; exec cat > in")
         line = self.ready(*who)

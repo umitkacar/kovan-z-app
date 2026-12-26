@@ -6,6 +6,7 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
+from xml.sax.saxutils import quoteattr
 
 ROOT = Path(__file__).resolve().parents[1]
 FILE = ROOT / "android/tools/screens.py"
@@ -23,6 +24,7 @@ class AndroidScreens(unittest.TestCase):
         asked = set(re.findall(r'(?:words\[|self\.go\(|self\.there\()"(\w+)"', source))
         for pictured in re.findall(r"self\.picture\(([^\n]*)\)\n", source):
             asked.update(word for word in re.findall(r'"([a-z_]+)"', pictured) if word != "large")
+        asked.update(tool.NOT_READ)
         self.assertGreater(len(asked), 30)
         for language in tool.LANGUAGES:
             self.assertEqual(set(), {name for name in asked if not self.walk(language).words.get(name)})
@@ -56,6 +58,26 @@ class AndroidScreens(unittest.TestCase):
             with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stderr(io.StringIO()) as said:
                 self.assertEqual(code, tool.main(["--adb", f"sh -c 'case \"$*\" in {answers} esac' adb", "--out", folder]))
             self.assertIn(why, said.getvalue())
+
+    def test_a_page_that_could_not_read_something_gets_no_picture(self):
+        for language in tool.LANGUAGES:
+            with tempfile.TemporaryDirectory() as folder:
+                walk, taken, glass = self.walk(language), Path(folder, "taken"), Path(folder, "glass.xml")
+                walk.glass.adb = ["sh", "-c", f'case "$*" in *screencap*) echo >> {taken};; *) cat {glass};; esac', "adb"]
+
+                def shows(*texts):
+                    glass.write_text("<hierarchy>" + "".join(f"<node text={quoteattr(text)} bounds='[0,0][9,9]'/>" for text in texts) + "</hierarchy>", encoding="utf-8")
+                bar = walk.words["only_a_sample"]
+                shows(bar)
+                walk.is_read("26-terminal")
+                for word in tool.NOT_READ:
+                    # A row says all its texts in one.
+                    shows(bar, "her terminal, " + walk.words[word])
+                    with self.assertRaisesRegex(tool.NotThere, "26-terminal: the page says", msg=word):
+                        walk.is_read("26-terminal")
+                with self.assertRaisesRegex(tool.NotThere, "the page says"):
+                    walk.picture("26-terminal")
+                self.assertFalse(taken.exists())
 
     def test_there_is_no_command_by_itself(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):

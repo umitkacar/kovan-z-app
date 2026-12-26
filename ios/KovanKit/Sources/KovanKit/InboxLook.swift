@@ -13,7 +13,7 @@ extension InboxItem {
     /// it does not know her state.
     public var look: PaneLook {
         switch state {
-        case Self.turnFailed: return PaneLook(state: .blocked, attention: false)
+        case Self.turnFailed: return PaneLook(state: .unknown, attention: false, hasFailed: true)
         case Self.unsentInput: return PaneLook(state: .idle, attention: false)
         default: return PaneLook(state: PaneState(rawValue: state) ?? .unknown, attention: false)
         }

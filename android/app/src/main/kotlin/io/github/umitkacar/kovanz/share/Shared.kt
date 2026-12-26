@@ -51,8 +51,9 @@ data class Shared(
         private const val MORE = "more"
         private const val REFUSED = "refused"
         private const val QUOTED = "quoted"
-        /** "!" is a command for the shell, "/" one for Claude Code, "#" writes into her memory and "@" reads a file. Some keyboards write them wide. */
-        const val SIGNS = "[!/#@！／＃＠]"
+        /** "!" is a command for the shell, "/" one for Claude Code, "#" writes into her memory, "@" reads a file, and with "&" some versions sent the
+         *  line to a session in the cloud. Some keyboards write them wide. */
+        const val SIGNS = "[!/#@&！／＃＠＆]"
         private val command = Regex("^\\p{M}*$SIGNS")
 
         internal fun isCommand(words: String) = command.containsMatchIn(words)

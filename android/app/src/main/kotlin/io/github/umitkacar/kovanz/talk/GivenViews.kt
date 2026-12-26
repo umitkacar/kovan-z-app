@@ -71,23 +71,37 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.umitkacar.kovanz.KeepsItsEnd
+import io.github.umitkacar.kovanz.LateYes
 import io.github.umitkacar.kovanz.LocalPalette
+import io.github.umitkacar.kovanz.OneLine
+import io.github.umitkacar.kovanz.OpensAddress
+import io.github.umitkacar.kovanz.PageKeys
 import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.Turns
+import io.github.umitkacar.kovanz.WhenLeft
 import io.github.umitkacar.kovanz.contract.GivenFile
+import io.github.umitkacar.kovanz.contract.WebAddress
+import io.github.umitkacar.kovanz.namesOf
+import io.github.umitkacar.kovanz.terminal.isReadAloud
+import io.github.umitkacar.kovanz.turnsPages
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -102,7 +116,7 @@ internal fun GivenCard(file: GivenFile, isLoading: Boolean, trouble: GivenShelf.
     var asks by remember { mutableStateOf(false) }
     val takesOut = stringResource(R.string.given_take_out)
     // One that cannot be shown has nothing to open, and says so. It can still be taken out.
-    val press = Modifier.combinedClickable(role = Role.Button.takeIf { file.canBeShown }, onLongClickLabel = takesOut, onLongClick = { asks = true }) { if (file.canBeShown) open() }
+    val press = Modifier.combinedClickable(role = Role.Button.takeIf { file.canBeShown }, onLongClickLabel = stringResource(R.string.touch_take_out_of_the_talk), onLongClick = { asks = true }) { if (file.canBeShown) open() }
     Row(
         Modifier.testTag("given").fillMaxWidth().clip(shape).background(colors.cellFill, shape).border(1.dp, colors.cellStroke.copy(alpha = 0.6f), shape)
             .then(press).heightIn(56.dp).padding(16.dp, 12.dp),
@@ -110,14 +124,15 @@ internal fun GivenCard(file: GivenFile, isLoading: Boolean, trouble: GivenShelf.
     ) {
         FileSign(file.kind)
         Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(3.dp)) {
-            Text(file.name, color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            KeepsItsEnd(file.name, color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             Text(words(file, isLoading, trouble), color = if (trouble == null || isLoading) colors.textSecondary else colors.danger, fontSize = 13.sp)
         }
         if (isLoading) CircularProgressIndicator(Modifier.size(20.dp).clearAndSetSemantics {}, colors.accent, 2.dp)
     }
+    WhenLeft { asks = false }
     if (asks) AlertDialog(
         onDismissRequest = { asks = false },
-        confirmButton = { TextButton({ asks = false; takeOut() }) { Text(takesOut, color = colors.danger) } },
+        confirmButton = { LateYes({ asks = false; takeOut() }) { Text(takesOut, color = colors.danger) } },
         dismissButton = { TextButton({ asks = false }) { Text(stringResource(R.string.cancel), color = colors.honey) } },
         title = { Text(stringResource(R.string.given_take_out_asks), fontSize = 20.sp) }, text = { Column(Modifier.verticalScroll(rememberScrollState())) { Text(stringResource(R.string.given_copy_goes), fontSize = 15.sp) } },
         containerColor = colors.background, titleContentColor = colors.textPrimary, textContentColor = colors.textSecondary,
@@ -148,31 +163,52 @@ internal fun GivenPage(shown: GivenShelf.Shown, folder: GivenFolder = GivenFolde
     var shares by remember(shown) { mutableStateOf(false) }
     LaunchedEffect(shown) { inside = GivenInside.of(shown, folder, phone) }
     DisposableEffect(inside) { val read = inside; onDispose { (read as? GivenInside.Leaves)?.close() } }
-    Column(Modifier.testTag("given-page").fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
+    val pages = remember { PageKeys() }
+    fun share() {
+        shares = true
+        isNotShared = false
+        scope.launch {
+            try {
+                val place = withContext(Dispatchers.IO) { folder.keep(shown.file, shown.bytes) }
+                if (place == null) isNotShared = true else phone.startActivity(GivenFolder.share(phone, place, shown.file.kind))
+            } finally { shares = false }
+        }
+    }
+    val canShare = !shares && inside != null
+    val copy = stringResource(R.string.copy)
+    var isCopied by remember(shown) { mutableStateOf(false) }
+    var isTooLong by remember(shown) { mutableStateOf(false) }
+    LaunchedEffect(isCopied) { if (isCopied) { delay(2000); isCopied = false } }
+    Column(Modifier.testTag("given-page").turnsPages(pages).fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
         Row(Modifier.fillMaxWidth().heightIn(56.dp), verticalAlignment = Alignment.CenterVertically) {
             Sign(R.drawable.ic_back, stringResource(R.string.back), press = close)
-            Text(shown.file.name, Modifier.weight(1f).semantics { heading() }, colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-            Sign(R.drawable.ic_share, stringResource(R.string.share), isOn = !shares && inside != null) {
-                shares = true
-                isNotShared = false
-                scope.launch {
-                    try {
-                        val place = withContext(Dispatchers.IO) { folder.keep(shown.file, shown.bytes) }
-                        if (place == null) isNotShared = true else phone.startActivity(GivenFolder.share(phone, place, shown.file.kind))
-                    } finally { shares = false }
-                }
+            OneLine(shown.file.name, Modifier.weight(1f).semantics { heading() }, colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            val isText = inside is GivenInside.Words || inside is GivenInside.Letters
+            if (isText) Sign(if (isCopied) R.drawable.ic_check else R.drawable.ic_copy, if (isCopied) stringResource(R.string.copied) else copy) {
+                val all = GivenInside.toCopy(shown.bytes)
+                if (all == null) isTooLong = true else { phone.copies(copy, all); isCopied = true }
             }
+            Sign(R.drawable.ic_share, stringResource(R.string.share), isOn = canShare) { share() }
         }
         if (isNotShared) Text(stringResource(R.string.given_not_shared), Modifier.testTag("not-shared").fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }.padding(16.dp, 8.dp), colors.danger, fontSize = 15.sp, textAlign = TextAlign.Center)
+        if (isTooLong) InsteadShare(R.string.given_too_long_to_copy, Modifier, if (canShare) ({ share() }) else null) { isTooLong = false }
         Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
             when (val read = inside) {
                 null -> CircularProgressIndicator(Modifier.testTag("opens"), colors.accent)
-                is GivenInside.Leaves -> Leaves(read)
-                is GivenInside.Words -> Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Alignment.TopCenter) { Box(Modifier.widthIn(max = 720.dp).padding(16.dp, 12.dp)) { HerWords(read.text) } }
-                is GivenInside.Letters -> SelectionContainer {
+                is GivenInside.Leaves -> Leaves(read, shown.file.name, pages, if (canShare) ({ share() }) else null)
+                is GivenInside.Words -> {
+                    val page = rememberScrollState()
+                    pages.Turns(page)
+                    Box(Modifier.fillMaxSize().verticalScroll(page), Alignment.TopCenter) { Box(Modifier.widthIn(max = 720.dp).padding(16.dp, 12.dp)) { HerWords(read.text) } }
+                }
+                is GivenInside.Letters -> {
+                    val list = rememberLazyListState()
+                    pages.Turns(list)
                     // Only what is on the screen is drawn, of a megabyte too. No address in it can be touched.
-                    LazyColumn(Modifier.testTag("letters").fillMaxSize(), contentPadding = PaddingValues(16.dp, 12.dp)) {
-                        items(read.pieces.size) { Text(read.pieces[it], color = colors.textPrimary, fontSize = 14.sp, lineHeight = 20.sp, fontFamily = FontFamily.Monospace) }
+                    SelectionContainer {
+                        LazyColumn(Modifier.testTag("letters").fillMaxSize(), list, PaddingValues(16.dp, 12.dp)) {
+                            items(read.pieces.size) { Text(read.pieces[it], color = colors.textPrimary, fontSize = 14.sp, lineHeight = 20.sp, fontFamily = FontFamily.Monospace) }
+                        }
                     }
                 }
                 GivenInside.Nothing -> Text(stringResource(R.string.given_not_opened), Modifier.padding(32.dp), colors.textPrimary, fontSize = 17.sp, textAlign = TextAlign.Center)
@@ -187,6 +223,8 @@ private fun Sign(sign: Int, words: String, isOn: Boolean = true, press: () -> Un
 }
 
 private const val NEAR = 2.5f
+/** So much with each action. */
+private const val STEP = 1.5f
 private const val A4 = 1f / 1.414f
 
 /** How near a page is, and how far it is pushed to the left, on a glass that is [width] wide. */
@@ -210,16 +248,36 @@ internal class Lens(private val width: Int) {
     private companion object { const val NEAREST = 5f }
 }
 
-/** Pages to read and to enlarge with two fingers or a double tap. A picture is a page too. */
+/**
+ * Pages to read and to enlarge with two fingers or a double tap. A picture is a page too. A tap on an address asks whether to open it, and
+ * a finger that stays marks the word under it.
+ */
 @Composable
-private fun Leaves(leaves: GivenInside.Leaves) = BoxWithConstraints(Modifier.testTag("leaves").fillMaxSize().clipToBounds()) {
+internal fun Leaves(leaves: GivenInside.Leaves, name: String, pages: PageKeys? = null, share: (() -> Unit)? = null) = BoxWithConstraints(Modifier.testTag("leaves").fillMaxSize().clipToBounds()) {
     val width = constraints.maxWidth
+    val middle = Offset(width / 2f, constraints.maxHeight / 2f)
     val list = rememberLazyListState()
+    pages?.Turns(list)
     val lens = remember(width) { Lens(width) }
     val near = lens.near
     fun bring(to: Float, at: Offset) {
         val by = lens.bring(to, at)
         if (by != 1f) list.requestScrollToItem(list.firstVisibleItemIndex, ((list.firstVisibleItemScrollOffset + at.y) * by - at.y).roundToInt())
+    }
+    val touched = rememberTouched(leaves)
+    val reach = with(LocalDensity.current) { REACH.toPx() }
+    /** The page under the finger, and which part of it. */
+    fun part(at: Offset): Pair<Int, Offset>? {
+        val leaf = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index < leaves.count && at.y >= it.offset && at.y < it.offset + it.size } ?: return null
+        return leaf.index to Offset((at.x + lens.left) / (width * lens.near), (at.y - leaf.offset) / leaf.size)
+    }
+    fun taps(at: Offset) { part(at)?.let { (page, spot) -> touched.tap(page, spot, reach / (width * lens.near)) } ?: touched.unmark() }
+    fun holds(at: Offset) { part(at)?.let { (page, spot) -> touched.hold(page, spot) } }
+    // For whoever has no two fingers for it.
+    val larger = stringResource(R.string.larger)
+    val smaller = stringResource(R.string.smaller)
+    val sizes = remember(lens, middle, larger, smaller) {
+        listOf(CustomAccessibilityAction(larger) { bring(lens.near * STEP, middle); true }, CustomAccessibilityAction(smaller) { bring(lens.near / STEP, middle); true })
     }
     // Sharp again once the fingers rest.
     var sharp by remember { mutableIntStateOf(width) }
@@ -240,30 +298,55 @@ private fun Leaves(leaves: GivenInside.Leaves) = BoxWithConstraints(Modifier.tes
                     } while (event.changes.any { it.pressed })
                 }
             }
-            .pointerInput(lens) { detectTapGestures(onDoubleTap = { bring(if (lens.near > 1f) 1f else NEAR, it) }) }
+            // All touches in one: a second one that listens on a page would take the double tap away from this.
+            .pointerInput(lens, touched) {
+                detectTapGestures({ bring(if (lens.near > 1f) 1f else NEAR, it) }, if (leaves.isPicture) null else ({ holds(it) }), onTap = if (leaves.isPicture) null else ({ taps(it) }))
+            }
             .scrollable(sideways, Orientation.Horizontal, enabled = near > 1f),
     ) {
         LazyColumn(
             Modifier.fillMaxHeight().wrapContentWidth(Alignment.Start, unbounded = true).offset { IntOffset(-lens.left.roundToInt(), 0) }.width(with(LocalDensity.current) { (width * near).toDp() }),
             list, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
         ) {
-            items(leaves.count) { Leaf(leaves, it, sharp) }
+            items(leaves.count) { Leaf(leaves, name, it, sharp, sizes, touched) }
             if (leaves.all > leaves.count) item {
                 Text(stringResource(R.string.given_first_pages, leaves.count, leaves.all), Modifier.testTag("first-pages").fillMaxWidth().padding(24.dp), LocalPalette.current.textPrimary, fontSize = 15.sp, textAlign = TextAlign.Center)
             }
         }
     }
+    val foot = Modifier.align(Alignment.BottomCenter)
+    touched.marking?.let { CopiesTheMarked(it, foot) } ?: touched.sentence?.let { InsteadShare(it, foot, share) { touched.hushes() } }
+    BackHandler(touched.marking != null) { touched.unmark() }
+    touched.address?.let { OpensAddress(it) { touched.address = null } }
 }
 
+/** A finger is broad, and a line of a page is thin on a phone. */
+private val REACH = 16.dp
+
 @Composable
-private fun Leaf(leaves: GivenInside.Leaves, page: Int, width: Int) {
+private fun Leaf(leaves: GivenInside.Leaves, name: String, page: Int, width: Int, sizes: List<CustomAccessibilityAction>, touched: Touched) {
     var drawn by remember(leaves, page) { mutableStateOf<Bitmap?>(null) }
     var isLost by remember(leaves, page) { mutableStateOf(false) }
     LaunchedEffect(leaves, page, width) { leaves.draw(page, width).let { if (it != null) drawn = it else isLost = drawn == null } }
-    val words = if (leaves.count == 1) null else stringResource(R.string.given_page_of, page + 1, leaves.count)
+    // Nobody else needs them, and to read them costs the phone something.
+    val isHeard = isReadAloud()
+    var said by remember(leaves, page) { mutableStateOf<String?>(null) }
+    var addresses by remember(leaves, page) { mutableStateOf(emptyList<WebAddress>()) }
+    LaunchedEffect(leaves, page, isHeard) {
+        if (!isHeard || said != null || leaves.isPicture) return@LaunchedEffect
+        said = leaves.words(page)
+        addresses = leaves.addresses(page)
+        touched.isHeard()
+    }
+    val opens = addresses.zip(namesOf(addresses)) { address, host -> CustomAccessibilityAction(stringResource(R.string.open_host, host)) { touched.address = address; true } }
+    val copies = said?.let { copying(it) }
+    val words = if (leaves.count == 1) name else stringResource(R.string.given_page_of, page + 1, leaves.count)
     val shape = leaves.shapes[page] ?: A4
-    Box(Modifier.testTag("leaf").fillMaxWidth().aspectRatio(shape).background(if (leaves.isPicture) Color.Transparent else Color.White).semantics { if (words != null) contentDescription = words }, Alignment.Center) {
+    Box(Modifier.testTag("leaf").fillMaxWidth().aspectRatio(shape).background(if (leaves.isPicture) Color.Transparent else Color.White).semantics { contentDescription = words; customActions = opens + listOfNotNull(copies) + sizes }, Alignment.Center) {
         drawn?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+        // Behind the name of the page, and a text of its own: the ear goes through it by lines and words.
+        said?.let { all -> Box(Modifier.testTag("said").fillMaxSize().clearAndSetSemantics { text = AnnotatedString(all) }) }
+        touched.marking?.takeIf { it.page == page }?.let { MarkedOnThePage(it) { wish -> touched.wants(wish) } }
         if (isLost) Text(stringResource(R.string.given_not_opened), Modifier.padding(16.dp), Color.Black, fontSize = 15.sp, textAlign = TextAlign.Center)
     }
 }

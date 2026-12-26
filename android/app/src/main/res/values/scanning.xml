@@ -3,5 +3,12 @@
     <string name="scan_code">Scan pairing code</string>
     <string name="camera_only_for_the_code">The camera is used only to scan the pairing code. No picture of it is saved or sent.</string>
     <string name="no_scanner">The camera scanner is not available on this device.</string>
-    <string name="no_camera_allowed">Hive-Z may not use the camera. Paste the text of the code instead, or allow the camera in the settings of the phone.</string>
+    <string name="camera_did_not_open">The camera did not open. Try again, or paste the text of the code.</string>
+    <string name="no_camera_allowed">The camera is off for this app in the settings of the phone. Turn it on there, or paste the text of the code.</string>
+    <string name="paste_the_code_text">Paste the code text</string>
+    <string name="code_into_the_frame">Hold the code inside the frame.</string>
+    <string name="code_into_the_frame_or_nearer">Hold the code inside the frame. Two fingers bring it nearer.</string>
+    <string name="picture_of_the_camera">Picture of the camera</string>
+    <string name="nearer">Nearer</string>
+    <string name="farther">Farther</string>
 </resources>

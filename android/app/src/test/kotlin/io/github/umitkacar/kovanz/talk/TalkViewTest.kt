@@ -1,35 +1,62 @@
 package io.github.umitkacar.kovanz.talk
 
+import android.content.ClipboardManager
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.umitkacar.kovanz.HiveTheme
 import io.github.umitkacar.kovanz.InTheLanguageOfTheTexts
+import io.github.umitkacar.kovanz.LocalIsUnder
+import io.github.umitkacar.kovanz.PageKeys
 import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.contract.TalkPage
+import io.github.umitkacar.kovanz.hasStoodAMoment
+import io.github.umitkacar.kovanz.isReadAloud
+import io.github.umitkacar.kovanz.isWhole
+import io.github.umitkacar.kovanz.ledTo
+import io.github.umitkacar.kovanz.takesTheFrame
 import java.io.File
 import java.util.TimeZone
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -48,8 +75,19 @@ class TalkViewTest {
     private var reading by mutableStateOf(TalkReading())
     private var asks by mutableStateOf(false)
     private var hasCard by mutableStateOf(false)
+    /** How often the person was led to a message of theirs, which stands there then. */
+    private var toMine by mutableStateOf(0)
     private val seen = mutableListOf<String>()
     private var older = 0
+    private var pages: PageKeys? = null
+    /** The person came for what stands at the end. */
+    private var atTheEnd = false
+    private var toQuestion by mutableIntStateOf(0)
+    /** How high the card is, and whether it has stood its moment. */
+    private var cardHeight = 300.dp
+    private var counts = false
+    /** How high the talk may be. */
+    private var most by mutableStateOf(Dp.Unspecified)
 
     @Before fun utc() = TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
 
@@ -65,7 +103,7 @@ class TalkViewTest {
     }
     private fun draw(first: TalkReading) {
         reading = first
-        phone.setContent { InTheLanguageOfTheTexts { HiveTheme { TalkView(reading, reading.activity(isWorking = true, asks), asked = if (hasCard) ({ Box(Modifier.testTag("card").fillMaxWidth().height(300.dp)) }) else null, seen = { seen += it }) { older++ } } } }
+        phone.setContent { InTheLanguageOfTheTexts { HiveTheme { TalkView(reading, reading.activity(isWorking = true, asks), Modifier.heightIn(max = most), pages = pages, mine = if (toMine > 0) ({ Box(Modifier.testTag("my-message").fillMaxWidth().height(80.dp)) }) else null, toMine = toMine, asked = if (hasCard) ({ val isUnder = LocalIsUnder.current; counts = hasStoodAMoment(isUnder) && !isUnder; Box(Modifier.testTag("card").fillMaxWidth().height(cardHeight)) }) else null, atTheEnd = atTheEnd, toQuestion = toQuestion, seen = { seen += it }) { older++ } } } }
         phone.waitForIdle()
     }
     private fun texts(tag: String) = phone.onAllNodesWithTag(tag).fetchSemanticsNodes().map { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString("|") { it.text } }
@@ -108,6 +146,50 @@ class TalkViewTest {
         phone.onNodeWithTag("work").performClick()
         assertEquals(listOf("Bash|Remove the old build"), texts("step"))
         phone.onNodeWithContentDescription("Denied, not run").assertIsDisplayed()
+    }
+
+    /** Red alone would say it only to whoever sees it, and sees red. */
+    @Test fun aStepThatFailedSaysSo() {
+        draw(TalkReading().latest(page { data -> data.getJSONArray("items").getJSONObject(1).getJSONObject("work").apply { put("failed", 1); getJSONArray("steps").getJSONObject(0).put("ok", false) } }, 1))
+        phone.onNodeWithContentDescription("failed").assertDoesNotExist()
+        phone.onNodeWithTag("work").performClick()
+        phone.onNodeWithContentDescription("failed").assertIsDisplayed()
+        assertEquals("the word is read with the step", 1, phone.onAllNodesWithTag("step").fetchSemanticsNodes().count { "failed" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() })
+    }
+
+    @Test @Config(qualifiers = "en-rUS-w320dp-h640dp", fontScale = 2f) fun aStepIsWholeInTheLargestLetters() {
+        val title = "python3 -m unittest tests.test_everything_that_a_phone_asks_of_the_computer"
+        draw(TalkReading().latest(page { data -> data.getJSONArray("items").getJSONObject(1).getJSONObject("work").getJSONArray("steps").getJSONObject(0).put("title", title) }, 1))
+        phone.onNodeWithTag("work").performClick()
+        phone.isWhole(title, lines = 8)
+    }
+
+    /** Side and colour say to the eye who wrote it, and a finger marks what it wants to have. */
+    @Test fun whoHearsTheTalkKnowsMyWordsAndCopiesAnyMessage() {
+        draw(TalkReading().latest(page(), 1))
+        assertEquals("You", phone.onNodeWithTag("mine").fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        val clipboard = phone.activity.getSystemService(ClipboardManager::class.java)
+        for (words in listOf("Testleri çalıştır, sonra özetle.", "110 test geçti, hata yok.")) {
+            val one = phone.onNodeWithText(words).fetchSemanticsNode().config[SemanticsActions.CustomActions].single()
+            assertEquals("Copy", one.label)
+            phone.runOnUiThread { assertTrue(one.action()) }
+            assertEquals(words, clipboard.primaryClip!!.getItemAt(0).text.toString())
+        }
+    }
+
+    /** Four blanks look like a tab, and make does not run them. */
+    @Test fun aCopiedMakefileKeepsItsTabs() {
+        val file = "all: app\n\t./build app\ntest:\n\t./run tests"
+        draw(TalkReading().latest(page { it.put("items", JSONArray(listOf(words("1", "Here:\tit is\n\n```make\n$file\n```")))) }, 1))
+        val drawn = phone.onNodeWithText("./build app", substring = true).fetchSemanticsNode().config
+        assertEquals("the glass draws blanks", file.replace("\t", "    "), drawn[SemanticsProperties.Text].single().text)
+        val clipboard = phone.activity.getSystemService(ClipboardManager::class.java)
+        phone.runOnUiThread { assertTrue(drawn[SemanticsActions.CustomActions].single().action()) }
+        val whole = "Here:    it is\n\n```make\n$file\n```"
+        assertEquals("by an action of the box", whole, clipboard.primaryClip!!.getItemAt(0).text.toString())
+        clipboard.clearPrimaryClip()
+        phone.onNodeWithTag("copy").performClick()
+        assertEquals("by the button", whole, clipboard.primaryClip!!.getItemAt(0).text.toString())
     }
 
     @Test fun deniedAndFailedStandBesideEachOther() {
@@ -173,6 +255,28 @@ class TalkViewTest {
         phone.onNodeWithText("Latest").assertDoesNotExist()
     }
 
+    /** By keys as by a finger: whoever has turned back stays there, and at the end the talk moves on with her again. */
+    @Test fun whoeverTurnsAPageBackStaysThere() {
+        pages = PageKeys()
+        draw(TalkReading().latest(long(1, 20), 1))
+        fun turn(way: Int) { phone.runOnUiThread { pages!!.turn!!(way) }; phone.waitForIdle() }
+        // The list keeps some that have left the glass, so to be there is not to be seen.
+        fun places() = phone.onAllNodesWithTag("hers").fetchSemanticsNodes().filter { it.layoutInfo.isPlaced }.map { it.positionInRoot }
+        turn(-1)
+        phone.onNodeWithText("Latest").assertIsDisplayed()
+        phone.onNodeWithText("answer 20").assertIsNotDisplayed()
+        val before = places()
+        assertTrue("some are seen", before.size > 2)
+        phone.runOnIdle { reading = reading.newer(long(21, 24), 2)!! }
+        phone.waitForIdle()
+        assertEquals(before, places())
+        repeat(12) { turn(1) }
+        phone.onNodeWithText("answer 24").assertIsDisplayed()
+        phone.runOnIdle { reading = reading.newer(long(25, 26), 3)!! }
+        phone.waitForIdle()
+        phone.onNodeWithText("answer 26").assertIsDisplayed()
+    }
+
     @Test fun itOpensAtTheFirstUnread() {
         draw(TalkReading(source = "s-1", lastRead = "n5").latest(long(1, 20), 1))
         val mark = phone.onNodeWithTag("unread").assertIsDisplayed().fetchSemanticsNode().positionInRoot.y
@@ -181,6 +285,156 @@ class TalkViewTest {
         phone.onNodeWithText("answer 20").assertDoesNotExist()
         phone.onNodeWithText("Latest").assertIsDisplayed()
         assertTrue("what is below the edge was not seen: $seen", "n20" !in seen)
+    }
+
+    /** The new words above it wait for the reader. */
+    @Test fun whoeverTouchedAMessageIsLedToIt() {
+        toMine = 1
+        pages = PageKeys()
+        draw(TalkReading(source = "s-1", lastRead = "n5").latest(long(1, 20), 1))
+        phone.onNodeWithTag("my-message").assertIsDisplayed()
+        assertEquals("nothing above it counts as read", emptyList<String>(), seen)
+        phone.onNodeWithTag("to-the-new").assertIsDisplayed()
+        repeat(4) { phone.runOnUiThread { pages!!.turn!!(-1) }; phone.waitForIdle() }
+        phone.onNodeWithTag("my-message").assertDoesNotExist()
+        phone.runOnIdle { toMine = 2 }
+        phone.waitForIdle()
+        phone.onNodeWithTag("my-message").assertIsDisplayed()
+        phone.runOnIdle { reading = reading.copy(source = "s-2") }
+        phone.waitForIdle()
+        phone.onNodeWithTag("my-message").assertDoesNotExist()
+        phone.onNodeWithTag("unread").assertIsDisplayed()
+    }
+
+    private val muchUnread get() = TalkReading(source = "s-1", lastRead = "n5").latest(long(1, 20), 1)
+    private fun passes(ms: Long) { phone.mainClock.advanceTimeBy(ms); phone.waitForIdle() }
+
+    /** What is new stays unread until the person has been there, and one touch leads there. */
+    @Test fun whoeverCameForHerQuestionBeginsThere() {
+        asks = true; hasCard = true; atTheEnd = true
+        draw(muchUnread)
+        phone.onNodeWithTag("card").assertIsDisplayed()
+        phone.onNodeWithTag("unread").assertDoesNotExist()
+        passes(2_000)
+        assertEquals("nothing above the question counts as read", emptyList<String>(), seen)
+        phone.onNodeWithTag("to-the-new").performClick()
+        phone.waitForIdle()
+        val mark = phone.onNodeWithTag("unread").assertIsDisplayed().fetchSemanticsNode().positionInRoot.y
+        assertTrue("at the top: $mark", mark < 60 * phone.density.density)
+        phone.onNodeWithTag("to-the-new").assertDoesNotExist()
+        assertTrue("now it is read, and not what lies below: $seen", seen.isNotEmpty() && "n20" !in seen)
+        phone.onNodeWithText("Latest").performClick()
+        phone.onNodeWithTag("card").assertIsDisplayed()
+        assertEquals("n20", seen.last())
+    }
+
+    /** The card is drawn a moment after the words, and what she says meanwhile leads nobody away from it. */
+    @Test fun aCardThatComesAMomentLaterIsWaitedFor() {
+        asks = true; atTheEnd = true
+        draw(muchUnread)
+        phone.runOnIdle { reading = reading.newer(long(21, 24), 2)!!; hasCard = true }
+        phone.waitForIdle()
+        phone.onNodeWithTag("card").assertIsDisplayed()
+        phone.onNodeWithTag("to-the-new").assertIsDisplayed()
+    }
+
+    @Test fun aQuestionThatIsGoneLeavesThePersonAtHerNewestWords() {
+        atTheEnd = true
+        draw(muchUnread)
+        phone.onNodeWithText("answer 20").assertIsDisplayed()
+        phone.onNodeWithTag("card").assertDoesNotExist()
+        phone.onNodeWithTag("to-the-new").assertIsDisplayed()
+        assertEquals(emptyList<String>(), seen)
+    }
+
+    /** All that is new fits above the question: then there is no way to it, and it is read. */
+    @Test fun whatIsNewAndOnTheGlassNeedsNoWay() {
+        asks = true; hasCard = true; atTheEnd = true
+        draw(TalkReading(source = "s-1", lastRead = "n19").latest(long(1, 20), 1))
+        phone.onNodeWithTag("unread").assertIsDisplayed()
+        phone.onNodeWithTag("card").assertIsDisplayed()
+        phone.onNodeWithTag("to-the-new").assertDoesNotExist()
+        assertEquals("n20", seen.last())
+    }
+
+    /** The talk is read anew and nothing in it is new any more: no way leads to a place that is not there, and she counts as read again. */
+    @Test fun withoutAPlaceOfTheNewThereIsNoWayToIt() {
+        asks = true; hasCard = true; atTheEnd = true
+        draw(muchUnread)
+        phone.onNodeWithTag("to-the-new").assertIsDisplayed()
+        phone.runOnIdle { reading = reading.copy(firstUnread = null) }
+        phone.waitForIdle()
+        phone.onNodeWithTag("to-the-new").assertDoesNotExist()
+        assertEquals("n20", seen.lastOrNull())
+    }
+
+    /** Of a long command the person reads the beginning before the buttons. */
+    @Test fun aQuestionHigherThanTheGlassBeginsWithItsHead() {
+        asks = true; hasCard = true; atTheEnd = true; toQuestion = 1; cardHeight = 1_600.dp
+        draw(muchUnread)
+        val top = phone.onNodeWithTag("card").fetchSemanticsNode().positionInRoot.y
+        assertTrue("its head is on the glass: $top", top >= 0 && top < 120 * phone.density.density)
+        phone.onNodeWithText("Latest").assertIsDisplayed()
+        // A note takes some of the room: nobody is moved on to the buttons.
+        phone.runOnIdle { most = 500.dp }
+        phone.waitForIdle()
+        assertEquals(top, phone.onNodeWithTag("card").fetchSemanticsNode().positionInRoot.y, 1f)
+    }
+
+    /** Where few words have room "Latest" would lie over the very ones of the question. Whoever goes away from it has the way back. */
+    private fun nothingLiesOverTheQuestion() {
+        asks = true; hasCard = true; atTheEnd = true; toQuestion = 1; cardHeight = 1_600.dp
+        draw(muchUnread)
+        assertTrue("her card is on the glass", phone.onNodeWithTag("card").fetchSemanticsNode().positionInRoot.y >= 0)
+        phone.onNodeWithText("Latest").assertDoesNotExist()
+        repeat(2) { phone.onNodeWithTag("talk").performTouchInput { swipe(topCenter + Offset(0f, 10f), bottomCenter - Offset(0f, 10f), 1_000) }; phone.waitForIdle() }
+        phone.onNodeWithText("Latest").assertIsDisplayed()
+    }
+    @Test @Config(fontScale = 2f) fun inTheLargestLettersNothingLiesOverTheQuestion() = nothingLiesOverTheQuestion()
+    @Test @Config(qualifiers = "en-rUS-w800dp-h360dp-land-xhdpi") fun onItsSideNothingLiesOverTheQuestion() = nothingLiesOverTheQuestion()
+
+    /** One touch brings the card under a finger. Then it stands its moment first, also when an edge of it was there before. */
+    @Test fun aCardThatIsBroughtStandsItsMomentAgain() {
+        asks = true; hasCard = true; atTheEnd = true
+        draw(muchUnread)
+        assertFalse("it has only just come", counts)
+        passes(700)
+        assertTrue(counts)
+        val glass = phone.onNodeWithTag("talk").fetchSemanticsNode().boundsInRoot.bottom
+        phone.onNodeWithTag("talk").performTouchInput { swipe(center, center + Offset(0f, 180.dp.toPx()), 1_000) }
+        phone.waitForIdle()
+        assertTrue("an edge of it is left", phone.onNodeWithTag("card").fetchSemanticsNode().positionInRoot.y < glass)
+        passes(700)
+        assertTrue("the finger alone takes nothing away", counts)
+        phone.onNodeWithText("Latest").performClick()
+        phone.waitForIdle()
+        assertFalse("it stands its moment again", counts)
+        passes(700)
+        assertTrue(counts)
+    }
+
+    /** Without room it is drawn and nobody sees it. */
+    @Test fun aCardWithoutRoomDoesNotStand() {
+        most = 0.dp
+        asks = true; hasCard = true; atTheEnd = true
+        draw(muchUnread)
+        passes(2_000)
+        assertFalse("nobody could see it", counts)
+        phone.runOnIdle { most = Dp.Unspecified }
+        phone.waitForIdle()
+        assertFalse(counts)
+        passes(700)
+        assertTrue(counts)
+    }
+
+    /** Keyboard, field and notes can take the whole glass. */
+    @Test fun anAnswerWithoutRoomWasNotSeen() {
+        most = 0.dp
+        draw(TalkReading(source = "s-1", lastRead = "n5").latest(long(1, 20), 1))
+        assertEquals(emptyList<String>(), seen)
+        phone.runOnIdle { most = Dp.Unspecified }
+        phone.waitForIdle()
+        assertTrue("now it was: $seen", seen.isNotEmpty())
     }
 
     @Test fun olderWordsComeInAboveAndNothingJumps() {
@@ -203,11 +457,64 @@ class TalkViewTest {
         assertEquals("nothing goes on for certain", emptyList<String>(), texts("now"))
     }
 
+    /** Behind /clear her talk has no name for a moment. The words of before stand there, and a message waits. */
+    @Test fun oldWordsWithoutATalkSayWhy() {
+        draw(TalkReading().latest(page(), 1797801049282))
+        phone.runOnIdle { reading = reading.withoutTalk() }
+        phone.onNodeWithText("110 test geçti, hata yok.").assertIsDisplayed()
+        phone.onNodeWithText("No record of this talk").assertIsDisplayed()
+        phone.runOnIdle { reading = reading.latest(page(), 1797801049282) }
+        assertEquals(emptyList<String>(), texts("old"))
+    }
+
     @Test fun aQuestionStopsTheMovingLine() {
         draw(TalkReading().latest(page(), 1))
         assertEquals(1, texts("now").size)
         phone.runOnIdle { asks = true }
         assertEquals(emptyList<String>(), texts("now"))
+    }
+
+    /** The talk with a field under it, in which the person writes. The answer: how often the keyboard was put away since then. */
+    private fun whileWriting(first: TalkReading): () -> Int {
+        var away = 0
+        val keyboard = object : SoftwareKeyboardController {
+            override fun show() {}
+            override fun hide() { away++ }
+        }
+        reading = first
+        phone.setContent {
+            InTheLanguageOfTheTexts { HiveTheme { CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) { Column {
+                TalkView(reading, null, Modifier.weight(1f), seen = {}) {}
+                BasicTextField(rememberTextFieldState(), Modifier.testTag("field").fillMaxWidth().height(48.dp))
+            } } } }
+        }
+        phone.onNodeWithTag("field").performClick().assertIsFocused()
+        away = 0
+        return { away }
+    }
+
+    /** Whoever drags the talk wants to read it. They stay in the field, as after Back: what was marked in her words stays marked, and a real keyboard writes on. */
+    @Test fun aFingerThatDragsTheTalkPutsTheKeyboardAway() {
+        val away = whileWriting(TalkReading().latest(long(1, 20), 1))
+        phone.onNodeWithTag("talk").performTouchInput { swipeDown() }
+        phone.onNodeWithText("Latest").assertIsDisplayed()
+        assertEquals(1, away())
+        phone.onNodeWithTag("field").assertIsFocused()
+    }
+
+    /** The talk moves by itself with each of her words, and nobody who writes loses the keyboard by that. */
+    @Test fun herNextWordsLeaveTheKeyboard() {
+        val away = whileWriting(TalkReading().latest(long(1, 20), 1))
+        phone.runOnIdle { reading = reading.newer(long(21, 24), 2)!! }
+        phone.onNodeWithText("answer 24").assertIsDisplayed()
+        assertEquals(0, away())
+    }
+
+    /** "New" alone says to nobody who does not see the arrow where it leads. */
+    @Test fun theWayToTheNewSaysToTheEarWhatItDoes() {
+        asks = true; hasCard = true; atTheEnd = true
+        draw(muchUnread)
+        assertEquals("go to the first new message", phone.onNodeWithTag("to-the-new").fetchSemanticsNode().config[SemanticsActions.OnClick].label)
     }
 
     @Test fun nothingToShowIsSaidInWords() {
@@ -219,5 +526,61 @@ class TalkViewTest {
         phone.onNodeWithText("No record of this talk").assertIsDisplayed()
         phone.runOnIdle { reading = reading.latest(page { it.put("items", JSONArray()) }, 1) }
         phone.onNodeWithText("Nothing said yet").assertIsDisplayed()
+    }
+
+    private fun hearsTheCard() = phone.onNodeWithTag("card").fetchSemanticsNode().let { phone.runOnUiThread { it.takesTheFrame() } }
+    private fun ledBehindTheCard(first: TalkReading): List<String> {
+        phone.activity.isReadAloud()
+        hasCard = true; asks = true; atTheEnd = true
+        draw(first)
+        hearsTheCard()
+        phone.mainClock.autoAdvance = false
+        phone.runOnUiThread { hasCard = false; asks = false }
+        phone.waitForIdle()
+        phone.mainClock.advanceTimeBy(500)
+        phone.waitForIdle()
+        return phone.ledTo()
+    }
+
+    /** Her question has its answer, and the card goes under the frame of a screen reader: it goes on at what she does now. */
+    @Test fun whoHeardHerQuestionGoesOnAtWhatSheDoes() =
+        assertEquals(listOf("She is thinking"), ledBehindTheCard(TalkReading().latest(page { it.put("doing", JSONObject.NULL) }, 1)))
+
+    @Test fun orWithoutATalkAtTheWordsThatSaySo() =
+        assertEquals(1, ledBehindTheCard(TalkReading()).size)
+
+    private val quiet get() = TalkReading().latest(page { it.put("doing", JSONObject.NULL) }, 1)
+    /** The words under the frame of the reader, as Android finds them. Null: the frame stands nowhere. */
+    private fun isFramed(): Boolean = (phone.onRoot().fetchSemanticsNode().root as ViewRootForTest).view.accessibilityNodeProvider.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY) != null
+    private fun framesWhatIsLedTo() {
+        val led = phone.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true), useUnmergedTree = true).fetchSemanticsNode()
+        phone.runOnUiThread { led.takesTheFrame() }
+        phone.mainClock.advanceTimeBy(1_000)
+        phone.waitForIdle()
+    }
+    private fun then(change: () -> Unit) { phone.runOnUiThread(change); phone.waitForIdle(); phone.mainClock.advanceTimeBy(500); phone.waitForIdle() }
+
+    /** She has done it, and the line that said so goes under the frame that was led there. */
+    @Test fun whoWasLedToWhatSheDoesGoesOnWhenSheHasDoneIt() {
+        ledBehindTheCard(quiet)
+        framesWhatIsLedTo()
+        then { asks = true }
+        assertEquals("the line has gone, or this shows nothing", 0, texts("now").size)
+        assertTrue("her newest words", phone.ledTo().single().contains("110 test geçti, hata yok."))
+    }
+
+    /** Led to her newest words, and she goes on with her work. */
+    @Test fun theFrameStaysOnHerWordsWhenSheWorksOn() {
+        phone.activity.isReadAloud()
+        hasCard = true; asks = true; atTheEnd = true
+        draw(quiet)
+        hearsTheCard()
+        phone.mainClock.autoAdvance = false
+        then { hasCard = false }
+        framesWhatIsLedTo()
+        assertTrue("the frame stands there, or this shows nothing", isFramed())
+        then { asks = false }
+        assertEquals(1, texts("now").size)
+        assertTrue("the words under the frame are the same ones", isFramed())
     }
 }

@@ -13,12 +13,13 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
 import android.os.Build
+import android.os.Bundle
 import android.os.IBinder
 import android.os.SystemClock
-import android.text.format.DateFormat
 import androidx.annotation.StringRes
 import io.github.umitkacar.kovanz.MainActivity
 import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.hourText
 import io.github.umitkacar.kovanz.link.Listener
 import io.github.umitkacar.kovanz.link.PairedComputer
 import io.github.umitkacar.kovanz.link.Touch
@@ -42,7 +43,7 @@ internal enum class Quiet(@StringRes val words: Int) {
     ALL_OUT(R.string.not_listening_out_of_reach),
 }
 
-/** The two notices. Neither names a computer, an agent, a folder or an address, on whatever screen: the app says who, behind its door. */
+/** The notices. None of them names a computer, an agent, a folder or an address, on whatever screen: the app says who, behind its door. */
 internal class Notices(private val phone: Context) {
     /** Asked anew for each notice: the service lives for weeks. */
     private val texts: Context get() = LanguageStore(phone).speaks(phone)
@@ -56,21 +57,62 @@ internal class Notices(private val phone: Context) {
         ))
     }
 
-    /** Stands as long as the phone listens, and follows without a sound. In a quiet hour it says until when. */
+    /** Stands as long as the phone listens, and follows without a sound. In a quiet hour it says until when, and before that when a computer has ended the alerts; then it leads to their page. */
     fun standing(quiet: Quiet): Notification {
         says = quiet
         val left = hour.leftMs()?.also(hour::callsAfter)
-        return notice(LISTENS, quiet.words).setOngoing(true).setCategory(Notification.CATEGORY_SERVICE)
-            .setContentText(left?.let { texts.getString(R.string.quiet_until, DateFormat.getTimeFormat(texts).format(System.currentTimeMillis() + it)) }).build()
+        val until = left?.let { texts.getString(R.string.quiet_until, hourText(texts, System.currentTimeMillis() + it)) }
+        val gone = if (hasEnded) texts.getString(R.string.a_computer_sends_no_more_alerts) else null
+        return notice(LISTENS, quiet.words, if (gone == null) null else Touch.on(Touch.From.ENDED, phone)).setOngoing(true).setCategory(Notification.CATEGORY_SERVICE).setContentText(gone ?: until)
+            .apply { if (gone != null && until != null) setStyle(Notification.BigTextStyle().bigText("$gone\n$until")) }.build()
     }
     fun stand(quiet: Quiet) = manager.notify(STANDING, standing(quiet))
-    /** It rings once, however often it is said while it stands there. In a quiet hour it is owed until the end. */
-    fun alert() {
+
+    /** A computer sends no alerts any more, and the person has not heard of it yet. */
+    fun ended(isSo: Boolean) { if (isSo != hasEnded) { hasEnded = isSo; says?.let(::stand) } }
+
+    /**
+     * The same words when nobody is left to listen to: the standing notice goes with the service. In its channel, so without a sound and in a
+     * quiet hour too. It stays when it is touched, until the page has been read ([Listening.wake]), and whoever wipes it away has seen it.
+     */
+    fun last() = manager.notify(LAST, notice(LISTENS, R.string.a_computer_sends_no_more_alerts, Touch.on(Touch.From.ENDED, phone)).build())
+    /** They have been read, or the standing notice says them again. */
+    fun forgetLast() = manager.cancel(LAST)
+
+    /**
+     * It rings when it comes, and again for [isNew]: another one has begun to wait. Close behind a sound it stands there without one, and rings
+     * when the pause is over. In a quiet hour it is owed until the end.
+     */
+    fun alert(isNew: Boolean = false) {
+        pause.somebodyWaits()
         isOwed = hour.leftMs() != null
-        if (!isOwed) manager.notify(ALERT, notice(WAITS, R.string.alert_needs_you, Touch.on(Touch.From.ALERT, phone)).setOnlyAlertOnce(true).setAutoCancel(true).setCategory(Notification.CATEGORY_MESSAGE).addAction(quietButton()).build())
+        if (isOwed) return
+        val stands = stands()
+        if (stands != null && !isNew) return put(isUpdate = true, rings = false, isHeld = stands.isHeld)
+        val left = pause.leftMs()
+        if (left != null) hour.calls(QuietHour.AGAIN, left) else pause.rang()
+        put(isUpdate = stands != null, rings = left == null, isHeld = left != null)
     }
-    /** Seen in the app, or nobody waits any more. */
-    fun clear() { isOwed = false; manager.cancel(ALERT) }
+
+    private fun stands(): Notification? = manager.activeNotifications.firstOrNull { it.id == ALERT }?.notification
+    /** It owes a sound, because somebody new came in the pause. The notice remembers that itself: it outlives the process, as the alarm does. */
+    private val Notification.isHeld get() = extras.getBoolean(HELD)
+
+    /**
+     * One notice, with the same words each time. Android has no plain word for "without a sound": an update keeps silent when it may ring only
+     * once, and one that is new here when it leaves the sound to the summary of a group, which does not exist.
+     */
+    private fun put(isUpdate: Boolean, rings: Boolean, isHeld: Boolean) = manager.notify(ALERT, notice(WAITS, R.string.alert_needs_you, Touch.on(Touch.From.ALERT, phone))
+        .setOnlyAlertOnce(!(isUpdate && rings)).setAutoCancel(true).setCategory(Notification.CATEGORY_MESSAGE).addAction(quietButton())
+        .addExtras(Bundle().apply { putBoolean(HELD, isHeld) }).apply { if (!isUpdate && !rings) setGroup("silent").setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY) }.build())
+
+    /** The pause is over. Where nobody waits any more, or somebody has seen it, no such notice stands. */
+    fun again() { if (stands()?.isHeld == true) alert(isNew = true) }
+
+    /** Seen in the app: whoever comes next is heard at once. */
+    fun clear() { nobody(); pause.ends() }
+    /** Nobody waits any more. */
+    fun nobody() { isOwed = false; pause.nobodyWaits(); manager.cancel(ALERT) }
 
     /** Before Android 12 the phone cannot ask for its unlocking here. */
     private fun quietButton() = Notification.Action.Builder(Icon.createWithResource(phone, R.drawable.ic_hexagon), texts.getString(R.string.quiet_for_an_hour), hour.intent(QuietHour.BEGINS))
@@ -94,11 +136,13 @@ internal class Notices(private val phone: Context) {
     /** What stands there says the same in the language of now, and nothing rings for it. The two channels have their names since this was made. */
     fun speakAnew() {
         says?.let(::stand)
-        if (manager.activeNotifications.any { it.id == ALERT }) alert()
+        val stand = manager.activeNotifications.map { it.id }
+        if (ALERT in stand) alert()
+        if (LAST in stand) last()
     }
 
     /** Nobody listens any more. */
-    fun end() { says = null; clear() }
+    fun end() { says = null; hasEnded = false; clear() }
 
     /** The phone's own notice, by the way of a real one, so that the person sees and hears how it comes. It says who has made it. */
     fun trial() = manager.notify(TRIAL, notice(WAITS, R.string.trial_of_this_phone).setContentText(texts.getString(R.string.trial_not_from_computer))
@@ -115,17 +159,21 @@ internal class Notices(private val phone: Context) {
         const val STANDING = 1
         const val ALERT = 2
         const val TRIAL = 3
+        const val LAST = 4
         const val LISTENS = "listens"
         const val WAITS = "waits"
+        private const val HELD = "held"
         /** What the standing notice says, while it stands. */
         private var says: Quiet? = null
+        private var hasEnded = false
         /** Somebody waits, and the quiet hour has kept the sound back. */
         private var isOwed = false
+        private val pause = Pause(SystemClock::elapsedRealtime)
     }
 }
 
 /** Who waits where, out of all that this phone listens to. With three computers the person hears no more than with one. */
-internal class Ears(private val scope: CoroutineScope, private val listen: suspend (Listening.Ear, hears: (Boolean) -> Unit, reaches: (Boolean) -> Unit) -> Unit, private val ended: suspend (String) -> Unit, private val stands: (Quiet) -> Unit, private val show: (Boolean) -> Unit) {
+internal class Ears(private val scope: CoroutineScope, private val listen: suspend (Listening.Ear, hears: (Boolean) -> Unit, reaches: (Boolean) -> Unit) -> Unit, private val ended: suspend (String) -> Unit, private val stands: (Quiet) -> Unit, private val show: (waits: Boolean, isNew: Boolean) -> Unit) {
     private class Running(val paired: PairedComputer, val job: Job)
     private val running = mutableMapOf<String, Running>()
     private val waiting = mutableSetOf<String>()
@@ -141,7 +189,9 @@ internal class Ears(private val scope: CoroutineScope, private val listen: suspe
             running[pairing]?.job?.cancel()
             away -= pairing
             running[pairing] = Running(ear.paired, scope.launch {
-                listen(ear, { hears(pairing, it) }) { if (it) away -= pairing else away += pairing; stands(quiet()) }
+                // The first word of a line says how it is: whoever began to wait before it is not known to be new. Each one behind it says that somebody has just begun to.
+                var isNew = false
+                listen(ear, { hears(pairing, it, isNew); isNew = true }) { if (it) away -= pairing else away += pairing; stands(quiet()) }
                 ended(pairing)
             })
         }
@@ -155,9 +205,9 @@ internal class Ears(private val scope: CoroutineScope, private val listen: suspe
         else -> Quiet.ALL_OUT
     }
 
-    private fun hears(pairing: String, somebodyWaits: Boolean) {
+    private fun hears(pairing: String, somebodyWaits: Boolean, isNew: Boolean = false) {
         val before = waiting.isNotEmpty()
-        if (somebodyWaits) { waiting += pairing; show(true) } else if (waiting.remove(pairing) || !before) { if (waiting.isEmpty()) show(false) }
+        if (somebodyWaits) { waiting += pairing; show(true, isNew) } else if (waiting.remove(pairing) || !before) { if (waiting.isEmpty()) show(false, false) }
         stands(quiet())
     }
 }
@@ -183,13 +233,17 @@ class ListeningService : Service() {
     private fun stands(now: Quiet) { Listening.waiting = ears.calling; if (now != quiet) { quiet = now; notices.stand(now) } }
 
     /** Whoever has the app before them sees it there and hears nothing, now or later. */
-    private fun tells(waits: Boolean) {
-        if (!waits) notices.clear() else if (!Listening.isAppInFront) notices.alert()
+    private fun tells(waits: Boolean, isNew: Boolean) {
+        if (!waits) notices.nobody() else if (!Listening.isAppInFront) notices.alert(isNew)
     }
 
     override fun onBind(intent: Intent): IBinder? = null
 
+    /** The newest start. Android does not end the service for an older one, while the next is on its way. */
+    private var start = 0
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        start = startId
         try { startForeground(Notices.STANDING, notices.standing(quiet), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE) }
         // Android does not let it begin now. The app begins it when it is opened next.
         catch (_: IllegalStateException) { stopSelf(); return START_NOT_STICKY }
@@ -199,10 +253,13 @@ class ListeningService : Service() {
     }
 
     private suspend fun look() {
-        val (all, isAny) = withContext(Dispatchers.IO) { listening.ears() to listening.isAny }
+        val (all, isAny, ended) = withContext(Dispatchers.IO) { Triple(listening.ears(), listening.isAny, listening.ended()) }
         ears.are(all)
         ListensAgain.isWanted(this, isAny)
-        if (all.isEmpty()) stopSelf()
+        if (all.isNotEmpty()) { notices.forgetLast(); return notices.ended(ended.isNotEmpty()) }
+        // Asked in this moment: the page may have been read while the files were.
+        if (listening.isUnread) notices.last()
+        stopSelf(start)
     }
 
     override fun onDestroy() {

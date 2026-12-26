@@ -114,6 +114,8 @@ class HerFilesTest {
     private fun until(isTrue: () -> Boolean) = phone.waitUntil(20_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10)); phone.waitForIdle(); isTrue() }
     private fun waitsFor(text: String) = until { phone.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty() }
     private fun passes() = repeat(12) { phone.mainClock.advanceTimeBy(500); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500)); phone.waitForIdle() }
+    /** The question has to stand on the glass before its moment can pass. */
+    private fun settles() { phone.waitForIdle(); phone.mainClock.advanceTimeBy(700); phone.waitForIdle() }
     private fun loads() = asked.count { it.bringsFile }
 
     @Test fun aTapOpensItAndTheWayBackLeadsToTheTalk() {
@@ -216,6 +218,7 @@ class HerFilesTest {
         passes()
         assertEquals(0, asked.count { it.path == "/v2/given/forget" })
         press()
+        settles()
         phone.onNodeWithText("Take it out of the talk").performClick()
         until { phone.onAllNodesWithTag("given").fetchSemanticsNodes().isEmpty() }
         assertEquals(id, JSONObject(String(asked.single { it.path == "/v2/given/forget" }.body)).getString("id"))
@@ -226,6 +229,7 @@ class HerFilesTest {
         forgets = false
         open()
         phone.onNodeWithTag("given").performSemanticsAction(SemanticsActions.OnLongClick)
+        settles()
         phone.onNodeWithText("Take it out of the talk").performClick()
         until { phone.onAllNodes(hasTestTag("given") and hasText("The computer does not answer")).fetchSemanticsNodes().size == 1 }
     }

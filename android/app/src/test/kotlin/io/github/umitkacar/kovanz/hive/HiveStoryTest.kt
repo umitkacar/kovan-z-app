@@ -94,6 +94,42 @@ class HiveStoryTest {
         assertEquals(1, story("working", "blocked", "unknown", "unknown", "blocked").beat?.count)
     }
 
+    /** KOVAN calls that "unknown" too, though it has read her. Who waits is said on the home screen as well, and stays there when the app is left. */
+    @Test fun whoHoldsADraftWaitsNoMoreFromTheFirstReadingOn() {
+        val draft = Session("\$main", "main", listOf(pane("%1", Pane.State.UNKNOWN).copy(detail = "composer_has_text")))
+        for (waits in listOf(failed, reading("%1" to "blocked"))) {
+            val story = HiveStory().at(0, waits)
+            assertEquals(1, story.tally.waiting)
+            val next = story.at(3, draft)
+            assertEquals(Triple(0, 1, Mood.CALM), Triple(next.tally.waiting, next.tally.unclear, next.mood))
+            assertEquals("nobody knows more of her, and the same is no news", 0, next.at(6, waits).beat?.count ?: 0)
+        }
+        assertEquals("whoever worked stays for one reading as ever", 1, story("working").at(3, draft).tally.working)
+    }
+
+    // ---- her last turn has failed: KOVAN calls that "unknown", and she waits at the queen like one who asks
+
+    private val failed = Session("\$main", "main", listOf(pane("%1", Pane.State.UNKNOWN).copy(detail = "last_turn_failed")))
+
+    @Test fun whoseTurnHasFailedWaitsAtTheQueen() {
+        val first = HiveStory().at(0, failed)
+        assertEquals(HiveStory.Tally(waiting = 1) to Mood.CALLING, first.tally to first.mood)
+        assertEquals(listOf(Place.AT_QUEEN), first.workers.map { it.place })
+        assertNull("nothing is felt on the first reading", first.beat)
+        val then = HiveStory().at(0, reading("%1" to "working")).at(3, failed)
+        assertEquals(Beat(Beat.Kind.NEEDS_YOU, 1, pane = "%1"), then.beat)
+        assertEquals(Place.OUT to Place.AT_QUEEN, then.workers.single().run { from to place })
+        val later = then.at(6, failed).at(9, failed)
+        assertEquals("she is not out of sight, and called once", listOf(1, 1, 0), listOf(later.tally.waiting, later.beat?.count, later.tally.unclear))
+        assertEquals("somebody has written to her", HiveStory.Tally(working = 1) to Mood.CALM, later.at(12, reading("%1" to "working")).run { tally to mood })
+    }
+
+    @Test fun aTurnThatFailsAfterAQuestionIsNoSecondCall() {
+        val story = HiveStory().at(0, reading("%1" to "working")).at(3, reading("%1" to "blocked")).at(6, failed)
+        assertEquals(1 to 1, story.beat?.count to story.tally.waiting)
+        assertNull(HiveStory().at(0, Session("\$main", "main", listOf(failed.panes.single().copy(agent = null)))).workers.firstOrNull())
+    }
+
     @Test fun anUnreadableSessionKeepsNamesAndMemory() {
         var story = HiveStory().at(0, reading("%1" to "working", name = "planner")).at(3, reading(isUnavailable = true))
         assertEquals(listOf("planner"), story.workers.map { it.name })

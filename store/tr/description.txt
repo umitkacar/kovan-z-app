@@ -10,7 +10,7 @@ GERÇEK TERMİNAL
 Bir arıya dokunun, terminaline bakın: canlı ve kendi renkleriyle. Oradan yazın; Enter, oklar, Esc ve Ctrl ekranda hazır. Bütün genişlik için telefonu yan çevirin.
 
 AJANINIZLA SOHBET EDİN
-Claude Code ile sohbetinizi de okursunuz: yazdıklarınızı, yanıtlarını ve tek satırda yaptığı işi. Sıradaki mesajı yazın, yanına bir fotoğraf ya da PDF ekleyin, ajanı tek dokunuşla durdurun ya da yanıtı sesli dinleyin. Sohbette ve terminalin eski satırlarında arayın; aradığınız sözcük telefondan çıkmaz. Göndermedikleriniz saklanır. İsterseniz mesajınızı söyleyin: sözlerinizi yazıya telefonun kendisi çevirir. Ajanınızın sizin için hazırladığı dosya sohbette açılır; hangi dosyaları değiştirdiğini de okuyabilirsiniz.
+Claude Code ile sohbetinizi de okursunuz: yazdıklarınızı, yanıtlarını ve tek satırda yaptığı işi. Sıradaki mesajı yazın, yanına bir fotoğraf ya da PDF ekleyin, ajanı tek dokunuşla durdurun ya da yanıtı sesli dinleyin. Sohbette ve terminalin eski satırlarında arayın; aradığınız sözcük telefondan çıkmaz. Göndermedikleriniz saklanır. İsterseniz mesajınızı söyleyin: sözlerinizi yazıya telefonun kendisi çevirir. Ajanınızın sizin için hazırladığı dosya sohbette açılır; klasöründe neyin değiştiğini de okuyabilirsiniz.
 
 İŞ VERİN
 Bir cümle yazın, projeyi seçin. Orada bir Claude Code işe başlar; bittiğinde ya da sizi beklediğinde görürsünüz. Bir süre bakmadınız mı? Tek sayfa kimin ne zaman bitirdiğini, kimin ne zaman sorduğunu söyler.

@@ -77,9 +77,10 @@ class AndroidTexts(unittest.TestCase):
         self.assertEqual((self.res / "values-tr/strings.xml").read_bytes(), (self.folder / "values-tr/strings.xml").read_bytes())
 
     def test_android_says_some_things_in_its_own_words(self):
-        self.assertEqual({"language"}, tool.only_here("class TextsTest"))
-        self.assertEqual({"language", "key_lost", "unlock_once"}, tool.only_here('val onlyHere = setOf("language", "key_lost",\n "unlock_once")'))
-        self.assertEqual({"language", "files"}, tool.only_here('onlyHere = setOf("files.one", "files.other")'))
+        self.assertEqual({"language", "files"}, tool.only_here("files.one\nfiles.other\nlanguage\n"))
+        names = tool.OWN.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(names), len(set(names)), "a name stands there twice")
+        self.assertEqual(set(), tool.only_here("\n".join(names)) - {name for name, _ in tool.texts("values")}, "nobody has these texts any more")
 
     def test_arguments_and_signs(self):
         self.assertEqual("%d working", tool.android("%lld working"))

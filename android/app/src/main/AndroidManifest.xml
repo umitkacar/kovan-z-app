@@ -85,7 +85,7 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/given" />
         </provider>
-        <!-- The touch on an alert or on the home screen. No other app can call it. -->
+        <!-- The touch on an alert or on the home screen, and the words of the icon. No other app can call it. -->
         <activity-alias android:name=".Visit" android:targetActivity=".MainActivity" android:exported="false" />
         <!-- A library of Compose asks another app of the phone for a font with the newest emoji as soon as this one starts. This app speaks to nobody
              but the computers, so that start is taken out: an emoji that is newer than the phone's Android shows as an empty box. -->
@@ -119,7 +119,7 @@
                 <action android:name="android.intent.action.LOCALE_CHANGED" />
             </intent-filter>
         </receiver>
-        <!-- The button "Quiet for an hour" on the alert, and the end of that hour. -->
+        <!-- The button "Quiet for an hour" on the alert, the end of that hour, and a sound that was held back. -->
         <receiver android:name=".alerts.QuietHourReceiver" android:exported="false" />
         <receiver android:name=".alerts.ListensAgain" android:enabled="false" android:exported="false">
             <intent-filter>

@@ -21,6 +21,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from .behind import behind
+
 PAGE = 30
 CATCH_UP = 200          # items of one answer to `after`
 TEXT_MAX = 16_384       # letters of one item
@@ -89,15 +91,27 @@ def record(process: str, home: Path | None = None) -> tuple[Path | None, str]:
 
 
 def note(process: str, home: Path | None = None) -> dict:
-    """What Claude Code says about herself, when it is said by the process that is meant."""
+    """What Claude Code says about herself, when it is said by the process that is meant, or by the one that it has started and waits for."""
     home = home or Path.home()
     pid, started = (int(n) for n in process.split("."))
+    if (said := own_note(home, pid, started)) is not None:
+        return said
+    hers = [one for child, begun in behind(pid, started) if (one := own_note(home, child, begun)) and one.get("kind") == "interactive"]
+    if len(hers) != 1:
+        raise NoTalk
+    return hers[0]
+
+
+def own_note(home: Path, pid: int, started: int) -> dict | None:
+    """None: this process has written none. One that cannot be read or speaks of another is no proof."""
     try:
         with open(home / ".claude" / "sessions" / f"{pid}.json", "rb") as file:
             said = json.loads(file.read(RECORD_MAX))
         session, start = str(said["sessionId"]), str(said["procStart"])
         if said["pid"] != pid or not SESSION.fullmatch(session) or not same_start(pid, started, start):
             raise NoTalk
+    except FileNotFoundError:
+        return None
     except (OSError, ValueError, LookupError, TypeError):
         raise NoTalk from None
     return said
@@ -150,6 +164,10 @@ def sends(process: str, home: Path | None = None) -> bool:
     return note(process, home).get("version") in SENDS and not own_keys(home)
 
 
+# Ctrl+X and Ctrl+S, alone or in a row of keys. With Shift as well: many terminals send the same for both. "ctrl+shift+k" and "ctrl+space" are others.
+OURS = re.compile(r"(?:ctrl|control)[+-](?:shift[+-])?[xs](?![a-z0-9])|sendnow")
+
+
 def own_keys(home: Path | None = None) -> bool:
     """Whether the owner has, or may have, keys of his own for what we press."""
     try:
@@ -158,33 +176,41 @@ def own_keys(home: Path | None = None) -> bool:
         return False
     except (OSError, ValueError):
         return True
-    return any(word in own for word in ("ctrl+x", "ctrl+s", "ctrl-x", "ctrl-s", "control+x", "control+s", "sendnow"))
+    return OURS.search(own) is not None
 
 
-def queue(path: Path | None) -> list[dict] | None:
+# What waits can lie far back, behind all that she has read since. Of 7,306 real ones that she took at last 1,114 lay further back than
+# TAIL_MAX and the furthest 28 MB. Whatever is further back than this was taken long ago. It takes a tenth of a second.
+QUEUE_MAX = 64 * 1024 * 1024
+
+
+def queue(path: Path | None, most: int = TAIL_MAX) -> list[dict] | None:
     """Every change of what was written to her while she works, the oldest first, as far as the end of her record has them. None: it cannot be
     read."""
     if path is None:
         return []
+    found = []
     with open(path, "rb") as file:
         size = file.seek(0, os.SEEK_END)
-        file.seek(max(0, size - TAIL_MAX))
-        end = file.read(TAIL_MAX)
-    found = []
-    for line in end.split(b"\n"):
-        if b'"queue-operation"' in line:
-            try:
-                row = json.loads(line)
-            except ValueError:   # cut at the front, or she is writing it
-                return None
-            if isinstance(row, dict) and row.get("type") == "queue-operation":
-                found.append(row)
+        if size > most:
+            file.seek(size - most)
+            file.readline()   # cut at the front
+        else:
+            file.seek(0)
+        for line in file:
+            if b'"queue-operation"' in line:
+                try:
+                    row = json.loads(line)
+                except ValueError:   # she is writing it
+                    return None
+                if isinstance(row, dict) and row.get("type") == "queue-operation":
+                    found.append(row)
     return found
 
 
 def queued(path: Path | None) -> list[str] | None:
     """What was written to her and what she has not read yet. None: nobody knows."""
-    changes, waits = queue(path), []
+    changes, waits = queue(path, QUEUE_MAX), []
     if changes is None:
         return None
     for row in changes:
@@ -199,6 +225,11 @@ def queued(path: Path | None) -> list[str] | None:
         else:   # a word of tomorrow
             return None
     return waits
+
+
+def messages(waits: list[str] | None) -> int | None:
+    """How many of them somebody has written. The others are notices of her own, that a command behind her has ended."""
+    return None if waits is None else sum(not text.lstrip().startswith("<task-notification>") for text in waits)
 
 
 def given(path: Path | None, text: str, since_ms: int) -> bool:
@@ -240,9 +271,14 @@ def done(path: Path | None, tool: str, given, since_ms: int) -> bool:
 HEAD_MAX = 65_536   # of the first line, when it is longer
 
 
+def empty(session: str) -> str:
+    """The source of a talk in which nobody has said anything yet. With the first word comes a file, and that is another source."""
+    return hashlib.sha256(session.encode()).hexdigest()[:16]
+
+
 def page(path: Path | None, session: str, after: str | None = None, before: str | None = None) -> dict:
-    if path is None:   # with the first word comes a file, and that is another source
-        source = hashlib.sha256(session.encode()).hexdigest()[:16]
+    if path is None:
+        source = empty(session)
         if before is not None or after not in (None, f"{source}-0"):
             raise Changed
         return {"source": source, "cursor": f"{source}-0", "more": False, "doing": None, "items": []}

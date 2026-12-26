@@ -18,8 +18,8 @@ interface Mouth {
 /** Reads an answer aloud with a voice of the phone (TalkVoice of the iPhone app). */
 class TalkVoice(
     private val mouth: Mouth,
-    /** The words for a piece of code, in the language of the answer: the voice of the answer says them. */
-    private val codeWords: (SpokenText.Language) -> String,
+    /** The words for a piece of code or a table, in the language of the answer: the voice of the answer says them. */
+    private val lookWords: (Spoken, SpokenText.Language) -> String,
     /** The hive is quiet as long as somebody reads. */
     private val isReading: (Boolean) -> Unit,
 ) {
@@ -51,7 +51,7 @@ class TalkVoice(
                 return@voices
             }
             isReading(true)
-            val isHeard = mouth.say(pieces.map { if (it is Spoken.Words) it.text else codeWords(spoken) }, voice) { if (mine == turn) end() }
+            val isHeard = mouth.say(pieces.map { if (it is Spoken.Words) it.text else lookWords(it, spoken) }, voice) { if (mine == turn) end() }
             if (!isHeard) {
                 end()
                 isRefused = item

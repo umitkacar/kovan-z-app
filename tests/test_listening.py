@@ -139,6 +139,37 @@ class Listens(test_ask.Asking):
         status, body, _ = self.ear.hear("AAAAAAAAAAAAAAAAAAAAAA")
         self.assertEqual((status, body["turn"]), (200, names[-1]), "a word that the host does not know")
 
+    def test_somebody_new_is_news_though_the_digit_stays(self):
+        """A question may stand for hours. A permission that comes meanwhile must be heard, and an answer to one of two must not ring."""
+        there = {}
+        self.line.who.look = lambda: dict(there)
+        self.line.who.long = lambda name: there.get(name, {}).get("long", False)
+
+        def state(**its):
+            there.clear()
+            there.update({name: {"kind": kind, "long": long} for name, (kind, long) in its.items()})
+            self.line.look()
+            return self.line.turn, self.line.waits
+        hours, new = ("question", True), ("waiting", True)
+        first = state(a=hours)
+        self.assertEqual(first[1], 1)
+        self.assertEqual(state(a=hours), first, "nothing has happened")
+        self.assertEqual(state(a=hours, b=("waiting", False)), first, "she has not waited long enough")
+        self.assertEqual(state(a=hours, c=("stopped", True)), first, "an error is no question")
+        call, got = self.later(turn=first[0])
+        time.sleep(0.3)
+        second = state(a=hours, b=new)
+        call.join(1)
+        self.assertEqual([g[1] for g in got], [{"turn": second[0], "waits": 1}], "the call that waits hears it at once")
+        self.assertNotEqual(second[0], first[0])
+        self.assertEqual(state(a=hours, b=new), second)
+        self.assertEqual(state(a=hours), second, "one of two has got her answer")
+        third = state(a=hours, b=new)
+        self.assertEqual((third[1], third[0] == second[0]), (1, False), "she waits anew")
+        fourth = state(d=new)
+        self.assertEqual((fourth[1], fourth[0] == third[0]), (1, False), "another one in the place of both")
+        self.assertEqual(state()[1], 0)
+
     def test_the_same_state_comes_after_a_while(self):
         turn = self.ear.hear()[1]["turn"]
         begun = time.monotonic()

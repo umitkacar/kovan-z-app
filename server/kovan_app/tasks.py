@@ -129,12 +129,16 @@ def asks(path: str, home: Path | None = None) -> bool | None:
             sure = False   # a folder from somewhere else can bring any file: it counts for this project alone
     return False if mode not in ASKING else True if sure else None
 
+# No backslash and no "!" in it: fish and tcsh read those also within single quotes.
+GOES_IN = """'cd "$KOVAN_APP_FOLDER" && unset KOVAN_APP_FOLDER && exec "$0"'"""
+
 
 class Book:
-    """The tasks, in one file for the owner only."""
+    """The tasks, or what else waits like them, in one file for the owner only."""
 
-    def __init__(self, folder: Path, clock):
-        self.file, self.lock, self.clock = folder / "tasks.json", folder / "tasks.lock", clock
+    def __init__(self, folder: Path, clock, name: str = "tasks", shortens: bool = True):
+        self.shortens = shortens   # throws the oldest closed ones away above KEPT. Else its owner does that, and remembers their ids
+        self.file, self.lock, self.clock = folder / f"{name}.json", folder / f"{name}.lock", clock
 
     @contextlib.contextmanager
     def open(self, write: bool = True):
@@ -153,7 +157,7 @@ class Book:
             os.close(fd)
 
     def _write(self, data: dict) -> None:
-        closed = [t for t in data["tasks"] if t["state"] not in OPEN]
+        closed = [t for t in data["tasks"] if self.shortens and t["state"] not in OPEN]
         gone = {t["id"] for t in closed[:max(0, len(data["tasks"]) - KEPT)]}
         data["tasks"] = [t for t in data["tasks"] if t["id"] not in gone]
         tmp = self.file.with_suffix(".tmp")
@@ -168,10 +172,11 @@ class Book:
         with self.open(write=False) as data:
             return data["tasks"]
 
-    def change(self, id: str, was: tuple[str, ...], **new) -> bool:
-        """Only when the task still stands as it was read: a person may have taken it back meanwhile."""
+    def change(self, id: str, was: tuple[str, ...], phone: str | None = None, **new) -> bool:
+        """Only when the task still stands as it was read: a person may have taken it back meanwhile. `phone`: where two phones may have
+        given the same id. A task's id is there once, whoever gave it."""
         with self.open() as data:
-            task = next((t for t in data["tasks"] if t["id"] == id and t["state"] in was), None)
+            task = next((t for t in data["tasks"] if t["id"] == id and t["state"] in was and (phone is None or t["phone"] == phone)), None)
             if task is None:
                 return False
             if any(task.get(k) != v for k, v in new.items()):
@@ -225,8 +230,11 @@ class Tasks:
                  "where": "~" + path[len(home):] if (path + "/").startswith(home + "/") else path, "asks": asks(path)}
                 for path, at in sorted(self.folders().items(), key=lambda one: -one[1])]
 
-    def listed(self, project: str | None) -> list[dict]:
-        return [told(t) for t in reversed(self.book.tasks()) if project in (None, project_id(t["folder"]))]
+    def listed(self, project: str | None, phone: str | None = None) -> list[dict]:
+        return [told(t, phone) for t in reversed(self.book.tasks()) if project in (None, project_id(t["folder"]))]
+
+    def has(self, id: str) -> bool:
+        return any(t["id"] == id for t in self.book.tasks())
 
     def _files_that_wait(self) -> set[tuple[str, str]]:
         return {(t["phone"], id) for t in self.book.tasks() if t["state"] in ("waiting", "typing") for id in t.get("files", [])}
@@ -241,7 +249,7 @@ class Tasks:
             one = next((t for t in all if t["id"] == id), None)
             if one and (one["phone"], one["folder"], one["text"], one["wanted"], one.get("files", [])) != given:
                 raise ValueError("the same id for another task")
-            return told(one) if one else None
+            return told(one, phone) if one else None
         # The same id again is the same task, also when its files have gone meanwhile.
         if there := same(self.book.tasks()):
             return there
@@ -266,7 +274,7 @@ class Tasks:
                     "state": "waiting", "why": "busy" if agent else "starting", "made_ms": now, "since_ms": now, "typed_ms": None,
                     "result": None, "result_cut": False, "session": session, **its}
             data["tasks"].append(task)
-        return told(task)
+        return told(task, phone)
 
     def new_agent(self, phone: str, id: str, project: str) -> dict | None:
         """A new Claude Code for the person: no task goes to her by itself. None: nobody can name her yet, or no more. The word
@@ -344,16 +352,21 @@ class Tasks:
         folder: a phone shows it as hers, and without one a terminal takes that of the program's file, which is a number."""
         screen = Screen(self.kovan.program, self.kovan.route())
         base = "kovan-" + (re.sub(r"[^A-Za-z0-9_-]+", "-", os.path.basename(folder)).strip("-")[:30] or "task")
-        # People read this one, so it keeps their letters, each in one piece; "#" would be a word of the terminal's own.
+        # People read this one, so it keeps their letters, each in one piece. "#" would be a word of the terminal's own, and a ";" at the end
+        # that of its command.
         title = unicodedata.normalize("NFC", os.path.basename(folder))
-        title = " ".join(re.sub(rf"{say.NOT_WRITING.pattern}|#", " ", title).split())[:30].strip() or base.removeprefix("kovan-")
+        title = " ".join(re.sub(rf"{say.NOT_WRITING.pattern}|[#;]", " ", title).split())[:30].strip() or base.removeprefix("kovan-")
+        # She goes into the folder herself, or nobody begins. A terminal server whose own folder has been deleted goes into none, not even
+        # into that of the client, and says nothing. The person's own shell reads this command, and each shell has quotes of its own: so it is
+        # the same for every folder, and the folder comes beside it. With the "/" none ends with ";", the end of a command for the terminal.
+        begin = f"exec /bin/sh -c {GOES_IN} {shlex.quote(self.claude)}"
         taken = set(screen._run("list-sessions", "-F", "#{session_name}").split("\n"))
         for name in (base, *(f"{base}-{k}" for k in range(2, 1000))):
             if name in taken:
                 continue
             try:
                 return screen._run("new-session", "-d", "-P", "-F", "#{pane_id}", "-s", name, "-n", title + name.removeprefix(base), "-x", "120", "-y", "34",
-                                   shlex.quote(self.claude), folder=folder).strip()
+                                   "-e", f"KOVAN_APP_FOLDER={folder}/", begin, folder=folder).strip()
             except OSError as error:   # the folder is gone or closed. Nobody is started elsewhere
                 raise PaneGone("no folder") from error
             except PaneGone as error:
@@ -409,7 +422,9 @@ class Tasks:
                 break
             if task["state"] == "waiting":
                 self._give(task)
-            elif task["state"] in ("working", "needs_you"):
+            elif task["state"] == "typing":   # the disk was full when that ended, for only this thread types: perhaps she has the text
+                self.book.change(task["id"], ("typing",), state="unknown", why="uncertain")
+            else:
                 self._follow(task)
         return bool(open_tasks)
 
@@ -440,7 +455,7 @@ class Tasks:
             """A person has named her in one talk, and she is in another one now (/clear, /resume). The words were not written for it."""
             return task.get("session") is not None and in_talk(agent["process"]) not in (None, task["session"])
         if over():
-            self.book.change(id, waiting, state="unknown", why="ended")
+            self.book.change(id, waiting, state="unknown", why="cleared")
             return
         began, files = [], task.get("files", [])
 
@@ -449,7 +464,7 @@ class Tasks:
                 self.files.here(task["phone"], files)
             # Between the look and the first key: is it still wanted, and by a phone that is still on the list?
             if over() or self.store.phone(task["phone"]) is None or not self.book.change(
-                    id, waiting, state="typing", why=None, agent=agent, typed_ms=self.clock()):
+                    id, waiting, state="typing", why=None, agent=agent, typed_ms=self.clock(), talk=in_talk(agent["process"])):
                 raise say.NotReady("dropped")
             began.append(True)
         try:
@@ -571,6 +586,11 @@ class Tasks:
             return
         except talk.NoTalk:
             return
+        # Her talk has been begun anew (/clear, /resume): in this one nobody knows of the task, and that she rests says nothing about it.
+        # Unless the task itself was a command of hers.
+        if task.get("talk") and note.get("sessionId") != task["talk"] and not task["text"].startswith("/"):
+            self.book.change(id, now, state="unknown", why="cleared")
+            return
         status = note.get("status")
         if status == "waiting":
             self.book.change(id, now, state="needs_you")
@@ -613,10 +633,10 @@ def typed(task: dict) -> str:
     return f"{task['line']}\n{task['text']}" if task.get("line") else task["text"]
 
 
-def told(task: dict) -> dict:
-    """A task as a phone gets it: no path, and `typing` is still waiting."""
+def told(task: dict, phone: str | None) -> dict:
+    """A task as this phone gets it: no path, and `typing` is still waiting."""
     typing = task["state"] == "typing"
     return {"id": task["id"], "project": project_id(task["folder"]), "text": task["text"], "agent": task["agent"] or task.get("begins"),
             "state": "waiting" if typing else task["state"], "why": "busy" if typing else task["why"], "made_ms": task["made_ms"],
-            "since_ms": task["since_ms"], "result": task["result"], "result_cut": task["result_cut"],
+            "mine": task["phone"] == phone, "since_ms": task["since_ms"], "typed": not typing and task["typed_ms"] is not None, "result": task["result"], "result_cut": task["result_cut"],
             **({"files": task["named"]} if task.get("named") else {})}

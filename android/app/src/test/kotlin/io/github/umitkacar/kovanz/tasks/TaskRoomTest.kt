@@ -5,12 +5,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.contract.Call
 import io.github.umitkacar.kovanz.contract.FileKind
 import io.github.umitkacar.kovanz.contract.FileLimits
 import io.github.umitkacar.kovanz.contract.Project
 import io.github.umitkacar.kovanz.contract.Reply
+import io.github.umitkacar.kovanz.contract.Tap
 import io.github.umitkacar.kovanz.contract.Task
 import io.github.umitkacar.kovanz.contract.Task.State
+import io.github.umitkacar.kovanz.contract.TooLate
+import io.github.umitkacar.kovanz.link.ComputerWays
+import io.github.umitkacar.kovanz.link.NoAnswer
 import io.github.umitkacar.kovanz.link.Notice
 import io.github.umitkacar.kovanz.share.Pasted
 import io.github.umitkacar.kovanz.talk.FileBasket
@@ -23,6 +28,7 @@ import io.github.umitkacar.kovanz.talk.TalkMemory
 import io.github.umitkacar.kovanz.tasks.TaskRoom.Giving
 import io.github.umitkacar.kovanz.tasks.TaskRoom.Phase
 import java.io.File
+import java.time.Duration
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -33,6 +39,8 @@ import kotlinx.coroutines.yield
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -40,6 +48,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowSystemClock
 
 /** The page of the tasks against a small computer that keeps the rules of the real one, case by case as TaskRoomTests of the iPhone app at 38a59a30. */
 @RunWith(RobolectricTestRunner::class)
@@ -53,6 +62,7 @@ class TaskRoomTest {
         var isGone = false
         var gone: TasksRead = TasksRead.Lost()
         var refusal: GiveResult? = null
+        val taps = mutableListOf<Tap>()
         var folders = listOf(Project("p", "garden", "~/work/garden", 1, null, true))
         var hold: CompletableDeferred<Unit>? = null
         /** For the next reading alone. */
@@ -73,8 +83,9 @@ class TaskRoomTest {
             slow?.await()
             return now
         }
-        override suspend fun give(text: String, project: String, id: UUID, files: List<UUID>): GiveResult {
+        override suspend fun give(text: String, project: String, id: UUID, files: List<UUID>, tap: Tap): GiveResult {
             calls += id
+            taps += tap
             refusal?.let { return it }
             if (isGone) return GiveResult.NoAnswer
             if (!kept.containsAll(files)) return GiveResult.NoFile
@@ -153,7 +164,7 @@ class TaskRoomTest {
         desk.isGone = true
         room.give("cut the hedge", "p")
         assertEquals(Giving.Unsure, room.giving)
-        for (refusal in listOf(GiveResult.Clock, GiveResult.NotAllowed, GiveResult.Unsigned)) {
+        for (refusal in listOf(GiveResult.Clock, GiveResult.NotAllowed, GiveResult.Unsigned, GiveResult.Late)) {
             desk.refusal = refusal
             room.give("cut the hedge", "p")
             assertEquals("it may have been made before", Giving.Unsure, room.giving)
@@ -168,6 +179,50 @@ class TaskRoomTest {
         assertEquals(Giving.Failed(GiveResult.Unsigned) to 1, room.giving to desk.calls.size)
         room.detach(file)
         assertEquals("no agent can be reading it", listOf(file), desk.forgotten)
+    }
+
+    /** A task that names nobody can start an agent, so it holds for its moment. The words stay, and the next press is a moment of its own. */
+    @Test fun aTaskCountsFromThePressThatGivesIt() = runBlocking {
+        var atMs = 1_000L
+        val room = TaskRoom(desk, desk, pauseMs = 0, steadyMs = { atMs })
+        room.text = "cut the hedge"
+        desk.isGone = true
+        room.give("cut the hedge", "p")
+        assertEquals("each further try is still of that press", List(3) { Tap(1_000) }, desk.taps)
+        room.text = "water the garden"
+        desk.isGone = false
+        desk.refusal = GiveResult.Late
+        assertFalse(room.give("water the garden", "p"))
+        assertEquals(Giving.Failed(GiveResult.Late) to "water the garden", room.giving to room.text)
+        desk.refusal = null
+        atMs = 90_000
+        assertTrue(room.give("water the garden", "p"))
+        assertEquals(Tap(90_000), desk.taps.last())
+    }
+
+    /** It names nobody, so it starts an agent. A phone that fell asleep over it must not do that when it wakes. */
+    @Test fun allTriesOfATaskBelongToOneTap() = runBlocking {
+        val calls = mutableListOf<Call>()
+        val room = TaskRoom(ComputerWays { call -> calls += call; ShadowSystemClock.advanceBy(Duration.ofSeconds(1)); throw NoAnswer(NoAnswer.Why.LINE) }, pauseMs = 0)
+        assertFalse(room.give("cut the hedge", "p"))
+        fun taps() = calls.filter { it.method == "POST" }.map { it.tap }
+        assertEquals("three tries", 3, taps().size)
+        assertNotNull(taps().first())
+        assertEquals("a later try is no later tap", 1, taps().distinct().size)
+        assertEquals(Giving.Unsure, room.giving)
+        assertFalse(room.give("cut the hedge", "p"))
+        assertNotEquals("sending again is a tap of its own", taps().first(), taps().last())
+    }
+
+    @Test fun aTaskThatIsTooLateStartsNobodyAndItsWordsStay() = runBlocking {
+        for ((lost, giving) in listOf(0 to R.string.too_late_nobody_started, 1 to R.string.the_computer_did_not_answer_sending)) {
+            var tries = 0
+            val room = TaskRoom(ComputerWays { call -> throw if (call.method == "POST" && ++tries > lost) TooLate() else NoAnswer(NoAnswer.Why.LINE) }, pauseMs = 0)
+            room.text = "cut the hedge"
+            assertFalse(room.give(room.text, "p"))
+            assertEquals("answers lost before: $lost", giving, room.giving.sentence)
+            assertEquals("cut the hedge", room.text)
+        }
     }
 
     /** Only Android: the page can go while the task is on its way. */
@@ -243,7 +298,7 @@ class TaskRoomTest {
         assertNull("nobody has answered", room.fault)
         val read = room.readAtMs
         assertTrue("it has the time at which it was read", read != null)
-        val busy = Notice(R.string.server_error, "503: busy")
+        val busy = Notice(R.string.computer_is_busy)
         for (gone in listOf(TasksRead.Lost(busy), TasksRead.Unasked)) {
             desk.gone = gone
             room.refresh()
@@ -730,6 +785,8 @@ class TaskRoomTest {
         assertEquals("nothing was kept, and asking again does not help", GiveResult.BadText, GiveResult.of(reply("bad-request")))
         assertEquals(GiveResult.Clock, GiveResult.of(reply("clock")))
         assertEquals(GiveResult.NotAllowed, GiveResult.of(reply("refused")))
+        fun notReady(why: String) = GiveResult.of(Reply.read(409, """{"version":2,"error":"not_ready","why":"$why"}""".toByteArray()))
+        assertEquals("only a tap that was too old is certain", listOf(GiveResult.Late, GiveResult.NoAnswer), listOf(notReady("late"), notReady("unknown")))
         assertEquals(GiveResult.NoAnswer, GiveResult.of(reply("busy")))
         assertEquals(RemoveResult.REMOVED, RemoveResult.of(reply("task-drop")))
         assertEquals(RemoveResult.NOT_ALLOWED, RemoveResult.of(reply("refused")))

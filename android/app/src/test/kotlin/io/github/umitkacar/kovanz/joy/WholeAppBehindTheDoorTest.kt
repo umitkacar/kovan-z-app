@@ -3,7 +3,11 @@ package io.github.umitkacar.kovanz.joy
 import android.app.Application
 import android.content.pm.ShortcutManager
 import android.os.Build
+import android.view.KeyEvent
+import android.view.KeyboardShortcutGroup
+import android.view.Window
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -27,6 +31,7 @@ import io.github.umitkacar.kovanz.contract.Keys
 import io.github.umitkacar.kovanz.contract.Pane
 import io.github.umitkacar.kovanz.contract.Reach
 import io.github.umitkacar.kovanz.contract.Session
+import io.github.umitkacar.kovanz.key
 import io.github.umitkacar.kovanz.link.Address
 import io.github.umitkacar.kovanz.link.AppModel
 import io.github.umitkacar.kovanz.link.PairedComputer
@@ -40,6 +45,7 @@ import io.github.umitkacar.kovanz.settings.SettingsStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -164,7 +170,7 @@ class WholeAppBehindTheDoorTest {
         screen.onNodeWithText("Türkçe").performScrollTo().performClick()
         waitsFor("Bağlantı ayrıntıları")
         val icon = app.getSystemService(ShortcutManager::class.java)
-        screen.waitUntil(20_000) { screen.waitForIdle(); icon.dynamicShortcuts.sortedBy { it.rank }.map { it.shortLabel } == listOf("Yeni iş", "Kim bekliyor") }
+        screen.waitUntil(20_000) { screen.waitForIdle(); icon.dynamicShortcuts.sortedBy { it.rank }.map { it.shortLabel } == listOf("Yeni iş", "Kim bekliyor", "Ajan ara") }
         shown.recreate()
         waitsFor("Bağlantı ayrıntıları")
         screen.onNodeWithText("Connection details").assertDoesNotExist()
@@ -194,6 +200,90 @@ class WholeAppBehindTheDoorTest {
         shown.recreate()
         waitsFor("Pair with your computer")
         screen.onNodeWithContentDescription("Hive-Z").assertDoesNotExist()
+    }
+
+    private fun model(): AppModel { var model: AppModel? = null; shown.onActivity { model = ViewModelProvider(it)[AppModel::class.java] }; return model!! }
+    private fun key(code: Int, meta: Int = 0) { var window: Window? = null; shown.onActivity { window = it.window }; screen.key(window!!, code, meta) }
+    private fun ctrl(code: Int) = key(code, KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON)
+    /** What Android's list of keys (Meta and /) says of the app. */
+    private fun keys(): List<String> {
+        val groups = mutableListOf<KeyboardShortcutGroup>()
+        shown.onActivity { it.onProvideKeyboardShortcuts(groups, null, 1) }
+        return groups.single().items.map { it.label.toString() }
+    }
+    private val always = listOf("Send", "New line", "Back")
+
+    /** At a real keyboard: behind the closed door there is no page, so no key leads to one, and the list does not name any. */
+    @Test fun noKeyLeadsBehindTheClosedDoor() {
+        fun tries() {
+            assertEquals("the list", always, keys())
+            for (code in listOf(KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_N, KeyEvent.KEYCODE_F)) ctrl(code)
+            key(KeyEvent.KEYCODE_ESCAPE)
+            screen.onNodeWithText("The hive is closed").assertExists()
+        }
+        paired()
+        open()
+        waitsFor("The hive is closed")
+        tries()
+        answer(true)
+        waitsFor("home")
+        assertEquals(always + listOf("Hive", "Hive", "Inbox", "Inbox", "Settings", "Settings", "New task"), keys())
+        shown.moveToState(Lifecycle.State.CREATED)
+        shown.moveToState(Lifecycle.State.RESUMED)
+        waitsFor("The hive is closed")
+        tries()
+        assertFalse("nobody has wanted a task", model().tasks!!.wantsNew)
+        answer(true)
+        waitsFor("home")
+        screen.onNode(hasText("Hive") and isSelected()).assertExists()
+    }
+
+    /** What lies under the opening is not seen, so nobody walks there: neither with a key nor back. */
+    @Test fun noKeyWalksUnderTheOpening() {
+        SettingsStore(app).chosen = Chosen()
+        paired()
+        Joy.opening = { OpeningRun.Kind.STILL }
+        screen.mainClock.autoAdvance = false
+        open()
+        screen.waitUntil(20_000) { screen.mainClock.advanceTimeByFrame(); screen.onAllNodesWithContentDescription("Hive-Z").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals("the list", always, keys())
+        ctrl(KeyEvent.KEYCODE_N)
+        assertFalse("nobody has wanted a task", model().tasks!!.wantsNew)
+        shown.onActivity { ViewModelProvider(it)[AppModel::class.java].open("a code") }
+        repeat(5) { screen.mainClock.advanceTimeByFrame(); screen.waitForIdle() }
+        fun goesBack(): Boolean { var ways = false; shown.onActivity { ways = it.onBackPressedDispatcher.hasEnabledCallbacks() }; return ways }
+        assertFalse("Android's own way back finds no page", goesBack())
+        assertFalse("the opening is still there", model().joy.hasOpened)
+        key(KeyEvent.KEYCODE_ESCAPE)
+        assertEquals("a code", model().opened)
+        screen.mainClock.autoAdvance = true
+        screen.waitUntil(20_000) { screen.waitForIdle(); model().joy.hasOpened }
+        screen.waitUntil(20_000) { screen.waitForIdle(); goesBack() }
+        key(KeyEvent.KEYCODE_ESCAPE)
+        assertEquals("now it is seen", null, model().opened)
+    }
+
+    /** Away by a key from a page that waits for something: it is left as by its own way back. The computer here is silent. */
+    @Test fun aKeyLeavesThePagesAsTheirOwnWayBackDoes() {
+        SettingsStore(app).chosen = Chosen()
+        paired()
+        open()
+        waitsFor("home")
+        ctrl(KeyEvent.KEYCODE_N)
+        waitsFor("Tasks")
+        assertTrue("it opens as soon as the computer answers", model().tasks!!.wantsNew)
+        ctrl(KeyEvent.KEYCODE_2)
+        assertFalse("nobody waits for it any more", model().tasks!!.wantsNew)
+        // The Inbox leads there as soon as it has been read once.
+        shown.onActivity { ViewModelProvider(it)[AppModel::class.java].hears(emptyList(), 1_000, inbox = Inbox(emptyList(), emptyList(), true)) }
+        screen.waitForIdle()
+        screen.onNodeWithTag("inbox").performScrollToNode(hasText("What happened"))
+        screen.onNodeWithText("What happened").performClick()
+        screen.onNodeWithTag("happened").assertExists()
+        var look: Any? = null
+        shown.onActivity { look = ViewModelProvider(it)[AppModel::class.java].visit() }
+        ctrl(KeyEvent.KEYCODE_1)
+        shown.onActivity { assertNotSame("the next look begins behind it", look, ViewModelProvider(it)[AppModel::class.java].visit()) }
     }
 
     @Test fun aPhoneWithoutAComputerHasNoDoor() {

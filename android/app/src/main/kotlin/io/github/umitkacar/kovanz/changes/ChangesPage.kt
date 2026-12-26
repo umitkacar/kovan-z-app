@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -35,16 +36,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -72,15 +68,20 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
 import io.github.umitkacar.kovanz.LocalPalette
+import io.github.umitkacar.kovanz.PageKeys
 import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.Turns
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.Change
 import io.github.umitkacar.kovanz.contract.ChangedFile
 import io.github.umitkacar.kovanz.contract.Changes
+import io.github.umitkacar.kovanz.groundToTheEdge
+import io.github.umitkacar.kovanz.hive.Pulled
+import io.github.umitkacar.kovanz.link.ComputerLine
 import io.github.umitkacar.kovanz.link.said
-import io.github.umitkacar.kovanz.search.LightSigns
 import io.github.umitkacar.kovanz.tasks.Said
 import io.github.umitkacar.kovanz.terminal.Ink
+import io.github.umitkacar.kovanz.turnsPages
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -114,6 +115,9 @@ internal class ChangesKeeper : ViewModel() {
         file?.cancel()
         file = viewModelScope.launch { if (room.open(one)) read() }
     }
+    /** For whoever pulls: they come back when it is read. */
+    suspend fun refresh() { read(); list?.join() }
+    suspend fun refresh(one: ChangedFile) { open(one); file?.join() }
     fun closeFile() { file?.cancel(); room?.close() }
     /** The end of an older page takes nothing from a newer one. */
     fun forget(old: ChangesRoom) {
@@ -142,8 +146,8 @@ internal fun ChangesPage(agent: AgentId, close: () -> Unit, make: () -> ChangesR
     // Whoever comes back from a file finds the list where it was.
     val place = remember(room) { LazyListState() }
     val file = room.opened
-    if (file == null) ListPage(room, place, close, keeper::read, keeper::open)
-    else FilePage(room, file, keeper::closeFile) { keeper.open(room.current ?: file) }
+    if (file == null) ListPage(room, place, close, keeper::read, { keeper.refresh() }, keeper::open)
+    else FilePage(room, file, keeper::closeFile, { keeper.open(room.current ?: file) }) { keeper.refresh(room.current ?: file) }
 }
 
 private val WIDEST = 720.dp
@@ -174,18 +178,20 @@ private fun IconButton(@DrawableRes sign: Int, words: String, color: Color, modi
 // The list.
 
 @Composable
-private fun ListPage(room: ChangesRoom, place: LazyListState, close: () -> Unit, again: () -> Unit, open: (ChangedFile) -> Unit) {
+private fun ListPage(room: ChangesRoom, place: LazyListState, close: () -> Unit, again: () -> Unit, pulled: suspend () -> Unit, open: (ChangedFile) -> Unit) {
     val colors = LocalPalette.current
-    Column(Modifier.testTag("changes").fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.safeDrawing), horizontalAlignment = Alignment.CenterHorizontally) {
+    val pages = remember { PageKeys() }
+    pages.Turns(place)
+    Column(Modifier.testTag("changes").turnsPages(pages).fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.safeDrawing), horizontalAlignment = Alignment.CenterHorizontally) {
         Bar(stringResource(R.string.changes_in_this_folder), colors.textPrimary, close, again)
-        LazyColumn(Modifier.weight(1f).widthIn(max = WIDEST).fillMaxWidth(), place, PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Pulled(pulled, Modifier.weight(1f).widthIn(max = WIDEST).fillMaxWidth()) { LazyColumn(Modifier.fillMaxSize(), place, PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (val list = room.list) {
                 ChangesRead.Reading -> item { Waits(colors.accent) }
                 is ChangesRead.There -> content(list.value, open)
                 is ChangesRead.Failed -> item { Said(R.string.nothing_to_read, list.why.sentence, R.drawable.queen_asleep) }
                 is ChangesRead.Broken -> item { Said(R.string.not_now, list.words(), R.drawable.queen_asleep) }
             }
-        }
+        } }
     }
 }
 
@@ -196,6 +202,7 @@ private fun LazyListScope.content(changes: Changes, open: (ChangedFile) -> Unit)
     item {
         val colors = LocalPalette.current
         Column(Modifier.testTag("compared").fillMaxWidth().background(colors.cellFill, RoundedCornerShape(16.dp)).padding(16.dp, 12.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(4.dp)) {
+            ComputerLine()
             Text(listOfNotNull(changes.folder, changes.branch).joinToString(" · "), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             changes.base?.let { Text(it.commit + "  " + it.title, color = colors.textSecondary, fontSize = 13.sp, fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
@@ -268,14 +275,14 @@ private fun Count(sign: String, aloud: String, color: Color) =
 // One file. The sign stands before each line that came or went: the colour alone says nothing.
 
 @Composable
-private fun FilePage(room: ChangesRoom, file: ChangedFile, close: () -> Unit, again: () -> Unit) {
-    // Only where the dark bar lies under them: a page that keeps the edge of the glass for itself has its own colours there.
-    var isAtTheEdge by remember { mutableStateOf(false) }
-    if (isAtTheEdge) LightSigns()
-    Column(Modifier.testTag("change").onGloballyPositioned { isAtTheEdge = it.positionInWindow().y <= 0f }.fillMaxSize().background(Ink.paper), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth().background(Ink.bar).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)), Alignment.TopCenter) { Bar(file.ownName, Ink.text, close, again) }
-        SelectionContainer(Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).let { insets -> with(LocalDensity.current) { PaddingValues(top = 8.dp, bottom = 8.dp + insets.getBottom(this).toDp()) } }, horizontalAlignment = Alignment.CenterHorizontally) {
+private fun FilePage(room: ChangesRoom, file: ChangedFile, close: () -> Unit, again: () -> Unit, pulled: suspend () -> Unit) {
+    val list = rememberLazyListState()
+    val pages = remember { PageKeys() }
+    pages.Turns(list)
+    Column(Modifier.testTag("change").turnsPages(pages).fillMaxSize().groundToTheEdge(Ink.paper, hasLightSigns = true).background(Ink.paper), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().groundToTheEdge(Ink.bar).background(Ink.bar).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)), Alignment.TopCenter) { Bar(file.ownName, Ink.text, close, again) }
+        Pulled(pulled, Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) { SelectionContainer(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize(), list, contentPadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).let { insets -> with(LocalDensity.current) { PaddingValues(top = 8.dp, bottom = 8.dp + insets.getBottom(this).toDp()) } }, horizontalAlignment = Alignment.CenterHorizontally) {
                 when (val read = room.file) {
                     ChangesRead.Reading -> item { Waits(Ink.cursor) }
                     is ChangesRead.Failed -> item { Note(read.why.sentence) }
@@ -283,7 +290,7 @@ private fun FilePage(room: ChangesRoom, file: ChangedFile, close: () -> Unit, ag
                     is ChangesRead.There -> lines(read.value, room.isNewer)
                 }
             }
-        }
+        } }
     }
 }
 

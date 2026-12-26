@@ -11,6 +11,7 @@ import io.github.umitkacar.kovanz.link.Answer
 import io.github.umitkacar.kovanz.link.NoAnswer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -42,12 +43,20 @@ class AlertSwitch(val pairing: String, private val listening: Listening, private
         if (state == Listening.State.ENDED) word = R.string.computer_ended_alerts else if (word == R.string.computer_ended_alerts) word = null
     }
 
-    fun turn(on: Boolean) {
-        if (isBusy) return
+    /** The person has the word before them that the computer has ended it. No notice need say it any more. */
+    fun isRead() { scope.launch { withContext(Dispatchers.IO) { if (listening.hears(pairing)) listening.isAny else null }?.let(wake) } }
+
+    /** They were on, and the phone may not show them any more: nothing is switched on, and the page says why. */
+    fun cannot(why: Int) { if (!isBusy) word = why }
+
+    /** Null: a call is on its way already. */
+    fun turn(on: Boolean): Job? {
+        if (isBusy) return null
         isBusy = true
         isOn = on
         word = null
-        scope.launch {
+        return scope.launch {
+            if (!on) withContext(Dispatchers.IO) { listening.knowsLost(pairing) }
             // Whoever leaves the page in the middle of it does not leave half a listening behind.
             withContext(NonCancellable) {
                 word = if (on) begins() else ends()

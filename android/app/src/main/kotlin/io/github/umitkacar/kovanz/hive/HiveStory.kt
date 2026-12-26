@@ -5,7 +5,7 @@ import io.github.umitkacar.kovanz.contract.Session
 
 /**
  * What the hive shows, told from the readings of the computer: who is out, at home or waiting at the queen, who just moved, and
- * how the queen feels (HiveStory of the iPhone app). A worker is one agent. A story never changes: [read] gives the next one.
+ * how the queen feels (HiveStory of the iPhone app). A worker is one agent. What a story tells never changes: [read] gives the next one.
  * The time comes in with the reading, in milliseconds of one clock.
  *
  * Movement is a claim about an agent, so a worker moves only when her agent's state really changed between two readings that
@@ -19,7 +19,7 @@ class HiveStory private constructor(
     val turn: Turn?,
     /** False while the computer does not answer. */
     val answers: Boolean,
-    private val lastReadingMs: Long?,
+    private var lastReadingMs: Long?,
     /** The last known state of every agent, also of one whose state cannot be read right now. */
     private val known: Map<String, Worker>,
     private val states: Map<String, Pane.State>,
@@ -38,7 +38,7 @@ class HiveStory private constructor(
     enum class Mood {
         /** Nobody waits for the person. */
         CALM,
-        /** At least one agent is blocked. */
+        /** At least one agent waits for the person. */
         CALLING,
         /** The computer does not answer; the rest is the last reading. */
         ASLEEP,
@@ -109,9 +109,21 @@ class HiveStory private constructor(
     /** The computer did not answer. Everybody stays where she was; nobody is still on her way. */
     fun lostTheComputer() = HiveStory(workers.map { it.settled }, tally, beat, turn, false, lastReadingMs, known.mapValues { it.value.settled }, states, doubtful, beeless)
 
+    /**
+     * The story after a reading at [nowMs] that brought nothing new, with the same [sessions] as before: this very one, so that nothing is
+     * drawn anew. Only whoever was in doubt goes out of sight all the same, and a computer that was silent is there again.
+     */
+    fun again(sessions: List<Session>, nowMs: Long): HiveStory {
+        val next = read(sessions, nowMs)
+        if (next.told != told) return next
+        lastReadingMs = nowMs
+        return this
+    }
+    private val told get() = listOf(workers, tally, beat, turn, answers, known, states, doubtful, beeless)
+
     /** The story after a new reading of all sessions, read at [nowMs]. */
     fun read(sessions: List<Session>, nowMs: Long): HiveStory {
-        val follows = lastReadingMs != null && nowMs - lastReadingMs in 0..PAUSE_MS
+        val follows = lastReadingMs?.let { nowMs - it in 0..PAUSE_MS } == true
         val known = if (follows) this.known else emptyMap()
         val states = if (follows) this.states else emptyMap()
         val doubtful = if (follows) this.doubtful else emptySet()
@@ -139,12 +151,16 @@ class HiveStory private constructor(
                 val id = session.id + " " + pane.id
                 if (id in nextKnown) continue
                 val before = known[id]
-                val place = placeOf(pane.state)
+                // Whose turn has failed waits at the queen like one who asks.
+                val state = if (pane.waits) Pane.State.BLOCKED else pane.state
+                val place = placeOf(state)
                 if (place == null) {
-                    if (pane.state == Pane.State.DOWN && before != null) turned.putIfAbsent(Pane.State.DOWN, pane.id)
+                    if (state == Pane.State.DOWN && before != null) turned.putIfAbsent(Pane.State.DOWN, pane.id)
                     // Unknown is not a change. For one reading she stays as she was, then she is out of sight, and remembered. Down is gone.
-                    if (pane.state == Pane.State.UNKNOWN && before != null) {
-                        if (id !in doubtful) nextWorkers += before
+                    if (state == Pane.State.UNKNOWN && before != null) {
+                        // Words stand in her input box: she was read, and waits for nobody any more.
+                        val hasGoneFromTheQueen = pane.holdsDraft && before.place == Place.AT_QUEEN
+                        if (id !in doubtful && !hasGoneFromTheQueen) nextWorkers += before
                         nextDoubtful += id
                         nextKnown[id] = before
                         states[id]?.let { nextStates[id] = it }
@@ -157,14 +173,14 @@ class HiveStory private constructor(
                     if (place == Place.OUT) turned.putIfAbsent(Pane.State.WORKING, pane.id)
                     if (place == Place.HOME && before.place == Place.OUT) turned.putIfAbsent(Pane.State.IDLE, pane.id)
                 }
-                worker = worker.copy(name = pane.ownName, place = place, hasHoney = pane.state == Pane.State.DONE)
-                if (follows && states[id] != pane.state) {
-                    if (pane.state == Pane.State.BLOCKED && called == null) called = pane.id
-                    if (pane.state == Pane.State.DONE && before != null) brought += pane.ownName to pane.id
+                worker = worker.copy(name = pane.ownName, place = place, hasHoney = state == Pane.State.DONE)
+                if (follows && states[id] != state) {
+                    if (state == Pane.State.BLOCKED && called == null) called = pane.id
+                    if (state == Pane.State.DONE && before != null) brought += pane.ownName to pane.id
                 }
                 nextWorkers += worker
                 nextKnown[id] = worker
-                nextStates[id] = pane.state
+                nextStates[id] = state
             }
         }
 

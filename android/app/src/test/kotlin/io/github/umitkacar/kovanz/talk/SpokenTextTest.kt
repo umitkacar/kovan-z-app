@@ -11,7 +11,7 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class SpokenTextTest {
-    /** The case of TalkTextTests of the iPhone app, word for word but for one blank. */
+    /** The case of TalkTextTests of the iPhone app, word for word but for one blank and the table, which is code there. */
     @Test fun theEarGetsNoCodeAndNoLongAddress() {
         val text = """
             ## Hazır
@@ -24,12 +24,22 @@ class SpokenTextTest {
             ---
             - Şimdi *İzmir* notları
         """.trimIndent()
-        assertEquals(listOf(Spoken.Words("Hazır"), Spoken.Words("Üç başlık, README.md dosyasında. Belge ve example.com burada."), Spoken.Code, Spoken.Words("Şimdi İzmir notları")), SpokenText.of(text))
+        assertEquals(listOf(Spoken.Words("Hazır"), Spoken.Words("Üç başlık, README.md dosyasında. Belge ve example.com burada."), Spoken.Code, Spoken.Table, Spoken.Words("Şimdi İzmir notları")), SpokenText.of(text))
         assertEquals(listOf(Spoken.Code), SpokenText.of("```\nx\n```"))
         assertEquals(emptyList<Spoken>(), SpokenText.of("…"))
     }
 
     @Test fun nothingHiddenIsRead() = assertEquals(listOf(Spoken.Words("a b")), SpokenText.of("a\u202Eb"))
+
+    /** A tab is four blanks. The bound is far more than it needs, for a computer that has much to do. */
+    @Test fun aLongRowOfBlanksTakesNoLongTime() {
+        val row = "\t".repeat(16_000)
+        val beginMs = System.nanoTime() / 1_000_000
+        assertEquals(listOf(Spoken.Words("a${" ".repeat(64_000)}b")), SpokenText.of("a${row}b"))
+        val tookMs = System.nanoTime() / 1_000_000 - beginMs
+        assertTrue("$tookMs ms", tookMs < 2_000)
+        assertEquals("the blanks before an address go with it", listOf(Spoken.Words("The page is new")), SpokenText.of("The page$row(https://example.org/a) is new"))
+    }
 
     @Test fun theAnswerDecidesTheLanguage() {
         fun of(text: String, app: SpokenText.Language) = SpokenText.languageOf(SpokenText.of(text), app)

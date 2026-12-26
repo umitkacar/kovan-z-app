@@ -41,6 +41,7 @@ AGAIN_S = 30.0           # after Apple was not reached, or was too busy
 ASKED_S = 60.0           # so long the good word of another computer counts
 BAD_S = 5.0              # and a bad one: the person may be waking it just now
 TRY_S = 10.0
+COME_MS = 15_000         # a phone that is in use asks again within this time
 SILENT_MS = 14 * 86_400_000   # a phone that has asked for nothing for so long gets no more
 SIZE = 2_048             # each text is filled up to this, so its length says nothing
 KEEP_S = 3_600           # so long Apple keeps one for a phone that is off
@@ -236,6 +237,8 @@ class Alerts:
         self.waits: dict[str, dict] = {}          # who waits now, by a name of the moment
         self.still: dict[str, float] = {}         # who stands still since an error, and since when
         self.halt: dict | None = None             # the one alert about all of them, while it stands
+        self.endings: list[dict] = []             # what is over, for phones that have not heard it yet
+        self.again = 0.0                          # when the next of them is tried
         self.began = clock()                      # what ended in an error before that is old, and nobody is woken for it
         self.stops: dict[str, list[tuple[float, bool]]] = {}   # when a phone was told of it, and whether with a sound
         self.sent: dict[str, list[float]] = {}    # when a phone got its last ones
@@ -268,6 +271,17 @@ class Alerts:
                 return len(self.waits) + len(self.still) if self._goes(data.get(phone, {})) else 0
         except OSError:
             return 0
+
+    def heard(self, since_ms: int) -> bool:
+        """Whether any phone hears of something that waits since then: it gets alerts, listens, or has asked for the agents. In doubt it does."""
+        if self.clock() < since_ms + COME_MS:
+            return True
+        try:
+            # The last use is written down once a minute.
+            return any((d["last_seen_ms"] or 0) > since_ms - 60_000 or d.get("listens") or self.state(d["id"], ask=False)["state"] == "on"
+                       for d in self.store.devices())
+        except (OSError, ValueError, KeyError):
+            return True
 
     # What a phone asks
 
@@ -419,6 +433,7 @@ class Alerts:
             phones = {p: one for p, one in data.items() if self._goes(one)}
         if not phones:
             self.waits.clear()
+            self.endings.clear()
             self.who.forget()
             self.still.clear()
             self.halt = None
@@ -429,8 +444,7 @@ class Alerts:
         new = {name: about for name, about in stopped.items() if self.who.ends[name][3][1] >= self.began and now - self.still[name] >= WAITED_S}
         # First all of them, then a word about any: the number on the app is that of those who still wait.
         for gone in [self.waits.pop(name) for name in [n for n in self.waits if n not in there]]:
-            for phone in gone["told"] & phones.keys():
-                self._send(phone, phones[phone], {**gone["about"], "kind": "over"}, gone["place"], quiet=True)
+            self._end(gone["about"], gone["place"], gone["told"], phones, now)
         for name, about in there.items():
             its = self.waits.setdefault(name, {"place": secrets.token_hex(16), "told": set()})
             its["about"] = {k: v for k, v in about.items() if k != "question"}
@@ -449,15 +463,47 @@ class Alerts:
                 else:
                     self.pause[phone] = now + AGAIN_S
         self._tell_of_the_stopped(now, new, phones)
+        self._end_what_is_left(now, phones)
+
+    def _end(self, about: dict, place: str | None, told: set[str], phones: dict[str, dict], now: float) -> None:
+        """Takes an alert away that nobody has to answer any more. `place`: None for the one about the stopped."""
+        ending = {"about": {**about, "kind": "over"}, "place": place, "to": told & phones.keys(), "since": now}
+        self._say_again(ending, phones)
+        if ending["to"]:
+            self.endings.append(ending)
+            self.again = now + AGAIN_S
+
+    def _say_again(self, ending: dict, phones: dict[str, dict]) -> None:
+        for phone in sorted(ending["to"]):
+            mine = phones[phone]
+            if self._send(phone, mine, ending["about"], ending["place"] or place(mine), quiet=True) in (None, "off", "address"):
+                ending["to"] = ending["to"] - {phone}
+
+    def _end_what_is_left(self, now: float, phones: dict[str, dict]) -> None:
+        """With the line down at the end of a question it would stand on a locked phone for ever. So it is said again for an hour, one in
+        a look, and behind everything that is new: it holds up nobody who waits."""
+        self.endings = [{**one, "to": one["to"] & phones.keys()} for one in self.endings if now - one["since"] < KEEP_S and one["to"] & phones.keys()]
+        if not self.endings or now < self.again:
+            return
+        one = self.endings.pop(0)
+        try:
+            self._say_again(one, phones)
+        except Exception as error:   # noqa: BLE001 - it is dropped, or every look would end here
+            print(f"kovan-app: alerts, an end: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
+            return
+        if one["to"]:
+            self.endings.append(one)
+            self.again = now + AGAIN_S
 
     def _tell_of_the_stopped(self, now: float, stopped: dict[str, dict], phones: dict[str, dict]) -> None:
         """One alert about all who stand still since an error: when a line breaks, everybody stops in the same minute. It makes a sound
         once, and is replaced without one while anybody of them still stands there."""
         if not stopped:
             halt, self.halt = self.halt, None
-            for phone in halt["told"].keys() & phones.keys() if halt else ():
-                self._send(phone, phones[phone], {**halt["about"], "kind": "over"}, place(phones[phone]), quiet=True)
+            if halt:
+                self._end(halt["about"], None, set(halt["told"]), phones, now)
             return
+        self.endings = [one for one in self.endings if one["place"]]   # the new alert lies at the same place as the old one
         halt = self.halt = self.halt or {"told": {}}
         halt["about"] = next(iter(stopped.values()))
         about = halt["about"] if len(stopped) == 1 else {"kind": "stopped", "count": len(stopped)}

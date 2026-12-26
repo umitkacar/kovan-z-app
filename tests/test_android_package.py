@@ -1,6 +1,7 @@
 """android/tools/package.py says whether a package of the Android app may go to a person. The packages here are made by Android's own
 aapt2 out of the app's own manifest and texts, each with one thing in it that must not be."""
 import contextlib
+import hashlib
 import importlib.util
 import io
 import os
@@ -13,6 +14,7 @@ import tempfile
 import unittest
 import warnings
 import zipfile
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -117,13 +119,16 @@ class WithoutAndroid(unittest.TestCase):
                 said += (bytes([len(s)]) if len(s) < 128 else bytes([len(s) & 0x7F | 0x80, len(s) >> 7])) + s + b"\0"
             return (b"dex\n039\0").ljust(0x38, b"\0") + struct.pack("<II", len(strings), 0x70) + b"\0" * 0x30 + table + said
 
-        table = b"many|letters|lut|" + b"\xc0\x80" + b"|lut|more|letters"
-        for strings, is_there in (((b"Lut;", b"[Lut;", b"[[Lut;", b"Lut0;", b"Llut;", table), False), ((b"plain", b"lut"), True), ((b"Lapp/Lut;",), True), ((b"Llut/a;",), True),
+        table = b"many|letters|lut|" + b"\xc0\x80" + b"|lut|more|letters" * 1000
+        for strings, is_there in (((b"Lut;", b"[Lut;", b"[[Lut;", b"Lut0;", b"Llut;", b"Lut<", table), False), ((b"by lut" + b"\xc0\x80" + b" thanks",), True), ((b"Llut/a<",), True), ((b"by lut " * 2000,), True), ((b"plain", b"lut"), True), ((b"Lapp/Lut;",), True), ((b"Llut/a;",), True),
                                   ((b"Llut/" + b"a" * 200 + b";",), True), ((b"x" * 200, b"by Lut; thanks"), True), ((b"Lut;", b"/home/lut/a"), True)):
             with self.subTest(strings):
                 package = Bare()
                 package.bytes = {"classes.dex": dex(*strings)}
                 self.assertEqual(is_there, bool(tool.words_in(package, ["lut"])))
+        # One file that holds several is not read as if it were one.
+        package.bytes = {"classes.dex": dex(b"plain").replace(b"039", b"041") + b"\0\x06by lut\0"}
+        self.assertEqual(["lut in classes.dex"], tool.words_in(package, ["lut"]))
         # What only looks like a DEX file is read as any other file.
         package.bytes = {"classes.dex": b"dex\n039\0" + b"\0\x03lut\0"}
         self.assertEqual(["lut in classes.dex"], tool.words_in(package, ["lut"]))
@@ -155,6 +160,13 @@ class AndroidPackage(unittest.TestCase):
         self.names = self.folder / "names"
         self.names.write_text("Ayla\nkutup\n", encoding="utf-8")
 
+    @staticmethod
+    def row(path: str) -> zipfile.ZipInfo:
+        """A file as the build writes it down in the table: always the same time and the same rights."""
+        e = zipfile.ZipInfo(path, (1981, 1, 1, 1, 1, 2))
+        e.create_system, e.create_version, e.extract_version, e.external_attr = 3, 0, 0, 0o100644 << 16
+        return e
+
     def made(self, manifest=None, files=None, is_bundle=False, name="app", version=VERSION, code=None, res=None, target=None, least=None, commit=COMMIT, says_sources=False) -> Path:
         source = self.folder / "AndroidManifest.xml"
         source.write_text(manifest or self.manifest, encoding="utf-8")
@@ -167,13 +179,13 @@ class AndroidPackage(unittest.TestCase):
             def put(path, data):
                 if is_bundle:
                     path = f"base/{'manifest/' if path == 'AndroidManifest.xml' else 'dex/' if path.endswith('.dex') else ''}{path}"
-                new.writestr(zipfile.ZipInfo(path, (1981, 1, 1, 1, 1, 2)), data)
+                new.writestr(self.row(path), data)
             for entry in old.infolist():
                 put(entry.filename, old.read(entry))
             for path, data in inside.items():
                 put(path, data)
             if is_bundle:
-                new.writestr("BundleConfig.pb", b"\x0a\x00")
+                new.writestr(self.row("BundleConfig.pb"), b"\x0a\x00")
         return out
 
     def said(self, *words) -> tuple[int, str]:
@@ -281,6 +293,11 @@ class AndroidPackage(unittest.TestCase):
         self.one_no("nothing that runs tests", "some.other.Runner", manifest=self.changed("<application", runner + "<application"))
         self.one_no("nothing that runs tests", "android.test.runner", manifest=self.changed("</application>", '<uses-library android:name="android.test.runner" /></application>'))
 
+    def test_words_of_the_icon_that_are_fixed(self):
+        """Android opens those in a way that throws away the open page. The app makes its own while it runs."""
+        fixed = '<meta-data android:name="android.app.shortcuts" android:resource="@xml/languages" />'
+        self.one_no("no words of the icon that are fixed in the package", f"{tool.ID}.MainActivity: android.app.shortcuts", manifest=self.changed("</activity>", fixed + "</activity>"))
+
     @unittest.skipUnless(shutil.which("keytool"), "needs a Java with keytool")
     def test_a_package_that_somebody_signed_already(self):
         """A key that is made here and thrown away with the folder, as for a trial in an emulator."""
@@ -292,23 +309,376 @@ class AndroidPackage(unittest.TestCase):
             with self.subTest(way=way):
                 signed = self.folder / "signed.apk"
                 subprocess.run([AAPT.parent / "apksigner", "sign", "--ks", key, "--ks-pass", f"pass:{word}", "--out", signed, *way, file], check=True, capture_output=True)
-                self.assertEqual(["no signature yet"], [n.split(":")[0] for n in self.refused(signed)])
+                self.assertEqual(["nothing beside the files", "no signature yet"], [n.split(":")[0] for n in self.refused(signed)])
         bundle = self.made(is_bundle=True)
         with zipfile.ZipFile(bundle, "a") as z:
-            z.writestr("META-INF/TRIAL.EC", b"1")
+            z.writestr(self.row("META-INF/TRIAL.EC"), b"1")
         self.assertEqual(["no signature yet: META-INF/TRIAL.EC"], self.refused(bundle))
+
+    def key(self, name: str) -> tuple[Path, str]:
+        """A key that is thrown away with the folder, and the SHA-256 of its certificate."""
+        key = self.folder / f"{name}.p12"
+        words = ["-keystore", key, "-storetype", "PKCS12", "-storepass", "thrown away", "-alias", "trial"]
+        subprocess.run(["keytool", "-genkeypair", *words, "-keyalg", "EC", "-groupname", "secp256r1", "-validity", "2", "-dname", f"CN={name}"], check=True, capture_output=True)
+        return key, hashlib.sha256(subprocess.run(["keytool", "-exportcert", *words], check=True, capture_output=True).stdout).hexdigest()
+
+    def sign(self, file: Path, key: Path, name="signed", after: Path | None = None, more=()) -> Path:
+        """`after` is an older key that signs as well."""
+        out = self.folder / f"{name}.apk"
+        signers = [w for key in filter(None, (after, key)) for w in ("--next-signer", "--ks", key, "--ks-pass", "pass:thrown away")][1:]
+        subprocess.run([AAPT.parent / "apksigner", "sign", *signers, "--min-sdk-version", "29", "--v1-signing-enabled", "false", "--v4-signing-enabled", "false",
+                        "--alignment-preserved", "true", *more, "--out", out, file], check=True, capture_output=True)
+        return out
+
+    def not_signed(self, checked: Path, file: Path, certificate: str) -> list[str]:
+        code, said = self.said("signed", checked, file, "--certificate", certificate)
+        no = [line[5:].split(":")[0] for line in said.splitlines() if line.startswith("NO")]
+        self.assertEqual(int(bool(no)), code, said)
+        self.assertEqual(7, len(said.splitlines()), said)
+        return no
+
+    @unittest.skipUnless(shutil.which("keytool"), "needs a Java with keytool")
+    def test_a_signed_package_is_the_checked_one_and_nothing_else(self):
+        file = self.made()
+        (key, sha), (other, another) = self.key("trial"), self.key("other")
+        good = self.sign(file, key)
+        self.assertEqual([], self.not_signed(file, good, sha))
+        self.assertEqual([], self.not_signed(file, good, ":".join(re.findall("..", sha.upper()))), "as keytool writes it")
+        said = self.said("signed", file, good, "--certificate", sha)[1]
+        for one in (file, good):
+            self.assertIn(hashlib.sha256(one.read_bytes()).hexdigest(), said)
+        self.assertEqual(["it is of this certificate alone"], self.not_signed(file, good, another))
+        self.assertEqual(["it is of this certificate alone"], self.not_signed(file, self.sign(file, other, name="by-another"), sha))
+        self.assertIn("the checked one has no signature and nothing beside its files", self.not_signed(good, good, sha))
+
+    @unittest.skipUnless(shutil.which("keytool"), "needs a Java with keytool")
+    def test_another_package_under_the_right_key(self):
+        """A file more, a file less, another content, the files of the old way of signing, and files that have moved."""
+        file, more = self.made(), self.made(files={"assets/more.txt": b"1"}, name="more")
+        key, sha = self.key("trial")
+        dex = self.made(files={"classes.dex": b"dex\n039\0" + COMMIT.encode() + b"other"}, name="dex")
+        for checked, other, found in ((file, more, "only in s.apk: assets/more.txt"), (more, file, "only in more.apk: assets/more.txt"), (file, dex, "other content: classes.dex")):
+            signed = self.sign(other, key, name="s")
+            self.assertEqual(["every byte of the checked one"], self.not_signed(checked, signed, sha))
+            self.assertIn(found, self.said("signed", checked, signed, "--certificate", sha)[1])
+        # The old way of signing lays files beside the others, and one bears the name that the key has at home.
+        code, said = self.said("signed", file, self.sign(file, key, name="old", more=("--v1-signing-enabled", "true")), "--certificate", sha)
+        self.assertEqual((1, 1), (code, said.count("only in old.apk: META-INF/TRIAL.EC")), said)
+        code, said = self.said("signed", file, self.sign(file, key, name="moved", more=("--alignment-preserved", "false")), "--certificate", sha)
+        self.assertEqual((1, 1), (code, said.count("--alignment-preserved true")), said)
+
+    @unittest.skipUnless(shutil.which("keytool"), "needs a Java with keytool")
+    def test_no_signature_and_one_that_does_not_hold(self):
+        file = self.made()
+        key, sha = self.key("trial")
+        good = self.sign(file, key)
+        self.assertTrue({"every byte of the checked one", "nothing in the block but the signature", "the signature holds", "it is of this certificate alone",
+                         "it is no key of a debug build"} <= set(self.not_signed(file, file, sha)))
+        # Another sum in what is signed: the last part that a phone reads, and everything lies where it was.
+        head, parts, rest = self.block(good)
+        changed = [(number, part[:40] + bytes([part[40] ^ 1]) + part[41:]) if i < 2 else (number, part) for i, (number, part) in enumerate(parts)]
+        no = self.not_signed(file, self.with_block(head, changed, rest), sha)
+        self.assertIn("the signature holds", no)
+        self.assertFalse({"every byte of the checked one", "nothing in the block but the signature"} & set(no), no)
+        data = bytearray(good.read_bytes())
+        data[data.index(b"dex\n039\0") + 5] ^= 1
+        (broken := self.folder / "broken.apk").write_bytes(data)
+        with self.assertRaisesRegex(SystemExit, "is damaged"):
+            self.said("signed", file, broken, "--certificate", sha)
+
+    def block(self, file: Path) -> tuple[bytes, list[tuple[int, bytes]], bytes]:
+        """What stands before the signing block, its parts, and what stands behind it."""
+        data = file.read_bytes()
+        end = data.rfind(b"APK Sig Block 42")
+        at = begin = end + 8 - struct.unpack_from("<Q", data, end - 8)[0]
+        parts, at = [], begin + 8
+        while at < end - 8:
+            size, number = struct.unpack_from("<QI", data, at)
+            parts.append((number, data[at + 12:at + 8 + size]))
+            at += 8 + size
+        return data[:begin], parts, data[end + 16:]
+
+    def with_block(self, head: bytes, parts: list[tuple[int, bytes]], rest: bytes) -> Path:
+        inside = b"".join(struct.pack("<QI", len(part) + 4, number) + part for number, part in parts)
+        size = struct.pack("<Q", len(inside) + 24)
+        rest = rest[:-6] + struct.pack("<I", len(head) + len(inside) + 32) + rest[-2:]
+        (out := self.folder / "with-block.apk").write_bytes(head + size + inside + size + b"APK Sig Block 42" + rest)
+        return out
+
+    @unittest.skipUnless(shutil.which("keytool"), "needs a Java with keytool")
+    def test_what_anybody_can_write_into_the_block_without_the_key(self):
+        """The signature holds each time, so a phone takes the package."""
+        file = self.made()
+        key, sha = self.key("trial")
+        head, parts, rest = self.block(self.sign(file, key))
+        self.assertEqual([*tool.WAYS_OF_SIGNING, tool.FILLING], [number for number, _ in parts])
+        self.assertEqual([], self.not_signed(file, self.with_block(head, parts, rest), sha))
+        two, three, (_, filling) = parts
+        # Android 10 and later read the third way and leave the second alone. It may be there, and then it has to be ours.
+        self.assertEqual([], self.not_signed(file, self.with_block(head, [three, parts[2]], rest), sha))
+        long = lambda data: struct.pack("<I", len(data)) + data
+        words = long(long(long(b"a hidden word" * 99) + long(long(b"1234" + long(b"5"))) + long(b"6")))
+        self.assertEqual(["the signature holds"], self.not_signed(file, self.with_block(head, [(two[0], words), three, parts[2]], rest), sha))
+        another = self.block(self.sign(file, self.key("another")[0], "another"))[1][0]
+        self.assertEqual(["it is of this certificate alone"], self.not_signed(file, self.with_block(head, [another, three, parts[2]], rest), sha))
+        word = b"a hidden word" * 3
+        for what, changed in {"a part with a number of its own": [*parts, (0x504B4453, word)],
+                              "words in the filling": [two, three, (tool.FILLING, word + filling[len(word):])],
+                              "a filling twice": [*parts, (tool.FILLING, filling)],
+                              "words behind the second way": [(two[0], two[1] + word), *parts[1:]],
+                              "words behind the third way": [two, (three[0], three[1] + word), parts[2]],
+                              "a second part of the second way": [*parts, (two[0], word)]}.items():
+            with self.subTest(what=what):
+                self.assertEqual(["nothing in the block but the signature"], self.not_signed(file, self.with_block(head, changed, rest), sha))
+
+    def test_a_block_that_is_not_what_it_says(self):
+        """Without a key: the parts inside one signer, and lengths that lie."""
+        def long(data: bytes) -> bytes:
+            return struct.pack("<I", len(data)) + data
+
+        def block(*parts: tuple[int, bytes]) -> bytes:
+            inside = b"".join(struct.pack("<QI", len(part) + 4, number) + part for number, part in parts)
+            size = struct.pack("<Q", len(inside) + 24)
+            return size + inside + size + b"APK Sig Block 42"
+
+        def way(number: int, signature=long(b"1234" + long(b"signed")), behind=b"", signers=1) -> tuple[int, bytes]:
+            versions = b"" if number == two else b"12345678"
+            return number, long(long(long(b"content") + versions + long(signature) + long(b"key") + behind) * signers)
+        two, three = tool.WAYS_OF_SIGNING
+        good = block(way(two), way(three), (tool.FILLING, bytes(9)))
+        self.assertEqual([], tool.in_the_block(good))
+        for number in (two, three):
+            for bad in (way(number, behind=b"word"), way(number, behind=long(b"word")), way(number, signers=2), way(number, signature=long(b"1234" + long(b"signed")) * 2),
+                        way(number, signature=long(b"1234" + long(b"signed") + b"word")), (number, b""), (number, b"\xff" * 9)):
+                self.assertEqual([f"{number:#x} is more than one signature"], tool.in_the_block(block(bad)), bad)
+        self.assertEqual(["0x1b93ad61"], tool.in_the_block(block((0x1B93AD61, b""))))
+        for bad in (good[:3] + b"\1" + good[4:], good[:-24] + b"\1" + good[-23:], b"", good[8:]):
+            self.assertEqual(["its two lengths differ"], tool.in_the_block(bad))
+        size = struct.pack("<Q", 30)
+        self.assertEqual(["a part that does not fit"], tool.in_the_block(size + b"hidden" + size + b"APK Sig Block 42"))
+        size = struct.pack("<Q", 40)
+        self.assertEqual(["a part that does not fit"], tool.in_the_block(size + struct.pack("<QI", 99, two) + b"1234" + size + b"APK Sig Block 42"))
+
+    @unittest.skipUnless(shutil.which("keytool"), "needs a Java with keytool")
+    def test_an_older_key_before_ours(self):
+        """Every signature holds. The one that a phone of today reads names our key alone, and Android trusts the older one too."""
+        file = self.made()
+        (old, _), (key, sha) = self.key("old"), self.key("trial")
+        word = ("--ks-pass", "pass:thrown away")
+        subprocess.run([AAPT.parent / "apksigner", "rotate", "--out", line := self.folder / "line", "--old-signer", "--ks", old, *word, "--new-signer", "--ks", key, *word],
+                       check=True, capture_output=True)
+        file_of_both = self.sign(file, key, "both", after=old, more=("--lineage", line, "--rotation-min-sdk-version", "28"))
+        self.assertEqual(["it is of this certificate alone", "no older key goes before it"], self.not_signed(file, file_of_both, sha))
+
+    @unittest.skipUnless(shutil.which("keytool"), "needs a Java with keytool")
+    def test_the_key_of_a_debug_build_signs_nothing_for_a_person(self):
+        file = self.made()
+        key, sha = self.key("Android Debug")
+        self.assertEqual(["it is no key of a debug build"], self.not_signed(file, self.sign(file, key), sha))
+
+    def test_what_stands_in_the_archive_and_in_no_file(self):
+        """What a reader of files does not show. The signature covers it, so it has to be found before."""
+        def no(change, says: str, is_bundle=False) -> None:
+            file = self.made(is_bundle=is_bundle)
+            change(file)
+            self.assertEqual([f"nothing beside the files: {says}"], self.refused(file))
+
+        def rewritten(change):
+            def run(file: Path) -> None:
+                with zipfile.ZipFile(file) as z:
+                    files = [(e, z.read(e)) for e in z.infolist()]
+                with zipfile.ZipFile(file, "w", zipfile.ZIP_DEFLATED) as z:
+                    for e, data in files:
+                        change(z, e)
+                        z.writestr(e, data)
+            return run
+
+        def comment(file: Path) -> None:
+            with zipfile.ZipFile(file, "a") as z:
+                z.comment = b"a hidden word"
+
+        def a_length_that_lies(file: Path) -> None:
+            file.write_bytes(file.read_bytes()[:-2] + b"\5\0")
+
+        def a_second_end(file: Path) -> None:
+            """The end for archives of more than 4 GB, before the usual one. A reader takes the one or the other."""
+            data = file.read_bytes()
+            files, size, table = struct.unpack_from("<HII", data, len(data) - 12)
+            large = struct.pack("<4sQHHIIQQQQ", b"PK\6\6", 44, 45, 45, 0, 0, files, files, size, table) + struct.pack("<4sIQI", b"PK\6\7", 0, table + size, 1)
+            file.write_bytes(data[:-22] + large + data[-22:])
+
+        def of_a_file(z: zipfile.ZipFile, e: zipfile.ZipInfo) -> None:
+            e.comment = b"a hidden word" if e.filename == "classes.dex" else b""
+
+        def beside_its_name(extra: bytes):
+            def run(z: zipfile.ZipFile, e: zipfile.ZipInfo) -> None:
+                e.extra = extra if e.filename == "classes.dex" else b""
+            return run
+
+        def between(z: zipfile.ZipFile, e: zipfile.ZipInfo) -> None:
+            if e.filename == "classes.dex":
+                z.fp.write(b"hidden")
+                z.start_dir = z.fp.tell()
+
+        def at_the_end(file: Path) -> None:
+            data = file.read_bytes()
+            table = struct.unpack_from("<I", data, len(data) - 6)[0]
+            file.write_bytes(data[:table] + b"hidden" + data[table:-6] + struct.pack("<I", table + 6) + data[-2:])
+
+        def in_the_stream(file: Path, packed=zlib.compress(b"short")[2:-4] + b"hidden") -> None:
+            """A file whose packed bytes end before the length says so."""
+            with zipfile.ZipFile(file, "a") as z:
+                z.writestr(self.row("assets/z.txt"), b"")
+            data = file.read_bytes()
+            at = data.index(b"assets/z.txt") - 30
+            table = struct.unpack_from("<I", data, len(data) - 6)[0]
+            sizes = struct.pack("<III", zlib.crc32(b"short"), len(packed), 5)
+            local = bytearray(data[at:table])
+            local[8:10], local[14:26] = struct.pack("<H", 8), sizes
+            rows = bytearray(data[table:-6])
+            row = rows.index(b"assets/z.txt") - 46
+            rows[row + 10:row + 12], rows[row + 16:row + 28] = struct.pack("<H", 8), sizes
+            file.write_bytes(data[:at] + local + packed + rows + struct.pack("<I", table + len(packed)) + data[-2:])
+
+        def longer_than_it_says(file: Path) -> None:
+            """The table names five bytes. The stream holds them, and more: readers cut that off, or call it damaged."""
+            in_the_stream(file, zlib.compress(b"short, and a hidden word")[2:-4])
+
+        def in_the_head(at: int):
+            """The head of a file says something else than the table."""
+            def run(file: Path) -> None:
+                data = bytearray(file.read_bytes())
+                data[data.index(b"classes.dex") - 30 + at] ^= 1
+                file.write_bytes(data)
+            return run
+
+        def another_number_of_files(file: Path) -> None:
+            data = bytearray(file.read_bytes())
+            data[-14] ^= 1
+            file.write_bytes(data)
+
+        def a_folder_with_something_in_it(file: Path) -> None:
+            with zipfile.ZipFile(file, "a") as z:
+                z.writestr(self.row("assets/more#"), b"hidden")
+            file.write_bytes(file.read_bytes().replace(b"assets/more#", b"assets/more/"))
+        for is_bundle in (False, True):
+            no(comment, "behind the table", is_bundle)
+        no(a_length_that_lies, "behind the table")
+        no(a_second_end, "behind the table")
+        no(rewritten(of_a_file), "a comment: classes.dex")
+        # The second one has the form of a time, as an AAB has it there.
+        for extra in (struct.pack("<HH", 0xCAFE, 6) + b"hidden", b"UT\5\0\1HIDE"):
+            no(rewritten(beside_its_name(extra)), "beside its name: classes.dex, beside its name: classes.dex")
+        file = self.made()
+        rewritten(beside_its_name(b"UT\5\0\1\0\0\0\0"))(file)
+        self.assertEqual([], self.refused(file))
+        no(rewritten(between), "before classes.dex")
+        no(at_the_end, "between the files and their table")
+        no(in_the_stream, "behind assets/z.txt")
+        no(longer_than_it_says, "behind assets/z.txt")
+        # The time, the sum, and a length: no reader here looks at them.
+        for at in (10, 14, 22):
+            no(in_the_head(at), "another head: classes.dex")
+        no(another_number_of_files, "behind the table")
+        no(a_folder_with_something_in_it, "a folder: assets/more/")
+        # In an AAB the sum and the lengths stand behind each file. They have to be those of the table.
+        file, stream = self.made(is_bundle=True), io.BytesIO()
+        def one_way(*_):
+            raise OSError("a stream that goes one way, as the build writes")
+        stream.seek = one_way
+        with zipfile.ZipFile(file) as old, zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as new:
+            for e in old.infolist():
+                new.writestr(self.row(e.filename), old.read(e), zipfile.ZIP_DEFLATED)
+        data = bytearray(stream.getvalue())
+        self.assertIn(b"PK\7\x08", data)
+        file.write_bytes(data)
+        self.assertEqual([], self.refused(file))
+        data[data.index(b"PK\7\x08") + 4] ^= 1
+        file.write_bytes(data)
+        self.assertEqual(["nothing beside the files: another head: base/manifest/AndroidManifest.xml"], self.refused(file))
+        file = self.made(files={"assets/none/": b""})
+        self.assertEqual(["nothing beside the files: a folder: assets/none/"], self.refused(file))
+        # A word in a file that calls itself a folder is found like any other.
+        file = self.made(files={"assets/more#": b"by kutup"})
+        file.write_bytes(file.read_bytes().replace(b"assets/more#", b"assets/more/"))
+        self.assertEqual(2, len(self.refused(file)), self.refused(file))
+
+    def test_words_in_a_row_of_the_table(self):
+        """Who made a file and what it needs is shown by no reader, and one and the same word in the head and in the table is no difference."""
+        def in_the_table(at: int, word: bytes) -> Path:
+            """In the head too, where that says the same: then no comparison finds it."""
+            file = self.made()
+            data = bytearray(file.read_bytes())
+            head, row = data.index(b"classes.dex") - 30, data.rindex(b"classes.dex") - 46
+            data[row + at:row + at + len(word)] = word
+            if 6 <= at < 16:
+                data[head + at - 2:head + at - 2 + len(word)] = word
+            file.write_bytes(data)
+            return file
+        # Who made it, what it needs, the marks, the time, the disk, the inner and the outer rights.
+        for at, word in ((4, b"HI"), (6, b"\x15\0"), (8, b"\0\x40"), (12, b"HIDE"), (34, b"HI"), (36, b"HI"), (38, b"HIDE")):
+            with self.subTest(at=at):
+                self.assertEqual(["nothing beside the files: in the table: classes.dex"], self.refused(in_the_table(at, word)))
+        # No reader here opens a file of tomorrow or a locked one. That is said in a sentence.
+        for at, word in ((6, b"HI"), (8, b"\1\0")):
+            with self.subTest(at=at), self.assertRaisesRegex(SystemExit, "is damaged"):
+                self.said("check", in_the_table(at, word), "--commit", COMMIT)
+
+    def test_words_in_the_last_row_of_the_table(self):
+        """Behind it comes no other one that would not be found any more, and a reader takes less than was said without a word."""
+        for is_bundle in (False, True):
+            file = self.made(is_bundle=is_bundle)
+            good = file.read_bytes()
+            self.assertEqual([], self.refused(file))
+            # The lengths of the name, of what stands beside it and of the comment.
+            for at, word in ((28, b"HI"), (30, b"HIDE"), (32, b"HI")):
+                data = bytearray(good)
+                last = data.rindex(b"PK\1\2")
+                data[last + at:last + at + len(word)] = word
+                file.write_bytes(data)
+                with self.subTest(at=at, is_bundle=is_bundle):
+                    self.assertIn("nothing beside the files: behind the table", self.refused(file))
+
+    def test_what_no_reader_can_open_is_said_in_a_sentence(self):
+        """A table that would begin before the file, a way of packing that no Android knows, a name in no letters, and a file that goes on behind the end."""
+        file = self.made()
+        good = file.read_bytes()
+        head, row = good.index(b"classes.dex") - 30, good.rindex(b"classes.dex") - 46
+        with zipfile.ZipFile(file) as z:
+            # The last file but one: it may go as far as the last one says that it begins.
+            before, last = sorted(e.header_offset for e in z.infolist())[-2], good.rindex(b"PK\1\2")
+        for lies in ({len(good) - 6: b"\xff\xff\xff\x7f"}, {head + 8: b"\x0c\0", row + 10: b"\x0c\0"}, {row + 8: b"\0\x08", row + 46: b"\xff"}, {before + 28: b"\xff\xff", last + 42: b"\xff\xff\xff\0"}):
+            data = bytearray(good)
+            for at, word in lies.items():
+                data[at:at + len(word)] = word
+            file.write_bytes(data)
+            with self.subTest(lies=lies), self.assertRaisesRegex(SystemExit, "is damaged"):
+                self.said("check", file, "--commit", COMMIT)
+
+    def test_words_between_the_table_and_the_end(self):
+        """No reader finds the files any more. That is said in a sentence too."""
+        file = self.made()
+        file.write_bytes(file.read_bytes()[:-22] + b"hidden" + file.read_bytes()[-22:])
+        with self.assertRaisesRegex(SystemExit, "is damaged"):
+            self.said("check", file, "--commit", COMMIT)
+
+    def test_a_certificate_that_is_none_and_a_bundle_are_refused(self):
+        file, bundle = self.made(), self.made(is_bundle=True, name="bundle")
+        for words in ((file, file, "--certificate", "12:34"), (bundle, bundle, "--certificate", "a" * 64)):
+            with self.assertRaises(SystemExit):
+                self.said("signed", *words)
 
     def test_a_file_that_stands_there_twice(self):
         file = self.made()
         with warnings.catch_warnings(), zipfile.ZipFile(file, "a") as z:
             warnings.simplefilter("ignore")
-            z.writestr("classes.dex", z.read("classes.dex"))
+            z.writestr(self.row("classes.dex"), z.read("classes.dex"))
         self.assertEqual(["each file once: classes.dex"], self.refused(file))
 
     def test_a_second_part_beside_the_app(self):
         bundle = self.made(is_bundle=True)
         with zipfile.ZipFile(bundle, "a") as z:
-            z.writestr("later/manifest/AndroidManifest.xml", b"")
+            z.writestr(self.row("later/manifest/AndroidManifest.xml"), b"")
         self.assertEqual(["one part, the app itself: base, later"], self.refused(bundle))
 
     def test_a_folder_or_an_address_in_the_manifest(self):

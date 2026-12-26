@@ -47,4 +47,12 @@ final class HerCommandsTests: XCTestCase {
         XCTAssertEqual(HerCommands.beginning(with: "/look", in: all).map(\.name), ["docs:look-up"])
         for none in ["", "re", "/release ", "/release 1", " /re", "/x"] { XCTAssertTrue(HerCommands.beginning(with: none, in: all).isEmpty, none) }
     }
+
+    /// Another computer's idea of an empty list. It is a reply that cannot be read, and never the end of the app.
+    func testAListThatIsNoneIsABadReply() {
+        for data in ["null", "\"x\"", "7", "true"] {
+            let answer = ComputerSource.Answer(status: 200, body: Data("{\"version\":2,\"data\":\(data)}".utf8))
+            XCTAssertThrowsError(try ComputerSource.commands(answer), data)
+        }
+    }
 }

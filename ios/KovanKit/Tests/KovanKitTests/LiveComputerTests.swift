@@ -129,6 +129,124 @@ final class LiveComputerTests: XCTestCase {
         XCTAssertEqual(mine().count, 3)
     }
 
+    /// She works for a while on "Compare the three layouts …" in the window KOVAN_APP_E2E_KEEPS. One message is left at the computer and the
+    /// phone goes away; another one is taken back. Behind her work she has read the first one once and the second one never.
+    @MainActor
+    func testAMessageWaitsAtTheComputerWithoutThePhone() async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let link = env["KOVAN_APP_E2E_LINK2"], let window = env["KOVAN_APP_E2E_KEEPS"] else {
+            throw XCTSkip("KOVAN_APP_E2E_LINK2 and KOVAN_APP_E2E_KEEPS not set: no live agent for this run")
+        }
+        let key = PhoneKey(P256.Signing.PrivateKey())
+        let pairing = try await KovanClient.pair(offer: PairingOffer.parse(link), deviceName: "My iPhone", key: (key, Data("test".utf8)),
+                                                 every: .milliseconds(200), limit: .seconds(30))
+        let source = ComputerSource(first: pairing.firstAddress, fingerprint: pairing.fp, device: pairing.deviceID, key: key)
+        func her() async throws -> Pane {
+            let reading = try await source.read()
+            return try XCTUnwrap(reading.sessions.flatMap(\.panes).first { $0.window.hasSuffix(window) })
+        }
+        let folder = FileManager.default.temporaryDirectory.appending(path: "live-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let first = try await her(), reach = try XCTUnwrap(first.reach)
+        XCTAssertTrue(reach.keeps, "this computer keeps messages")
+        func newRoom() -> TalkRoom {
+            TalkRoom(agent: reach.agent, source: source, memory: TalkMemory(folder: folder)) { _ in "[Written at 14:38, before your last words]" }
+        }
+        func until(_ room: TalkRoom, _ what: String, _ seconds: Double = 25, _ holds: () -> Bool) async throws {
+            let end = Date() + seconds
+            while Date() < end {
+                let pane = try await her()
+                room.update(reach: pane.reach, state: pane.state)
+                await room.look()
+                if holds() { return }
+                try await Task.sleep(for: .milliseconds(300))
+            }
+            XCTFail("\(what): gate \(room.gate), fate \(String(describing: room.fate)), held \(room.held.map(\.fate)), items \(room.items.map(\.body))")
+        }
+
+        var room = newRoom()
+        try await until(room, "she is ready") { room.gate == .open }
+        room.draft = "Compare the three layouts for small screens"
+        await room.send()
+        try await until(room, "she works") { room.activity != nil && room.outgoing == nil && room.held.isEmpty }
+        let given = ContinuousClock.now
+        room.draft = "Which tests are there?"
+        await room.send()
+        print("LIVE the computer has it after \(given.duration(to: .now))")
+        guard case .known(.waits(.working, let until1))? = room.held.first?.fate else { return XCTFail("it does not wait there: \(String(describing: room.fate)) \(room.held)") }
+        XCTAssertEqual(until1.timeIntervalSinceNow, 7_200, accuracy: 60)
+        room.draft = "Never read this"
+        await room.send()
+        XCTAssertEqual(room.held.count, 2)
+        await room.takeBack(room.held[1])
+        XCTAssertEqual(room.draft, "Never read this")
+        XCTAssertEqual(room.held.map(\.text), ["Which tests are there?"])
+        room.save()
+
+        // The phone is away: nobody looks, nobody asks. The computer does it alone.
+        room = newRoom()
+        XCTAssertEqual(room.held.map(\.fate), [.asking])
+        try await Task.sleep(for: .seconds(Double(env["KOVAN_APP_E2E_AWAY"] ?? "") ?? 45))
+        await room.look()
+        let mine = room.items.filter { $0.who == .me }
+        XCTAssertEqual(mine.map(\.body), [.text("Compare the three layouts for small screens", cut: false), .text("Which tests are there?", cut: false)], "once, and without the line")
+        XCTAssertNotNil(mine.last?.written, "she had spoken since, so she was told when it was written")
+        XCTAssertTrue(room.held.isEmpty, "\(room.held)")
+        XCTAssertEqual(room.items.last { $0.who == .agent }?.body, .text("Four: cups, spoons, grams, and an amount that is empty.", cut: false))
+        print("LIVE read \(mine.last.map { $0.at.timeIntervalSince($0.written ?? $0.at) } ?? 0) s behind the tap, by the computer's clock")
+    }
+
+    /// A message waits for one who works in the window KOVAN_APP_E2E_KEEPS, and she is closed. Nobody opens her talk any more.
+    @MainActor
+    func testWhatDidNotReachHerIsFound() async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let link = env["KOVAN_APP_E2E_LINK2"], let window = env["KOVAN_APP_E2E_KEEPS"] else {
+            throw XCTSkip("KOVAN_APP_E2E_LINK2 and KOVAN_APP_E2E_KEEPS not set: no live agent for this run")
+        }
+        let key = PhoneKey(P256.Signing.PrivateKey())
+        let pairing = try await KovanClient.pair(offer: PairingOffer.parse(link), deviceName: "My iPhone", key: (key, Data("test".utf8)),
+                                                 every: .milliseconds(200), limit: .seconds(30))
+        let source = ComputerSource(first: pairing.firstAddress, fingerprint: pairing.fp, device: pairing.deviceID, key: key)
+        func her() async throws -> Pane? { try await source.read().sessions.flatMap(\.panes).first { $0.window.hasSuffix(window) } }
+        let folder = FileManager.default.temporaryDirectory.appending(path: "live-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let memory = TalkMemory(folder: folder), first = try await her(), agent = try XCTUnwrap(first?.reach?.agent)
+        let room = TalkRoom(agent: agent, source: source, memory: memory) { _ in "[Written at 14:38, before your last words]" }
+        room.update(reach: first?.reach, state: first?.state)
+        await room.look()
+        room.draft = "Compare the three layouts for small screens"
+        await room.send()
+        for _ in 0..<60 where room.activity == nil {
+            let now = try await her()
+            room.update(reach: now?.reach, state: now?.state)
+            await room.look()
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        room.draft = "Which tests are there?"
+        await room.send()
+        guard case .known(.waits)? = room.held.first?.fate else { return XCTFail("it does not wait there: \(room.held)") }
+        let back = CameBack(source, memory: memory)
+        await back.look(now: true)
+        XCTAssertEqual(back.rows, [])
+
+        let now = try await her(), moment = try XCTUnwrap(now?.reach?.moment)
+        let closed = await source.close(agent, seen: moment, id: UUID())
+        print("LIVE closed: \(closed)")
+        for _ in 0..<40 where back.rows.isEmpty {
+            try await Task.sleep(for: .milliseconds(500))
+            await back.look(now: true)
+        }
+        let row = try XCTUnwrap(back.rows.first)
+        XCTAssertEqual(row.text, "Which tests are there?")
+        XCTAssertEqual(row.why, .ended)
+        XCTAssertFalse(row.name.isEmpty)
+        print("LIVE it stands in the Inbox: \(row.name)")
+        let gone = await back.putAway(row)
+        XCTAssertTrue(gone)
+        await back.look(now: true)
+        XCTAssertEqual(back.rows, [])
+    }
+
     private static func picture() -> Data? {
         let context = CGContext(data: nil, width: 640, height: 480, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
                                 bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The search in the hive. The iPhone app has none, so these words are ours. -->
+<resources>
+    <string name="find_an_agent">Ajan ara</string>
+    <string name="close_the_search">Aramayı kapat</string>
+    <string name="all_of_them">Hepsi</string>
+    <string name="nobody_here_fits">“%s” ile eşleşen ajan yok.</string>
+    <string name="nobody_among_them_fits">“%2$s” ile burada eşleşen yok (%1$s).</string>
+    <string name="look_among_all">Hepsinde ara</string>
+    <string name="not_every_session_was_read">Bazı oturumlar okunamadı.</string>
+    <plurals name="found_here">
+        <item quantity="one">%d sonuç</item>
+        <item quantity="other">%d sonuç</item>
+    </plurals>
+</resources>

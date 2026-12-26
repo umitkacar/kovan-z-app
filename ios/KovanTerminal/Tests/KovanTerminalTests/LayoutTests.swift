@@ -67,6 +67,7 @@ final class LayoutTests: XCTestCase {
         XCTAssertEqual(word("a  b", 1), " ", "no word: only that place")
         XCTAssertEqual(Marked.word(in: ["日", "", "本", "", " "], at: 1), 0...3, "both halves of a wide letter")
         XCTAssertEqual(Marked.word(in: ["a"], at: 7), 7...7)
+        for picture in ["🐝", "✅", "❤️"] { for at in 0...1 { XCTAssertEqual(Marked.word(in: [picture, "", "a", "b"], at: at), 0...1, "a picture is one letter, whichever half was pressed") } }
     }
 
     func testAnEndThatPassesTheOtherTakesItsPart() {

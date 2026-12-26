@@ -1,5 +1,7 @@
 package io.github.umitkacar.kovanz.search
 
+import android.os.Build
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
@@ -8,32 +10,46 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import io.github.umitkacar.kovanz.HiveTheme
 import io.github.umitkacar.kovanz.InTheLanguageOfTheTexts
+import io.github.umitkacar.kovanz.beginsWithKeys
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.Lines
 import io.github.umitkacar.kovanz.contract.TalkItem
 import io.github.umitkacar.kovanz.contract.TalkPage
+import io.github.umitkacar.kovanz.isFocused
+import io.github.umitkacar.kovanz.key
 import io.github.umitkacar.kovanz.search.SearchRoom.Side
+import io.github.umitkacar.kovanz.settings.AppLanguage
+import io.github.umitkacar.kovanz.settings.LanguageStore
 import io.github.umitkacar.kovanz.talk.SayResult
 import io.github.umitkacar.kovanz.talk.TalkRead
 import io.github.umitkacar.kovanz.talk.TalkWay
+import java.util.Calendar
+import java.util.Locale
 import java.util.UUID
 import kotlin.coroutines.EmptyCoroutineContext
 import org.junit.Assert.assertEquals
@@ -108,6 +124,14 @@ class SearchPageTest {
         assertEquals(listOf("2 lines found", "Only the newest part is searched. The rest is on the computer."), texts("note"))
         assertEquals("newest first", listOf("line 148", "line 149", "line 151", "line 152"), texts("line").take(4))
     }
+
+    private fun aPlaceSays(words: String) {
+        draw()
+        type("login")
+        assertEquals(words, phone.onNodeWithTag("place").fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+    }
+    @Test fun aPlaceSaysToTheEarWhatATouchDoes() = aPlaceSays("show this place in the whole text")
+    @Test @Config(qualifiers = "tr-rTR-w400dp-h800dp") fun alsoInTurkish() = aPlaceSays("bu yeri bütün metnin içinde göstermek")
 
     @Test fun aPlaceIsOpenedInTheWholeText() {
         val room = draw(Side.TERMINAL)
@@ -233,10 +257,53 @@ class SearchPageTest {
         assertEquals(emptyList<String>(), texts("note"))
     }
 
+    private fun headOfAHit(own: Locale? = null): String {
+        val at = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 14); set(Calendar.MINUTE, 30) }.timeInMillis
+        talk = TalkRead.Page(TalkPage("r", "c", listOf(TalkItem("i0", at, TalkItem.Who.ME, "fix the login", false, null, null)), false, null))
+        phone.setContent { InTheLanguageOfTheTexts(own) { HiveTheme { SearchPage(agent, "ada", computer, { terminal }, Side.TALK) {} } } }
+        phone.waitForIdle()
+        type("login")
+        phone.waitUntil(5_000) { phone.onAllNodesWithText("fix the login").fetchSemanticsNodes().isNotEmpty() }
+        return phone.onNodeWithText("30", substring = true, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString("").replace('\u202f', ' ')
+    }
+
+    /** Before Android 13 the phone does not know the language of the app. The words are Turkish, as in the talk under this page, and the clock is that of the phone. */
+    @Test @Config(sdk = [Build.VERSION_CODES.S]) fun aHitSaysItsTimeAsTheTalkDoes() {
+        LanguageStore(phone.activity).language = AppLanguage.TURKISH
+        assertEquals("Siz · ÖS 2:30", headOfAHit(Locale.forLanguageTag("tr")))
+    }
+
+    @Test @Config(qualifiers = "de-rDE-w400dp-h800dp") fun aHitOnAGermanPhone() = assertEquals("You · 14:30", headOfAHit())
+
     @Test fun nothingStaysWhenTheAppIsLeft() {
         phone.setContent { InTheLanguageOfTheTexts { HiveTheme { SearchPage(agent, "ada", computer, { terminal }, Side.TALK) { closed += 1 } } } }
         phone.waitForIdle()
         phone.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         assertTrue("the page closes behind a locked phone", closed > 0)
+    }
+
+    /** Whoever moves the list with a finger wants to read it: the keyboard goes. */
+    @Test fun aFingerOnTheTextLeavesTheField() {
+        draw(Side.TERMINAL)
+        val field = phone.onNode(hasSetTextAction())
+        field.performClick()
+        field.assertIsFocused()
+        phone.onNodeWithTag("whole").performTouchInput { swipeDown() }
+        settle()
+        field.assertIsNotFocused()
+    }
+
+    /** At a real keyboard: nothing in the whole text can be pressed, so its pages are turned from the field. */
+    @Test fun byKeysTheWholeTextTurnsItsPages() {
+        draw(Side.TERMINAL)
+        val window = phone.activity.window
+        phone.beginsWithKeys(window)
+        val field = phone.onNodeWithTag("field")
+        assertTrue("the hands are in the field", field.isFocused)
+        repeat(3) { phone.key(window, KeyEvent.KEYCODE_PAGE_UP) }
+        phone.onNodeWithText("line 199").assertDoesNotExist()
+        repeat(3) { phone.key(window, KeyEvent.KEYCODE_PAGE_DOWN) }
+        phone.onNodeWithText("line 199").assertIsDisplayed()
+        assertTrue("and stay there", field.isFocused)
     }
 }

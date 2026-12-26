@@ -30,14 +30,16 @@ struct Marked: Equatable {
     /// - Parameter cells: one text for each column; the second column of a wide letter is empty.
     static func word(in cells: [String], at column: Int) -> ClosedRange<Int> {
         guard cells.indices.contains(column) else { return column...column }
+        func isWide(_ index: Int) -> Bool { cells[index].unicodeScalars.contains { $0.value > 0x2E7F || $0.properties.isEmojiPresentation } }
+        func isSecondHalf(_ index: Int) -> Bool { index > 0 && cells[index].isEmpty && isWide(index - 1) }
+        /// The second half of a wide letter belongs to it; a cell without anything to nobody.
         func belongs(_ index: Int) -> Bool {
-            guard let letter = cells[index].unicodeScalars.first, letter.value != 0 else {
-                // The second half of a wide letter belongs to it; a cell without anything to nobody.
-                return index > 0 && cells[index].isEmpty && cells[index - 1].unicodeScalars.first.map { $0.value > 0x2E7F } == true
-            }
+            if isSecondHalf(index) { return belongs(index - 1) }
+            guard let letter = cells[index].unicodeScalars.first, letter.value != 0 else { return false }
             return letter.properties.isAlphabetic || letter.properties.numericType != nil || "-_./~:@%+=#?&\\".unicodeScalars.contains(letter)
         }
-        guard belongs(column) else { return column...column }
+        let column = isSecondHalf(column) ? column - 1 : column
+        guard belongs(column) else { return column...(column + 1 < cells.count && isSecondHalf(column + 1) ? column + 1 : column) }
         var low = column, high = column
         while low > 0, belongs(low - 1) { low -= 1 }
         while high + 1 < cells.count, belongs(high + 1) { high += 1 }

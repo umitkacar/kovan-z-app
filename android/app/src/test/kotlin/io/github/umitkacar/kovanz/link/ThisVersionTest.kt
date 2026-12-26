@@ -19,6 +19,7 @@ class ThisVersionTest {
             GET /v2/file
             GET /v2/given
             GET /v2/happened
+            GET /v2/kept
             GET /v2/lines
             GET /v2/listen
             GET /v2/machines
@@ -39,6 +40,7 @@ class ThisVersionTest {
             POST /v2/pair
             POST /v2/pass/end
             POST /v2/say
+            POST /v2/say/drop
             POST /v2/stop
             POST /v2/tasks
             POST /v2/tasks/drop

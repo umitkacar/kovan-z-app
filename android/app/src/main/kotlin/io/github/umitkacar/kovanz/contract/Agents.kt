@@ -85,7 +85,14 @@ data class Reach(
     val doneMs: Long? = null,
     /** She works, and the computer can hand her a message in the middle of it. Only a true says so. */
     val takesNow: Boolean = false,
+    /** While she is not free the computer keeps a message for her. Only a true says so, and an older computer is never asked. */
+    val keeps: Boolean = false,
+    /** She works and takes none, and only her version of Claude Code stands in the way. Null: it does not, or the computer says nothing that this app knows. */
+    val notNow: NotNow? = null,
 ) {
+    /** What her version has to do with it: nobody has tried the key with it, it did nothing on this computer, or the owner has keys of their own for it. */
+    enum class NotNow { UNTRIED, FAILS, OWN_KEYS }
+
     /** Keys can go to her terminal. A message needs more: see [asks]. */
     val canType: Boolean get() = refusal == null && agent != null
 
@@ -102,7 +109,7 @@ data class Reach(
         reach.text("pin")?.takeIf { it.isNotEmpty() },
         reach.isTrue("closes"), reach.text("moment")?.takeIf { it.isNotEmpty() }, reach.isTrue("background"), reach.text("folder")?.takeIf { it.isNotEmpty() },
         (reach.present("project") as? JSONObject)?.let { ProjectWord.of(it) },
-        reach.number("done_ms"), reach.isTrue("now"),
+        reach.number("done_ms"), reach.isTrue("now"), reach.isTrue("keeps"), word<NotNow>(reach.text("now_why")),
     )
 }
 
@@ -142,6 +149,8 @@ data class Question(
     val choices: List<Choice>,
     /** Words of the command that read as something else than they are. They are named and forbid nothing. */
     val lookAlikes: LookAlikes = LookAlikes.NONE,
+    /** What she wants to use, as she calls it. Null: the computer does not say it. */
+    val tool: String? = null,
 ) {
     data class Choice(val n: Int, val label: String, val role: Role)
 
@@ -156,5 +165,6 @@ data class Question(
         question.isTrue("answerable"),
         question.needList("choices").map { Choice(it.needNumber("n").also { n -> if (n !in 1..99) throw NotTheContract("n") }.toInt(), it.needText("label"), word<Role>(it.needText("role")) ?: Role.OTHER) },
         LookAlikes.of(question),
+        question.text("tool")?.let(TalkText::cleanLine)?.takeIf { it.isNotBlank() },
     )
 }

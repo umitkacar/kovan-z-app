@@ -37,6 +37,8 @@ Artık oturumunuz açık olduğu sürece çalışır. Kimse oturum açmamışken
 loginctl enable-linger
 ```
 
+Böyle yazıldığında sunucu, bir ajandan hiçbir şey almadan başlar. Yine de bir ajan `serve`'ü elle başlattıysa sunucu, o ajanın oturumuna ait olduğunu bildiği ayarları unutur; benzeyen ama tanımadığı bir ayar kalır ve açılırken adını yazar.
+
 `KillMode=process` satırına dokunmayın. Telefondan başlattığınız bir ajan bu sunucunun altında çalışıyor olabilir; o satır olmazsa sunucuyla birlikte kapanır.
 
 ## Göz kulak olun

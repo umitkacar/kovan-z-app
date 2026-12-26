@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -23,8 +25,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,6 +37,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -46,10 +52,13 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.umitkacar.kovanz.BESIDE_THE_PAGE
@@ -77,23 +86,26 @@ fun AgentList(reading: HiveReading, modifier: Modifier = Modifier, space: Paddin
     open: ((Session, Pane, String) -> Unit)?) {
     val colors = LocalPalette.current
     var unfolded by rememberSaveable(unfolds) { mutableStateOf(listOfNotNull(unfolds)) }
-    LazyColumn(modifier.fillMaxSize().background(colors.background), contentPadding = space) {
+    val way = open?.let { rememberWay(reading, it) }
+    val names = reading.sessions.keys { it.id }
+    LazyColumn(modifier.fillMaxSize().background(colors.background), rememberReadersPlace(), space) {
         title?.let { item { Text(it, Modifier.semantics { heading() }, color = colors.textPrimary, fontSize = 34.sp, fontWeight = FontWeight.Bold) } }
         if (reading.isOld) item { OldReading(reading) }
         if (reading.link == HiveReading.Link.LIVE && reading.sessions.isEmpty()) item { Text(stringResource(R.string.no_sessions), color = colors.textSecondary, fontSize = 17.sp) }
-        for (session in reading.sessions) {
-            item {
-                Text(cleanLine(session.name), Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp).semantics { heading() }, color = colors.textSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        reading.sessions.forEachIndexed { i, session ->
+            val place = names[i]
+            item("head\n$place") {
+                Text(cleanLine(session.heading), Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp).semantics { heading() }, color = colors.textSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
-            if (session.isUnavailable) item { Unreadable(cleanLine(session.error)) }
+            if (session.isUnavailable) item("unreadable\n$place") { Unreadable(cleanLine(session.error)) }
             val labels = session.labels
             val (agents, others) = session.panes.partition { it.isAgent }
-            rows(agents, { it.id == beside.of(session) }) { pane -> labels.getValue(pane.id).let { name -> AgentRow(pane, name, reading.isUnseen(pane), pane.id == beside.of(session), open?.let { { it(session, pane, name) } }) } }
+            rows(agents, { it.id == beside.of(session) }, key = { "pane\n$place\n${it.id}" }) { pane -> labels.getValue(pane.id).let { name -> AgentRow(pane, name, reading.isUnseen(pane), pane.id == beside.of(session), way?.leads(session.id, pane, name)) } }
             if (others.isNotEmpty()) {
                 val isOpen = session.id in unfolded
                 // Shells and other programs: a person who looks for an agent does not walk past them.
-                item { Fold(others.size, isOpen) { unfolded = if (isOpen) unfolded - session.id else unfolded + session.id } }
-                if (isOpen) rows(others, { it.id == beside.of(session) }) { pane -> labels.getValue(pane.id).let { name -> ShellRow(name, pane.id == beside.of(session), open?.let { { it(session, pane, name) } }) } }
+                item("fold\n$place") { Fold(others.size, isOpen) { unfolded = if (isOpen) unfolded - session.id else unfolded + session.id } }
+                if (isOpen) rows(others, { it.id == beside.of(session) }, key = { "shell\n$place\n${it.id}" }) { pane -> labels.getValue(pane.id).let { name -> ShellRow(name, pane.id == beside.of(session), open = way?.leads(session.id, pane, name)) } }
             }
         }
     }
@@ -101,7 +113,33 @@ fun AgentList(reading: HiveReading, modifier: Modifier = Modifier, space: Paddin
 
 internal fun Pair<String, String>?.of(session: Session): String? = this?.takeIf { it.first == session.id }?.second
 
-internal fun <T> LazyListScope.rows(panes: List<T>, /** Whose page stands beside the list. */ isOpen: (T) -> Boolean = { false }, /** Where the line between two begins. */ inset: Dp = 76.dp, /** Whoever reads stays where they are when something comes above. */ key: ((T) -> Any)? = null, row: @Composable (T) -> Unit) = items(panes.size, key?.let { { i -> it(panes[i]) } }) { i ->
+/**
+ * Where the reader of a list is. A row with a key keeps its place on the glass when something comes above it. Only whoever stands at
+ * the very head sees what comes there: a notice, for example.
+ */
+@Composable
+internal fun rememberReadersPlace(): LazyListState = rememberLazyListState().also { place ->
+    Snapshot.withoutReadObservation { if (place.firstVisibleItemIndex == 0 && place.firstVisibleItemScrollOffset == 0 && !place.isScrollInProgress) place.requestScrollToItem(0) }
+}
+
+/** A key for each of them. A list falls when one key stands in it twice, so the second one of a name gets another. */
+internal fun <T> List<T>.keys(name: (T) -> String): List<String> {
+    val times = mutableMapOf<String, Int>()
+    return map { one -> name(one).let { key -> val nth = (times[key] ?: 0) + 1; times[key] = nth; if (nth == 1) key else "$key\n\n$nth" } }
+}
+
+/** Leads to an agent of the last reading, by the id of her session. It stays the same while the readings change, and so do the rows that hold it. */
+@Composable
+internal fun rememberWay(reading: HiveReading, open: (Session, Pane, String) -> Unit): (String, Pane, String) -> Unit {
+    val now by rememberUpdatedState(reading)
+    val opens by rememberUpdatedState(open)
+    return remember { { session, pane, name -> now.sessions.firstOrNull { it.id == session }?.let { opens(it, pane, name) } } }
+}
+
+@Composable
+internal fun ((String, Pane, String) -> Unit).leads(session: String, pane: Pane, name: String): () -> Unit = remember(this, session, pane, name) { { this(session, pane, name) } }
+
+internal fun <T> LazyListScope.rows(panes: List<T>, /** Whose page stands beside the list. */ isOpen: (T) -> Boolean = { false }, /** Where the line between two begins. */ inset: Dp = 76.dp, /** Whoever reads stays where they are when something comes above. */ key: ((T) -> String)? = null, row: @Composable (T) -> Unit) = items(panes.size, key?.let { panes.keys(it) }?.let { keys -> { i -> keys[i] } }) { i ->
     val colors = LocalPalette.current
     val top = if (i == 0) 26.dp else 0.dp
     val bottom = if (i == panes.lastIndex) 26.dp else 0.dp
@@ -134,7 +172,7 @@ internal fun AgentRow(pane: Pane, name: String, isUnseen: Boolean, /** Her page 
     AgentRow(pane.look, pane.worker, name, stringResource(pane.look.word), cleanLine(pane.task), isUnseen, isOpen = isOpen, open = open)
 
 @Composable
-internal fun AgentRow(look: PaneLook, worker: Worker, name: String, word: String, task: String, isUnseen: Boolean = false, /** Beside her word: since when, for example. */ note: String = "", isOpen: Boolean = false, modifier: Modifier = Modifier, open: (() -> Unit)?) {
+internal fun AgentRow(look: PaneLook, worker: Worker, name: String, word: String, task: String, isUnseen: Boolean = false, /** Beside her word: since when, for example. */ note: String = "", isOpen: Boolean = false, modifier: Modifier = Modifier, /** What a search has looked for. */ marks: Wanted? = null, open: (() -> Unit)?) {
     val colors = LocalPalette.current
     Row(
         modifier.testTag("agent").fillMaxWidth().opens(open).padding(16.dp, 20.dp).semantics(mergeDescendants = true) { if (isOpen) selected = true },
@@ -142,18 +180,37 @@ internal fun AgentRow(look: PaneLook, worker: Worker, name: String, word: String
     ) {
         BeforeWords({ CellBee(look, worker) }, Modifier.weight(1f)) { place -> Column(place, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(name, Modifier.weight(1f, fill = false), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = if (hasLargeLetters()) 3 else 1, overflow = TextOverflow.Ellipsis)
+                HerName(name, Modifier.weight(1f, fill = false), marks?.anywhere(name))
                 if (isUnseen) {
                     val words = stringResource(R.string.not_seen_yet)
                     Box(Modifier.size(7.dp).background(colors.accent, CircleShape).semantics { contentDescription = words })
                 }
             }
-            Text(word, color = colors.of(look.tone), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            if (task.isNotBlank()) Text(task, color = colors.textSecondary, fontSize = 15.sp, maxLines = if (hasLargeLetters()) 6 else 2, overflow = TextOverflow.Ellipsis)
-            if (note.isNotEmpty()) Text(note, color = colors.textSecondary, fontSize = 13.sp)
+            Marked(word, marks?.fromTheStart(word, ' '), Modifier, colors.of(look.tone), 15.sp, FontWeight.SemiBold)
+            if (task.isNotBlank()) Marked(task, marks?.anywhere(task), Modifier, colors.textSecondary, 15.sp, lines = if (hasLargeLetters()) 6 else 2)
+            if (note.isNotEmpty()) Marked(note, marks?.fromTheStart(note, '/'), Modifier, colors.textSecondary, 13.sp)
         } }
         if (open != null) Arrow()
     }
+}
+
+/** Two agents of one project are told apart by the end of their names, "web-shop" and "web-shop-2", so a long one is cut in its middle. Large letters have more lines, and there nothing can be cut but the end. */
+@Composable
+internal fun HerName(name: String, modifier: Modifier = Modifier, marks: List<IntRange>? = null) {
+    val isLarge = hasLargeLetters()
+    Marked(name, marks, modifier, LocalPalette.current.textPrimary, 17.sp, FontWeight.SemiBold, if (isLarge) 5 else 1, if (isLarge) TextOverflow.Ellipsis else TextOverflow.MiddleEllipsis)
+}
+
+/** Words of a row. What a search has found in them has a ground of its own, as in the search of a talk. */
+@Composable
+internal fun Marked(words: String, marks: List<IntRange>?, modifier: Modifier, tone: Color, size: TextUnit, weight: FontWeight? = null, lines: Int = Int.MAX_VALUE, cut: TextOverflow = TextOverflow.Ellipsis) {
+    if (marks.isNullOrEmpty()) return Text(words, modifier, tone, fontSize = size, fontWeight = weight, maxLines = lines, overflow = cut)
+    val colors = LocalPalette.current
+    val marked = buildAnnotatedString {
+        append(words)
+        for (range in marks) addStyle(SpanStyle(colors.background, background = colors.honey), range.first, range.last + 1)
+    }
+    Text(marked, modifier, tone, fontSize = size, fontWeight = weight, maxLines = lines, overflow = cut)
 }
 
 /** Such a row on its own, for the hive of a person who reads large letters: a cell holds three of them, a row the whole of her name. */
@@ -187,14 +244,14 @@ internal fun CellBee(look: PaneLook, worker: Worker) {
 
 /** A shell has no state to tell and no bee. */
 @Composable
-private fun ShellRow(name: String, isOpen: Boolean, open: (() -> Unit)?) {
+internal fun ShellRow(name: String, isOpen: Boolean, marks: Wanted? = null, open: (() -> Unit)?) {
     val colors = LocalPalette.current
     Row(
         Modifier.testTag("shell").fillMaxWidth().semantics { if (isOpen) selected = true }.opens(open).heightIn(48.dp).padding(16.dp, 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(painterResource(R.drawable.ic_terminal), null, Modifier.size(20.dp), colors.textSecondary)
-        Text(name, Modifier.weight(1f), color = colors.textPrimary, fontSize = 15.sp)
+        Marked(name, marks?.anywhere(name), Modifier.weight(1f), colors.textPrimary, 15.sp)
         if (open != null) Arrow()
     }
 }

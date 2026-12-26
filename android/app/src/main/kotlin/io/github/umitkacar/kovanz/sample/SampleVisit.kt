@@ -6,6 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.umitkacar.kovanz.agents.Beginning
+import io.github.umitkacar.kovanz.answers.MyAnswers
+import io.github.umitkacar.kovanz.answers.nameOf
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.Call
 import io.github.umitkacar.kovanz.contract.Inbox
@@ -15,6 +17,7 @@ import io.github.umitkacar.kovanz.happened.HappenedRoom
 import io.github.umitkacar.kovanz.hive.HiveCall
 import io.github.umitkacar.kovanz.hive.HiveReading
 import io.github.umitkacar.kovanz.hive.HiveStory
+import io.github.umitkacar.kovanz.hive.Round
 import io.github.umitkacar.kovanz.link.ComputerWays
 import io.github.umitkacar.kovanz.talk.HerRoom
 import io.github.umitkacar.kovanz.talk.TalkMemory
@@ -60,7 +63,11 @@ class SampleVisit(
     // The hive stands there with the first picture: nothing has to be waited for.
     init { read() }
 
-    fun room(agent: AgentId): HerRoom = rooms.getOrPut(agent) { HerRoom(TalkRoom(agent, ways, memory), ways, works, isOpen) }
+    val round = Round()
+    /** What the visitor allowed and denied. It goes with the visit. */
+    val answers = MyAnswers(memory)
+
+    fun room(agent: AgentId): HerRoom = rooms.getOrPut(agent) { HerRoom(TalkRoom(agent, ways, memory), ways, works, answers.of(agent) { reading.sessions.nameOf(agent) }, isOpen) }
 
     /** Her terminal: that of the real app, on a line that leads nowhere. */
     fun terminal(agent: AgentId, scope: CoroutineScope): LiveTerminal = LiveTerminal(scope, SystemClock::elapsedRealtime) { SampleLink(computer, agent, scope) }

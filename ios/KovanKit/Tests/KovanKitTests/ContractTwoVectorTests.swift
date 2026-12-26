@@ -17,6 +17,24 @@ final class ContractTwoVectorTests: XCTestCase {
         return try XCTUnwrap((reply["body"] as? [String: Any])?["data"] as? [String: Any])
     }
 
+    /// A `/clear` at the computer took the talk away for which a task was written. Whether she had it by then is another sentence.
+    func testATaskBehindAClearSaysWhetherSheHadIt() throws {
+        func task(_ typed: String) throws -> HiveTask {
+            try JSONDecoder().decode(HiveTask.self, from: Data(#"{"id":"6F1C2D34-5B6A-4C7D-8E9F-0123456789AB","project":"garden","text":"t","state":"unknown","why":"cleared","made_ms":1\#(typed)}"#.utf8))
+        }
+        XCTAssertEqual(try task(#","typed":false"#).why, .cleared)
+        XCTAssertEqual(try task(#","typed":false"#).wasTyped, false)
+        XCTAssertEqual(try task(#","typed":true"#).wasTyped, true)
+        XCTAssertNil(try task("").wasTyped, "an older computer does not say it")
+        XCTAssertNil(try task(#","typed":"no""#).wasTyped)
+        var place: Any = try Self.vector("tasks")
+        place = try XCTUnwrap((place as? [String: Any])?["why"])
+        place = try XCTUnwrap((place as? [String: Any])?["unknown"])
+        let whys = try XCTUnwrap(place as? [String])
+        XCTAssertTrue(whys.contains("cleared"))
+        for why in whys { XCTAssertNotNil(HiveTask.Why(rawValue: why), "the contract knows \(why)") }
+    }
+
     func testWhatWasRefusedHasNotRun() throws {
         let part = try XCTUnwrap(Self.vector("talk")["refused"] as? [String: Any])
         let work = try JSONDecoder().decode(TalkWork.self, from: JSONSerialization.data(withJSONObject: XCTUnwrap(part["work"])))

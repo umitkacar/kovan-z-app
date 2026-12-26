@@ -43,6 +43,8 @@ class LiveTerminal(
         val pauses: List<Long> = listOf(1_000, 2_000, 4_000),
         /** So long nothing came: the last row is finished. */
         val quiet: Long = 50,
+        /** So long the cursor was hidden: it stays so, and no picture is on its way that ends with it. */
+        val hidden: Long = 300,
         /** So long the computer may take to change her window. */
         val fit: Long = 4_000,
         /** So long a picture must have been certain before a doubt opens the terminal anew by itself again. */
@@ -229,6 +231,10 @@ class LiveTerminal(
         private var isWriting = false
         private var isOver = false
         private var quiet: Job? = null
+        private var hidden: Job? = null
+        private var showings = 0
+        /** The program does without the cursor. */
+        private var isHidden = false
         private var noAnswer: Job? = null
         private var drawn = 0L
         private var size: Pair<Int, Int>? = null
@@ -301,6 +307,7 @@ class LiveTerminal(
                 return end(TerminalEnd.NotCertain(picture.strange.orEmpty()))
             }
             if (Out.Drawn !in queue) send(Out.Drawn)
+            looksForTheCursor(picture)
             hand()
             if (phase != Phase.Live) {
                 phase = Phase.Live
@@ -311,13 +318,24 @@ class LiveTerminal(
             quiet = work.launch { delay(times.quiet); picture.settle(); hand() }
         }
 
+        private fun looksForTheCursor(picture: TerminalPicture) {
+            if (picture.cursor != null || picture.showings != showings) {
+                showings = picture.showings
+                hidden?.cancel()
+                hidden = null
+                isHidden = false
+            }
+            if (picture.cursor == null && hidden == null) hidden = work.launch { delay(times.hidden); isHidden = true; hand() }
+        }
+
         /** What the person sees. The old glass stays until this line has painted something. */
         private fun hand() {
             val picture = picture ?: return
             val old = glass
+            val sight = picture.cursor ?: if (isHidden) lastWords(picture.rows) else old?.sight
             if (drawn == 0L || (phase == Phase.Live && old != null && old.rows === picture.rows && old.cursor == picture.cursor &&
-                    old.cursorShape == picture.cursorShape && old.columns == picture.columns)) return
-            glass = Glass(picture.columns, picture.rows, picture.cursor, picture.cursorShape)
+                    old.cursorShape == picture.cursorShape && old.columns == picture.columns && old.sight == sight)) return
+            glass = Glass(picture.columns, picture.rows, picture.cursor, picture.cursorShape, sight)
         }
 
         // Out: everything goes through one queue with one writer. KOVAN reads the order: a key before or behind its question means

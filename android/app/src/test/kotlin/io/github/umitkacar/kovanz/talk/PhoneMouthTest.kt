@@ -24,7 +24,7 @@ import org.robolectric.shadows.ShadowTextToSpeech
 class PhoneMouthTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val quiet = mutableListOf<Boolean>()
-    private val voice = TalkVoice(PhoneMouth(app), { "" }, { quiet += it })
+    private val voice = TalkVoice(PhoneMouth(app), { _, _ -> "" }, { quiet += it })
     private val speech get() = shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance())
     private val main = shadowOf(Looper.getMainLooper())
     private val gone = Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY)

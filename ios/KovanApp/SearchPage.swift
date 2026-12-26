@@ -21,6 +21,9 @@ struct SearchPage: View {
     @State private var tries = 0
     @FocusState private var typing: Bool
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.verticalSizeClass) private var height
+    /// A phone on its side has some 200 points beside the keyboard. Bar, field, sides and notes left nothing of them for what was found.
+    private var isLow: Bool { height == .compact }
     @Environment(\.scenePhase) private var scene
 
     /// So many messages at most. Each page of them is a question to the computer.
@@ -40,6 +43,7 @@ struct SearchPage: View {
             .toolbarBackground(Ink.bar, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbar(isLow ? .hidden : .automatic, for: .navigationBar)
         }
         .tint(Ink.cursor)
         .onAppear { typing = true }
@@ -128,56 +132,72 @@ struct SearchPage: View {
     // MARK: the head
 
     private var head: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(Ink.text.opacity(0.7)).accessibilityHidden(true)
-                TextField(text: $query, prompt: Text("Search").foregroundColor(Ink.text.opacity(0.6))) { Text("Search") }
-                    .accessibilityLabel(Text("Search"))
-                    .focused($typing)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .submitLabel(.search)
-                if !query.isEmpty {
-                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").dynamicTypeSize(...DynamicTypeSize.accessibility1).frame(width: 44, height: 44).contentShape(.rect) }
-                        .foregroundStyle(Ink.text.opacity(0.7))
-                        .accessibilityLabel("Clear the search")
+        VStack(alignment: .leading, spacing: isLow ? 4 : 8) {
+            HStack(spacing: 10) {
+                field
+                if isLow {
+                    if hasTerminal { sides.frame(maxWidth: 260) }
+                    Button("Close") { dismiss() }.frame(minHeight: 44)
                 }
             }
-            .padding(.leading, 12)
-            .frame(minHeight: 44)
-            .background(Ink.key, in: .rect(cornerRadius: 11))
-            if hasTerminal {
-                Picker("View", selection: $side) {
-                    title(Text("Talk"), .talk).tag(AgentPage.Side.talk)
-                    title(Text("Terminal"), .terminal).tag(AgentPage.Side.terminal)
-                }
-                .pickerStyle(.segmented)
-                .colorScheme(.dark)
-            }
+            if hasTerminal, !isLow { sides }
             if opened != nil {
-                Button { opened = nil } label: { Label("All places", systemImage: "chevron.backward").frame(minHeight: 44) }
+                Button { opened = nil } label: { Label("All places", systemImage: "chevron.backward").frame(minHeight: isLow ? 32 : 44) }
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Ink.cursor)
-            } else {
-                VStack(alignment: .leading, spacing: 2) {
-                    if !wanted.isEmpty, lines(side) != nil { Text("\(count(side)) lines found") }
-                    if side == .talk, goesOn {
-                        Text("Reading earlier messages…")
-                    } else if lines(side)?.isWholeScreen == true {
-                        Text("This program keeps its older lines to itself. Look in the talk.")
-                    } else if lines(side)?.more == true {
-                        Text("Only the newest part is searched. The rest is on the computer.")
-                    }
-                    if lines(side)?.hasCutMessages == true { Text("Some long messages are searched only in their beginning.") }
-                }
-                .font(.footnote)
-                .foregroundStyle(Ink.text.opacity(0.8))
-                .fixedSize(horizontal: false, vertical: true)
+            } else if !isLow || !typing {
+                notes
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.vertical, isLow ? 4 : 8)
         .background(Ink.bar)
+    }
+
+    private var field: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Ink.text.opacity(0.7)).accessibilityHidden(true)
+            TextField(text: $query, prompt: Text("Search").foregroundColor(Ink.text.opacity(0.6))) { Text("Search") }
+                .accessibilityLabel(Text("Search"))
+                .focused($typing)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .submitLabel(.search)
+            if !query.isEmpty {
+                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").dynamicTypeSize(...DynamicTypeSize.accessibility1).frame(width: 44, height: 44).contentShape(.rect) }
+                    .foregroundStyle(Ink.text.opacity(0.7))
+                    .accessibilityLabel("Clear the search")
+            }
+        }
+        .padding(.leading, 12)
+        .frame(minHeight: 44)
+        .background(Ink.key, in: .rect(cornerRadius: 11))
+    }
+
+    private var sides: some View {
+        Picker("View", selection: $side) {
+            title(Text("Talk"), .talk).tag(AgentPage.Side.talk)
+            title(Text("Terminal"), .terminal).tag(AgentPage.Side.terminal)
+        }
+        .pickerStyle(.segmented)
+        .colorScheme(.dark)
+    }
+
+    private var notes: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if !wanted.isEmpty, lines(side) != nil { Text("\(count(side)) lines found") }
+            if side == .talk, goesOn {
+                Text("Reading earlier messages…")
+            } else if lines(side)?.isWholeScreen == true {
+                Text("This program keeps its older lines to itself. Look in the talk.")
+            } else if lines(side)?.more == true {
+                Text("Only the newest part is searched. The rest is on the computer.")
+            }
+            if lines(side)?.hasCutMessages == true { Text("Some long messages are searched only in their beginning.") }
+        }
+        .font(.footnote)
+        .foregroundStyle(Ink.text.opacity(0.8))
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func title(_ word: Text, _ side: AgentPage.Side) -> Text {

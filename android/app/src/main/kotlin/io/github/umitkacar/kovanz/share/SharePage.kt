@@ -60,7 +60,9 @@ import io.github.umitkacar.kovanz.contract.TalkText.cleanLine
 import io.github.umitkacar.kovanz.hive.AgentRow
 import io.github.umitkacar.kovanz.hive.HiveReading
 import io.github.umitkacar.kovanz.hive.OldReading
+import io.github.umitkacar.kovanz.hive.heading
 import io.github.umitkacar.kovanz.hive.isAgent
+import io.github.umitkacar.kovanz.hive.keys
 import io.github.umitkacar.kovanz.hive.labels
 import io.github.umitkacar.kovanz.hive.rows
 import io.github.umitkacar.kovanz.link.ComputerLine
@@ -104,12 +106,12 @@ internal fun SharePage(shared: Shared, /** Where the files go. */ computer: Stri
             if (!isLive) item { Box(Modifier.padding(top = 12.dp)) { if (reading.link == HiveReading.Link.STARTING) Turning() else OldReading(reading) } }
             if (tasks != null) item { NewTaskRow(tasks, isLive, toTask) }
             // An old reading does not know who is there.
-            if (isLive) for (session in reading.sessions) {
+            if (isLive) for ((place, session) in reading.sessions.keys { it.id }.zip(reading.sessions)) {
                 val hers = session.panes.filter { it.canBeGiven }
                 if (hers.isEmpty()) continue
                 val labels = session.labels
-                item { Text(cleanLine(session.name), Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp).semantics { heading() }, colors.textSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
-                rows(hers) { pane -> AgentRow(pane, labels.getValue(pane.id), reading.isUnseen(pane)) { pane.reach?.agent?.let { toHer(session, pane, it) } } }
+                item("head\n$place") { Text(cleanLine(session.heading), Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp).semantics { heading() }, colors.textSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+                rows(hers, key = { "pane\n$place\n${it.id}" }) { pane -> AgentRow(pane, labels.getValue(pane.id), reading.isUnseen(pane)) { pane.reach?.agent?.let { toHer(session, pane, it) } } }
             }
         }
     }

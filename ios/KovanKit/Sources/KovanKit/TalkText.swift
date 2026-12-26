@@ -35,7 +35,8 @@ public enum TalkText {
             table = []
         }
 
-        for line in lines(raw) {
+        for written in lines(raw) {
+            let line = clean(written)
             let indent = line.prefix { $0 == " " }.count
             let text = line.trimmingCharacters(in: .whitespaces)
 
@@ -44,7 +45,8 @@ public enum TalkText {
                     out.append(.code(language: open.language, open.lines.joined(separator: "\n")))
                     fence = nil
                 } else {
-                    open.lines.append(String(line.dropFirst(min(indent, open.indent))))
+                    // Her tabs stay in a box of code: it is copied to be run. The glass draws them as blanks.
+                    open.lines.append(String(written.dropFirst(min(written.prefix { $0 == " " }.count, open.indent))))
                     fence = open
                 }
                 continue
@@ -195,6 +197,12 @@ public enum TalkText {
         return out
     }
 
+    /// For the clipboard: what the person has read, without a sign that cannot be seen. A tab stays one, since code can need it.
+    public static func copied(_ text: String) -> String {
+        let plain = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        return plain.split(separator: "\t", omittingEmptySubsequences: false).map { clean(String($0)) }.joined(separator: "\t")
+    }
+
     /// `Display.clean` for text of many lines: line breaks stay, a tab becomes spaces, and the two joiners
     /// that belong to an emoji stay with it.
     public static func clean(_ text: String) -> String {
@@ -217,8 +225,7 @@ public enum TalkText {
     }
 
     private static func lines(_ raw: String) -> [String] {
-        let plain = raw.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
-        return clean(plain).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        copied(raw).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
     }
 
     private static func fenceMark(_ text: String) -> String? {

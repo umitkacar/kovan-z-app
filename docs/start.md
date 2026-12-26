@@ -87,6 +87,8 @@ Open Hive-Z on the iPhone, tap **Scan pairing code**, and allow the camera and t
 
 **More than one computer?** Pair each of them the same way, up to eight. One is open at a time: tap its name above the hive to change. What you write goes only to the computer whose name stands there. The first can also [bring the phone to the others](#a-second-computer-without-a-code).
 
+**A computer where you only look.** KOVAN can be set up so that nobody types from outside. The app says so beside the agent. You can read there and answer her questions, and not write.
+
 ## After a restart of the computer
 
 Open a terminal and type the line of step 2. Paired phones stay paired. The hive is empty then: start the first agent from the phone, or type `kovan start` at the computer. KOVAN asks there whether it shall bring your windows back: <kbd>Enter</kbd> does it, without the agents in them, and beside each one stands the line that lets her go on, such as `claude --continue`.
@@ -99,16 +101,22 @@ Claude Code can hand its questions to your phone. It needs one setting for that,
 kovan-app hook --print claude
 ```
 
-This prints a few lines and changes nothing. Put them into `~/.claude/settings.json` on the computer, beside what stands there. If the file has a `hooks` part already, add only the inner part, `PermissionRequest`. Sessions of Claude Code that you start after that show **Allow** and **Deny** on the phone. The question stands at the computer too, and the first answer counts.
+This prints a few lines and changes nothing. Put them into `~/.claude/settings.json` on the computer, beside what stands there. If the file has a `hooks` part already, add only the inner part, `PermissionRequest`. Sessions of Claude Code that you start after that show **Allow** and **Deny** on the phone. The question stands at the computer too, and the first answer counts. That of a helper agent waits on the phone first, and comes onto the computer's screen when somebody uses the window of her agent there.
 
 Without this setting you answer in the terminal, also from the phone.
 
 ## Write to an agent that is working
 
-Write as ever. While she works, your message stands in the talk with **Goes when she is ready**, and it goes by itself when she has finished. It waits on your phone and not on the computer, so keep this talk open until then. If you leave the talk before, nothing is lost: the words lie in the text field when you come back, and you send them again.
+Write as ever. While she works, your computer keeps the message and gives it to her when she is ready, for two hours at most. The page says until when. You can lock the phone or close the app. If she has said something new since you wrote, she is told at what time you wrote it.
 
-- **Take back** puts the words into the text field.
-- **Send now** does not wait. She breaks off her sentence and reads your message; a command that runs goes on in the background. You see this button with Claude Code, when the computer knows its version.
+What could not be given to her comes back and says why. It stands in her talk, or in the **Inbox** under **Came back**, and nothing is sent again by itself.
+
+If the page says **Keep this talk open until then**, the message waits on your phone and goes only while the talk is open. The computer's `kovan-app` is older, or it keeps as many messages for this agent as it can, which is five.
+
+When the connection breaks while you send, the app asks the computer what became of the message. It does not send it a second time by itself. If no answer comes, it says that the message may have arrived. Look at the terminal then, before you send it again.
+
+- **Take back** puts the words into the text field, as soon as the computer has let go of the message.
+- **Send now** does not wait. She breaks off her sentence and reads your message; a command that runs goes on in the background. You see this button with Claude Code, when the computer knows its version. If it is missing after an update of Claude Code, type `kovan-app check --try` on the computer. It tries the key on an agent of its own, without your account and without the net. That takes about five minutes, ten at most.
 
 While an agent asks you something, no message goes to her. Answer her first.
 
@@ -150,7 +158,7 @@ This works for Claude Code and Codex; another agent stays in the news until she 
 
 ## At home and outside
 
-At home the phone talks to your computer directly, over your Wi-Fi. Outside it goes through [Tailscale](https://tailscale.com), your own private network: keep it on, on the phone and on the computer. Hive-Z changes from one to the other by itself, and you pair only once. For both ways, start the server with both addresses; `tailscale ip -4` shows the second one:
+At home the phone talks to your computer directly, over your Wi-Fi. Outside it goes through [Tailscale](https://tailscale.com), your own private network: keep it on, on the phone and on the computer. Hive-Z changes from one to the other by itself, and you pair only once. For both ways, end the server that runs (<kbd>Ctrl</kbd>+<kbd>C</kbd> in its window; your agents go on) and start it with both addresses; `tailscale ip -4` shows the second one:
 
 ```sh
 kovan-app serve -L kovan --host lan --host 100.64.0.10
@@ -183,13 +191,13 @@ chmod 600 ~/.config/kovan-app/machines.toml
 
 For one more computer change both names and run these lines again: it is added below, and what stands there stays. A name may stand there only once.
 
-Now start the server of the first computer with this file. Add what you use in step 2, such as `--host lan`:
+Now end the server that runs on the first computer (<kbd>Ctrl</kbd>+<kbd>C</kbd> in its window; your agents go on) and start it with this file. Add what you use in step 2, such as `--host lan`:
 
 ```sh
 kovan-app serve -L kovan --machines ~/.config/kovan-app/machines.toml
 ```
 
-**On the phone** tap the name above the hive. Under "Known to" and the name of the first computer stands the other one. Tap it, then **Add studio**, and show your face or type the passcode of the phone. Nobody has to answer `y` at the second computer.
+**On the phone** open **Settings**, **Computers**. (When you have two already, a tap on the name above the hive leads there as well.) Under "Known to" and the name of the first computer stands the other one. Tap it, then **Add studio**, and show your face or type the passcode of the phone. Nobody has to answer `y` at the second computer.
 
 **What you trust:** the phone takes the second computer for yours because the first one says so. If you are not sure of the first, scan the code at the second one instead.
 
@@ -206,10 +214,10 @@ A phone that you take off the first computer stays on the second until you take 
 
 ## Take it off again
 
-1. On the phone: Settings, **Unpair this phone**.
-2. Did you add the setting for Allow and Deny? Take the `PermissionRequest` part with `kovan-app` out of `~/.claude/settings.json` first, or Claude Code calls a program that is gone.
+1. On the phone: Settings, **Connection details**, **Unpair this phone**.
+2. Did you add the setting for Allow and Deny? Take the `PermissionRequest` part with `kovan-app` out of `~/.claude/settings.json` first, or Claude Code calls a program that is gone. Did you add the lines of `kovan-app give --print claude` to `~/.claude/CLAUDE.md`? Take them out as well.
 3. Close the window with `kovan-app serve`.
-4. Delete the folder `~/kovan-app` and the file `~/.local/bin/kovan-app`. The pairings, tasks and files stand in `~/.local/state/kovan-app`: delete that folder, too.
+4. Delete the folder `~/kovan-app` and the file `~/.local/bin/kovan-app`. The pairings, tasks and files stand in `~/.local/state/kovan-app`: delete that folder, too. Did you start `serve` with `--state-dir`, or do you use `XDG_STATE_HOME`? Then they stand there.
 
 Something else happened? [Troubleshooting](troubleshooting.md) has the answer for each message.
 

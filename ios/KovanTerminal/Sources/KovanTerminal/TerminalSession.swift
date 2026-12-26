@@ -20,6 +20,8 @@ public final class TerminalSession {
     public private(set) var isShell = false { didSet { if isShell != oldValue { changed?() } } }
     /// The line is broken for the moment, and the picture is old.
     public private(set) var isWaiting = false { didSet { if isWaiting != oldValue { changed?() } } }
+    /// The first bytes are here. Before them the line has only said that it is open.
+    @ObservationIgnored private(set) var hasPicture = false { didSet { if hasPicture != oldValue { changed?() } } }
     /// The line was slow, and what was typed meanwhile was thrown away.
     public private(set) var droppedKeys = false { didSet { if droppedKeys != oldValue { changed?() } } }
     @ObservationIgnored private var sight = Sight()
@@ -41,6 +43,9 @@ public final class TerminalSession {
     public static let patience: Duration = .seconds(2)
     @ObservationIgnored private let patience: Duration
     @ObservationIgnored private var clears: Bool
+
+    /// The person has sent off what they typed.
+    @ObservationIgnored var returned: (() -> Void)?
 
     @ObservationIgnored private let engine: any TerminalEngine
     @ObservationIgnored private var link: (any TerminalLink)?
@@ -120,6 +125,7 @@ public final class TerminalSession {
                         self.engine.clear()
                     }
                     self.engine.feed(last.take(bytes))
+                    self.hasPicture = true
                     drawn += bytes.count
                     self.sight.drew(until: drawn)
                     await link.drawn(drawn)
@@ -172,6 +178,8 @@ public final class TerminalSession {
         case .typed(let bytes):
             guard sight.isFresh, !isWaiting else { return dropped() }
             line?.yield(.typed(bytes, .now, Date()))
+            // The byte and not the key: some keyboards write the end of a line as text, and Ctrl+M is one as well.
+            if bytes.contains(0x0D) || bytes.contains(0x0A) { returned?() }
         case .answer(let bytes): line?.yield(.answer(bytes))
         }
     }

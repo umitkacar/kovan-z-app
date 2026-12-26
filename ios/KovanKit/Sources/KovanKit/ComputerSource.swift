@@ -3,10 +3,13 @@ import Foundation
 /// The agents of a paired computer over contract version 2: every call signed by the key of this phone.
 public struct ComputerSource: AgentSource {
     public let computer: String
+    public let device: String
     let ways: Ways
     private let client: KovanClient
     /// A file over a slow line takes longer than a word.
     private let carrier: KovanClient
+    /// As many as each of the two sessions has, so that nothing waits in there. The computer lets one address have 32.
+    private let lines: (word: FreeLines, long: FreeLines)
     private let signer: RequestSigner
     /// Whether the key of this phone gives a signature now. A locked phone, or a key that is gone, gives none.
     var canSign: Bool {
@@ -14,6 +17,7 @@ public struct ComputerSource: AgentSource {
         return (try? signer.sign(&nothing)) != nil
     }
     private let clock: Clock
+    private let last = Last()
 
     /// How far the computer's clock is ahead of the phone's. A phone whose clock is wrong still signs a time the
     /// computer takes, and nobody has to repair a clock.
@@ -35,8 +39,9 @@ public struct ComputerSource: AgentSource {
     }
 
     init(first: Address, learned: [Address] = [], fingerprint: String, device: String, key: PhoneKey, accepts: @escaping @Sendable (Address) -> Bool = \.canBeLearned,
-         patience: TimeInterval = 10, phone: @escaping @Sendable () -> Date = { Date() }) {
+         patience: TimeInterval = 10, lines: (word: Int, long: Int) = (16, 4), phone: @escaping @Sendable () -> Date = { Date() }) {
         computer = fingerprint.lowercased()
+        self.device = device
         ways = Ways(first: first, learned: learned, accepts: accepts) { address, patience in
             // Unsigned on purpose: any answer on the pinned certificate is the computer, and nothing is told to whoever
             // else stands at this address.
@@ -46,8 +51,9 @@ public struct ComputerSource: AgentSource {
             return (try? await client.answer(to: URLRequest(url: url))) != nil
         }
         // `say` looks at the screen before and after it types: more patience than a reading needs.
-        client = KovanClient(base: URL(fileURLWithPath: "/"), fingerprint: fingerprint, token: nil, timeout: patience) // every call brings its address
-        carrier = KovanClient(base: URL(fileURLWithPath: "/"), fingerprint: fingerprint, token: nil, timeout: 60)
+        client = KovanClient(base: URL(fileURLWithPath: "/"), fingerprint: fingerprint, token: nil, timeout: patience, lines: lines.word) // every call brings its address
+        carrier = KovanClient(base: URL(fileURLWithPath: "/"), fingerprint: fingerprint, token: nil, timeout: 60, lines: lines.long)
+        self.lines = (FreeLines(lines.word), FreeLines(lines.long))
         let clock = Clock(phone: phone)
         var signer = RequestSigner(device: device, fingerprint: fingerprint, key: key)
         signer.now = { clock.now }
@@ -67,11 +73,39 @@ public struct ComputerSource: AgentSource {
         }
     }
 
+    /// The last whole answer with its word. The app asks every three seconds, and mostly nothing has happened: then the computer says so in
+    /// one line, and what stands here is the reading. It lives as long as this source, so a word without its answer cannot be.
+    private final class Last: @unchecked Sendable {
+        struct Whole { let state: String, reading: AgentReading }
+        private let lock = NSLock()
+        private var whole: Whole?
+        var now: Whole? { get { lock.withLock { whole } } set { lock.withLock { whole = newValue } } }
+    }
+    private struct Word: Decodable {
+        let version: Int, state: String?, same: Bool?, capturedMS: Int64?
+        enum CodingKeys: String, CodingKey { case version, state, same, capturedMS = "captured_ms" }
+    }
+
     public func read() async throws -> AgentReading {
-        let envelope: Envelope<Agents> = try envelope(of: try await call("v2/agents"))
+        // Held here and not looked up behind the answer: another reading may have come in between, and 'same' is said of this one.
+        let before = last.now
+        var answer = try await call("v2/agents", query: before.map { [URLQueryItem(name: "state", value: $0.state)] } ?? [])
+        // It does not take the word, of another version behind an update perhaps. Kept, it would be refused every three seconds.
+        if before != nil, answer.status != 200 { last.now = nil }
+        var word = try? JSONDecoder().decode(Word.self, from: answer.body)
+        if let before, answer.status == 200, word?.same == true {
+            if word?.version == 2, word?.state == before.state, let ms = word?.capturedMS { return before.reading.still(at: ms) }
+            // The same as what? Nobody here knows, so everything once more.
+            last.now = nil
+            answer = try await call("v2/agents")
+            word = try? JSONDecoder().decode(Word.self, from: answer.body)
+        }
+        let envelope: Envelope<Agents> = try envelope(of: answer)
         if let addresses = envelope.addresses { await ways.learn(addresses) }
-        let agents = envelope.data
-        return AgentReading(sessions: agents.sessions, inbox: agents.inbox)
+        let reading = AgentReading(sessions: envelope.data.sessions, inbox: envelope.data.inbox)
+        // Nil from an older computer. It is never asked with a word then.
+        last.now = word?.state.map { Last.Whole(state: $0, reading: reading) }
+        return reading
     }
 
     public func talk(with agent: AgentID, _ part: TalkPart) async throws -> TalkPage {
@@ -102,7 +136,7 @@ public struct ComputerSource: AgentSource {
         case 404: return nil
         case 200:
             guard (try? JSONDecoder().decode(Whole.self, from: answer.body))?.version == 2,
-                  let body = try JSONSerialization.jsonObject(with: answer.body) as? [String: Any], let data = body["data"] else { throw KovanError.badReply("commands") }
+                  let body = try JSONSerialization.jsonObject(with: answer.body) as? [String: Any], let data = body["data"], JSONSerialization.isValidJSONObject(data) else { throw KovanError.badReply("commands") }
             return try HerCommands.read(JSONSerialization.data(withJSONObject: data))
         default: throw KovanError.server(answer.status, answer.refusal?.error ?? "")
         }
@@ -111,6 +145,8 @@ public struct ComputerSource: AgentSource {
     private struct Said: Decodable {
         let version: Int
         let result: String
+        let why: String?, until: Int64?
+        enum CodingKeys: String, CodingKey { case version, result, why, until = "until_ms" }
     }
 
     public func say(_ text: String, to agent: AgentID, id: UUID) async -> SayResult { await say(text, to: agent, id: id, files: []) }
@@ -119,16 +155,52 @@ public struct ComputerSource: AgentSource {
 
     public func sayNow(_ text: String, to agent: AgentID, id: UUID, files: [UUID]) async -> SayResult { await say(text, to: agent, id: id, files: files, now: true) }
 
-    static func message(_ text: String, to agent: AgentID, process: String, id: UUID, files: [UUID], now: Bool) -> [String: Any] {
+    static func message(_ text: String, to agent: AgentID, process: String, id: UUID, files: [UUID], now: Bool, keep: Keep? = nil) -> [String: Any] {
         var message: [String: Any] = ["id": id.uuidString, "pin": agent.pin, "process": process, "text": text]
         if !files.isEmpty { message["files"] = files.map(\.uuidString) }
         if now { message["now"] = true }
+        if let keep {
+            var its: [String: Any] = ["line": keep.line, "seen_ms": keep.seenMS]
+            if let old = keep.oldMS { its["old_ms"] = old }
+            if let talk = keep.talk { its["talk"] = talk }
+            message["keep"] = its
+        }
         return message
     }
 
-    private func say(_ text: String, to agent: AgentID, id: UUID, files: [UUID], now: Bool) async -> SayResult {
+    public func say(_ text: String, to agent: AgentID, id: UUID, files: [UUID], keep: Keep, now: Bool) async -> SayResult {
+        await say(text, to: agent, id: id, files: files, now: now, with: keep)
+    }
+
+    public func kept() async throws -> KeptList? {
+        let answer = try await call("v2/kept")
+        switch answer.status {
+        case 404: return nil
+        case 200: return try JSONDecoder().decode(KeptList.self, from: answer.body)
+        default: throw KovanError.server(answer.status, answer.refusal?.error ?? "")
+        }
+    }
+
+    public func dropKept(_ id: UUID) async -> DropResult {
+        guard let body = Self.body(["id": id.uuidString]), let answer = await told("v2/say/drop", body) else { return .noAnswer }
+        return Self.dropped(answer)
+    }
+
+    static func dropped(_ answer: Answer) -> DropResult {
+        switch (answer.status, answer.refusal?.error) {
+        case (200, _):
+            guard let said = try? JSONDecoder().decode(Said.self, from: answer.body), said.version == 2 else { return .noAnswer }
+            // Another word than "dropped" is no promise that she has not read it: the computer has answered, and she may have it.
+            return said.result == "dropped" ? .dropped : .begun
+        // An older one keeps nothing now. What became of it before nobody can say any more.
+        case (409, "begun"), (404, _): return .begun
+        default: return .noAnswer
+        }
+    }
+
+    private func say(_ text: String, to agent: AgentID, id: UUID, files: [UUID], now: Bool, with keep: Keep? = nil) async -> SayResult {
         guard let process = agent.process else { return .notReady(.unknown) }
-        let message = Self.message(text, to: agent, process: process, id: id, files: files, now: now)
+        let message = Self.message(text, to: agent, process: process, id: id, files: files, now: now, keep: keep)
         guard let body = try? JSONSerialization.data(withJSONObject: message, options: [.sortedKeys, .withoutEscapingSlashes]),
               let answer = await told("v2/say", body) else { return .noAnswer }
         return Self.result(answer)
@@ -141,7 +213,11 @@ public struct ComputerSource: AgentSource {
         case (Self.unsigned, _): return .unsigned
         case (200, _):
             guard let said = try? JSONDecoder().decode(Said.self, from: answer.body), said.version == 2 else { return .noAnswer }
-            return said.result == "sent" ? .sent : .uncertain
+            switch KeptFate(result: said.result, why: said.why, untilMS: said.until) {
+            case .sent: return .sent
+            case .uncertain, nil: return .uncertain
+            case let fate?: return .kept(fate)
+            }
         case (409, "agent_ended"): return .agentEnded
         case (409, "changed"): return .changed
         case (409, "not_ready"): return .notReady(answer.refusal?.why.flatMap(SayResult.Why.init) ?? .unknown)
@@ -323,6 +399,7 @@ public struct ComputerSource: AgentSource {
         case (200, _):
             guard let given = try? JSONDecoder().decode(Given.self, from: answer.body), given.version == 2 else { return .noAnswer }
             return .given(given.task)
+        case (409, "not_ready") where answer.refusal?.why == "late": return .late
         case (409, "no_project"): return .noProject
         case (409, "no_file"): return .noFile
         case (400, "bad_text"), (400, "bad_request"): return .badText
@@ -465,6 +542,9 @@ public struct ComputerSource: AgentSource {
         return try? encoder.encode(value)
     }
 
+    /// An older computer does not say it, and one that could not read her record neither.
+    private struct Queued: Decodable { let queued: Int }
+
     struct Stop: Encodable {
         let id: String, pin: String, process: String, turn: String
     }
@@ -484,7 +564,9 @@ public struct ComputerSource: AgentSource {
         case (Self.unsigned, _): return .unsigned
         case (200, _):
             guard let said = try? JSONDecoder().decode(Said.self, from: answer.body), said.version == 2 else { return .noAnswer }
-            return said.result == "stopped" ? .stopped : .uncertain
+            guard said.result == "stopped" else { return .uncertain }
+            let count = (try? JSONDecoder().decode(Queued.self, from: answer.body))?.queued ?? 0
+            return count > 0 ? .goesOn(with: count) : .stopped
         case (409, "not_ready"):
             switch answer.refusal?.why {
             case "over": return .over
@@ -667,7 +749,7 @@ public struct ComputerSource: AgentSource {
         enum CodingKeys: String, CodingKey { case error, why, by, nowMS = "now_ms" }
     }
 
-    struct Answer {
+    struct Answer: Sendable {
         let status: Int
         let body: Data
         var refusal: Refusal? { status == 200 ? nil : try? JSONDecoder().decode(Refusal.self, from: body) }
@@ -689,7 +771,7 @@ public struct ComputerSource: AgentSource {
         case "repeated":
             // Signed before the computer started: then nothing was done. Or a copy of a call that has arrived already, and that one may
             // have been carried out. Nobody can tell from here, so a second one that is not signed is no "nothing was sent".
-            do { return try await reached(path, query, body, load) } catch is Unsigned { throw KovanError.unreachable("not signed again") }
+            do { return try await reached(path, query, body, load) } catch where Self.hasNotLeft(error) { throw KovanError.unreachable("not signed again") }
         default: return answer
         }
     }
@@ -698,12 +780,19 @@ public struct ComputerSource: AgentSource {
     /// harm: a reading changes nothing, and a message or an answer carries an id that counts only once.
     /// The phone's own key did not sign.
     struct Unsigned: Error {}
+    /// The tap is older than half a minute. Nobody means it any more, so it is not signed.
+    struct TooOld: Error {}
     /// No status of HTTP: such a call has never left the phone.
     static let unsigned = 0
 
+    private static func hasNotLeft(_ error: Error) -> Bool { error is Unsigned || error is TooOld }
+
+    /// The computer's own word for a tap that was too old, and as true when the phone says it.
+    static let late = Answer(status: 409, body: Data(#"{"version":2,"error":"not_ready","why":"late"}"#.utf8))
+
     /// Something that a person sends. Nil: nobody knows whether it arrived. An unsigned one has certainly not.
     private func told(_ path: String, _ body: Data) async -> Answer? {
-        do { return try await call(path, body: body) } catch is Unsigned { return Answer(status: Self.unsigned, body: Data()) } catch { return nil }
+        do { return try await call(path, body: body) } catch is Unsigned { return Answer(status: Self.unsigned, body: Data()) } catch is TooOld { return Self.late } catch { return nil }
     }
 
     private func reached(_ path: String, _ query: [URLQueryItem], _ body: Data?, _ load: Load) async throws -> Answer {
@@ -713,7 +802,7 @@ public struct ComputerSource: AgentSource {
         } catch let error as KovanError {
             guard error.isAboutTheLine, let next = await ways.find(), next != address else { throw error }
             // The first one has left the phone and may have arrived. That a second one was not signed says nothing about it.
-            do { return try await once(next, path, query, body, load) } catch is Unsigned { throw error }
+            do { return try await once(next, path, query, body, load) } catch let second where Self.hasNotLeft(second) { throw error }
         }
     }
 
@@ -757,9 +846,14 @@ public struct ComputerSource: AgentSource {
             request.setValue(load == .file ? "application/octet-stream" : "application/json", forHTTPHeaderField: "Content-Type")
             if load == .file { request.setValue("", forHTTPHeaderField: RequestSigner.bodyHeader) } // filled in when it is signed
         }
-        do { try signer.sign(&request) } catch { throw Unsigned() }
-        let (status, data) = try await (load == .word ? client : carrier).answer(to: request)
-        return Answer(status: status, body: data)
+        let ready = request
+        return try await (load == .word ? lines.word : lines.long).hold(first: TapTime.current?.goesFirst == true) {
+            var request = ready
+            if TapTime.current?.isOver == true { throw TooOld() }
+            do { try signer.sign(&request) } catch { throw Unsigned() }
+            let (status, data) = try await (load == .word ? client : carrier).answer(to: request)
+            return Answer(status: status, body: data)
+        }
     }
 
     private func data<T: Decodable>(of answer: Answer, as type: T.Type = T.self) throws -> T { try envelope(of: answer).data }

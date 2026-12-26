@@ -30,7 +30,7 @@ public final class FileBasket: ObservableObject {
     /// A file has arrived, or the person took one away.
     var changed: () -> Void = {}
 
-    private let source: any AgentSource
+    var source: any AgentSource
     /// The bytes of those that are not there yet.
     private var bytes: [UUID: Data] = [:]
     /// One file after the other: the computer takes one at a time from a phone, and calls the next one busy.

@@ -30,6 +30,7 @@
     <string name="state_background">background</string>
     <!-- The same state inside a cell of the comb: at most 9 letters. -->
     <string name="cell_needs_you">needs you</string>
+    <string name="cell_turn_failed">error</string>
 
     <!-- The list of agents. -->
     <string name="list">List</string>
@@ -91,10 +92,14 @@
     <string name="what_you_wrote_is_kept">What you have written here is kept. Scan a new code with the camera of this phone, or unpair it.</string>
     <string name="unsent_messages_go_too">Your unsent messages to its agents go with it.</string>
     <string name="off_its_list">off its list</string>
-    <string name="key_lost">The key of this phone cannot be used. Pair it once more. On the computer, `kovan-app revoke` removes the old entry.</string>
+    <string name="key_lost">This phone has lost its key and is no longer paired. Pair it again. On the computer, `kovan-app revoke` removes its old entry and what still waits there.</string>
+    <string name="key_lost_with_messages">This phone has lost its key and is no longer paired. Messages that waited here are gone. Pair it again. On the computer, `kovan-app revoke` removes its old entry and what still waits there.</string>
+    <string name="key_lost_perhaps_with_messages">This phone has lost its key and is no longer paired. Messages that may have waited here are gone. Pair it again. On the computer, `kovan-app revoke` removes its old entry and what still waits there.</string>
+    <string name="may_still_reach_them">Messages that your computer already has can still reach your agents, for two hours at most.</string>
     <string name="needs_screen_lock">First set a screen lock on this phone: a PIN, a pattern or a password. Then pair it.</string>
     <string name="unlock_once">Unlock the phone once with your PIN, pattern or password. Then try again.</string>
-    <string name="could_not_sign">The phone could not sign, so nothing was sent. Unlock it and try again. If it stays so, unpair in Settings and pair again.</string>
+    <string name="could_not_sign">The phone could not use its key, so nothing was sent. Lock the phone, unlock it with your PIN, pattern or password, and try again.</string>
+    <string name="cannot_sign_now">The phone cannot use its key right now. Lock the phone and unlock it with your PIN, pattern or password. What waits then goes on by itself.</string>
     <string name="computer_too_old">The kovan-app on the computer is too old for this phone. Update it, then run the pair command again.</string>
 
     <!-- The talk with one agent. -->
@@ -111,8 +116,6 @@
     <string name="cannot_be_shown">Something this app cannot show</string>
     <string name="new_items">New</string>
     <string name="new_from_here">New from here</string>
-    <string name="hides_the_steps">Hides the steps</string>
-    <string name="shows_the_steps">Shows the steps</string>
     <plurals name="files_read">
         <item quantity="one">%d file read</item>
         <item quantity="other">%d files read</item>
@@ -153,9 +156,12 @@
     <string name="answer_in_the_terminal">Answer in the terminal</string>
     <string name="open_the_terminal">Open the terminal</string>
     <string name="command_is_longer">This command is longer than what came here. It can be allowed only at the computer.</string>
-    <string name="question_hides_something">This question has hidden characters. It can be allowed only at the computer.</string>
+    <string name="question_hides_something">This question has characters that cannot be shown safely here. It can be allowed only at the computer.</string>
     <string name="only_to_this_question">Your answer goes only to this question.</string>
     <string name="another_app_draws_over">Another app draws over this one. Close it, then allow.</string>
+    <string name="new_line">New line</string>
+    <string name="only_a_touch_does_it">Another app could be covering this page, and this phone cannot rule that out. Answer by touch, not by key.</string>
+    <string name="go_to_the_button_first">That key did nothing. Leave the button with Tab, come back to it, wait a moment, then press Enter.</string>
     <string name="allow_from_now_on">Allow from now on</string>
     <string name="she_will_not_ask_again">She will not ask you again for this.</string>
     <string name="sent">Sent</string>
@@ -182,7 +188,6 @@
     <string name="pairing_not_readable">The phone cannot read its pairing at the moment. The pairing has not been removed. Try again; if it stays so, restart the phone.</string>
     <string name="opens_only_for_you">Hive-Z opens only for you.</string>
     <string name="your_agents_one_hive">Your agents, one hive</string>
-    <string name="skips_the_opening">Skips the opening</string>
     <string name="has_finished">%s has finished</string>
     <string name="agents_have_finished">%d agents have finished</string>
     <string name="music_and_sounds">Music and sounds</string>
@@ -211,7 +216,7 @@
     <string name="set_felt">Felt piano</string>
     <string name="voice_working">She is at work: a lively buzz.</string>
     <string name="voice_idle">She rests and is ready for new work: a calm hum.</string>
-    <string name="voice_blocked">She needs your yes or an answer: two buzzes that rise.</string>
+    <string name="voice_blocked">She needs your yes, an answer, or has stopped at an error: two buzzes that rise.</string>
     <string name="voice_done">Her work is finished: a glad turn and a drop of honey.</string>
     <string name="voice_down">Her program has ended: the wings run down.</string>
     <string name="voice_unknown">Her state cannot be read: an unsure buzz.</string>
@@ -269,7 +274,7 @@
     <string name="spread_two_fingers">Spread two fingers to make the letters larger, and drag to see the rest of a line.</string>
     <string name="turn_the_phone">Turn the phone on its side: a wide window then fits.</string>
     <string name="revoke_with_the_id">On the computer, `kovan-app devices` lists your phones, and `kovan-app revoke` with the ID cuts one off.</string>
-    <string name="agents_keep_running">Your agents keep running. Nothing of theirs is stored on the phone.</string>
+    <string name="agents_keep_running">Your agents keep running. What they write is not stored on the phone.</string>
     <string name="no_lock_no_door">This phone has no screen lock. Set one first: until then Hive-Z opens for anybody.</string>
     <string name="finger_face_or_screen_lock">Your fingerprint, your face or the screen lock of this phone. So a phone that somebody else picks up writes nothing on your computer.</string>
     <string name="when_the_bees_dance">When an agent has finished, the bees dance under fireworks. Not when animations are turned off, and not in Battery Saver.</string>
@@ -280,4 +285,17 @@
     <string name="i_cannot_take_a_screenshot">I cannot take a screenshot</string>
     <string name="no_screenshots_while_paired">On this version of Android you cannot take screenshots of Hive-Z while it is paired. So no talk of yours stands in the list of recent apps.</string>
     <string name="the_code_text">The code text</string>
+    <string name="my_answers">Your answers from this phone</string>
+    <string name="allowed_for_good">Allowed from now on</string>
+    <string name="answered_otherwise">Answered</string>
+    <string name="answer_arrived">Arrived</string>
+    <string name="answer_did_not_arrive">Did not arrive</string>
+    <string name="answer_may_have_arrived">Not known whether it arrived</string>
+    <string name="allowed_is_what_you_tapped">\"Allowed\" is what you tapped. It does not say what came of it.</string>
+    <string name="only_your_own_answers">Answers given at the computer or with a key in a terminal are not here, nor what an agent did without asking.</string>
+    <string name="answers_stay_seven_days">The list stays on this phone for seven days, without the commands, and goes when you unpair this computer.</string>
+    <string name="forget_all">Forget all</string>
+    <string name="forget_all_your_answers">Forget all your answers?</string>
+    <string name="the_list_goes_the_yes_stays">The list goes from this phone. What you allowed stays allowed.</string>
+    <string name="no_answers_yet">No answers from this phone</string>
 </resources>

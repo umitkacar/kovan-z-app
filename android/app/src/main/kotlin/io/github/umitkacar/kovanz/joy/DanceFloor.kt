@@ -12,11 +12,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -26,6 +27,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,6 +37,10 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.contract.TalkText
+import io.github.umitkacar.kovanz.hasLargeLetters
+
+/** Who dances says whose work it is. Null: a page that stands alone has no bees over it. */
+val LocalDance = staticCompositionLocalOf<Dance?> { null }
 
 /** Put this once over the whole app, inside its door. [waiting]: how many wait for the person. The film is drawn only for none, so it never shares a picture with a question. */
 @Composable
@@ -66,8 +72,9 @@ private fun DanceScene(who: List<String>, touched: () -> Unit, film: @Composable
         if (who.isNotEmpty()) {
             // The names are words of the computer: nothing hidden in them comes onto the screen or into the reader's voice.
             val line = if (who.size == 1) stringResource(R.string.has_finished, TalkText.seen(who[0])) else stringResource(R.string.agents_have_finished, who.size)
-            Text(line, Modifier.padding(horizontal = 24.dp).background(colors.cellFill, CircleShape).border(1.dp, colors.cellStroke.copy(alpha = 0.6f), CircleShape).padding(18.dp, 10.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val shape = RoundedCornerShape(24.dp)
+            Text(line, Modifier.padding(horizontal = 24.dp).background(colors.cellFill, shape).border(1.dp, colors.cellStroke.copy(alpha = 0.6f), shape).padding(18.dp, 10.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = if (hasLargeLetters()) 7 else 3, overflow = TextOverflow.Ellipsis)
         }
     }
 }

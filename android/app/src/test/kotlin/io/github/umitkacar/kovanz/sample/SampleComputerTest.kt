@@ -16,6 +16,7 @@ import io.github.umitkacar.kovanz.contract.Question
 import io.github.umitkacar.kovanz.contract.Refusal
 import io.github.umitkacar.kovanz.contract.Session
 import io.github.umitkacar.kovanz.contract.TalkPage
+import io.github.umitkacar.kovanz.contract.Tap
 import io.github.umitkacar.kovanz.contract.Task
 import io.github.umitkacar.kovanz.happened.HappenedRead
 import io.github.umitkacar.kovanz.link.ComputerWays
@@ -57,10 +58,10 @@ class SampleComputerTest {
         fun pane(name: String) = panes.single { it.name == name }
         fun talk(name: String): TalkPage = runBlocking { (ways.latest(her(name)) as TalkRead.Page).page }
         fun say(name: String, text: String, id: UUID = UUID.randomUUID()) = runBlocking { ways.say(text, her(name), id, emptyList()) }
-        fun answer(name: String, n: Int, hash: String) = runBlocking { ways.answer(n, hash, her(name), UUID.randomUUID()) }
-        fun begin(project: String, id: UUID = UUID.randomUUID()) = runBlocking { ways.begin(project, id) }
-        fun close(agent: AgentId, seen: String) = runBlocking { ways.close(agent, seen, UUID.randomUUID()) }
-        fun give(text: String, project: String, id: UUID = UUID.randomUUID()) = runBlocking { ways.give(text, project, id, emptyList()) }
+        fun answer(name: String, n: Int, hash: String) = runBlocking { ways.answer(n, hash, her(name), UUID.randomUUID(), Tap(0)) }
+        fun begin(project: String, id: UUID = UUID.randomUUID()) = runBlocking { ways.begin(project, id, Tap(0)) }
+        fun close(agent: AgentId, seen: String) = runBlocking { ways.close(agent, seen, UUID.randomUUID(), Tap(0)) }
+        fun give(text: String, project: String, id: UUID = UUID.randomUUID()) = runBlocking { ways.give(text, project, id, emptyList(), Tap(0)) }
         val tasks get() = runBlocking { (ways.read() as TasksRead.Page).tasks }
         fun happened(after: String? = null): Happened = runBlocking { (ways.happened(after) as HappenedRead.Page).happened }
     }
@@ -153,7 +154,7 @@ class SampleComputerTest {
 
     @Test fun anotherProgramInThePaneIsAnotherAgent() = runBlocking {
         val visitor = Visitor()
-        val stranger = AgentId("sample.help-desk", "sample.2")
+        val stranger = SampleComputer.agent("help-desk").copy(process = "sample.2")
         assertEquals(SayResult.AgentEnded, visitor.ways.say("hello", stranger, UUID.randomUUID(), emptyList()))
         assertEquals(TalkRead.NoTalk, visitor.ways.latest(stranger))
     }

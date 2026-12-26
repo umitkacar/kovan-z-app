@@ -3,8 +3,14 @@ package io.github.umitkacar.kovanz.terminal
 import io.github.umitkacar.kovanz.contract.Refusal
 import io.github.umitkacar.kovanz.contract.TerminalWord
 
-/** What stands on the glass. A new object whenever something has changed; a row that was not painted again is the same object. */
-class Glass(val columns: Int, val rows: List<List<Cell>>, val cursor: Cursor?, val cursorShape: Int = 0)
+/**
+ * What stands on the glass. A new object whenever something has changed; a row that was not painted again is the same object. [sight]: the
+ * place that the person looks at, which stays on the glass while no finger has moved it.
+ */
+class Glass(val columns: Int, val rows: List<List<Cell>>, val cursor: Cursor?, val cursorShape: Int = 0, val sight: Cursor? = cursor)
+
+/** The last row with words in it: there an agent asks who draws a mark of her own instead of the cursor. */
+internal fun lastWords(rows: List<List<Cell>>): Cursor? = rows.indexOfLast { row -> row.any { it.text.isNotBlank() } }.takeIf { it >= 0 }?.let { Cursor(it, 0) }
 
 /** Why a terminal is over. */
 sealed interface TerminalEnd {
@@ -17,7 +23,7 @@ sealed interface TerminalEnd {
     /** A key came too late. The computer did not type it. */
     data object Late : TerminalEnd
     /** The computer sent something that this app cannot read. What stands there may be wrong, and no key goes to it. [kind]: what it
-     *  was, for a report of a fault, and nothing of what stands on the screen. */
+     *  was, and nothing of what stands on the screen. No person is shown it. */
     data class NotCertain(val kind: String) : TerminalEnd
     /** Any other end by the computer. */
     data object Closed : TerminalEnd

@@ -109,6 +109,14 @@ class Remembered(unittest.TestCase):
             self.said.begin("p", str(n), "x", "1.2")
         self.assertEqual([self.said.known("p", str(n)) is None for n in (0, 2, 3, say.KEPT + 2)], [True, True, False, False])
 
+    def test_a_clock_that_goes_back_takes_no_new_one_away(self):
+        for n in range(say.KEPT):
+            self.said.begin("p", str(n), "x", "1.2")
+        self.now -= 3_600_000
+        self.assertTrue(self.said.begin("p", "new", "x", "1.2"))
+        self.assertFalse(say.Said(self.dir, lambda: self.now).begin("p", "new", "x", "1.2"), "the phone asks again, also behind a new start")
+        self.assertEqual([self.said.known("p", id) is None for id in ("0", "1", "new")], [True, False, False], "the first one written goes first")
+
     def test_the_talk_names_what_a_phone_said(self):
         for id, words, at in (("a", "go  on", 10_000), ("b", "go on", 20_000), ("c", "other", 20_000)):
             self.now = at
@@ -119,6 +127,18 @@ class Remembered(unittest.TestCase):
                   ("me", "typed there", 20_200), ("me", "go on", 9_000_000))]
         say.named([*items, {"who": "agent", "work": {}, "at_ms": 0}], self.said.of("1.2"))
         self.assertEqual([i.get("said") for i in items], [None, "a", None, "b", None, None])
+
+    def test_the_same_words_twice_from_the_phone_and_once_from_the_desk(self):
+        for id, at in (("a", 10_000), ("b", 40_000)):
+            self.now = at
+            self.said.begin("p", id, "go on", "1.2")
+        items = [{"who": "me", "text": "go on", "at_ms": at} for at in (10_300, 25_000, 40_200)]
+        say.named(items, self.said.of("1.2"))
+        self.assertEqual([i.get("said") for i in items], ["a", None, "b"])
+        # Both waited until she had time and were read in one moment: each has its own.
+        items = [{"who": "me", "text": "go on", "at_ms": at} for at in (90_000, 90_001)]
+        say.named(items, self.said.of("1.2"))
+        self.assertEqual({i.get("said") for i in items}, {"a", "b"})
 
 
 STAND_IN = r'''
@@ -347,6 +367,22 @@ class Disturbed(test_terminal.Live):
         self.note.write_text(text)
         self.assertEqual(self.say(who)[1], {"version": 2, "result": "sent"})
 
+    def test_a_note_that_cannot_be_read_is_no_reason_for_enter(self):
+        """She writes it in place. It is broken in the moment in which the key is asked for, and whole again behind that."""
+        who, its = self.agent(), self.kovan.keys
+        whole, of = self.note.read_text(), its.of
+
+        def while_she_writes(process):
+            self.note.write_text(whole[:-9])
+            try:
+                return of(process)
+            finally:
+                self.note.write_text(whole)
+        its.of = while_she_writes
+        self.refused(self.say(who), "unknown")
+        its.of = of
+        self.assertEqual(self.say(who)[1], {"version": 2, "result": "sent"})
+
     def test_what_is_refused_types_nothing(self):
         who = self.agent()
         other = self.pane("other", "exec cat")
@@ -369,7 +405,7 @@ class Stopped(Disturbed):
     test_the_same_message_while_it_is_still_typed = test_somebody_at_the_computer_types_in_between = None
     test_a_draft_at_the_computer_is_left_alone = test_what_nobody_sees_is_not_called_sent = None
     test_who_is_not_ready_gets_nothing = test_what_is_refused_types_nothing = None
-    STOPPED = (200, {"version": 2, "result": "stopped"})
+    STOPPED = (200, {"version": 2, "result": "stopped", "queued": 0})
 
     def working(self, kind="works", turn=1000):
         who = self.agent(kind, status="busy")
@@ -407,6 +443,22 @@ class Stopped(Disturbed):
         self.change(status="busy")
         self.tmux("copy-mode", "-t", "work")
         self.refused(self.stop(who, "2000"), "scrolled")
+
+    def test_she_asks_while_her_record_is_read(self):
+        """A long record takes a moment. A question that opens meanwhile must not get the Esc: that would be a No."""
+        real = kovan.queued
+        self.addCleanup(setattr, kovan, "queued", real)
+        who = self.working(turn=2000)
+        for change, why in (({"status": "waiting"}, "question"), ({"statusUpdatedAt": 3000}, "over")):
+            self.change(status="busy", statusUpdatedAt=2000)
+
+            def slow(process, change=change):
+                time.sleep(0.3)
+                self.change(**change)
+                return real(process)
+            kovan.queued = slow
+            self.refused_with(self.stop(who, "2000"), why)
+        self.assertEqual(self.log(), b"")
 
     def test_the_next_turn_that_begins_at_once_is_not_ours(self):
         who = self.working("again")
@@ -481,6 +533,7 @@ class Api(BaseHTTPRequestHandler):
         if bash and "please ponder" in text:
             time.sleep(3)
         tool = bash and ("please ring" in text or "please work" in text or "please ponder" in text)
+        helper = bash and "please send a helper" in text
         block = {"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": {}} if tool else {"type": "text", "text": ""}
         given = json.dumps({"command": "sleep 8", "description": "Work"} if "please work" in text else {"command": "touch rung", "description": "Ring"})
         talks = [{"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": f"Sentence {n}. "}} for n in range(40)] if bash and "please talk" in text else []
@@ -492,6 +545,12 @@ class Api(BaseHTTPRequestHandler):
                 read += [{"type": "content_block_start", "index": n, "content_block": {"type": "tool_use", "id": f"toolu_{time.time_ns()}_{n}", "name": "Read", "input": {}}},
                          {"type": "content_block_delta", "index": n, "delta": {"type": "input_json_delta", "partial_json": json.dumps({"file_path": name})}},
                          {"type": "content_block_stop", "index": n}]
+        if helper:
+            tool, read = True, [
+                {"type": "content_block_start", "index": 0, "content_block": {"type": "tool_use", "id": f"toolu_{time.time_ns()}", "name": "Agent", "input": {}}},
+                {"type": "content_block_delta", "index": 0, "delta": {"type": "input_json_delta", "partial_json": json.dumps(
+                    {"description": "Ring", "prompt": "please ring", "subagent_type": "general-purpose", "run_in_background": True})}},
+                {"type": "content_block_stop", "index": 0}]
         for event in (
                 {"type": "message_start", "message": {
                     "id": "msg_1", "type": "message", "role": "assistant", "model": said.get("model"), "content": [],
@@ -511,7 +570,11 @@ class Api(BaseHTTPRequestHandler):
 @unittest.skipUnless(CLAUDE, "NOT RUN: no Claude Code here (CLAUDE_BIN)")
 class ClaudeCode(test_terminal.Live):
     def status(self):
-        return [json.loads(f.read_text()).get("status") for f in (self.tmp / ".claude" / "sessions").glob("*.json")]
+        for _ in range(20):   # she writes her note in place, and it can be read half written
+            with contextlib.suppress(ValueError):
+                return [json.loads(f.read_text()).get("status") for f in (self.tmp / ".claude" / "sessions").glob("*.json")]
+            time.sleep(0.02)
+        self.fail("her note stays half written")
 
     def until(self, *status):
         end = time.monotonic() + 20
@@ -601,12 +664,42 @@ class ClaudeCode(test_terminal.Live):
         self.until("busy")
         reach = self.phone.ask("GET", "/v2/agents")[1]["data"]["sessions"][0]["panes"][0]["reach"]
         begun = time.monotonic()
-        self.assertEqual(post("/v2/stop", turn=reach["turn"]), (200, {"version": 2, "result": "stopped"}))
+        self.assertEqual(post("/v2/stop", turn=reach["turn"]), (200, {"version": 2, "result": "stopped", "queued": 0}))
         self.assertLess(time.monotonic() - begun, 3)
         self.assertEqual(self.status(), ["idle"])
         self.assertEqual(post("/v2/stop", turn=reach["turn"])[1].get("why"), "over")
         # Nothing was answered yet, so Claude Code puts the message back into her field. That is somebody's text now.
         self.assertEqual(post("/v2/say", text="next")[1].get("why"), "draft")
+
+    def test_she_is_stopped_and_goes_on_with_what_waits(self):
+        """Somebody at the computer has written to her while she worked. The stop ends her turn and not those words, and the phone hears so."""
+        who, _ = self.start()
+        self.no_to_the_first()
+
+        def post(path, id=None, **body):
+            return self.phone.ask("POST", path, {"id": id or str(uuid.uuid4()), "pin": who[0], "process": who[1], **body})
+        self.assertEqual(post("/v2/say", text="hello")[0], 200)
+        self.until("idle")
+        self.assertEqual(post("/v2/say", text="please wait")[1].get("result"), "sent")
+        self.until("busy")
+        for text in ("one from the desk", "two from the desk"):
+            self.tmux("send-keys", "-t", "work", "-l", text)
+            time.sleep(0.3)
+            self.tmux("send-keys", "-t", "work", "Enter")
+            time.sleep(0.5)
+        end = time.monotonic() + 10
+        while len(talk.queued(talk.record(who[1], self.tmp)[0]) or []) < 2 and time.monotonic() < end:
+            time.sleep(0.1)
+        turn, id = self.phone.ask("GET", "/v2/agents")[1]["data"]["sessions"][0]["panes"][0]["reach"]["turn"], str(uuid.uuid4())
+        told = (200, {"version": 2, "result": "stopped", "queued": 2})
+        self.assertEqual(post("/v2/stop", id, turn=turn), told)
+        self.assertEqual(post("/v2/stop", id, turn=turn), told, "a phone whose answer was lost hears the same")
+        end, mine = time.monotonic() + 15, []
+        while "two from the desk" not in str(mine) and time.monotonic() < end:
+            time.sleep(0.2)
+            mine = [i["text"] for i in talk.page(*talk.record(who[1], self.tmp))["items"] if i["who"] == "me"]
+        self.assertIn("one from the desk", str(mine), "she has read them")
+        self.assertIn("two from the desk", str(mine))
 
     def test_a_turn_that_ends_in_an_error(self):
         """Her note says nothing of it. Her own record does, and no longer once somebody has gone on."""
@@ -653,6 +746,9 @@ class ClaudeCode(test_terminal.Live):
     def reach(self):
         return self.phone.ask("GET", "/v2/agents")[1]["data"]["sessions"][0]["panes"][0]["reach"]
 
+    def now(self):
+        return self.reach()["now"], self.reach()["now_why"]
+
     SENT, WORKS = (200, {"version": 2, "result": "sent"}), (409, {"version": 2, "error": "not_ready", "why": "working"})
 
     def hold(self, name, its):
@@ -665,15 +761,16 @@ class ClaudeCode(test_terminal.Live):
         who, _, tell = self.at_rest()
         self.assertEqual(tell("hello", now=True), self.SENT, "at rest it is a message like any other")
         self.until("idle")
-        self.assertIs(self.reach()["now"], False)
+        self.assertEqual(self.now(), (False, None), "she rests: there is no button, and nothing to explain")
         self.assertEqual(tell("please talk"), self.SENT)
         self.until("busy")
-        self.assertIs(self.reach()["now"], True)
+        self.assertEqual(self.now(), (True, None))
         id = str(uuid.uuid4())
         self.assertEqual(tell("stop there, look here", id), self.WORKS)
         self.assertEqual(tell("not this", now="yes")[1]["error"], "bad_request")
         self.assertEqual(tell("/clear", now=True), self.WORKS, "a command of hers would take away what she works at")
-        self.assertEqual(tell("too late", now=True, late=3_000), self.WORKS)
+        behind = str(uuid.uuid4())
+        self.assertEqual(tell("too late", behind, now=True, late=3_000), self.WORKS)
         begun = time.monotonic()
         self.assertEqual(tell("stop there, look here", id, now=True), self.SENT, "the same id, after a no")
         self.assertEqual(tell("stop there, look here", id, now=True), self.SENT, "the answer was lost, and it asks again")
@@ -682,6 +779,11 @@ class ClaudeCode(test_terminal.Live):
         said = [i["text"] for i in talk.page(talk.record(who[1], self.tmp)[0], "s")["items"] if i["who"] == "me"]
         self.assertEqual(said, ["hello", "please talk", "stop there, look here"])
         self.assertIn("Sentence 1.", self.record(), "what she had said stays")
+        # What came too late to break her off goes under the same id when she rests, like any other, and once.
+        self.assertEqual([tell("too late", behind), tell("too late", behind)], [self.SENT] * 2)
+        self.until("idle")
+        said = [i["text"] for i in talk.page(talk.record(who[1], self.tmp)[0], "s")["items"] if i["who"] == "me"]
+        self.assertEqual(said, ["hello", "please talk", "stop there, look here", "too late"])
         self.assertNotIn("Sentence 39.", self.record())
 
     def test_now_a_command_runs_on_behind_her(self):
@@ -781,6 +883,7 @@ class ClaudeCode(test_terminal.Live):
     def test_a_new_version_is_learned_at_rest(self):
         _, _, tell = self.at_rest()
         self.untried()
+        self.assertEqual(self.now(), (False, None), "she rests: no version stands in the way of anything")
         self.assertEqual(tell("/context"), self.SENT, "a command teaches nothing")
         self.until("idle")
         self.assertEqual(self.learned(), [])
@@ -790,7 +893,18 @@ class ClaudeCode(test_terminal.Live):
         self.until("idle")
         self.assertEqual(tell("please talk"), self.SENT)
         self.until("busy")
-        self.assertEqual((self.reach()["now"], tell("mine", now=True)), (False, self.WORKS), "that it sends does not say what it does in a question")
+        self.assertEqual((self.now(), tell("mine", now=True)), ((False, "untried"), self.WORKS), "that it sends does not say what it does in a question")
+        for was, why in (({"sends": False}, "fails"), ({"sends": False, "at_ms": self.store.clock() - keys.NO_MS}, "untried")):
+            its = json.loads((self.tmp / "phones" / "keys.json").read_text())
+            (self.tmp / "phones" / "keys.json").write_text(json.dumps({version: {**one, **was} for version, one in its.items()}))
+            self.assertEqual(self.now(), (False, why))
+        note, its = next((self.tmp / ".claude" / "sessions").glob("*.json")), keys.Keys(self.tmp / "phones", self.store.clock)
+        whole, process = note.read_text(), self.who("work")[1]
+        self.assertEqual(its.why_not_now(process), "untried")
+        for broken in (whole + "}", whole[:-9], json.dumps({**json.loads(whole), "version": None})):   # she writes it in place
+            note.write_text(broken)
+            self.assertIsNone(its.why_not_now(process))
+        note.write_text(whole)
 
     def test_a_key_that_does_nothing_any_more(self):
         _, _, tell = self.at_rest()
@@ -875,11 +989,17 @@ class ClaudeCode(test_terminal.Live):
         own = self.tmp / ".claude" / "keybindings.json"
         own.write_text(json.dumps({"bindings": [{"context": "Chat", "bindings": {"ctrl+g": "chat:externalEditor"}}]}))
         self.assertTrue(talk.sends(who[1], self.tmp))
+        for key, ours in (("ctrl+shift+k", False), ("ctrl+shift+enter", False), ("ctrl+space", False), ("ctrl-shift-tab", False), ("ctrl+k ctrl+t", False),
+                          ("ctrl+s", True), ("ctrl+x ctrl+e", True), ("ctrl+k ctrl+s", True), ("CTRL-X", True), ("ctrl+shift+s", True)):
+            own.write_text(json.dumps({"bindings": [{"context": "Chat", "bindings": {key: "chat:submit"}}]}))
+            self.assertEqual((talk.own_keys(self.tmp), talk.sends(who[1], self.tmp)), (ours, not ours), key)
+        own.write_text(json.dumps({"bindings": [{"context": "Chat", "bindings": {"ctrl+k": "chat:sendNow"}}]}))
+        self.assertTrue(talk.own_keys(self.tmp))
         own.write_text(json.dumps({"bindings": [{"context": "Chat", "bindings": {"Control+S": "chat:submit"}}]}))
         self.assertFalse(talk.sends(who[1], self.tmp))
         self.assertEqual(tell("please talk"), self.SENT, "at rest it goes as before")
         self.until("busy")
-        self.assertEqual((self.reach()["now"], tell("mine", now=True)), (False, self.WORKS), "Enter is no key for an agent at work")
+        self.assertEqual((self.now(), tell("mine", now=True)), ((False, "own_keys"), self.WORKS), "Enter is no key for an agent at work")
 
     def test_a_command_that_opens_a_menu_and_the_one_that_ends_her(self):
         who, _ = self.start()
@@ -961,6 +1081,33 @@ class ClaudeCode(test_terminal.Live):
         self.assertEqual(post("/v2/answer", hash=q["hash"], n=2), (200, {"version": 2, "result": "sent"}), "a living one takes its answer")
         time.sleep(1)
         self.assertFalse((work / "rung").exists())
+
+    def test_a_question_of_a_helper(self):
+        """Claude Code shows it at the computer only when its hook has ended. So it ends when somebody is there."""
+        program = Path(__file__).parent.parent / "server" / "kovan-app"
+        who, _ = self.start(**ask.settings(f"{sys.executable} -B {program} --state-dir {self.tmp}/phones hook claude"))
+        self.no_to_the_first()
+        types = self.person("work")
+        self.assertEqual(self.phone.ask("POST", "/v2/say", {
+            "id": str(uuid.uuid4()), "pin": who[0], "process": who[1], "text": "please send a helper"})[1].get("result"), "sent")
+
+        def shown():
+            return self.phone.ask("GET", "/v2/agents")[1]["data"]["sessions"][0]["panes"][0]["reach"]["question"]
+        end = time.monotonic() + 15
+        while not (q := shown()) and time.monotonic() < end:
+            time.sleep(0.1)
+        self.assertEqual((q or {}).get("command"), "touch rung", self.tmux("capture-pane", "-p", "-t", "work"))
+        end = time.monotonic() + ask.THERE_S + 2
+        while time.monotonic() < end:
+            self.assertEqual((shown() or {}).get("hash"), q["hash"], "nobody has touched anything")
+            time.sleep(0.2)
+        self.assertNotIn("Do you want", self.tmux("capture-pane", "-p", "-t", "work"), "then it needs no hook that lets go")
+        types(b"\x02")   # a key for the terminal itself
+        end = time.monotonic() + ask.THERE_S + ask.REST_MS / 1000 + 5
+        while "Do you want" not in self.tmux("capture-pane", "-p", "-t", "work") and time.monotonic() < end:
+            time.sleep(0.1)
+        self.assertIn("Do you want", self.tmux("capture-pane", "-p", "-t", "work"))
+        self.assertIsNone(shown())
 
     def test_two_questions_at_the_same_moment(self):
         """She asks for two files side by side, with a hook for each. Neither may go because of the other."""

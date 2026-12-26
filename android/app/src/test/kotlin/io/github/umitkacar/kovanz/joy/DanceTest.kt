@@ -24,9 +24,11 @@ class DanceTest {
     private var story = HiveStory()
 
     /** The next reading: a state for each agent, called a, b, c. */
-    private fun reads(vararg states: Pane.State) {
+    private fun reads(vararg states: Pane.State): Unit = reads(states.map { it to null })
+    /** With the reason beside each state. */
+    private fun reads(states: List<Pair<Pane.State, String?>>) {
         now += 3_000
-        val panes = states.mapIndexed { i, state -> Pane("%$i", "${'a' + i}", "claude", state, null, false, null) }
+        val panes = states.mapIndexed { i, (state, detail) -> Pane("%$i", "${'a' + i}", "claude", state, detail, false, null) }
         val next = story.read(listOf(Session("$1", "main", panes)), now)
         dance.hears(story, next)
         story = next
@@ -60,6 +62,24 @@ class DanceTest {
         assertEquals(listOf("wings-calls", voice(Pane.State.BLOCKED, "%0")), heard)
         reads(Pane.State.BLOCKED)
         assertEquals("one call for one question", 2, heard.size)
+    }
+
+    /** She stands still until a person goes on with her. The dance is for finished work alone. */
+    @Test fun aFailedTurnIsOneCallAndNoDance() {
+        val failed = Pane.State.UNKNOWN to "last_turn_failed"
+        val call = listOf("wings-calls", voice(Pane.State.BLOCKED, "%0"))
+        reads(Pane.State.WORKING)
+        reads(listOf(failed))
+        assertNull(dance.show)
+        assertEquals(call, heard)
+        reads(listOf(failed))
+        assertEquals("one call for one failure", call, heard)
+        reads(Pane.State.WORKING)
+        heard.clear()
+        reads(Pane.State.BLOCKED)
+        reads(listOf(failed))
+        assertEquals("from her question to a failure there is no second one", call, heard)
+        assertNull(dance.show)
     }
 
     @Test fun nothingLiesOverAQuestionOrOverThePersonsWork() {

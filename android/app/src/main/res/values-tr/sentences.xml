@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="your_sentences">Cümleleriniz</string>
+    <string name="sentences_and_commands">Cümleler ve komutlar</string>
+    <string name="keep_this_sentence">Bu cümleyi sakla</string>
+    <string name="keep_what_stands_in_the_field">Alandaki yazıyı sakla</string>
+    <string name="stay_on_a_message_to_keep_it">Bir mesajınızı burada saklamak için ona basılı tutun.</string>
+    <string name="kept_in_your_sentences">“Cümleleriniz” içinde saklandı</string>
+    <string name="removed">Kaldırıldı</string>
+    <string name="so_many_sentences_are_kept">%1$d cümle saklı. Önce birini kaldırın.</string>
+    <string name="only_so_many_letters">En çok %1$d harf saklanabilir.</string>
+    <string name="sentence_not_saved">Kaydedilemedi. Hiçbir şey değişmedi.</string>
+    <string name="not_removed">Kaldırılamadı.</string>
+    <string name="remove_this">Kaldır: %1$s</string>
+    <string name="remove_all">Tümünü kaldır</string>
+    <string name="remove_all_your_sentences">Bütün cümleleriniz kaldırılsın mı?</string>
+    <string name="sentences_stay_on_this_phone">Bu telefonda kalırlar, bir bilgisayarın eşleştirmesini kaldırsanız da. Yedeklere girmezler.</string>
+</resources>

@@ -2,6 +2,24 @@ import KovanKit
 import XCTest
 
 final class TalkTextTests: XCTestCase {
+    /// A Makefile without its tabs does not run.
+    func testABoxOfCodeKeepsItsTabs() {
+        XCTAssertEqual(TalkText.blocks("```make\nall:\n\tswift test\n```"), [.code(language: "make", "all:\n\tswift test")])
+        XCTAssertEqual(TalkText.blocks("  ```\n  a\n\tb\n ```"), [.code(language: nil, "a\n\tb")], "only the blanks of the box itself go")
+        XCTAssertEqual(TalkText.blocks("```\nrm\u{202E}x\n```"), [.code(language: nil, "rm x")], "and nothing that cannot be seen")
+        XCTAssertEqual(TalkText.blocks("one\ttwo"), [.paragraph("one    two")])
+    }
+
+    func testWhatIsCopiedIsWhatWasRead() {
+        XCTAssertEqual(TalkText.copied("make:\n\tswift test"), "make:\n\tswift test", "a tab stays a tab")
+        XCTAssertEqual(TalkText.copied("one\r\ntwo\rthree"), "one\ntwo\nthree")
+        XCTAssertEqual(TalkText.copied("Günaydın 👩‍💻 — ok"), TalkText.clean("Günaydın 👩‍💻 — ok"))
+        for hidden in ["\u{202E}", "\u{200B}", "\u{E0041}", "\u{2066}"] {
+            XCTAssertFalse(TalkText.copied("rm\(hidden) x").unicodeScalars.contains(hidden.unicodeScalars.first!), hidden.debugDescription)
+        }
+        XCTAssertEqual(TalkText.copied(""), "")
+    }
+
     func testOneOfEachBlock() {
         let text = """
         # Notes are written

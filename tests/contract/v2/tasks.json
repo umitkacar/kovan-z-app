@@ -16,12 +16,14 @@
       },
       "id": "9B8C7D6E-5F40-4132-8A9B-0C1D2E3F4051",
       "made_ms": 1797800749282,
+      "mine": true,
       "project": "3f2a9c1e5b7d4860",
       "result": null,
       "result_cut": false,
       "since_ms": 1797801044282,
       "state": "waiting",
       "text": "Run the tests and tell me the result in one sentence.",
+      "typed": false,
       "why": "busy"
      },
      {
@@ -32,12 +34,14 @@
       },
       "id": "9B8C7D6E-5F40-4132-8A9B-0C1D2E3F4052",
       "made_ms": 1797800749282,
+      "mine": false,
       "project": "3f2a9c1e5b7d4860",
       "result": null,
       "result_cut": false,
       "since_ms": 1797800929282,
       "state": "working",
       "text": "Run the tests and tell me the result in one sentence.",
+      "typed": true,
       "why": null
      },
      {
@@ -48,12 +52,14 @@
       },
       "id": "9B8C7D6E-5F40-4132-8A9B-0C1D2E3F4053",
       "made_ms": 1797800749282,
+      "mine": true,
       "project": "3f2a9c1e5b7d4860",
       "result": null,
       "result_cut": false,
       "since_ms": 1797800929282,
       "state": "needs_you",
       "text": "Run the tests and tell me the result in one sentence.",
+      "typed": true,
       "why": null
      },
      {
@@ -64,24 +70,28 @@
       },
       "id": "9B8C7D6E-5F40-4132-8A9B-0C1D2E3F4054",
       "made_ms": 1797800749282,
+      "mine": true,
       "project": "3f2a9c1e5b7d4860",
       "result": "All 110 tests pass.",
       "result_cut": false,
       "since_ms": 1797800929282,
       "state": "done",
       "text": "Run the tests and tell me the result in one sentence.",
+      "typed": true,
       "why": null
      },
      {
       "agent": null,
       "id": "9B8C7D6E-5F40-4132-8A9B-0C1D2E3F4055",
       "made_ms": 1797800749282,
+      "mine": true,
       "project": "3f2a9c1e5b7d4860",
       "result": null,
       "result_cut": false,
       "since_ms": 1797800929282,
       "state": "unknown",
       "text": "Run the tests and tell me the result in one sentence.",
+      "typed": true,
       "why": "ended"
      }
     ]
@@ -104,6 +114,7 @@
  "why": {
   "unknown": [
    "ended",
+   "cleared",
    "late",
    "uncertain",
    "refused",

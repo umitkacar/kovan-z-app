@@ -197,6 +197,23 @@ class Talk(unittest.TestCase):
         self.assertEqual(after(("popAll", "two")), [])
         self.assertIsNone(after(("shuffle", "a word of tomorrow")))
 
+    def test_what_waits_far_back(self):
+        """She reads large files behind it. A nought that is none would be worse than no number."""
+        self.r.line(type="queue-operation", operation="enqueue", content="one")
+        self.r.line(type="user", content="x" * (3 * talk.TAIL_MAX))
+        self.r.line(type="queue-operation", operation="enqueue", content="two")
+        self.r.line(type="user", content="x" * talk.TAIL_MAX)
+        self.assertEqual(talk.queued(self.path), ["one", "two"])
+        most, talk.QUEUE_MAX = talk.QUEUE_MAX, 2 * talk.TAIL_MAX
+        self.addCleanup(setattr, talk, "QUEUE_MAX", most)
+        self.assertEqual(talk.queued(self.path), ["two"], "a record that is cut in the middle of a line can be read")
+
+    def test_how_many_of_them_somebody_has_written(self):
+        """She is told by a notice of her own when a command behind her has ended. That is no message."""
+        notice = "\n\n<task-notification>\n<summary>Background command 1 completed</summary>\n</task-notification>"
+        self.assertEqual([talk.messages(waits) for waits in (None, [], ["one"], [notice], ["one", notice, "what is a <task-notification>?"])],
+                         [None, 0, 1, 0, 2])
+
     def test_what_goes_on_stands_beside_and_is_given_once(self):
         r = self.r
         r.me("go")

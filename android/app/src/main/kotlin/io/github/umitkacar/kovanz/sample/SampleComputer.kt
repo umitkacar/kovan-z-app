@@ -160,14 +160,14 @@ class SampleComputer(private val script: SampleScript, private val language: Str
     /** Already in order: a message goes only when nothing else is running. */
     private fun items(agent: SampleScript.Agent, now: Long): List<JSONObject> {
         val visit = visit(agent)
-        val first = agent.talk.mapIndexed { i, line -> item(line, "${agent.name}.$i", startMs - line.agoMs) }
+        val first = agent.talk.mapIndexed { i, line -> item(line, "${pin(agent.name)}.$i", startMs - line.agoMs) }
         val then = course(agent)?.takeIf { (if (visit.answer == null) "work" else "answer") !in visit.stopped }?.let { course ->
-            course.outcome.talk.mapIndexed { i, line -> item(line, "${agent.name}.then.$i", course.endsMs) }
+            course.outcome.talk.mapIndexed { i, line -> item(line, "${pin(agent.name)}.then.$i", course.endsMs) }
         }.orEmpty()
         val written = visit.said.flatMap { said ->
             listOfNotNull(
-                item("${agent.name}.me.${said.id}", said.atMs, true).put("text", said.text).put("said", said.id),
-                if ("said.${said.id}" in visit.stopped) null else item("${agent.name}.re.${said.id}", said.atMs + THINKING_MS, false).put("text", agent.reply[language]),
+                item("${pin(agent.name)}.me.${said.id}", said.atMs, true).put("text", said.text).put("said", said.id),
+                if ("said.${said.id}" in visit.stopped) null else item("${pin(agent.name)}.re.${said.id}", said.atMs + THINKING_MS, false).put("text", agent.reply[language]),
             )
         }
         return (first + then + written).filter { it.getLong("at_ms") <= now }
@@ -323,7 +323,7 @@ class SampleComputer(private val script: SampleScript, private val language: Str
         val answered = visit.answer?.let { (choice, _) -> "$clear\u001b[2m> ${choice.label[language]}\u001b[0m\r\n" }.orEmpty()
         // What was said before the visit is in her talk, and not on this screen.
         val since = items(agent, now).drop(agent.talk.size).joinToString("") { item ->
-            val text = item.optString("text").replace("\n", "\r\n")
+            val text = item.optString("text").replace("\t", "    ").replace("\n", "\r\n")
             val steps = item.optJSONObject("work")?.getJSONArray("steps")?.objects()
             if (steps != null) steps.joinToString("") { "$clear● \u001b[1m${it.getString("tool")}\u001b[0m(${it.getString("title")})\r\n" }
             else if (item.getString("who") == "me") "$clear\u001b[2m> $text\u001b[0m\r\n" else "$clear● $text\r\n"
@@ -383,7 +383,8 @@ class SampleComputer(private val script: SampleScript, private val language: Str
         private const val ESC: Byte = 0x1B
         private const val DELETE: Byte = 0x7F
 
-        private fun pin(name: String) = "sample.$name"
+        /** The phone keeps it with a draft, and no file of the phone says who somebody is. */
+        private fun pin(name: String) = "sample." + ComputerWays.digest(name.toByteArray()).take(16)
         /** An agent of the sample, by her name. */
         fun agent(name: String) = AgentId(pin(name), PROCESS)
         private val Pane.State.wire get() = name.lowercase(java.util.Locale.ROOT)

@@ -38,7 +38,7 @@ public final class TaskRoom: ObservableObject {
 
     static let tries = 3
     private let source: any AgentSource
-    private let pause: Duration
+    private let pause: Duration, counts: Duration
     private let order = ReadOrder()
     /// The task that is being given keeps its id until the computer has spoken, also when the person asks again.
     private var draft: (id: UUID, text: String, project: String, files: [UUID], isDoubtful: Bool)?
@@ -47,7 +47,8 @@ public final class TaskRoom: ObservableObject {
     public var computer: String { source.computer }
 
     public convenience init(_ source: any AgentSource) { self.init(source, pause: .seconds(1)) }
-    init(_ source: any AgentSource, pause: Duration) {
+    init(_ source: any AgentSource, pause: Duration, counts: Duration = TapTime.counts) {
+        self.counts = counts
         (self.source, self.pause) = (source, pause)
         basket = FileBasket(source)
         link = basket.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
@@ -143,11 +144,13 @@ public final class TaskRoom: ObservableObject {
         if draft?.text != text || draft?.project != project || draft?.files != ids { draft = (UUID(), text, project, ids, false) }
         guard let id = draft?.id else { return false }
         giving = .sending
+        // A task that names nobody starts an agent, so it counts as long as such a tap does. Its words stay in the field.
+        let tap = TapTime(counts: counts)
         var result = GiveResult.noAnswer
         for attempt in 1...Self.tries {
-            result = await source.give(text, in: project, id: id, files: ids)
+            result = await TapTime.hold(tap) { [source] in await source.give(text, in: project, id: id, files: ids) }
             // Both are said before the computer looks the task up. About a try whose answer was lost they say nothing.
-            if draft?.isDoubtful == true, [.clock, .notAllowed, .unsigned].contains(result) { result = .noAnswer }
+            if draft?.isDoubtful == true, [.clock, .late, .notAllowed, .unsigned].contains(result) { result = .noAnswer }
             if result == .noAnswer {
                 draft?.isDoubtful = true
                 perhapsGiven.formUnion(ids)

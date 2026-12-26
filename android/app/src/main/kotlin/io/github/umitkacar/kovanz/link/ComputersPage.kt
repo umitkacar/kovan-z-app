@@ -52,14 +52,17 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.umitkacar.kovanz.LateYes
 import io.github.umitkacar.kovanz.LocalPalette
+import io.github.umitkacar.kovanz.OneLine
 import io.github.umitkacar.kovanz.QuestionText
 import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.WhenLeft
 import io.github.umitkacar.kovanz.contract.ProjectWord
 import io.github.umitkacar.kovanz.contract.TalkText
+import io.github.umitkacar.kovanz.hasLargeLetters
 import io.github.umitkacar.kovanz.joy.Page
 import io.github.umitkacar.kovanz.joy.Section
 
@@ -70,7 +73,7 @@ val LocalComputerName = compositionLocalOf<String?> { null }
 @Composable
 internal fun ComputerLine(modifier: Modifier = Modifier) {
     val name = LocalComputerName.current ?: return
-    Text(stringResource(R.string.computer_named, name), modifier.testTag("whose"), LocalPalette.current.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+    OneLine(stringResource(R.string.computer_named, name), modifier.testTag("whose"), LocalPalette.current.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
 }
 
 /** Where else a project is open, each with the name of that computer. Nowhere with one computer. */
@@ -109,13 +112,13 @@ internal fun ComputerTitle(name: String, somebodyWaits: Boolean, change: () -> U
     val colors = LocalPalette.current
     val named = stringResource(R.string.computer_named, name)
     val waits = stringResource(R.string.agent_waits_elsewhere)
-    val leads = stringResource(R.string.shows_your_computers)
+    val leads = stringResource(R.string.touch_show_your_computers)
     Row(
         Modifier.testTag("computer").clickable(onClick = change).clearAndSetSemantics {
             contentDescription = named; heading(); role = Role.Button; if (somebodyWaits) stateDescription = waits; onClick(leads) { change(); true }
         }.heightIn(48.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
     ) {
-        Text(name, Modifier.weight(1f, fill = false), colors.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+        OneLine(name, Modifier.weight(1f, fill = false), colors.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Icon(painterResource(R.drawable.ic_down), null, Modifier.size(14.dp), colors.textSecondary)
         if (somebodyWaits) Box(Modifier.testTag("waits").size(10.dp).background(colors.coral, CircleShape))
     }
@@ -135,7 +138,7 @@ internal fun ComputersPage(
     LaunchedEffect(open) { lookFurther() }
     fun title(one: PairedComputer) = names[one.id] ?: shownName(one.name, one.addresses.first())
     Section(null, null) {
-        for (one in all) if (one.id == renaming) Naming(title(one), { renaming = null }) { rename(one.id, it); renaming = null }
+        for (one in all) if (one.id == renaming) Naming(title(one), shownName(one.name, one.addresses.first()), { renaming = null }) { rename(one.id, it); renaming = null }
         else OneComputer(title(one), one, one.id == open, glances[one.id], { goTo(one.id) }, { renaming = one.id }) { leaving = one.id }
     }
     val hasRoom = all.size < Computers.MOST
@@ -160,43 +163,57 @@ internal fun ComputersPage(
 }
 
 @Composable
-private fun OneComputer(title: String, one: PairedComputer, isOpen: Boolean, glance: Glance?, open: () -> Unit, rename: () -> Unit, unpair: () -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    val colors = LocalPalette.current
-    Row(
-        Modifier.testTag("one").weight(1f).clickable(role = Role.Button, onClick = open).semantics(mergeDescendants = true) { selected = isOpen }.heightIn(64.dp).padding(start = 16.dp, top = 12.dp, bottom = 12.dp),
-        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(20.dp)) { if (isOpen) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp), colors.accent) }
-        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-            Text(title, color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            // Nothing while nobody knows.
-            when (glance) {
-                is Glance.Answers -> if (glance.waiting > 0) Text(pluralStringResource(R.plurals.agents_wait, glance.waiting, glance.waiting), color = colors.coral, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    else Text(stringResource(R.string.it_answers) + if (glance.isWhole) " · " + stringResource(R.string.nobody_waits) else "", color = colors.textSecondary, fontSize = 15.sp)
-                Glance.Silent -> Text(stringResource(R.string.it_does_not_answer), color = colors.textSecondary, fontSize = 15.sp)
-                Glance.Unclear, null -> Unit
-            }
-            // Two of the same name have it in the name already.
-            val address = one.addresses.first().toString()
-            if (address !in title) Text(address, color = colors.textSecondary, fontSize = 13.sp)
+private fun OneComputer(title: String, one: PairedComputer, isOpen: Boolean, glance: Glance?, open: () -> Unit, rename: () -> Unit, unpair: () -> Unit) {
+    val row = Modifier.testTag("one").clickable(role = Role.Button, onClick = open).semantics(mergeDescendants = true) { selected = isOpen }
+    // Between the two signs the largest letters break a name in the middle on a small phone.
+    if (hasLargeLetters()) Column(row.fillMaxWidth().padding(start = 16.dp, bottom = 12.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { OpenSign(isOpen); More(title, rename, unpair) }
+        AboutComputer(title, one, glance, Modifier.padding(end = 16.dp))
+    } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(row.weight(1f).heightIn(64.dp).padding(start = 16.dp, top = 12.dp, bottom = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            OpenSign(isOpen)
+            AboutComputer(title, one, glance, Modifier.weight(1f))
         }
+        More(title, rename, unpair)
     }
-    Box {
-        var isMore by remember { mutableStateOf(false) }
-        val words = title + " · " + stringResource(R.string.more)
-        Box(Modifier.testTag("more").size(48.dp).clickable(role = Role.Button) { isMore = true }.semantics { contentDescription = words }, Alignment.Center) {
-            Icon(painterResource(R.drawable.ic_more), null, Modifier.size(20.dp), colors.textPrimary)
-        }
-        DropdownMenu(isMore, { isMore = false }, containerColor = colors.cellLight) {
-            DropdownMenuItem({ Text(stringResource(R.string.name_on_this_phone), color = colors.textPrimary, fontSize = 17.sp) }, { isMore = false; rename() }, Modifier.semantics { role = Role.Button })
-            DropdownMenuItem({ Text(stringResource(R.string.unpair), color = colors.danger, fontSize = 17.sp) }, { isMore = false; unpair() }, Modifier.semantics { role = Role.Button })
-        }
+}
+
+@Composable
+private fun OpenSign(isOpen: Boolean) = Box(Modifier.size(20.dp)) { if (isOpen) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp), LocalPalette.current.accent) }
+
+@Composable
+private fun AboutComputer(title: String, one: PairedComputer, glance: Glance?, modifier: Modifier) = Column(modifier, Arrangement.spacedBy(2.dp)) {
+    val colors = LocalPalette.current
+    Text(title, color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+    // Nothing while nobody knows.
+    when (glance) {
+        is Glance.Answers -> if (glance.waiting > 0) Text(pluralStringResource(R.plurals.agents_wait, glance.waiting, glance.waiting), color = colors.coral, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            else Text(stringResource(R.string.it_answers) + if (glance.isWhole) " · " + stringResource(R.string.nobody_waits) else "", color = colors.textSecondary, fontSize = 15.sp)
+        Glance.Silent -> Text(stringResource(R.string.it_does_not_answer), color = colors.textSecondary, fontSize = 15.sp)
+        Glance.Unclear, null -> Unit
+    }
+    // Two of the same name have it in the name already.
+    val address = one.addresses.first().toString()
+    if (address !in title) Text(address, color = colors.textSecondary, fontSize = 13.sp)
+}
+
+@Composable
+private fun More(title: String, rename: () -> Unit, unpair: () -> Unit) = Box {
+    val colors = LocalPalette.current
+    var isMore by remember { mutableStateOf(false) }
+    val words = title + " · " + stringResource(R.string.more)
+    Box(Modifier.testTag("more").size(48.dp).clickable(role = Role.Button) { isMore = true }.semantics { contentDescription = words }, Alignment.Center) {
+        Icon(painterResource(R.drawable.ic_more), null, Modifier.size(20.dp), colors.textPrimary)
+    }
+    DropdownMenu(isMore, { isMore = false }, containerColor = colors.cellLight) {
+        DropdownMenuItem({ Text(stringResource(R.string.name_on_this_phone), color = colors.textPrimary, fontSize = 17.sp) }, { isMore = false; rename() }, Modifier.semantics { role = Role.Button })
+        DropdownMenuItem({ Text(stringResource(R.string.unpair), color = colors.danger, fontSize = 17.sp) }, { isMore = false; unpair() }, Modifier.semantics { role = Role.Button })
     }
 }
 
 /** In the place of its row. An empty name takes the own one back. */
 @Composable
-private fun Naming(now: String, close: () -> Unit, name: (String) -> Unit) = Column(Modifier.testTag("naming").fillMaxWidth().padding(16.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
+private fun Naming(now: String, /** What the computer calls itself. */ own: String, close: () -> Unit, name: (String) -> Unit) = Column(Modifier.testTag("naming").fillMaxWidth().padding(16.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
     val colors = LocalPalette.current
     var text by rememberSaveable { mutableStateOf(now) }
     val words = stringResource(R.string.name_on_this_phone)
@@ -206,7 +223,12 @@ private fun Naming(now: String, close: () -> Unit, name: (String) -> Unit) = Col
         text, { text = it }, Modifier.testTag("name").fillMaxWidth().background(colors.cellFill, RoundedCornerShape(12.dp)).heightIn(48.dp).padding(12.dp).semantics { contentDescription = words },
         textStyle = TextStyle(colors.textPrimary, 17.sp), singleLine = true, cursorBrush = SolidColor(colors.accent),
         keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { name(text) }),
-    )
+    ) { letters ->
+        Box {
+            if (text.isEmpty()) OneLine(own, color = colors.textSecondary, fontSize = 17.sp)
+            letters()
+        }
+    }
     Row(Modifier.align(Alignment.End)) {
         TextButton(close) { Text(stringResource(R.string.cancel), color = colors.textSecondary) }
         TextButton({ name(text) }) { Text(stringResource(R.string.ok), color = colors.honey) }
@@ -217,6 +239,7 @@ private fun Naming(now: String, close: () -> Unit, name: (String) -> Unit) = Col
 @Composable
 internal fun Leaving(name: String, hasOthers: Boolean, close: () -> Unit, unpair: () -> Unit) {
     val colors = LocalPalette.current
+    WhenLeft(close)
     AlertDialog(
         onDismissRequest = close, title = { Text(stringResource(R.string.unpair_from, name), fontSize = 20.sp) },
         text = {
@@ -225,7 +248,7 @@ internal fun Leaving(name: String, hasOthers: Boolean, close: () -> Unit, unpair
                 Text(withCode(stringResource(R.string.cut_off_there_too)), fontSize = 13.sp)
             }
         },
-        confirmButton = { TextButton(unpair) { Text(stringResource(R.string.unpair), color = colors.danger) } }, dismissButton = { TextButton(close) { Text(stringResource(R.string.cancel), color = colors.textSecondary) } },
+        confirmButton = { LateYes(unpair, name) { Text(stringResource(R.string.unpair), color = colors.danger) } }, dismissButton = { TextButton(close) { Text(stringResource(R.string.cancel), color = colors.textSecondary) } },
         containerColor = colors.background, titleContentColor = colors.textPrimary, textContentColor = colors.textSecondary,
     )
 }

@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
+import android.os.Build
+import androidx.compose.ui.geometry.Offset
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.umitkacar.kovanz.contract.FileKind
@@ -59,6 +61,77 @@ class GivenOnPhoneTest {
         assertTrue("no page takes all the memory", large.width.toLong() * large.height <= GivenInside.MOST_DOTS + large.width)
         leaves.close()
         assertNull("a page that is asked for after that is none", leaves.draw(0, 100))
+    }
+
+    /** Android reads them since 15. Before that the page has none, and nothing falls. */
+    @Test fun theWordsOfAPageAreReadWhereThePhoneCanDoIt() = runBlocking {
+        val bytes = ByteArrayOutputStream().also { out ->
+            val document = PdfDocument()
+            for ((i, line) in listOf("Good morning", "").withIndex()) {
+                val page = document.startPage(PdfDocument.PageInfo.Builder(200, 100, i + 1).create())
+                page.canvas.drawText(line, 20f, 50f, Paint().apply { textSize = 14f })
+                document.finishPage(page)
+            }
+            document.writeTo(out)
+            document.close()
+        }.toByteArray()
+        val leaves = read(FileKind.PDF, bytes) as GivenInside.Leaves
+        val said = leaves.words(0)
+        assertEquals("Good morning".takeIf { leaves.reading == GivenInside.Reading.HERE }, said)
+        assertEquals(if (Build.VERSION.SDK_INT >= 35) GivenInside.Reading.HERE else GivenInside.Reading.NOT_ON_THIS_PHONE, leaves.reading)
+        assertNull("an empty page says nothing", leaves.words(1))
+        assertNotNull("and it can still be drawn", leaves.draw(0, 400))
+        leaves.close()
+        assertNull(leaves.words(0))
+    }
+
+    /** Two lines on a page of 200 by 100, and an address under the first: written by hand, for Android writes no address into a PDF. */
+    private fun withAnAddress(page: String = "/MediaBox [0 0 200 100]"): ByteArray {
+        val words = "BT /F 14 Tf 20 70 Td (Good morning) Tj 0 -40 Td (to everybody) Tj ET"
+        val parts = listOf(
+            "<</Type /Catalog /Pages 2 0 R>>", "<</Type /Pages /Kids [3 0 R] /Count 1>>",
+            "<</Type /Page /Parent 2 0 R $page /Contents 4 0 R /Resources <</Font <</F 5 0 R>>>> /Annots [6 0 R]>>",
+            "<</Length ${words.length}>>\nstream\n$words\nendstream", "<</Type /Font /Subtype /Type1 /BaseFont /Helvetica>>",
+            "<</Type /Annot /Subtype /Link /Rect [20 65 110 85] /Border [0 0 0] /A <</S /URI /URI (https://one.example/plan)>>>>",
+        )
+        val out = StringBuilder("%PDF-1.4\n")
+        val starts = parts.mapIndexed { i, part -> out.length.also { out.append("${i + 1} 0 obj\n$part\nendobj\n") } }
+        val list = out.length
+        out.append("xref\n0 ${parts.size + 1}\n0000000000 65535 f \n")
+        for (start in starts) out.append("%010d 00000 n \n".format(java.util.Locale.ROOT, start))
+        out.append("trailer\n<</Size ${parts.size + 1} /Root 1 0 R>>\nstartxref\n$list\n%%EOF\n")
+        return out.toString().toByteArray(Charsets.ISO_8859_1)
+    }
+
+    /** Whether the address and the first word are found where they are seen on this page. */
+    private fun findsAt(bytes: ByteArray, x: Float, y: Float) = runBlocking {
+        val leaves = read(FileKind.PDF, bytes) as GivenInside.Leaves
+        val at = Offset(x, y)
+        val address = leaves.address(0, at, 0.02f)
+        val word = leaves.mark(MarkingWish(0, at, at))
+        if (leaves.reading == GivenInside.Reading.HERE) {
+            assertEquals("https://one.example/plan", address?.shown)
+            assertEquals("Good", word?.text)
+            assertTrue("it is marked where it was touched: ${word?.spots}", word!!.spots.single().inflate(0.02f).contains(at))
+            assertEquals(listOf("https://one.example/plan"), leaves.addresses(0).map { it.shown })
+        } else assertTrue("a phone that cannot do it finds nothing", address == null && word == null)
+        leaves.close()
+    }
+
+    @Test fun anAddressAndAWordAreFoundUnderTheFinger() = findsAt(withAnAddress(), 0.15f, 0.26f)
+    /** What is seen above at the left stands at the right side then, and is read downwards. */
+    @Test fun alsoOnAPageThatIsTurned() = findsAt(withAnAddress("/MediaBox [0 0 200 100] /Rotate 90"), 0.74f, 0.15f)
+    @Test fun alsoOnAPageThatIsCut() = findsAt(withAnAddress("/MediaBox [0 0 200 100] /CropBox [10 20 190 100]"), 0.11f, 0.32f)
+
+    @Test fun theEndsOfAMarkAreMoved() = runBlocking {
+        val leaves = read(FileKind.PDF, withAnAddress()) as GivenInside.Leaves
+        val one = Offset(0.15f, 0.26f).let { leaves.mark(MarkingWish(0, it, it)) }
+        if (one != null) {
+            val all = leaves.mark(MarkingWish(0, one.first, Offset(0.95f, 0.66f)))
+            assertEquals("Good morning\nto everybody", all?.text)
+            assertEquals("the same ends give the same words", all?.text, leaves.mark(MarkingWish(0, all!!.first, all.last))?.text)
+        } else assertTrue(leaves.reading != GivenInside.Reading.HERE)
+        leaves.close()
     }
 
     /** The process of the reader ends in the middle of its work: a sentence on the page and no end of the app. */

@@ -10,6 +10,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -541,6 +542,31 @@ class Never(Files):
             with self.subTest(name=name, text=text):
                 self.assertTrue(self.out(name, text))
         self.assertFalse(self.out("Ayşe Yılmaz", "ayse"))
+
+    def there(self, name, text):
+        hides = board.never([name])
+        return any(hides.search(way) for way in board.folded(text))
+
+    def test_a_name_under_a_heap_or_in_a_ring(self):
+        """Marks and rings do not hide it. And a million of them do not stop the computer: some Pythons sort them in the square of their number."""
+        for text in ("a" + "\u0301" * 40 + "tlas", "a\u20ddtlas", "a\u20e3t\u20e3las", "A\u0301\u20dd\u0334TLAS", "a" + "\u0f73" * 40 + "tlas"):
+            self.assertTrue(self.out("atlas", text), ascii(text)[:60])
+        self.assertEqual([hex(n) for n in range(0x300, sys.maxunicode + 1) if unicodedata.category(chr(n)) in ("Mn", "Me", "Cf")
+                          and not self.there("atlas", f"a{chr(n)}tlas")], [], "each of them by itself")
+        for heap in ("\u0345" * 250_000 + "\u0334" * 250_000, "\u0f73" * 250_000, "\U0001d16d" * 250_000 + "\U0001d165" * 250_000):
+            begun = time.monotonic()
+            self.there("atlas", f"a{heap}tlas")
+            self.assertLess(time.monotonic() - begun, 5)
+
+    def test_a_name_of_another_alphabet(self):
+        """In capitals, and with its marks apart, as a Mac writes the names of files."""
+        for name, text in (("Новиков", "НОВИКОВ"), ("ДМИТРИЙ", "Дмитрий"), ("Ελένη", "ΕΛΕΝΗ"), ("Ελένη", "ΕΛΈΝΗ"), ("Άννα", "Α\u0301ννα"), ("Άννα", "άννα"),
+                           ("Йога", "и\u0306ога")):
+            with self.subTest(name=name, text=text):
+                self.assertTrue(self.out(name, text))
+        self.assertFalse(self.out("Новиков", "НОВИК"))
+        self.assertEqual([hex(n) for n in range(0x80, sys.maxunicode + 1) if len({*(ways := [unicodedata.normalize(form, chr(n)) for form in ("NFC", "NFD")])}) > 1
+                          and not board.folded(ways[0]) & board.folded(ways[1])], [], "every letter, put together and apart")
 
     def test_a_name_with_signs_of_its_own(self):
         for text in ("acme-web", "acme_web", "ACME web", "acmeweb", "acme–web", "acme-web's"):

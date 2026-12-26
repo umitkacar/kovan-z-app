@@ -2,6 +2,7 @@ package io.github.umitkacar.kovanz.settings
 
 import android.app.KeyguardManager
 import android.os.Build
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -21,6 +22,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -45,13 +48,18 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import io.github.umitkacar.kovanz.BeforeWords
 import io.github.umitkacar.kovanz.BuildConfig
+import io.github.umitkacar.kovanz.LateYes
 import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.QuestionText
 import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.WhenLeft
 import io.github.umitkacar.kovanz.alerts.AlertSwitch
 import io.github.umitkacar.kovanz.alerts.AlertsPage
+import io.github.umitkacar.kovanz.alerts.HeldUp
 import io.github.umitkacar.kovanz.contract.TalkText.cleanLine
+import io.github.umitkacar.kovanz.hasLargeLetters
 import io.github.umitkacar.kovanz.hive.HiveReading
 import io.github.umitkacar.kovanz.joy.CoverRule
 import io.github.umitkacar.kovanz.joy.Owner
@@ -65,12 +73,16 @@ import io.github.umitkacar.kovanz.joy.title
 import io.github.umitkacar.kovanz.joy.touched
 import io.github.umitkacar.kovanz.link.Address
 import io.github.umitkacar.kovanz.link.ConnectionCheck
+import io.github.umitkacar.kovanz.link.Led
 import io.github.umitkacar.kovanz.link.PairedComputer
 import io.github.umitkacar.kovanz.link.Unpair
 import io.github.umitkacar.kovanz.link.beginning
 import io.github.umitkacar.kovanz.link.said
 import io.github.umitkacar.kovanz.link.shownName
 import io.github.umitkacar.kovanz.link.withCode
+import io.github.umitkacar.kovanz.talk.LocalSentences
+import io.github.umitkacar.kovanz.talk.OwnSentences
+import io.github.umitkacar.kovanz.talk.SentenceNote
 import io.github.umitkacar.kovanz.timeText
 
 private const val WEB = "https://github.com/umitkacar/kovan-z-app/blob/main/docs/"
@@ -92,9 +104,11 @@ fun SettingsPages(
     /** The way that is used now (Ways.way). Null: that of the pairing. */ way: Address? = null, /** Null: a page without the check. */ check: ConnectionCheck? = null,
     /** What the open computer is called here. */ name: String? = null, /** How many this phone knows. */ count: Int = 1, /** Their page. */ computers: (@Composable (close: () -> Unit) -> Unit)? = null,
     /** Null: a page without them. */ alerts: AlertSwitch? = null,
+    /** A touch from outside that leads to the alerts. [arrived] hears that it was followed. */ led: Led? = null, arrived: (Led) -> Unit = {},
 ) {
     var place by rememberSaveable { mutableStateOf(Place.SETTINGS) }
     fun home() { place = Place.SETTINGS }
+    LaunchedEffect(led) { if (led != null) { place = Place.ALERTS; arrived(led) } }
     when {
         place == Place.CONNECTION && computer != null -> ConnectionPage(computer, reading, unpair, ::home, way, if (check == null) null else ({ place = Place.CHECK }))
         place == Place.CHECK && check != null -> CheckPage(check) { place = Place.CONNECTION }
@@ -102,7 +116,8 @@ fun SettingsPages(
         place == Place.ALERTS && alerts != null -> AlertsPage(alerts, ::home)
         place == Place.SOUNDS -> SoundPage(choosing, { place = Place.VOICES }, ::home)
         place == Place.VOICES -> VoicesPage(choosing) { place = Place.SOUNDS }
-        place == Place.HELP -> HelpPage(mayType, ::home)
+        // Without a computer it is the help of the sample, and there one can type.
+        place == Place.HELP -> HelpPage(mayType || computer == null, ::home)
         place == Place.LICENCES -> LicencesPage(::home)
         else -> Home(computer, reading, mayType, settings, owner, choosing, rehearse, language, choose, { place = it }, name, count.takeIf { computers != null }, alerts, close)
     }
@@ -121,8 +136,10 @@ private fun Home(
         if (count != null) Leads(stringResource(R.string.computers), "$count") { go(Place.COMPUTERS) }
     }
     if (alerts != null) {
-        LifecycleResumeEffect(alerts) { alerts.look(); onPauseOrDispose {} }
-        Section(null, if (alerts.word == R.string.computer_ended_alerts) R.string.computer_ended_alerts else null) { Leads(stringResource(R.string.alerts), stringResource(if (alerts.isOn) R.string.on else R.string.off)) { go(Place.ALERTS) } }
+        val context = LocalContext.current
+        var heldUp by remember { mutableStateOf<HeldUp?>(null) }
+        LifecycleResumeEffect(alerts) { alerts.look(); heldUp = HeldUp.now(context); onPauseOrDispose {} }
+        Section(null, if (alerts.word == R.string.computer_ended_alerts) R.string.computer_ended_alerts else heldUp?.word?.takeIf { alerts.isOn }) { Leads(stringResource(R.string.alerts), stringResource(if (alerts.isOn) R.string.on else R.string.off)) { go(Place.ALERTS) } }
     }
     val phone = LocalContext.current
     var isLockable by remember { mutableStateOf(true) }
@@ -138,6 +155,7 @@ private fun Home(
     Section(null, R.string.when_the_bees_dance) {
         Toggle(R.string.dance_for_finished_work, chosen.dances) { settings.dance(it, rehearse) }
     }
+    LocalSentences.current?.let { SentencesHere(it) }
     Section(R.string.app_language, null) {
         One(stringResource(R.string.as_the_phone), language == AppLanguage.PHONE) { choose(AppLanguage.PHONE) }
         // Each language by its own name, so that a person finds it in any other.
@@ -155,6 +173,24 @@ private fun Home(
         Leads(stringResource(R.string.open_source_licences)) { go(Place.LICENCES) }
         Value(R.string.version, listOf("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", BuildConfig.COMMIT).filter { it.isNotEmpty() }.joinToString(" · "))
     }
+}
+
+/** The phone says what it keeps, and the person can take all of it off. */
+@Composable
+private fun SentencesHere(sentences: OwnSentences) {
+    val colors = LocalPalette.current
+    var asks by rememberSaveable { mutableStateOf(false) }
+    if (sentences.all.isNotEmpty()) Section(null, R.string.sentences_stay_on_this_phone) {
+        Value(R.string.your_sentences, "${sentences.all.size}")
+        Box(Modifier.testTag("remove-all").fillMaxWidth().clickable(role = Role.Button) { asks = true }.heightIn(56.dp).padding(16.dp, 12.dp), Alignment.CenterStart) { Text(stringResource(R.string.remove_all), color = colors.danger, fontSize = 17.sp) }
+    }
+    SentenceNote(sentences)
+    WhenLeft { asks = false }
+    if (asks) AlertDialog(
+        onDismissRequest = { asks = false }, title = { Text(stringResource(R.string.remove_all_your_sentences), fontSize = 20.sp) },
+        confirmButton = { LateYes({ asks = false; sentences.removeAll() }) { Text(stringResource(R.string.remove_all), color = colors.danger) } }, dismissButton = { TextButton({ asks = false }) { Text(stringResource(R.string.cancel), color = colors.textSecondary) } },
+        containerColor = colors.background, titleContentColor = colors.textPrimary, textContentColor = colors.textSecondary,
+    )
 }
 
 /** How the line to the computer is. An error in the words of the error. */
@@ -186,9 +222,10 @@ private fun ComputerCard(computer: PairedComputer, name: String?, reading: HiveR
     val colors = LocalPalette.current
     val isLive = reading.link == HiveReading.Link.LIVE
     val tone = if (isLive) colors.leaf else colors.coral
-    Row(Modifier.padding(16.dp, 12.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-        Image(painterResource(if (isLive) R.drawable.queen_still else R.drawable.queen_asleep), null, Modifier.size(84.dp))
-        Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
+    val place = Modifier.padding(16.dp, 12.dp).semantics(mergeDescendants = true) {}
+    val queen = @Composable { Image(painterResource(if (isLive) R.drawable.queen_still else R.drawable.queen_asleep), null, Modifier.size(84.dp)) }
+    val words = @Composable { of: Modifier ->
+        Column(of, Arrangement.spacedBy(4.dp)) {
             // Whole: two computers of one name differ in their last signs, and here somebody looks which one it is.
             Text(name ?: shownName(computer.name, computer.addresses.first()), Modifier.semantics { heading() }, color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -199,6 +236,9 @@ private fun ComputerCard(computer: PairedComputer, name: String?, reading: HiveR
             if (mayType) Text(stringResource(R.string.reads_and_types), color = colors.textSecondary, fontSize = 13.sp)
         }
     }
+    // Beside the queen the largest letters break a word in the middle.
+    if (hasLargeLetters()) Column(place.fillMaxWidth(), Arrangement.spacedBy(6.dp)) { queen(); words(Modifier) }
+    else Row(place, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { queen(); words(Modifier.weight(1f)) }
 }
 
 /** Numbers for the day something is wrong, and the way out. */
@@ -248,19 +288,19 @@ private fun One(words: String, isChosen: Boolean, choose: () -> Unit) {
     }
 }
 
-internal enum class HelpTopic(@param:StringRes val title: Int, val steps: List<Int>) {
-    UNREACHABLE(R.string.computer_does_not_answer, listOf(R.string.is_the_computer_awake, R.string.are_both_on_the_same_network, R.string.then_pull_the_hive_down)),
-    WAYS(R.string.at_home_and_outside, listOf(R.string.at_home_over_the_wi_fi, R.string.outside_through_tailscale, R.string.changes_by_itself, R.string.no_server_in_between)),
-    PAIRING(R.string.pairing_does_not_work, listOf(R.string.keep_the_window_open, R.string.each_code_works_once)),
-    EMPTY(R.string.i_see_no_agents, listOf(R.string.is_an_agent_running, R.string.start_with_the_name)),
-    TYPING(R.string.i_cannot_type, listOf(R.string.paired_with_an_older_version, R.string.only_one_pane, R.string.answer_there_the_field_waits, R.string.one_setting_for_claude)),
-    SPEAKING(R.string.how_do_i_speak, listOf(R.string.tap_the_microphone, R.string.only_the_one_called_on_device, R.string.where_no_microphone_stands)),
-    LETTERS(R.string.letters_too_small, listOf(R.string.spread_two_fingers, R.string.turn_the_phone)),
-    KEYBOARD(R.string.does_my_keyboard_learn, listOf(R.string.keyboard_is_asked)),
+internal enum class HelpTopic(@param:StringRes val title: Int, /** Before the question. */ @param:DrawableRes val sign: Int, val steps: List<Int>) {
+    UNREACHABLE(R.string.computer_does_not_answer, R.drawable.ic_no_wifi, listOf(R.string.is_the_computer_awake, R.string.are_both_on_the_same_network, R.string.then_pull_the_hive_down)),
+    WAYS(R.string.at_home_and_outside, R.drawable.ic_house, listOf(R.string.at_home_over_the_wi_fi, R.string.outside_through_tailscale, R.string.changes_by_itself, R.string.no_server_in_between)),
+    PAIRING(R.string.pairing_does_not_work, R.drawable.ic_pairing_code, listOf(R.string.keep_the_window_open, R.string.each_code_works_once)),
+    EMPTY(R.string.i_see_no_agents, R.drawable.ic_hexagon, listOf(R.string.is_an_agent_running, R.string.start_with_the_name)),
+    TYPING(R.string.i_cannot_type, R.drawable.ic_keyboard, listOf(R.string.paired_with_an_older_version, R.string.only_one_pane, R.string.answer_there_the_field_waits, R.string.one_setting_for_claude)),
+    SPEAKING(R.string.how_do_i_speak, R.drawable.ic_microphone, listOf(R.string.tap_the_microphone, R.string.only_the_one_called_on_device, R.string.where_no_microphone_stands)),
+    LETTERS(R.string.letters_too_small, R.drawable.ic_letters, listOf(R.string.spread_two_fingers, R.string.turn_the_phone)),
+    KEYBOARD(R.string.does_my_keyboard_learn, R.drawable.ic_hidden, listOf(R.string.keyboard_is_asked)),
     /** Only where Android has no word for the recent apps alone (CoverRule). */
-    SCREENSHOT(R.string.i_cannot_take_a_screenshot, listOf(R.string.no_screenshots_while_paired)),
-    ALOUD(R.string.who_reads_aloud, listOf(R.string.the_speech_app_reads)),
-    LOST(R.string.my_phone_is_lost, listOf(R.string.revoke_with_the_id, R.string.agents_keep_running)),
+    SCREENSHOT(R.string.i_cannot_take_a_screenshot, R.drawable.ic_photo, listOf(R.string.no_screenshots_while_paired)),
+    ALOUD(R.string.who_reads_aloud, R.drawable.ic_sound, listOf(R.string.the_speech_app_reads)),
+    LOST(R.string.my_phone_is_lost, R.drawable.ic_phone_lost, listOf(R.string.revoke_with_the_id, R.string.agents_keep_running)),
 }
 
 /** What to do when something does not work. It is part of the app: the moment a person needs it is the moment nothing can be reached. */
@@ -283,7 +323,9 @@ internal fun HelpPage(mayType: Boolean, close: () -> Unit, sdk: Int = Build.VERS
             Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = ::turn).semantics { heading(); if (isOpen) collapse { turn(); true } else expand { turn(); true } }.heightIn(56.dp).padding(16.dp, 12.dp),
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
-            Text(stringResource(topic.title), Modifier.weight(1f), colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            BeforeWords({ Icon(painterResource(topic.sign), null, Modifier.testTag("sign").size(22.dp), colors.honey) }, Modifier.weight(1f)) {
+                Text(stringResource(topic.title), it, colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            }
             Icon(painterResource(if (isOpen) R.drawable.ic_down else R.drawable.ic_arrow), null, Modifier.size(16.dp), colors.textSecondary)
         }
         if (isOpen) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), Arrangement.spacedBy(12.dp)) {

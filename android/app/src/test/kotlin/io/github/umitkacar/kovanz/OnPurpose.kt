@@ -16,3 +16,14 @@ internal fun PageCheck.isRight(onPurpose: List<OnPurpose>, notReached: List<Stri
     assertEquals("", (notReached.map { "not reached: $it" } + tooFew + wrong.filter { one -> onPurpose.none { it.isIt(one) } }).joinToString("\n"))
     if (isAll) assertEquals("not so any more", emptyList<String>(), onPurpose.filter { one -> wrong.none(one::isIt) }.map { "${it.page}: ${it.kind}: ${it.words}" })
 }
+
+/**
+ * What went wrong and where, for a page that was not reached: the red one has the trace of its comparison alone. Of each cause its first line and
+ * [frames] places in Compose; those of the app are all said, however deep they stand.
+ */
+internal fun Throwable.withItsWay(frames: Int = 30): String = generateSequence(this) { it.cause }.take(4).joinToString("\n  caused by ") { one ->
+    val places = one.stackTrace.filter { it.isOurs() || it.className.startsWith("androidx.compose.") }
+    (listOf(one.toString().lineSequence().first().take(300)) + places.filterIndexed { i, place -> i < frames || place.isOurs() }.map { "    at $it" }).joinToString("\n")
+}
+
+private fun StackTraceElement.isOurs() = className.startsWith("io.github.umitkacar.kovanz.")

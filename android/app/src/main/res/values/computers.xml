@@ -3,7 +3,6 @@
     <string name="computers">Computers</string>
     <string name="computer_named">Computer: %s</string>
     <string name="agent_waits_elsewhere">An agent waits on another computer.</string>
-    <string name="shows_your_computers">Shows your computers</string>
     <string name="pair_another_computer">Pair another computer</string>
     <string name="eight_are_the_most">Eight computers are the most. Take one off first.</string>
     <plurals name="agents_wait">

@@ -3,8 +3,10 @@ package io.github.umitkacar.kovanz.talk
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import androidx.compose.ui.geometry.Offset
 import io.github.umitkacar.kovanz.contract.FileKind
 import io.github.umitkacar.kovanz.contract.TalkText
+import io.github.umitkacar.kovanz.contract.WebAddress
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
@@ -23,8 +25,19 @@ internal sealed interface GivenInside {
         val shapes = arrayOfNulls<Float>(count)
         /** Null: this page cannot be drawn. */
         abstract suspend fun draw(page: Int, width: Int): Bitmap?
+        /** What stands on this page, for whoever does not see it. Null: it cannot be read. */
+        open suspend fun words(page: Int): String? = null
+        /** Whether words and addresses can be read out of these pages. */
+        open val reading: Reading get() = Reading.NOT_ON_THIS_PHONE
+        /** The address at this part of a page, or the nearest no further than [reach], a part of its width. */
+        open suspend fun address(page: Int, at: Offset, reach: Float): WebAddress? = null
+        /** The first addresses of a page, for whoever cannot point at one. */
+        open suspend fun addresses(page: Int): List<WebAddress> = emptyList()
+        /** Null: no words there. */
+        open suspend fun mark(wish: MarkingWish): Marking? = null
         open fun close() {}
     }
+    enum class Reading { HERE, NOT_ON_THIS_PHONE, /** It was too much for the reader. */ NOT_IN_THIS_FILE }
     class Words(val text: String) : GivenInside
     class Letters(val pieces: List<String>) : GivenInside
     data object Nothing : GivenInside
@@ -35,6 +48,8 @@ internal sealed interface GivenInside {
         /** Her notes read like her words, up to this size. */
         private const val LONGEST_NOTE = 100_000
         private const val PIECE = 2_000
+        /** Two bytes for each letter there, and a megabyte is the most for all that goes from app to app at a time. */
+        const val MOST_COPIED = 200_000
 
         suspend fun of(shown: GivenShelf.Shown, folder: GivenFolder, context: Context): GivenInside {
             var read: GivenInside? = null
@@ -46,7 +61,7 @@ internal sealed interface GivenInside {
         private suspend fun open(shown: GivenShelf.Shown, folder: GivenFolder, context: Context): GivenInside =
             try {
                 when (shown.file.kind) {
-                    FileKind.PDF -> PdfPages.of(context, folder.unnamed(shown.bytes)) ?: Nothing
+                    FileKind.PDF -> PdfPages.of(context) { folder.unnamed(shown.bytes) } ?: Nothing
                     FileKind.JPEG, FileKind.PNG -> Picture(picture(shown.bytes))
                     FileKind.TEXT -> text(shown.file.name, shown.bytes)
                     FileKind.GONE, FileKind.OTHER -> Nothing
@@ -59,8 +74,14 @@ internal sealed interface GivenInside {
             catch (_: OutOfMemoryError) { Nothing }
 
         @Throws(CharacterCodingException::class)
+        private fun whole(bytes: ByteArray) = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString().removePrefix("\uFEFF").replace("\r\n", "\n")
+
+        /** All of a text at once. Null: the clipboard of Android would not take it, and would end the app. */
+        fun toCopy(bytes: ByteArray): String? = if (bytes.size > MOST_COPIED) null else try { TalkText.fileToCopy(whole(bytes)) } catch (_: CharacterCodingException) { null }
+
+        @Throws(CharacterCodingException::class)
         fun text(name: String, bytes: ByteArray): GivenInside {
-            val text = TalkText.clean(Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString().removePrefix("\uFEFF").replace("\r\n", "\n"))
+            val text = TalkText.clean(whole(bytes))
             // Of a table or a log every column counts.
             return if (name.lowercase(Locale.ROOT).endsWith(".md") && bytes.size <= LONGEST_NOTE) Words(text) else Letters(pieces(text))
         }

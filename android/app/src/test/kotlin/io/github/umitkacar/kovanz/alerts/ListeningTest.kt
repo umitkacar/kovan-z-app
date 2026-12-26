@@ -1,17 +1,23 @@
 package io.github.umitkacar.kovanz.alerts
 
 import android.Manifest
+import android.app.ActivityManager
 import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasAnyAncestor
@@ -19,14 +25,18 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import io.github.umitkacar.kovanz.HiveTheme
 import io.github.umitkacar.kovanz.MainActivity
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.contract.Call
+import io.github.umitkacar.kovanz.contract.Keys
+import io.github.umitkacar.kovanz.goesAndComesBack
 import io.github.umitkacar.kovanz.link.Address
 import io.github.umitkacar.kovanz.link.Answer
 import io.github.umitkacar.kovanz.link.Computers
@@ -37,6 +47,7 @@ import io.github.umitkacar.kovanz.link.Touch
 import io.github.umitkacar.kovanz.link.id
 import java.io.File
 import java.time.Duration
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -53,6 +64,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -74,7 +86,9 @@ class ListeningTest {
 
     private fun paired(n: Int, key: String = "acts-$n") = PairedComputer(listOf(Address("10.0.0.$n", 7443)), "$n".repeat(64), "0123456789abcdef", "desk-$n", key).also(computers::write)
     private fun listensTo(one: PairedComputer) { listening.prepare(one.key); assertTrue(listening.begin(one.key)) }
-    private fun until(isTrue: () -> Boolean) = screen.waitUntil(20_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10)); screen.waitForIdle(); isTrue() }
+    /** Before a test has shown its page, each waitForIdle would wait two seconds for one. */
+    private val isPageThere get() = screen.activity.findViewById<ViewGroup>(android.R.id.content).childCount > 0
+    private fun until(isTrue: () -> Boolean) = screen.waitUntil(20_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10)); if (isPageThere) screen.waitForIdle(); isTrue() }
 
     // ---- what is written down
 
@@ -116,6 +130,66 @@ class ListeningTest {
         assertTrue(keys.pairs.isEmpty())
     }
 
+    /** Written down before the old one goes, so an app that is ended in between finds it. */
+    @Test fun whereANewPairingTookThePlaceOfOneThatListenedItsAlertsAreLost() {
+        val first = paired(1)
+        val second = paired(2)
+        listOf(first, second).forEach(::listensTo)
+        val anew = paired(1, key = "acts-anew")
+        listening.sweep(isStart = true)
+        fun lost() = listOf(anew, second).map { Listening(kept, keys, computers).isLost(it.key) }
+        assertEquals(listOf(true, false), lost())
+        listening.prepare(anew.key)
+        listening.forget(anew.key)
+        listening.sweep(isStart = true)
+        assertEquals("a try that failed does not take it back", listOf(true, false), lost())
+        val again = paired(1, key = "acts-again")
+        listening.sweep()
+        assertEquals("nor does one more pairing", true to false, listening.isLost(again.key) to listening.isLost(anew.key))
+        listensTo(again)
+        assertFalse("they are on", listening.isLost(again.key))
+        listening.forget(again.key)
+        paired(1, key = "acts-later")
+        listening.sweep()
+        assertFalse("they were off", listening.isLost("acts-later"))
+        paired(2, key = "acts-later-2")
+        listening.sweep()
+        assertTrue(listening.isLost("acts-later-2"))
+        listening.knowsLost("acts-later-2")
+        listening.sweep()
+        assertFalse("the person has read it", listening.isLost("acts-later-2"))
+    }
+
+    /** Whoever unpairs has ended them, also when the key store does not take the old key away now. */
+    @Test fun nothingIsLostWhereThePersonHasUnpaired() {
+        var isStuck = true
+        val stuck = object : Keys by keys { override fun forget(name: String) { if (isStuck) throw IllegalStateException("busy"); keys.forget(name) } }
+        val listening = Listening(kept, stuck, computers)
+        val one = paired(1)
+        listening.prepare(one.key)
+        assertTrue(listening.begin(one.key))
+        assertTrue(computers.forget(one))
+        listening.sweep()
+        paired(1, key = "acts-anew")
+        listening.sweep()
+        assertEquals("the key is there still", false to 1, listening.isLost("acts-anew") to keys.pairs.size)
+        isStuck = false
+        listening.sweep()
+        assertEquals(false to 0, listening.isLost("acts-anew") to keys.pairs.size)
+    }
+
+    /** An entry of 1.1.0 does not say of which computer it is. */
+    @Test fun anEntryOfAnOlderVersionLearnsItsComputer() {
+        val one = paired(1)
+        val name = keys.make()
+        kept.edit().putString(one.key, "on $name").commit()
+        listening.sweep(isStart = true)
+        assertEquals("it listens as before", listOf(one) to setOf(name), listening.ears().map { it.paired } to keys.pairs.keys.toSet())
+        paired(1, key = "acts-anew")
+        listening.sweep()
+        assertTrue(listening.isLost("acts-anew"))
+    }
+
     @Test fun whatTheComputerHasEndedIsSaidUntilThePersonDecides() {
         val one = paired(1)
         listensTo(one)
@@ -138,7 +212,7 @@ class ListeningTest {
     @Test fun bothNoticesNameNobody() {
         val shown = mutableListOf<Set<String>>()
         for (count in listOf(1, 3)) {
-            val ears = Ears(CoroutineScope(Dispatchers.Unconfined + Job()), { _, hears, _ -> hears(true); awaitCancellation() }, {}, {}) { if (it) Notices(app).alert() else Notices(app).clear() }
+            val ears = Ears(CoroutineScope(Dispatchers.Unconfined + Job()), { _, hears, _ -> hears(true); awaitCancellation() }, {}, {}) { waits, _ -> if (waits) Notices(app).alert() else Notices(app).nobody() }
             ears.are((1..count).map { n -> Listening.Ear(paired(n)) { error("nobody signs") } })
             shown += words(alert()!!) + Quiet.entries.flatMap { words(Notices(app).standing(it)) }
             assertEquals("one alert", 1, shadowOf(notices).allNotifications.size)
@@ -155,7 +229,7 @@ class ListeningTest {
     @Test fun theAlertGoesWhenNobodyWaitsAnyMore() {
         val says = mutableMapOf<String, (Boolean) -> Unit>()
         val shown = mutableListOf<Boolean>()
-        val ears = Ears(CoroutineScope(Dispatchers.Unconfined + Job()), { ear, hears, _ -> says[ear.paired.key] = hears; awaitCancellation() }, {}, {}) { shown += it }
+        val ears = Ears(CoroutineScope(Dispatchers.Unconfined + Job()), { ear, hears, _ -> says[ear.paired.key] = hears; awaitCancellation() }, {}, {}) { waits, _ -> shown += waits }
         val all = (1..2).map { n -> Listening.Ear(paired(n)) { error("nobody signs") } }
         ears.are(all)
         fun say(n: Int, waits: Boolean): List<Boolean> { shown.clear(); says.getValue("acts-$n")(waits); return shown.toList() }
@@ -170,6 +244,26 @@ class ListeningTest {
         assertEquals(listOf(true), say(1, true))
         ears.are(all.take(1))
         assertEquals("one that listens already is not asked anew", listOf(true), shown)
+    }
+
+    /** The phone was away for a while, or begins to listen: the first word of a line says how it is, and nobody knows whether that is new. */
+    @Test fun whoWaitedWhenTheLineBeganIsNobodyNew() {
+        val says = mutableMapOf<String, (Boolean) -> Unit>()
+        val shown = mutableListOf<Pair<Boolean, Boolean>>()
+        val ears = Ears(CoroutineScope(Dispatchers.Unconfined + Job()), { ear, hears, _ -> says[ear.paired.key] = hears; awaitCancellation() }, {}, {}) { waits, isNew -> shown += waits to isNew }
+        ears.are((1..2).map { n -> Listening.Ear(paired(n)) { error("nobody signs") } })
+        for (n in listOf(1, 1, 2, 2)) says.getValue("acts-$n")(true)
+        assertEquals("each line by itself", listOf(true to false, true to true, true to false, true to true), shown)
+    }
+
+    /** The process was ended and has begun again, with the alert still on the screen. */
+    @Test fun anAlertThatStandsRingsForNobodyWhoIsNotNew() {
+        Notices(app).clear()
+        repeat(2) { Notices(app).alert() }
+        assertTrue(alert()!!.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(2))
+        Notices(app).alert()
+        assertTrue("long after the last sound", alert()!!.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
     }
 
     // ---- the service
@@ -206,6 +300,8 @@ class ListeningTest {
         service.startCommand(0, 2)
         until { shadowOf(service.get()).isStoppedBySelf }
         service.destroy()
+        assertEquals("the person has switched it off and knows it", 0, lastWords().size)
+        assertEquals("a newer start on its way is not ended with it", 2, shadowOf(service.get()).stopSelfId)
     }
 
     private fun hearsOfTheStart() = app.packageManager.getComponentEnabledSetting(ComponentName(app, ListensAgain::class.java)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
@@ -265,6 +361,164 @@ class ListeningTest {
         until { standing() == "Listens whether an agent needs you" }
         assertEquals("the only one is all of them", "Not listening: computer unreachable", reach(2, false))
         service.destroy()
+    }
+
+    /** Two are listened to, and the first one ends it when the test says so. */
+    private var end = CompletableDeferred<Unit>()
+    private fun listensToTwo(): ServiceController<ListeningService> {
+        ListeningService.listen = { _, ear, _, _ -> if (ear.paired.key == "acts-1") end.await() else awaitCancellation() }
+        for (n in 1..2) listensTo(paired(n))
+        return Robolectric.buildService(ListeningService::class.java).create().startCommand(0, 1)
+    }
+    private fun standing() = shadowOf(notices).getNotification(Notices.STANDING)?.let(::words).orEmpty()
+    private val listens = "Listens whether an agent needs you"
+    private val gone = "A computer sends no more alerts"
+
+    /** The other one is listened to as before, so the service goes on, and the person would wait for alerts that never come. */
+    @Test fun theQuietNoticeSaysThatAlertsHaveEnded() {
+        val service = listensToTwo()
+        repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10)); Thread.sleep(5) }
+        assertEquals(setOf(listens), words(shadowOf(service.get()).lastForegroundNotification))
+        end.complete(Unit)
+        until { listening.state("acts-1") == Listening.State.ENDED && standing().size == 2 }
+        repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10)); Thread.sleep(5) }
+        assertEquals("and names no computer", setOf(listens, gone), standing())
+        assertEquals("no second notice and no alert", listOf(Notices.LISTENS), shadowOf(notices).allNotifications.map { it.channelId })
+        QuietHour(app).begin()
+        service.startCommand(0, 2)
+        assertTrue("the quiet hour is said beside it", words(shadowOf(service.get()).lastForegroundNotification).any { it.startsWith("$gone\nQuiet until ") })
+        QuietHour(app).end()
+        // The person switches it on again.
+        end = CompletableDeferred()
+        listensTo(computers.all().single { it.key == "acts-1" })
+        service.startCommand(0, 3)
+        until { standing() == setOf(listens) }
+        service.destroy()
+    }
+
+    /** The app was closed when it ended, and the phone has been started again since. */
+    @Test fun whatHasEndedIsStillSaidAfterAStart() {
+        for (n in 1..3) listensTo(paired(n))
+        for (n in listOf(1, 3)) listening.end("acts-$n")
+        ListeningService.listen = { _, _, _, _ -> awaitCancellation() }
+        val service = Robolectric.buildService(ListeningService::class.java).create().startCommand(0, 1)
+        until { standing().size == 2 }
+        assertEquals("one sentence for two of them", setOf(listens, gone), standing())
+        service.destroy()
+    }
+
+    /** Whoever wants no alerts from there any more need not carry the line about it. Its page goes on saying what is so. */
+    @Test fun whoeverHasSeenItsPageHasHeardOfTheEnd() {
+        val (first, second) = (1..2).map(::paired).onEach(::listensTo)
+        listening.end(first.key)
+        ListeningService.listen = { _, _, _, _ -> awaitCancellation() }
+        val service = Robolectric.buildService(ListeningService::class.java).create().startCommand(0, 1)
+        until { standing().size == 2 }
+        val page = mutableStateOf(switch(second))
+        screen.setContent { HiveTheme { AlertsPage(page.value) {} } }
+        until { page.value.isOn }
+        repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10)); Thread.sleep(5) }
+        assertEquals("the page of another computer says nothing of it", emptyList<Boolean>(), woken)
+        page.value = switch(first)
+        until { there("The computer has ended the alerts for this phone. You can switch them on again.") }
+        until { woken.isNotEmpty() }
+        service.startCommand(0, 2)
+        until { standing() == setOf(listens) }
+        assertEquals("the page still says it", Listening.State.ENDED, listening.state(first.key))
+        assertEquals("and asks the service once", listOf(true), woken)
+        service.destroy()
+    }
+
+    /** The last word of a service that has nobody to listen to any more. It is no line of the quiet notice, which goes with the service. */
+    private fun lastWords() = shadowOf(notices).allNotifications.filter { "${it.extras.getCharSequence(Notification.EXTRA_TITLE)}" == gone }
+    private fun listensUntilTheyEnd(vararg all: PairedComputer) {
+        ListeningService.listen = { _, _, _, _ -> end.await() }
+        all.forEach(::listensTo)
+        val service = Robolectric.buildService(ListeningService::class.java).create().startCommand(0, 1)
+        repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10)); Thread.sleep(5) }
+        assertEquals("nothing has ended yet", 0, lastWords().size)
+        end.complete(Unit)
+        until { shadowOf(service.get()).isStoppedBySelf }
+        service.destroy()
+        assertEquals("one sentence, for two of them too", 1, lastWords().size)
+    }
+
+    /** With one computer the quiet notice goes at the end, and the person would wait for alerts that never come. */
+    @Test fun whoeverHasOneComputerIsToldThatItHasEnded() {
+        listensUntilTheyEnd(paired(1))
+        val last = lastWords().single()
+        assertEquals("it names no computer", setOf(gone), words(last))
+        assertEquals("without a sound", NotificationManager.IMPORTANCE_LOW, notices.getNotificationChannel(last.channelId).importance)
+        assertEquals("nobody listens, so it can be wiped away", 0, last.flags and Notification.FLAG_ONGOING_EVENT)
+        assertEquals("it leads to the page of the alerts", Touch.From.ENDED, Touch.of(shadowOf(last.contentIntent).savedIntent)!!.from)
+        assertNull(alert())
+        // Each start of the app lets the service look, or end.
+        Listening.wake(app, false)
+        assertEquals("it stays until it is read", 1, lastWords().size)
+        notices.cancelAll()
+        Listening.wake(app, false)
+        assertEquals("wiped away is not said twice", 0, lastWords().size)
+    }
+
+    /** It makes no sound, so the hour has nothing to hold back, and nobody is left who would say it later. */
+    @Test fun theEndIsSaidInAQuietHourToo() {
+        QuietHour(app).begin()
+        try {
+            listensUntilTheyEnd(paired(1))
+            assertEquals(setOf(gone), words(lastWords().single()))
+        } finally { QuietHour(app).end() }
+    }
+
+    @Test fun whatIsReadOnItsPageIsNotSaidOutside() {
+        val (first, second) = (1..2).map(::paired)
+        listensUntilTheyEnd(first, second)
+        fun page(one: PairedComputer) = AlertSwitch(one.key, listening, MainScope(), { answer() }) { Listening.wake(app, it) }
+        val shown = mutableStateOf(page(first))
+        screen.setContent { HiveTheme { AlertsPage(shown.value) {} } }
+        until { listening.ended() == setOf(second.key) }
+        repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10)); Thread.sleep(5) }
+        assertEquals("nobody has read of the other one", 1, lastWords().size)
+        shown.value = page(second)
+        until { lastWords().isEmpty() }
+        assertEquals("the page still says it", Listening.State.ENDED, listening.state(second.key))
+    }
+
+    /** From then on the quiet notice says it, and one of them is enough. */
+    @Test fun whoeverListensAgainHasOneNotice() {
+        val (first, second) = (1..2).map(::paired)
+        listensUntilTheyEnd(first, second)
+        ListeningService.listen = { _, _, _, _ -> awaitCancellation() }
+        listensTo(first)
+        val service = Robolectric.buildService(ListeningService::class.java).create().startCommand(0, 1)
+        until { standing() == setOf(listens, gone) && lastWords().isEmpty() }
+        service.destroy()
+    }
+
+    /** The standing notice said it of the first one, and goes when the person switches off the other. They know of that one alone. */
+    @Test fun whoeverSwitchesOffTheOtherOneIsStillTold() {
+        val (first, second) = (1..2).map(::paired).onEach(::listensTo)
+        listening.end(first.key)
+        assertTrue(Listening.wake(app, true))
+        listening.forget(second.key)
+        Listening.wake(app, false)
+        assertEquals(setOf(gone), words(lastWords().single()))
+        // Android has ended the service by now. That of the test goes on until it is told.
+        shadowOf(app).clearStartedServices()
+        Listening.wake(app, false)
+        assertEquals("it stays until it is read", 1, lastWords().size)
+        notices.cancelAll()
+        Listening.wake(app, false)
+        assertEquals("wiped away is not said twice", 0, lastWords().size)
+    }
+
+    /** The pairing is gone, and what was to be read with it. */
+    @Test fun nothingIsSaidOfAComputerThatIsGone() {
+        val one = paired(1)
+        listensUntilTheyEnd(one)
+        assertTrue(computers.forget(one))
+        listening.sweep()
+        Listening.wake(app, listening.isAny)
+        assertEquals(0, lastWords().size)
     }
 
     @Test fun theStartOfThePhoneIsHeardOnlyWithAlerts() {
@@ -439,7 +693,15 @@ class ListeningTest {
         until { !there("End the alerts of shelf?") }
         taps("garden-pc")
         until { there(question) }
-        screen.onNode(hasText("End") and hasAnyAncestor(isDialog())).performClick()
+        screen.activityRule.scenario.goesAndComesBack()
+        until { !there(question) }
+        taps("garden-pc")
+        until { there(question) }
+        val yes = screen.onNode(hasText("End") and hasAnyAncestor(isDialog()))
+        yes.performClick()
+        assertTrue("the second tap of a thumb", there(question))
+        screen.mainClock.advanceTimeBy(700)
+        yes.performClick()
         until { !there("garden-pc") }
         assertEquals("the row that was meant, and once", listOf("""{"id":"1111111111111111"}"""), told)
         assertTrue("the other one stays", there("shelf"))
@@ -464,6 +726,8 @@ class ListeningTest {
             passes = { calls++; says(it) }
             switch.passed.read()
             until { calls == 1 }
+            // The call is out. What its answer would bring has a moment to come.
+            repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10)); Thread.sleep(5) }
             assertEquals(emptyList<Any>() to null, switch.passed.all to switch.passed.word)
         }
         screen.setContent { HiveTheme { AlertsPage(switch) {} } }
@@ -492,6 +756,22 @@ class ListeningTest {
         assertEquals("a certain end needs no second word", emptyList<String>() to null, ends({ ended }, lost))
     }
 
+    /** The app found that the phone may not show them. The person allows them in the settings and comes back. */
+    @Test fun thatTheyAreNotAllowedIsSaidAsLongAsItIsSo() {
+        val switch = switch(paired(1))
+        val (isNotAllowed, settings) = listOf(R.string.alerts_not_allowed, R.string.open_phone_settings).map(app::getString)
+        shadowOf(notices).setNotificationsEnabled(false)
+        switch.cannot(R.string.alerts_not_allowed)
+        screen.setContent { HiveTheme { AlertsPage(switch) {} } }
+        until { there(isNotAllowed) }
+        assertTrue("with the way there", there(settings))
+        shadowOf(notices).setNotificationsEnabled(true)
+        screen.activityRule.scenario.run { moveToState(Lifecycle.State.STARTED); moveToState(Lifecycle.State.RESUMED) }
+        until { !there(isNotAllowed) }
+        assertFalse(there(settings))
+        assertEquals("nothing goes on by itself", false to 0, switch.isOn to asked.size)
+    }
+
     @Test fun thePageAsksForNothingBeforeThePersonWantsIt() {
         val switch = switch(paired(1))
         shadowOf(notices).setNotificationsEnabled(false)
@@ -516,5 +796,93 @@ class ListeningTest {
         screen.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
         until { screen.onAllNodes(androidx.compose.ui.test.hasText("Alerts are not allowed for this app.", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         screen.onNodeWithText("Open the settings of the phone").assertExists()
+    }
+
+    /** The battery of this phone is set so that the app does nothing while it is closed. Android takes the service away then, and tells nobody. */
+    @Test fun aRestrictedAppSaysThatNoAlertCanCome() {
+        val phone = shadowOf(app.getSystemService(ActivityManager::class.java))
+        val switch = switch(paired(1))
+        val restricted = "No alert can come while the app is closed: the battery settings of this phone restrict it."
+        phone.setBackgroundRestricted(true)
+        screen.setContent { HiveTheme { AlertsPage(switch) {} } }
+        screen.waitForIdle()
+        assertFalse("nobody wants alerts here", there(restricted))
+        switch.turned(true)
+        Listening.heardMs[switch.pairing] = SystemClock.elapsedRealtime()
+        until { there(restricted) }
+        // While the page is open all of this works, and it would sound as if all were well.
+        assertFalse("a trial would come", there("Send a trial"))
+        screen.onNodeWithTag("heard").assertDoesNotExist()
+        screen.onNodeWithText("Open the settings of the phone").performScrollTo().performClick()
+        val settings = shadowOf(screen.activity).nextStartedActivity
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS to "package:${app.packageName}", settings.action to settings.dataString)
+        // The person lifts it there and comes back.
+        screen.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        phone.setBackgroundRestricted(false)
+        screen.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        until { !there(restricted) }
+        screen.onNodeWithText("Open the settings of the phone").assertDoesNotExist()
+        assertTrue(there("Send a trial"))
+        Listening.heardMs.clear()
+    }
+
+    /** The promise hangs on the listening and not on its notice, which can be wiped away from Android 14 on (the walk of 24 December). */
+    @Test fun theNoticeCanBeWipedAwayAndThePageSaysSo() = saysThatItCanBeWipedAway(true)
+    @Test @Config(sdk = [Build.VERSION_CODES.S]) fun onAnOlderPhoneTheNoticeStandsFast() = saysThatItCanBeWipedAway(false)
+    private fun saysThatItCanBeWipedAway(isSo: Boolean) {
+        val switch = switch(paired(1))
+        screen.setContent { HiveTheme { AlertsPage(switch) {} } }
+        screen.waitForIdle()
+        assertTrue(there("While this app listens and the phone reaches your computer, you hear that an agent waits."))
+        assertEquals(isSo, there("You can wipe the notice away. This app listens on."))
+    }
+
+    /** Some phones have no page for one app. */
+    @Test fun withoutAPageForTheAppTheSettingsOpen() {
+        shadowOf(app.getSystemService(ActivityManager::class.java)).setBackgroundRestricted(true)
+        val switch = switch(paired(1))
+        screen.setContent { HiveTheme { AlertsPage(switch) {} } }
+        switch.turned(true)
+        val all = ComponentName("com.example.settings", "com.example.settings.All")
+        shadowOf(app.packageManager).addActivityIfNotPresent(all)
+        shadowOf(app.packageManager).addIntentFilterForActivity(all, IntentFilter(Settings.ACTION_SETTINGS).apply { addCategory(Intent.CATEGORY_DEFAULT) })
+        shadowOf(app).checkActivities(true)
+        until { there("Open the settings of the phone") }
+        screen.onNodeWithText("Open the settings of the phone").performScrollTo().performClick()
+        assertEquals(Settings.ACTION_SETTINGS, shadowOf(screen.activity).nextStartedActivity.action)
+    }
+
+    /** The app may say something, and its alerts may not: the switch alone would promise what never comes. */
+    @Test fun aChannelThatIsSwitchedOffIsSaid() {
+        val switch = switch(paired(1))
+        val off = "No alert can come: “Alerts” is switched off for this app in the settings of the phone."
+        Notices(app)
+        val channel = notices.getNotificationChannel(Notices.WAITS)
+        channel.importance = NotificationManager.IMPORTANCE_NONE
+        screen.setContent { HiveTheme { AlertsPage(switch) {} } }
+        screen.waitForIdle()
+        assertFalse("nobody wants alerts here", there(off))
+        switch.turned(true)
+        until { there(off) }
+        screen.onNodeWithText("Tell me when an agent needs me").assertIsOn()
+        screen.onNodeWithText("Open the settings of the phone").performScrollTo().performClick()
+        val settings = shadowOf(screen.activity).nextStartedActivity
+        assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, settings.action)
+        assertEquals("exactly this channel", app.packageName to Notices.WAITS, settings.getStringExtra(Settings.EXTRA_APP_PACKAGE) to settings.getStringExtra(Settings.EXTRA_CHANNEL_ID))
+        // The person switches it on there and comes back.
+        screen.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        channel.importance = NotificationManager.IMPORTANCE_HIGH
+        screen.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        until { !there(off) }
+        screen.onNodeWithText("Open the settings of the phone").assertDoesNotExist()
+        // With the whole app switched off the one channel is not the thing to look at.
+        screen.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        channel.importance = NotificationManager.IMPORTANCE_NONE
+        shadowOf(notices).setNotificationsEnabled(false)
+        screen.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        until { screen.onAllNodes(hasText("Alerts are not allowed for this app.", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        assertFalse(there(off))
+        screen.onNodeWithText("Open the settings of the phone").performScrollTo().performClick()
+        assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, shadowOf(screen.activity).nextStartedActivity.action)
     }
 }

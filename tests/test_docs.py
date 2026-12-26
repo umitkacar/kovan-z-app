@@ -108,6 +108,20 @@ class Docs(unittest.TestCase):
         program = (ROOT / "server/kovan_app/cli.py").read_text(encoding="utf-8")
         self.assertEqual(sorted(word for word, _ in found), sorted(re.findall(r'sub\.add_parser\("(\w+)"', program)))
 
+    def test_the_program_says_its_version(self):
+        said = subprocess.run([sys.executable, "-B", str(ROOT / "server/kovan-app"), "--version"], capture_output=True, text=True, check=True).stdout
+        self.assertRegex(said, r"\Akovan-app [0-9]+\.[0-9]+\.[0-9]+\n\Z")
+
+    def test_the_privacy_page_says_as_much_in_both_languages(self):
+        """The two stand in one file, below one another. A paragraph in one of them alone was read by nobody who reads the other."""
+        english, turkish = (ROOT / "docs/privacy.md").read_text(encoding="utf-8").split("\n# Gizlilik\n")
+
+        def shape(text: str) -> list[bool]:   # of each paragraph: whether it has a head of its own
+            blocks = [b.strip() for b in text.split("\n\n") if b.strip()]
+            return [b.startswith("**") for b in blocks if not b.startswith(("# ", "[", "---"))]
+        self.assertGreater(len(shape(english)), 15)
+        self.assertEqual(shape(english), shape(turkish), "a paragraph stands in one language only, or in another place")
+
     def test_both_languages_have_the_same_parts(self):
         def shape(page: Path) -> tuple:
             text = page.read_text(encoding="utf-8")

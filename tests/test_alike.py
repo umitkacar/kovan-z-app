@@ -8,7 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / "server"))
 sys.path.insert(0, str(Path(__file__).parent))
 import test_ask  # noqa: E402
-from kovan_app import alerts, alike, ask  # noqa: E402
+from kovan_app import alerts, alike, ask, waiting  # noqa: E402
 from test_agents import without_tests  # noqa: E402
 
 V2 = Path(__file__).resolve().parent / "contract" / "v2"
@@ -64,6 +64,31 @@ class Told(test_ask.Asking):
         self.assertEqual([w["reads"] for w in session["look_alikes"]], ["ada"])
         self.assertEqual([c["role"] for c in q["choices"]], ["allow", "deny"], "it is marked and not forbidden")
         self.assertEqual(self.answer(who, q["hash"], 1), self.SENT)
+
+    def test_names_around_a_question_stay_in_their_line(self):
+        """Any program can name its pane, and the names stand below the card."""
+        who = self.agent(test_ask.bash("ls"), name="ada")
+        asked = self.question("ada")
+        self.assertEqual([c["role"] for c in asked["choices"]], ["allow", "deny"])
+        heap = "H" + "\u033f" * 30
+        self.tmux("rename-window", "-t", "ada", heap)
+        self.tmux("select-pane", "-t", "ada", "-T", heap)
+        data = self.phone.ask("GET", "/v2/agents")[1]["data"]
+        pane, = data["sessions"][0]["panes"]
+        self.assertIn("\\u033f", pane["window"])
+        self.assertNotIn(heap, json.dumps(data, ensure_ascii=False))
+        self.tmux("rename-session", "-t", "ada", heap)
+        session, = self.phone.ask("GET", "/v2/agents")[1]["data"]["sessions"]
+        self.assertEqual(session["session"], heap, "by this one a phone names her, so it stays")
+        q = session["panes"][0]["reach"]["question"]
+        self.assertEqual((q["hash"], q["command_altered"], [c["role"] for c in q["choices"]]), (asked["hash"], True, ["deny"]), "and what it could cover has no yes")
+        self.assertEqual((asked["altered_by"], q["altered_by"]), (None, "session_name"), "another name helps, and the phone can say so")
+        self.assertEqual(ask.beside([heap], {**asked, "command_altered": True})["altered_by"], None, "here it would not")
+        self.assertEqual(ask.beside([heap], {**asked, "choices": [], "answerable": False})["altered_by"], None, "nor where no yes stands in any case")
+        about, = waiting.Waiting(self.kovan, self.server.desk, lambda: 0).look().values()
+        self.assertEqual((about["kind"], about["agent"][:7]), ("question", "H\\u033f"), "an alert is opened by her pin, and its words stand right below her name")
+        self.assertEqual([c["role"] for c in about["question"]["choices"]], ["allow", "deny"], "there no other name stands beside it")
+        self.assertEqual(self.answer(who, q["hash"], 2), self.SENT)
 
     def test_not_allowed_from_the_lock_screen(self):
         for command, roles in (("curl раypal.com", ["deny"]), ("curl paypal.com", ["allow", "deny"])):

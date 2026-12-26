@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The search in the hive. The iPhone app has none, so these words are ours. -->
+<resources>
+    <string name="find_an_agent">Find an agent</string>
+    <string name="close_the_search">Close the search</string>
+    <string name="all_of_them">All</string>
+    <string name="nobody_here_fits">No agent matches “%s”.</string>
+    <string name="nobody_among_them_fits">No agent under “%1$s” matches “%2$s”.</string>
+    <string name="look_among_all">Look among all</string>
+    <string name="not_every_session_was_read">Some sessions could not be read.</string>
+    <plurals name="found_here">
+        <item quantity="one">%d found</item>
+        <item quantity="other">%d found</item>
+    </plurals>
+</resources>

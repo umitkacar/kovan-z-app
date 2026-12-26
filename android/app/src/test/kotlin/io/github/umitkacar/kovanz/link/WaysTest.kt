@@ -233,6 +233,23 @@ class WaysTest {
         assertEquals("late", ways().reach(isReading = false) { delay(1_600); "late" })
     }
 
+    @Test fun aCallThatIsHeldIsNoDoubtBeforeItsTime() = runBlocking {
+        net = mapOf(home to 20, tail to 20)
+        assertEquals("news", ways().reach(isReading = true, doubtMs = 5_000) { delay(1_600); "news" })
+        assertEquals(0, asked.size)
+    }
+
+    @Test fun aHeldCallOnASilentWayIsDoubtedAfterItsTime() {
+        net = mapOf(tail to 30)
+        val time = ms { assertEquals("here", ways().reach(isReading = true, doubtMs = 2_000) { if (it == home) awaitCancellation() else "here" }) }
+        assertTrue("$time", time in 2_000..4_200)
+    }
+
+    @Test fun aHeldCallThatFailsGoesOnceMoreToo() = runBlocking {
+        net = mapOf(tail to 5)
+        assertEquals("here", ways().reach(isReading = true, doubtMs = 5_000) { if (it == home) throw NoAnswer(NoAnswer.Why.LINE) else "here" })
+    }
+
     @Test fun whatTheComputerItselfSaysIsNoReasonToTryAgain() = runBlocking {
         net = mapOf(tail to 5)
         var tried = 0

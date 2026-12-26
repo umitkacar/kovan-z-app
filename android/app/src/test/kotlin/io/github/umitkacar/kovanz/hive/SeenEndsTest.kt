@@ -9,6 +9,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -88,6 +89,28 @@ class SeenEndsTest {
         assertEquals("an older host does not say when", listOf(null, null), since(100, report.copy(capturedMs = null)))
     }
 
+    /** The computer says no more than that nothing is new, and the reading is the same one: only its times go on. */
+    @Test fun theAgesGoOnWhileNothingIsNew() {
+        fun now(report: Inbox, agedMs: Long = 0) = HiveReading().read(hive(pane("%1")), 1, 1, report, agedMs)
+        fun HiveReading.age() = age(inbox!!.items.single())
+        for ((now, age) in listOf(now(inbox("%1" to "done")) to 5_000L, now(inbox("%1" to "done", more = ""","age_ms":180000""")) to 180_000L)) {
+            assertEquals(age, now.age())
+            assertSame(now, now.again(7, 8, agedMs = 3_000))
+            assertEquals(age + 3_000, now.age())
+            assertEquals(7L to 8L, now.readAtMs to now.beganMs)
+        }
+        assertEquals("a new reading can begin with lists of before", 8_000L, now(inbox("%1" to "done"), agedMs = 3_000).age())
+    }
+
+    @Test fun aComputerThatWasSilentIsThereAgainWithNothingNew() {
+        val now = HiveReading().read(hive(pane("%1")), 1)
+        val again = now.lost().again(2)
+        assertEquals(listOf(HiveReading.Link.LIVE, 2L), listOf(again.link, again.readAtMs))
+        assertSame(now.sessions, again.sessions)
+        val story = HiveStory().read(now.sessions, 1).lostTheComputer()
+        assertTrue(story.again(now.sessions, 2).answers)
+    }
+
     /** The dot in the hive says "not seen yet". It never says so of an end that the list calls seen. */
     @Test fun theHiveSaysTheSameAsTheList() {
         val seen = SeenEnds().with(listOf(pane("%1")), hive(pane("%1")))
@@ -103,5 +126,17 @@ class SeenEndsTest {
         val now = reading(inbox("%1" to "done"), seen, pane("%1"))
         for (next in listOf(now.lost(), now.off(), now.off().read(hive(pane("%1")), 2))) assertEquals(seen, next.seen)
         assertNull("nothing of a hive is shown then", now.off().inbox)
+    }
+
+    /** A key in her terminal is let through only while the reading is of now. One that brought nothing new says how it is now as well. */
+    @Test fun nothingNewIsAReadingOfNow() {
+        val first = HiveReading().read(hive(pane("%1")), 1, beganMs = 1_000)
+        assertTrue(first.isOfNow(1_000 + HiveReading.OF_NOW_MS))
+        assertFalse(first.isOfNow(1_001 + HiveReading.OF_NOW_MS))
+        val next = first.again(2, beganMs = 4_000)
+        assertTrue(next.isOfNow(1_001 + HiveReading.OF_NOW_MS))
+        assertFalse("and it grows old as every other one", next.isOfNow(4_001 + HiveReading.OF_NOW_MS))
+        assertFalse("nobody answers", next.lost().isOfNow(4_000))
+        assertFalse("nobody can say when it was asked for", first.again(3).isOfNow(4_000))
     }
 }

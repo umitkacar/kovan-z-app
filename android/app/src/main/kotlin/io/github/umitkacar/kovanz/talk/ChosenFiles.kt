@@ -55,7 +55,7 @@ fun rememberFileChoice(place: FilePlace, places: Int, scope: CoroutineScope = re
     val photo = FileBasket.About(stringResource(R.string.file_photo) + ".jpg", isPhoto = true)
     fun bring(chosen: List<Uri>, known: FileBasket.About?) {
         // In this very step and not a moment later: nobody may send the words without what was just chosen.
-        if (chosen.isNotEmpty()) scope.launch(start = CoroutineStart.UNDISPATCHED) { place.bring(chosen.map { OfThePhone(resolver, it, known) }) }
+        if (chosen.isNotEmpty()) scope.launch(start = CoroutineStart.UNDISPATCHED) { place.bring(chosen.map { OfThePhone(resolver, it, known, photo) }) }
     }
     val single = rememberLauncherForActivityResult(PickVisualMedia()) { bring(listOfNotNull(it), photo) }
     val several = rememberLauncherForActivityResult(PickMultipleVisualMedia(places.coerceAtLeast(2))) { bring(it, photo) }
@@ -66,11 +66,12 @@ fun rememberFileChoice(place: FilePlace, places: Int, scope: CoroutineScope = re
         val files = pasted.files.take(Shared.MOST).map { OfAnotherApp(resolver, it, photo.name, { place.basket.limits }, held) }
         if (files.isNotEmpty()) scope.launch(start = CoroutineStart.UNDISPATCHED) { place.bring(files, pasted.files.size - files.size) }
     }
-    return FileChoice({ if (places > 1) several.launch(pictures) else single.launch(pictures) }, { documents.launch(arrayOf("application/pdf", "text/*", "application/json", "application/xml")) }, ::takes)
+    return FileChoice({ if (places > 1) several.launch(pictures) else single.launch(pictures) }, { documents.launch(arrayOf("application/pdf", "text/*", "application/json", "application/xml", "image/*")) }, ::takes)
 }
 
-private class OfThePhone(private val resolver: ContentResolver, private val file: Uri, override val known: FileBasket.About?) : ChosenFile {
-    override suspend fun look() = withContext(Dispatchers.IO) { FileBasket.About(resolver.nameOf(file), isPhoto = false) }
+/** [photo]: what every picture is called, also one out of the files. Its own name can say when it was taken. */
+private class OfThePhone(private val resolver: ContentResolver, private val file: Uri, override val known: FileBasket.About?, private val photo: FileBasket.About) : ChosenFile {
+    override suspend fun look() = withContext(Dispatchers.IO) { if (resolver.isPicture(file)) photo else FileBasket.About(resolver.nameOf(file), isPhoto = false) }
     override suspend fun read(about: FileBasket.About) = withContext(Dispatchers.IO) { resolver.read(file) }
 }
 

@@ -29,7 +29,7 @@ enum Words {
         case "orphaned": return String(localized: "orphaned", comment: "State of a job whose worker is gone")
         case "needs_input": return String(localized: "needs an answer", comment: "Result of a job: the worker has a question")
         case "unsent input": return String(localized: "unsent input", comment: "A worker has text in its input box that was not sent")
-        case "turn failed": return String(localized: "turn failed", comment: "The last turn of a worker ended with an error")
+        case "turn failed": return String(localized: "stopped at an error", comment: "The last turn of an agent ended with an error, and she waits for a person")
         default: return id
         }
     }
@@ -54,9 +54,13 @@ enum Words {
 
     /// The same word for a cell of the comb, where "sizi bekliyor" does not fit. KOVAN has the short form too.
     static func stateInCell(_ id: String) -> String {
-        guard id == "needs you" else { return state(id) }
-        return String(localized: "cell.needsYou", defaultValue: "needs you",
-                      comment: "State word inside a cell of the comb: 67 points wide, so at most 9 letters")
+        switch id {
+        case "needs you": String(localized: "cell.needsYou", defaultValue: "needs you",
+                                 comment: "State word inside a cell of the comb: 67 points wide, so at most 9 letters")
+        case "turn failed": String(localized: "cell.stopped", defaultValue: "error",
+                                   comment: "State word inside a cell of the comb, at most 9 letters: she has stopped at an error")
+        default: state(id)
+        }
     }
 
     /// For VoiceOver, where the dot of an unseen pane has no picture.

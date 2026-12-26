@@ -157,10 +157,15 @@ class Fit:
             elif not is_ours(now, self.note):
                 raise Refused("changed")
             else:
-                self.note["fitted"] = [columns, rows]
+                # Until tmux has done it the wider one stands there. Otherwise a window that kept its width would look as if
+                # somebody at the computer had widened it, and would never get its old size back.
+                self.note["fitted"] = [max(columns, self.note["fitted"][0]), rows]
                 self._write()
             self.others, self.since = self.sizes(), time.monotonic()
             run(self.command, "resize-window", "-t", self.note["window"], "-x", str(columns), "-y", str(rows))
+            if self.note["fitted"] != [columns, rows]:
+                self.note["fitted"] = [columns, rows]
+                self._write()
         except (OSError, ValueError, subprocess.TimeoutExpired):
             self.end()
             raise Refused("refused") from None

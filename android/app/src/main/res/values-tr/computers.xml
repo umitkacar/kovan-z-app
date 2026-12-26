@@ -3,7 +3,6 @@
     <string name="computers">Bilgisayarlar</string>
     <string name="computer_named">Bilgisayar: %s</string>
     <string name="agent_waits_elsewhere">Başka bir bilgisayarda bir ajan bekliyor.</string>
-    <string name="shows_your_computers">Bilgisayarlarınızı gösterir</string>
     <string name="pair_another_computer">Başka bir bilgisayar eşleştir</string>
     <string name="eight_are_the_most">En çok sekiz bilgisayar eşleştirilebilir. Önce birini kaldırın.</string>
     <plurals name="agents_wait">

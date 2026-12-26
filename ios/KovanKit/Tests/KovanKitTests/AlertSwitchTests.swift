@@ -94,6 +94,24 @@ import XCTest
         XCTAssertNotEqual(keys.all["home"], key, "switched on anew: a new key")
     }
 
+    /// It threw the address away meanwhile, and the app has been running all the time. The page never says "on" to that.
+    func testAComputerThatHasForgottenHearsOfItAgainWhenThePageOpens() async {
+        let one = alerts()
+        await one.turnOn()
+        await desk.stand(.state(.on))
+        await one.open()
+        var heard = await desk.heard
+        XCTAssertEqual(heard, ["on"], "it knows, so it is told nothing")
+        await desk.stand(.state(.off))
+        await one.open()
+        heard = await desk.heard
+        XCTAssertEqual(heard, ["on", "on"])
+        XCTAssertEqual(one.phase, .on)
+        await desk.set(.state(.unavailable(.refused)))
+        await one.open()
+        XCTAssertEqual(one.phase, .unavailable(.refused))
+    }
+
     func testANoOnThePhoneSwitchesNothingOn() async {
         phone.allows = false
         let one = alerts()

@@ -42,6 +42,8 @@ internal val Task.reason: Int? @StringRes get() = when (why) {
     Task.Why.TRUST -> R.string.claude_code_asks_at_the_computer
     Task.Why.FULL -> R.string.the_agents_for_tasks_are_all
     Task.Why.ENDED -> R.string.she_ended_before_the_task_was
+    // Only a clear no says that nothing was begun.
+    Task.Why.CLEARED -> if (isTyped == false) R.string.the_task_was_not_given_to_her else R.string.her_conversation_was_begun_anew
     Task.Why.LATE -> R.string.it_waited_for_a_day_so
     Task.Why.UNCERTAIN -> R.string.nobody_knows_whether_she_got_it
     Task.Why.REFUSED -> R.string.the_computer_did_not_allow_it
@@ -74,6 +76,7 @@ internal val Task.worker: Worker get() = Worker.of(agent?.name ?: id.uppercase(L
         GiveResult.NoClaude -> R.string.no_claude_code_there
         GiveResult.Clock -> R.string.file_clocks
         GiveResult.Unsigned -> R.string.could_not_sign
+        GiveResult.Late -> R.string.too_late_nobody_started
         GiveResult.NotAllowed, GiveResult.NoAnswer, is GiveResult.Given -> R.string.the_computer_does_not_allow_it
     }
 }

@@ -1,6 +1,11 @@
 package io.github.umitkacar.kovanz.talk
 
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.Cursor
+import android.database.MatrixCursor
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -19,6 +24,7 @@ import androidx.compose.ui.test.performClick
 import androidx.core.app.ActivityOptionsCompat
 import io.github.umitkacar.kovanz.contract.FileKind
 import io.github.umitkacar.kovanz.contract.FileLimits
+import io.github.umitkacar.kovanz.share.Pasted
 import io.github.umitkacar.kovanz.talk.FileBasket.Attachment
 import java.util.UUID
 import kotlin.coroutines.CoroutineContext
@@ -29,6 +35,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -82,6 +89,58 @@ class FileTrayTest {
             choice.photos()
             assertEquals(listOf("Photo.jpg" to Attachment.State.Coming, "Photo.jpg" to Attachment.State.Coming), place.basket.files.map { it.name to it.state })
         }
+    }
+
+    /** The same for what comes out of another app. Its name is not known yet. */
+    @Test fun whatWasPastedHasItsPlaceAtOnce() {
+        val place = object : FilePlace() {
+            override val basket = FileBasket(null, { it }, 0)
+            override val mostFiles = 2
+            override suspend fun opens() { awaitCancellation() }
+        }
+        val later = CoroutineScope(object : CoroutineDispatcher() { override fun dispatch(context: CoroutineContext, block: Runnable) = Unit })
+        lateinit var choice: FileChoice
+        screen.setContent { choice = rememberFileChoice(place, 2, later) }
+        screen.runOnIdle {
+            choice.takes(Pasted("", listOf(Uri.parse("content://notes/1"), Uri.parse("content://notes/2")), 0), Unit)
+            assertEquals(listOf(Attachment.State.Coming, Attachment.State.Coming), place.basket.files.map { it.state })
+        }
+    }
+
+    /** A picture that lies only in a folder or in a cloud has no place among the photos. It is called as every picture: its own name can say when it was taken. */
+    @Test fun aPictureIsChosenOutOfTheFilesToo() {
+        Robolectric.buildContentProvider(Cloud::class.java).create("com.example.cloud")
+        val place = object : FilePlace() {
+            override val basket = FileBasket(null, { it }, 0)
+            override val mostFiles = 2
+            override suspend fun opens() { awaitCancellation() }
+        }
+        var kinds = emptyList<Any?>()
+        val pages = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
+                    kinds = (input as Array<*>).toList()
+                    dispatchResult(requestCode, listOf(Uri.parse("content://com.example.cloud/IMG_20261224_2210.heic"), Uri.parse("content://com.example.cloud/plan.pdf")))
+                }
+            }
+        }
+        lateinit var choice: FileChoice
+        screen.setContent { CompositionLocalProvider(LocalActivityResultRegistryOwner provides pages) { choice = rememberFileChoice(place, 2) } }
+        screen.runOnIdle { choice.documents() }
+        assertEquals(listOf("application/pdf", "text/*", "application/json", "application/xml", "image/*"), kinds)
+        screen.waitUntil(5_000) { place.basket.files.size == 2 && place.basket.files.none { it.name.isEmpty() } }
+        assertEquals(listOf("Photo.jpg" to FileKind.JPEG, "plan.pdf" to FileKind.OTHER), place.basket.files.map { it.name to it.kind })
+    }
+
+    /** Another app that has files. */
+    class Cloud : ContentProvider() {
+        override fun onCreate() = true
+        override fun getType(uri: Uri) = if (uri.lastPathSegment!!.endsWith(".heic")) "image/heic" else "application/pdf"
+        override fun query(uri: Uri, projection: Array<String>?, selection: String?, selectionArgs: Array<String>?, sortOrder: String?): Cursor =
+            MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME)).apply { addRow(arrayOf(uri.lastPathSegment)) }
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<String>?) = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<String>?) = 0
     }
 
     @Test fun whatFailedCanGoAgainOrAway() {

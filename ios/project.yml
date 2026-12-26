@@ -73,6 +73,7 @@ targets:
       - { path: KovanKit/Sources/KovanKit/AlertKeys.swift, group: Shared }
       - { path: KovanKit/Sources/KovanKit/Base64URL.swift, group: Shared }
       - { path: KovanKit/Sources/KovanKit/AgentReach.swift, group: Shared }
+      - { path: KovanKit/Sources/KovanKit/Marks.swift, group: Shared }
       - { path: KovanKit/Sources/KovanKit/LookAlike.swift, group: Shared }
       - { path: KovanKit/Sources/KovanKit/TalkText.swift, group: Shared }
       - { path: KovanKit/Sources/KovanKit/Display.swift, group: Shared }

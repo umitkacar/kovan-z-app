@@ -17,6 +17,7 @@ struct HiveTab: View {
             guard let now, now.computer == model.computer else { return }
             (target, model.arrival) = (now, nil)
         }
+        .onChange(of: target) { _, now in model.stands(at: now) }
     }
 
     @ViewBuilder private var pages: some View {

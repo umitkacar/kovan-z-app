@@ -114,6 +114,7 @@ final class AppModel: ObservableObject {
         client = pairing.flatMap { $0.canType ? nil : KovanClient(pairing: $0) }
         source = pairing.flatMap(Self.source(of:))
         seenEnds = pairing.map { SeenEnds.load(of: $0.computer) } ?? SeenEnds()
+        (cameBackRoom, cameBack) = (pairing?.canType == true ? source.map { CameBack($0) } : nil, [])
         alerts = pairing.flatMap { pairing in source.flatMap { alertSwitch(of: pairing, by: $0) } }
         if let pairing { switches[pairing.computer] = alerts }
         if pairing != nil, source == nil {
@@ -170,10 +171,11 @@ final class AppModel: ObservableObject {
     }
 
     /// Her page, while this very program is in the last reading.
-    func target(of agent: AgentID) -> HiveTarget? {
+    func target(of agent: AgentID, forQuestion: Bool = false) -> HiveTarget? {
         for group in sessions {
             if let pane = group.panes.first(where: { $0.reach?.agent == agent }) {
-                return HiveTarget(computer: computer, session: group.session, pane: pane.id, title: clean(group.paneLabels[pane.id] ?? pane.name))
+                return HiveTarget(computer: computer, session: group.session, pane: pane.id, title: clean(group.paneLabels[pane.id] ?? pane.name),
+                                  atQuestion: forQuestion && pane.asksOnCard)
             }
         }
         return nil
@@ -193,6 +195,61 @@ final class AppModel: ObservableObject {
 
     /// This phone may start an agent: it was paired to do more than look, or it is the sample.
     var canBegin: Bool { isSample || pairing?.canType == true }
+
+    // MARK: one after the other
+
+    /// The person goes through everybody who needs them. It ends when they go anywhere else.
+    @Published private(set) var round: Round?
+    var reading: Round.Reading { Round.Reading(sessions: sessions, inbox: inbox, seen: seenEnds, isLive: link == .live, asked: readingAsked) }
+
+    func beginRound() {
+        round = Round(reading)
+        if let round { lead(to: round.here.agent) }
+    }
+
+    func goOn(to next: AgentID, isInDoubt: Bool, isAnswered: Bool, hasWritten: Bool) {
+        guard var now = round, now.goOn(to: next, in: reading, isInDoubt: isInDoubt, isAnswered: isAnswered, hasWritten: hasWritten) else { return }
+        round = now
+        lead(to: next)
+    }
+
+    /// In her terminal: the talk knows of its own messages by itself.
+    func wrote(to agent: AgentID) { round?.wrote(to: agent) }
+
+    /// The person stands on this page now, or on none.
+    func stands(at target: HiveTarget?) {
+        guard let round else { return }
+        if target?.pane(in: sessions, of: computer)?.reach?.agent != round.here.agent { self.round = nil }
+    }
+
+    /// Her talk, and in it the card of her question or the first word that is new.
+    private func lead(to agent: AgentID) {
+        guard let there = target(of: agent) else { return round = nil }
+        arrival = HiveTarget(computer: there.computer, session: there.session, pane: there.pane, title: there.title, atQuestion: true)
+    }
+
+    // MARK: messages that did not reach her
+
+    /// Whether she has ended. The rows are there before the computer has said a word, and of one who works nobody may say it.
+    func hasEnded(_ agent: AgentID) -> Bool { agent.hasEnded(in: hasSessions ? sessions : nil) }
+    /// `sessions` is a reading of the computer that is open now.
+    @Published private var hasSessions = false
+
+    /// They stand in the Inbox until the person puts them away.
+    @Published private(set) var cameBack: [CameBack.Row] = []
+    private var cameBackRoom: CameBack?
+
+    func lookAtWhatCameBack(now: Bool = false) async {
+        guard let room = cameBackRoom else { return }
+        await room.look(now: now)
+        if room === cameBackRoom, cameBack != room.rows { cameBack = room.rows }
+    }
+
+    func putAway(_ row: CameBack.Row) async -> Bool {
+        guard let room = cameBackRoom, await room.putAway(row) else { return false }
+        if room === cameBackRoom { cameBack = room.rows }
+        return true
+    }
 
     // MARK: the sample hive
 
@@ -215,7 +272,7 @@ final class AppModel: ObservableObject {
     /// Nothing of one hive may stand in another one.
     private func leaveReadings() {
         stop()
-        sessions = []
+        (sessions, hasSessions, round) = ([], false, nil)
         story = HiveStory()
         call = nil
         toldInbox = nil
@@ -252,9 +309,10 @@ final class AppModel: ObservableObject {
         let since = Date(), end = ContinuousClock.now + .seconds(12)
         while !Task.isCancelled, ContinuousClock.now < end, computer == visit.computer {
             await refresh()
+            guard !Task.isCancelled else { return false } // a newer alert, or another page, leads by now
             switch visit.place(in: sessions, of: computer, asked: readingAsked, since: since) {
             case .hers(let agent):
-                arrival = target(of: agent)
+                arrival = target(of: agent, forQuestion: true)
                 return false
             case .hive: return false
             case .gone: return true
@@ -356,7 +414,8 @@ final class AppModel: ObservableObject {
         pairsAnother = false
         leaveReadings()
         computers.choose(pairing.computer)
-        (self.pairing, paired) = (pairing, computers.all)
+        unremoved.remove(pairing.computer)
+        (self.pairing, paired) = (pairing, known)
         connect()
         start()
     }
@@ -375,11 +434,16 @@ final class AppModel: ObservableObject {
             },
             save: { [weak self] pairing in
                 guard let self, self.computers.save(pairing) else { return false }
-                self.paired = self.computers.all
+                self.unremoved.remove(pairing.computer)
+                self.paired = self.known
                 Task { await self.lookAtOthers() }
                 return true
             }))
     }
+
+    /// The Keychain did not let go of these. Until the next start they stay away, whatever else is written meanwhile.
+    private var unremoved: Set<String> = []
+    private var known: [Pairing] { computers.all.filter { !unremoved.contains($0.computer) } }
 
     /// Forgets the computer that is open, and no other; the next one opens. Revoking the phone there is `kovan-app revoke`.
     func unpair() { if let pairing { unpair(pairing.computer) } }
@@ -391,7 +455,8 @@ final class AppModel: ObservableObject {
         endAlerts(of: computer)
         let (removed, forgotten) = computers.remove(computer)
         // What could not be removed is not opened again: the person has just said no to it.
-        paired = computers.all.filter { $0.computer != computer }
+        if removed { unremoved.remove(computer) } else { unremoved.insert(computer) }
+        paired = known
         if isOpen {
             pairing = paired.first
             connect()
@@ -442,6 +507,7 @@ final class AppModel: ObservableObject {
         loop = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refresh()
+                await self?.lookAtWhatCameBack()
                 try? await Task.sleep(for: self?.link == .off ? AppModel.intervalWhenOff : AppModel.interval)
             }
         }
@@ -472,12 +538,19 @@ final class AppModel: ObservableObject {
         let applied = [
             sessionsOrder.applied(sTicket, s) {
                 (sessions, readingAsked) = ($0, left)
+                if !hasSessions { hasSessions = true }
                 story.read($0, at: Date())
                 call = HiveCall.next(after: call, in: $0)
                 answering.show(call?.question, of: call?.agent, asked: left)
             },
             inboxOrder.applied(iTicket, i) { toldInbox = $0 },
         ].compactMap { $0 }
+        defer {
+            if var now = round {
+                now.hear(reading)
+                if now != round { round = now }
+            }
+        }
         switch RefreshVerdict.from(applied: applied) {
         case .unchanged:
             break
@@ -502,7 +575,7 @@ final class AppModel: ObservableObject {
         let knowing = pairing.knowing(all)
         // The first reading of a pairing before addresses were learned names none: then nothing is written.
         guard knowing != pairing, knowing.learned?.isEmpty == false || pairing.learned != nil, computers.save(knowing) else { return }
-        (self.pairing, paired) = (knowing, computers.all)
+        (self.pairing, paired) = (knowing, known)
     }
 
     private static func reason(_ code: Int, _ text: String) -> String { text.isEmpty ? "\(code)" : "\(code): \(text)" }
@@ -525,7 +598,7 @@ final class AppModel: ObservableObject {
             return
         }
         // Whoever is off the list sees nothing more. The phone goes on asking: the list may have been wrong.
-        (sessions, story, call, toldInbox) = ([], HiveStory(), nil, nil)
+        (sessions, hasSessions, story, call, toldInbox) = ([], false, HiveStory(), nil, nil)
         answering.show(nil, of: nil)
         link = .off
     }

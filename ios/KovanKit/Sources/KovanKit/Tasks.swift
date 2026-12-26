@@ -52,6 +52,8 @@ public struct HiveTask: Decodable, Identifiable, Equatable, Sendable {
         case refused
         /// One of its files was taken out of the folder at the computer. Nothing was typed.
         case noFile = "no_file"
+        /// Her conversation was begun anew (`/clear`). `wasTyped` says whether she had the task by then.
+        case cleared
         case other
     }
 
@@ -75,11 +77,13 @@ public struct HiveTask: Decodable, Identifiable, Equatable, Sendable {
     public let isResultCut: Bool
     /// What went along with the text, by its names.
     public let files: [TalkItem.File]
+    /// It was given to her. Nil: an older computer does not say it.
+    public let wasTyped: Bool?
     /// False: the computer named a state that this app does not know. It may well be one in which she still works.
     private let isKnown: Bool
 
     enum CodingKeys: String, CodingKey {
-        case id, project, text, state, why, agent, result, files, made = "made_ms", since = "since_ms", isResultCut = "result_cut"
+        case id, project, text, state, why, agent, result, files, made = "made_ms", since = "since_ms", isResultCut = "result_cut", wasTyped = "typed"
     }
 
     public init(from decoder: Decoder) throws {
@@ -98,9 +102,11 @@ public struct HiveTask: Decodable, Identifiable, Equatable, Sendable {
         result = try c.decodeIfPresent(String.self, forKey: .result).map(TalkText.clean)
         isResultCut = (try? c.decode(Bool.self, forKey: .isResultCut)) ?? false
         files = TalkItem.files(c, .files)
+        wasTyped = (try? c.decodeIfPresent(Bool.self, forKey: .wasTyped)) ?? nil
     }
 
-    init(id: UUID, project: String, text: String, state: State, why: Why?, agent: Agent?, made: Date, since: Date, result: String?) {
+    init(id: UUID, project: String, text: String, state: State, why: Why?, agent: Agent?, made: Date, since: Date, result: String?, wasTyped: Bool? = nil) {
+        self.wasTyped = wasTyped
         (self.id, self.project, self.text, self.state, self.why) = (id, project, text, state, why)
         (self.agent, self.made, self.since, self.result, isResultCut, isKnown) = (agent, made, since, result, false, true)
         files = []
@@ -120,6 +126,8 @@ public enum GiveResult: Equatable, Sendable {
     case given(HiveTask)
     /// Nothing was started.
     case noProject, badText, tooMany, notAllowed, clock
+    /// Nothing was started: the tap was too old.
+    case late
     /// Nothing has left the phone: its own key did not sign. It does so again when the phone has been unlocked.
     case unsigned
     /// The computer has not got all of its files any more.

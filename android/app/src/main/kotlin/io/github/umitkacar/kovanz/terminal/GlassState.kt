@@ -44,6 +44,14 @@ class GlassState(letters: Float = TerminalLayout.LETTER) {
         return if (marked != null || abs(left) < 0.01f) 0 else wheel.move(left, layout.cell.y)
     }
 
+    /** A glass further back (1) or on (-1), for whoever has no finger on it. Returns the steps of the wheel, as [drag] does. */
+    fun turnPage(way: Int): Int {
+        val layout = layout ?: return 0
+        beginDrag()
+        // Two lines stay, so that the ear finds the place again.
+        return drag(Dots(0f, way * maxOf(layout.cell.y, layout.visible.y - 2 * layout.cell.y))).also { endDrag() }
+    }
+
     /** The picture goes on by itself after the finger has left. It turns no wheel. */
     fun glide(by: Dots) { layout?.let { offset = it.within(Dots(offset.x - by.x, offset.y - by.y)) } }
 
@@ -54,7 +62,7 @@ class GlassState(letters: Float = TerminalLayout.LETTER) {
         isHeld = offset.x > 0f || offset.y < end.y - 1f
     }
 
-    /** By two fingers, or by an action of a screen reader. */
+    /** By two fingers, or by an action for whoever has none for it. */
     fun grow(by: Float) {
         letters = (letters * by).coerceIn(TerminalLayout.LETTERS)
         isHeld = true

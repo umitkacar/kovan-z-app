@@ -122,6 +122,18 @@ class OldLines(
             return found
         }
 
+        /** So much of a line is seen at once also in large letters on a narrow glass, and so much stands before the word where it is cut. */
+        private const val SEEN = 32
+        private const val BEFORE = 16
+
+        /** [line] from shortly before the first place on, where only its beginning can be seen. What is seen there anyway stays as it is. */
+        fun near(query: String, line: String): String {
+            val first = ranges(query, line).firstOrNull() ?: return line
+            if (first.last < SEEN) return line
+            val blank = line.indexOf(' ', maxOf(0, first.first - BEFORE))
+            return "… " + line.substring(if (blank in 0 until first.first) blank + 1 else first.first)
+        }
+
         private val marks = Regex("\\p{M}+")
 
         /** As a person types on a phone: large and small letters are one, and so are ı, i, I and İ, ş and s, ü and u. */

@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CATALOG = ROOT / "ios/KovanApp/Localizable.xcstrings"
 RES = ROOT / "android/app/src/main/res"
-TEST = ROOT / "android/app/src/test/kotlin/io/github/umitkacar/kovanz/TextsTest.kt"
+OWN = ROOT / "android/app/src/test/resources/only-here.txt"
 ARGUMENT = re.compile(r"%(?:\d+\$)?(?:lld|@|d|s)")
 
 
@@ -75,15 +75,14 @@ def pairs(catalog) -> dict[str, dict[str, str]]:
     return out
 
 
-def only_here(test: str) -> set[str]:
+def only_here(names: str) -> set[str]:
     """The names that TextsTest lets Android say in its own words. A form of a plural stands there as name.form."""
-    found = re.search(r"onlyHere = setOf\(([^)]*)\)", test)
-    return {"language", *re.findall(r'"(\w+)(?:\.\w+)?"', found[1] if found else "")}
+    return {name.split(".")[0] for name in names.split()}
 
 
 def differs(catalog):
     known, en, tr = pairs(catalog), texts("values"), texts("values-tr")
-    own = only_here(TEST.read_text(encoding="utf-8"))
+    own = only_here(OWN.read_text(encoding="utf-8"))
     for name in (n for n in en if n[0] not in own):
         now = known.get(en[name])
         if now is None:

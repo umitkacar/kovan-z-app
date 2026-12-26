@@ -1273,6 +1273,27 @@ class CommandLineEndToEnd(unittest.TestCase):
         self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         self.context.check_hostname, self.context.verify_mode = False, ssl.CERT_NONE
 
+    def test_a_script_that_calls_kovan(self):
+        """No phone sees an agent then, and the host says so at its start."""
+        script = self.tmp / "bin" / "kovan"
+        script.parent.mkdir()
+        script.write_text(f'#!/bin/sh\nexec "{KOVAN}" "$@"\n')
+        script.chmod(0o700)
+        for program, says in ((str(script), True), (KOVAN, False)):
+            with self.subTest(program=program), open(self.tmp / "said", "w+") as said:
+                state = str(self.tmp / f"state-{says}")
+                serve = subprocess.Popen([*self.launcher[:3], "--state-dir", state, "serve", "--host", "127.0.0.1", "--port", "0", "--kovan", program,
+                                          "-S", str(self.tmp / "s")], env=self.env, stdout=subprocess.PIPE, stderr=said, text=True)
+                try:
+                    while "Ctrl-C stops" not in (line := serve.stdout.readline()):
+                        self.assertTrue(line, "it has ended")
+                finally:
+                    serve.terminate()
+                    serve.wait(10)
+                    serve.stdout.close()
+                said.seek(0)
+                self.assertEqual("no terminal core beside" in said.read(), says)
+
     def start_pair(self):
         """kovan-app pair on a pty, as in a terminal. Returns (process, pty fd, QR fields)."""
         master, slave = pty.openpty()

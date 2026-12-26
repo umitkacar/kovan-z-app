@@ -1,5 +1,6 @@
 package io.github.umitkacar.kovanz.talk
 
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -9,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -24,6 +26,7 @@ import androidx.lifecycle.Lifecycle
 import io.github.umitkacar.kovanz.HiveTheme
 import io.github.umitkacar.kovanz.InTheLanguageOfTheTexts
 import io.github.umitkacar.kovanz.allCanBeHit
+import io.github.umitkacar.kovanz.beginsWithKeys
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.Pane
 import io.github.umitkacar.kovanz.contract.Pane.State
@@ -33,6 +36,7 @@ import io.github.umitkacar.kovanz.contract.TalkItem
 import io.github.umitkacar.kovanz.contract.TalkItem.Who
 import io.github.umitkacar.kovanz.contract.TalkPage
 import io.github.umitkacar.kovanz.isWhole
+import io.github.umitkacar.kovanz.key
 import io.github.umitkacar.kovanz.link.ComputerWays
 import java.io.File
 import java.util.UUID
@@ -82,7 +86,7 @@ class CommandsPageTest {
 
     private fun draw(commands: HerCommands? = HerCommands(her, ComputerWays { asked += 1; answer }), isNight: Boolean = false) {
         phone.mainClock.autoAdvance = false
-        phone.setContent { InTheLanguageOfTheTexts { HiveTheme(isNight) { TalkScreen("ada", hers, hers, room, answering, { _, _, _, _ -> AnswerResult.SENT }, {}, {}, commands = commands) {} } } }
+        phone.setContent { InTheLanguageOfTheTexts { HiveTheme(isNight) { TalkScreen("ada", hers, hers, room, answering, { _, _, _, _, _ -> AnswerResult.SENT }, {}, {}, commands = commands) {} } } }
         pass(300)
     }
     private fun pass(ms: Long) { phone.waitForIdle(); phone.mainClock.advanceTimeBy(ms); phone.waitForIdle() }
@@ -164,7 +168,7 @@ class CommandsPageTest {
         answer = Reply.read(404, """{"version":2,"error":"not_found"}""".toByteArray())
         var commands by mutableStateOf<HerCommands?>(null)
         phone.mainClock.autoAdvance = false
-        phone.setContent { InTheLanguageOfTheTexts { HiveTheme { TalkScreen("ada", hers, hers, room, answering, { _, _, _, _ -> AnswerResult.SENT }, {}, {}, commands = commands) {} } } }
+        phone.setContent { InTheLanguageOfTheTexts { HiveTheme { TalkScreen("ada", hers, hers, room, answering, { _, _, _, _, _ -> AnswerResult.SENT }, {}, {}, commands = commands) {} } } }
         pass(300)
         val without = everyWord()
         phone.runOnUiThread { commands = HerCommands(her, ComputerWays { asked += 1; answer }) }
@@ -277,5 +281,33 @@ class CommandsPageTest {
         assertTrue("$row", row.width <= 720 * phone.density.density)
         tap("command")
         assertEquals("/release ", room.draft)
+    }
+
+    /** At a real keyboard the list moves with each step beyond the glass, and the person stays where they stand. */
+    @Test fun tabGoesToEveryCommand() {
+        answer = example(*Array(40) { command("go-$it", "Goes there.", "project") })
+        draw()
+        tap("commands")
+        phone.mainClock.autoAdvance = true
+        val window = phone.activity.window
+        phone.beginsWithKeys(window)
+        val reached = linkedSetOf<String>()
+        repeat(60) {
+            phone.key(window, KeyEvent.KEYCODE_TAB)
+            reached += phone.onAllNodesWithTag("command").fetchSemanticsNodes().filter { it.config.getOrNull(SemanticsProperties.Focused) == true }.map { it.config[SemanticsProperties.Text].first().text }
+        }
+        assertEquals("$reached", 43, reached.size)
+    }
+
+    /** Whoever moves the list with a finger wants to read it: the keyboard goes. */
+    @Test fun aFingerOnTheListLeavesTheField() {
+        answer = example(*Array(40) { command("go-$it", "Goes there.", "project") })
+        draw()
+        tap("commands")
+        tap("find")
+        phone.onNodeWithTag("find").assertIsFocused()
+        phone.onNodeWithTag("commands-list").performTouchInput { swipeUp() }
+        pass(1_000)
+        phone.onNodeWithTag("find").assertIsNotFocused()
     }
 }

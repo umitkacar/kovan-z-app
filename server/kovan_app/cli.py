@@ -3,6 +3,7 @@
   kovan-app serve [--host IP]... [--port N] [--kovan PATH] [-L NAME | -S SOCKET] [--name NAME]
   kovan-app pair [--png FILE]        one-time QR for a phone; you say here whether it may connect (serve must run)
   kovan-app devices [--json]         paired phones
+  kovan-app check [--try]            by which key a message reaches your agents; --try tries a new Claude Code
   kovan-app board                    the lists that you show on a phone: who sees them, and what is wrong
   kovan-app revoke DEVICE_ID         unpair one phone; its next request is refused
   kovan-app passing [on | off]       whether alerts of a computer without a key may go by way of one that has it
@@ -28,11 +29,12 @@ import time
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
-from . import alerts, ask, board, files, given, keys, machines, of_a_session, passing, say, talk, tls
+from . import VERSION, alerts, ask, board, files, given, keeping, keys, machines, of_a_session, passing, say, talk, tls, trial
 from .doors import Doors, OneServer, is_home
 from .http import address_is_here, check_bind_address, lan_address, make_handler, more_files, open_desk, tailnet_address
-from .kovan import Kovan, KovanError
+from .kovan import Kovan, KovanError, program_of
 from .qr import QR, version_for
+from .screen import core_path
 from .store import Store, default_state_dir, private_dir
 
 DEFAULT_PORT = 8765
@@ -78,6 +80,13 @@ def named_hosts(asked: list[str] | None) -> list[str]:
                 raise ValueError("--host lan: this computer is in no private network now")
         hosts.append(check_bind_address(host))
     return hosts
+
+
+def without_core(program: str) -> str | None:
+    """A script that calls KOVAN is no KOVAN: the core stands beside the program itself, and without it no phone sees an agent."""
+    core = core_path(program)
+    return None if core.is_file() else (f"no terminal core beside {program} (looked for {core}). Your phones will see no agent. "
+                                        "If that is a script or a copy, name KOVAN's own program with --kovan")
 
 
 def behind_a_wall(hosts: list[str], port: int) -> list[str]:
@@ -165,6 +174,8 @@ def _serve(args, state: Path, hosts: list[str], kovan: Kovan) -> int:
         print(f"kovan-app: {line}", flush=True)
     if name != wanted:
         print(f"kovan-app: the name is shortened to \"{name}\" so that the pairing QR can hold it", flush=True)
+    if missing := without_core(kovan.program):
+        print(f"kovan-app: {missing}", file=sys.stderr, flush=True)
     if kovan.empty():
         print("kovan-app: KOVAN has no session yet. A phone can start the first agent, or type `kovan start`", flush=True)
     print("kovan-app: run `kovan-app pair` in another terminal to add a phone; Ctrl-C stops", flush=True)
@@ -308,17 +319,67 @@ def confirm_phone(store: Store, code: str, poll_s: float = 0.3) -> int:
         return cancel_pairing(store, code)
 
 
+TRIAL = {
+    trial.HOLDS: "it works. \"Send now\" is open for this version on this computer.",
+    trial.FAILS: "it does not work with this version. Messages go by Enter while she rests, and \"Send now\" stays off.",
+    trial.UNKNOWN: "no result. Nothing has changed; try again when the computer has less to do.",
+}
 KEY = {
     keys.TRIED: "a message goes by her own key for \"send now\", which answers no question. A phone can also write to her while she works.",
-    keys.LEARNED: "a message goes by her own key for \"send now\": this computer has tried it. While she works, it waits.",
-    keys.NEW: "nobody has tried her own key for \"send now\" with this version yet. The next message to one who rests tries it.",
+    keys.LEARNED: "a message goes by her own key for \"send now\": this computer has tried it. While she works, it waits; "
+                  "kovan-app check --try can open \"Send now\".",
+    keys.NEW: "nobody has tried her own key for \"send now\" with this version yet. The next message to one who rests tries it. "
+              "\"Send now\" is off; kovan-app check --try can open it.",
     keys.ENTER: "a message goes by Enter, and only while she rests. A question that opens in that very moment would take it for a Yes.",
 }
+
+
+def try_keys(versions: dict[str, int], its: keys.Keys, kovan: str | None) -> int:
+    """Each version that runs here and that nobody has tried, on an agent of its own. 0 when the key holds with all of them."""
+    new = [v for v in versions if its.of_version(v) != keys.TRIED]
+    if talk.own_keys():
+        print("You have keys of your own for it, in ~/.claude/keybindings.json, so kovan-app does not press it. Nothing was tried.")
+        return 1
+    try:
+        program = Kovan.find(kovan)
+    except KovanError as error:
+        print(f"Nothing was tried: {error}", file=sys.stderr)
+        return 1
+    core = core_path(program)
+    if not os.access(core, os.X_OK):
+        print(f"Nothing was tried: the terminal of KOVAN is not at {core}. If {program} is a script that starts KOVAN, name the program itself: "
+              "kovan-app check --try --kovan /path/to/bin/kovan", file=sys.stderr)
+        return 1
+    if not new:
+        print("Nothing to try: " + ("the key is known for every Claude Code that runs here." if versions else "no Claude Code runs here now."))
+        return 0
+    all_hold = True
+    for version in new:
+        print(f"Claude Code {version}: trying her key for \"send now\" on an agent of its own, without your account and without the net. "
+              "It takes about five minutes, ten at most.", flush=True)
+        claude = program_of(versions[version])
+        if claude is None or trial.version(claude) != version:
+            result = trial.Result(trial.UNKNOWN, "her program is not found")
+        else:
+            result = trial.run(claude, str(core))
+        try:
+            its.tried(version, result.result)
+        except OSError as error:
+            result = trial.Result(trial.UNKNOWN, f"what was found cannot be written down: {error}")
+        all_hold = all_hold and result.result == trial.HOLDS
+        print(f"Claude Code {version}: {TRIAL[result.result]}" + (f" ({result.why})" if result.why else ""))
+        if result.met:
+            print(f"  The key met {result.met} open questions, {result.early} of them in their first moment, and allowed "
+                  f"{'one' if result.result == trial.FAILS else 'none'}. "
+                  f"Enter met {result.enter} and allowed {result.allowed}.")
+    return 0 if all_hold else 1
 
 
 def cmd_check(args, state: Path) -> int:
     """By which key a message goes to each Claude Code that runs here."""
     versions, its = keys.running(), keys.Keys(state, Store(state).clock)
+    if args.a_trial:
+        return try_keys(versions, its, args.kovan)
     if not versions:
         print("No Claude Code runs here now.")
     for version in versions:
@@ -428,6 +489,7 @@ def revoke_one(store: Store, state: Path, id: str) -> int:
         for name in ("said", "answered", "stopped", "closed"):
             say.Said(store.dir, store.clock, name).forget(id)   # after the phone is out: nothing new can come
         files.Files(store.dir, store.clock).forget_phone(id)
+        keeping.forget_phone(store.dir, store.clock, id)
         if not store.devices():   # nobody is left who could look at them
             given.Given(store.dir, store.clock).clear()
         alerts.Alerts(store.dir, store.clock, None, store, None).forget(id)
@@ -531,6 +593,7 @@ def main(argv=None) -> int:
         return 2
     parser = argparse.ArgumentParser(prog="kovan-app", description=__doc__.splitlines()[0])
     parser.add_argument("--state-dir", default=None)
+    parser.add_argument("--version", action="version", version=f"kovan-app {VERSION}")
     sub = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
     serve = sub.add_parser("serve", help="the server that your phones talk to; leave its window open")
     serve.add_argument("--host", action="append", metavar="IP|lan",
@@ -547,7 +610,9 @@ def main(argv=None) -> int:
     pair.add_argument("--png", metavar="FILE", help="the code as a picture; take it away afterwards")
     devices = sub.add_parser("devices", help="list the paired phones, each with its ID")
     devices.add_argument("--json", action="store_true", help="for a program")
-    sub.add_parser("check", help="by which key a message reaches your agents")
+    check = sub.add_parser("check", help="by which key a message reaches your agents")
+    check.add_argument("--try", action="store_true", dest="a_trial", help="try a version of Claude Code that nobody has tried, on an agent of its own")
+    check.add_argument("--kovan", metavar="PATH", help="the kovan program, when it is not on PATH")
     revoke = sub.add_parser("revoke", help="cut a phone off, at once")
     revoke.add_argument("device_id", nargs="?", metavar="DEVICE_ID", help="as devices shows it")
     revoke.add_argument("--listening", action="store_true", help="the phone stays paired and hears no more, while it is locked, whether somebody waits")

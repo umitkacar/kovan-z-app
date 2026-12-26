@@ -26,11 +26,17 @@ internal fun ComposeTestRule.allCanBeHit() {
 }
 
 /** How these words stand on the glass. */
-private fun ComposeTestRule.layoutOf(node: SemanticsNodeInteraction): TextLayoutResult {
+internal fun ComposeTestRule.layoutOf(node: SemanticsNodeInteraction): TextLayoutResult {
     val out = mutableListOf<TextLayoutResult>()
     val read = node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!
     runOnUiThread { read(out) }
     return out.single()
+}
+
+/** No line of [words] ends inside a word. */
+internal fun ComposeTestRule.breaksNoWord(words: String) {
+    val layout = layoutOf(onNodeWithText(words, useUnmergedTree = true))
+    for (line in 0 until layout.lineCount - 1) layout.getLineEnd(line).let { assertTrue("$words: a word is broken at $it", words[it - 1].isWhitespace() || words[it].isWhitespace()) }
 }
 
 /** Every letter of [words] is there, in at most so many lines, and nothing is cut off. */
@@ -40,6 +46,14 @@ internal fun ComposeTestRule.isWhole(words: String, lines: Int = 1) {
     val isCut = layout.didOverflowHeight || (0 until layout.lineCount).any { layout.isLineEllipsized(it) || layout.getLineRight(it) - layout.getLineLeft(it) > layout.size.width + 1 }
     assertFalse("$words: cut off, ${layout.size} for ${layout.lineCount} lines", isCut)
     assertTrue("$words: ${layout.lineCount} lines", layout.lineCount <= lines)
+}
+
+/** [words] are whole, and a line ends only where a word ends. */
+internal fun ComposeTestRule.breaksOnlyBetweenWords(words: String, lines: Int) {
+    isWhole(words, lines)
+    val layout = layoutOf(onNodeWithText(words, useUnmergedTree = true))
+    val shown = (0 until layout.lineCount).map { words.substring(layout.getLineStart(it), layout.getLineEnd(it)).trim() }
+    assertEquals("a word is broken", words.split(' '), shown.flatMap { it.split(' ') })
 }
 
 /** A window that asks: the text with [end] is whole, begins with its first line, its last line is reached with the finger, and the [buttons] stand below it all the time. */

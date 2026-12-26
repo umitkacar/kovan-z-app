@@ -17,7 +17,7 @@
     <string name="state_expired">süresi doldu</string>
     <string name="state_orphaned">sahipsiz</string>
     <string name="state_unsent_input">gönderilmemiş metin</string>
-    <string name="state_turn_failed">tur başarısız</string>
+    <string name="state_turn_failed">hatada durdu</string>
     <string name="state_offline">çevrimdışı</string>
     <string name="state_verified">doğrulandı</string>
     <string name="state_result">sonuç geldi</string>
@@ -25,4 +25,22 @@
     <string name="state_partial">kısmi</string>
     <string name="state_failed">başarısız</string>
     <string name="state_needs_input">yanıt bekliyor</string>
+    <string name="came_back">Geri gelenler</string>
+    <string name="a_message_came_back">Bir mesajınız geri geldi</string>
+    <string name="not_certain_it_arrived">Mesajınız ulaştı mı, belli değil</string>
+    <string name="not_sent_yet">Henüz gitmedi</string>
+    <string name="it_can_go_when_her_talk_opens">Ulaşmış olabilir. Ulaşmadıysa sohbetini açınca gidebilir.</string>
+    <string name="it_goes_when_her_talk_opens">Bilgisayarınıza henüz ulaşmadı. Ajanın sohbetini açın ve mesaj gidene kadar orada kalın.</string>
+    <string name="she_has_ended_it_did_not_reach_her">Ajan kapandığı için mesaj ona ulaşmadı.</string>
+    <string name="it_waits_on_this_phone">Bu telefonda bekliyor. Göndermek için bu ajanla sohbeti açın.</string>
+    <string name="to_whom">Kime: %s</string>
+    <string name="give_it_to_another_agent">Başka bir ajana ver</string>
+    <string name="remove_it">Kaldır</string>
+    <string name="its_files_stay_behind">Yanındaki dosyalar gitmez. Onları yeniden ekleyin.</string>
+    <string name="it_was_not_removed">Kaldırılamadı: bilgisayar yanıt vermedi. Yeniden deneyin.</string>
+    <string name="remove_this_message">Bu mesaj kaldırılsın mı?</string>
+    <string name="it_stands_only_here">Bu telefonda başka kopyası yok.</string>
+    <string name="she_may_have_it">Bu mesaj ajana ulaştı ya da ulaşmış olabilir. Yine de yeniden göndermek isterseniz sözlerini kopyalayın.</string>
+    <string name="you_took_it_back">Geri aldınız. Ajana hiçbir şey gitmedi.</string>
+    <string name="she_has_ended_and_may_have_read_it">Ajan kapandı; bu mesajı okuyup okumadığı belli değil. Başka bir ajana gönderirseniz aynı iş iki kez yapılabilir.</string>
 </resources>

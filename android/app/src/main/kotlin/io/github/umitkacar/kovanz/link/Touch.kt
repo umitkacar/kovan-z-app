@@ -6,11 +6,11 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * A touch outside of the app that wants to see whoever waits. It names nobody, neither an agent nor a computer: the app looks for
- * them, behind its door, as they are now. Two touches are two visits.
+ * A touch outside of the app that wants to see whoever waits, or whose alerts have ended. It names nobody, neither an agent nor a
+ * computer: the app looks for them, behind its door, as they are now. Two touches are two visits.
  */
 class Touch private constructor(val from: From) {
-    enum class From { /** It has said that somebody waits, so the person hears when nobody does any more. */ ALERT, HOME_SCREEN }
+    enum class From { /** It has said that somebody waits, so the person hears when nobody does any more. */ ALERT, HOME_SCREEN, /** It has said that a computer has ended the alerts. */ ENDED }
 
     companion object {
         /** A name of [io.github.umitkacar.kovanz.MainActivity] in the manifest that no other app can call: whatever comes by it is of this app. */
@@ -30,5 +30,5 @@ class Touch private constructor(val from: From) {
     }
 }
 
-/** Where a touch leads, on the computer with this pairing: to [session] and [pane], or to the hive. One of them is one way. */
-class Led(val pairing: String, val session: String? = null, val pane: String? = null)
+/** Where a touch leads, on the computer with this pairing: to [session] and [pane], to the page of its alerts, or to the hive. One of them is one way. */
+class Led(val pairing: String, val session: String? = null, val pane: String? = null, val toAlerts: Boolean = false)

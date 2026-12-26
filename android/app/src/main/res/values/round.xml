@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Through everybody who needs the person, one after the other. -->
+    <plurals name="go_through">
+        <item quantity="one">Go through %d</item>
+        <item quantity="other">Go through %d</item>
+    </plurals>
+    <string name="round_comes_next">Next: %s</string>
+    <plurals name="round_more">
+        <item quantity="one">%d more</item>
+        <item quantity="other">%d more</item>
+    </plurals>
+    <string name="round_next">Next</string>
+    <string name="round_later">Later</string>
+    <string name="round_last_one">She is the last one.</string>
+    <string name="round_is_over">You have seen them all.</string>
+    <string name="round_may_go_on">Somebody may still be waiting.</string>
+    <string name="round_your_words_stay">What you wrote stays here</string>
+</resources>

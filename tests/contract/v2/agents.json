@@ -28,6 +28,8 @@
     ],
     "command": "swift test",
     "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
     "command_cut": false,
     "detail": "Run the tests",
     "hash": "7d793037a0760186",
@@ -66,6 +68,8 @@
     ],
     "command": "swift test",
     "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
     "command_cut": false,
     "detail": "Run the tests",
     "hash": "45c48cce2e2d7fbd",
@@ -102,6 +106,8 @@
     ],
     "command": "swift test",
     "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
     "command_cut": false,
     "detail": "Run the tests",
     "hash": "d3d9446802a44259",
@@ -138,6 +144,8 @@
     ],
     "command": "swift test",
     "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
     "command_cut": false,
     "detail": "Run the tests",
     "hash": "6512bd43d9caa6e0",
@@ -181,6 +189,8 @@
     ],
     "command": "swift test",
     "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
     "command_cut": false,
     "detail": "Run the tests",
     "hash": "c20ad4d76fe97759",
@@ -214,6 +224,8 @@
     ],
     "command": "swift test",
     "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
     "command_cut": false,
     "detail": "Run the tests",
     "hash": "c51ce410c124a10e",
@@ -258,6 +270,8 @@
     ],
     "command": "swift test",
     "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
     "command_cut": false,
     "detail": "Run the tests",
     "hash": "aab3238922bcc25a",
@@ -315,8 +329,10 @@
          "columns": 200,
          "done_ms": null,
          "folder": "~/work/garden",
+         "keeps": true,
          "moment": "9f86d081884c7d65",
          "now": true,
+         "now_why": null,
          "pin": "4242.1797800000.0.0.0.4250",
          "process": "4260.1797800100000000",
          "project": {
@@ -358,8 +374,10 @@
          "columns": 200,
          "done_ms": null,
          "folder": "~/work/garden",
+         "keeps": false,
          "moment": "60303ae22b998861",
          "now": false,
+         "now_why": null,
          "pin": "4242.1797800000.0.1.1.4251",
          "process": "4271.1797800200000000",
          "project": null,
@@ -379,6 +397,8 @@
           ],
           "command": "swift test",
           "command_altered": false,
+          "altered_by": null,
+          "own_words": [],
           "command_cut": false,
           "detail": "Run the tests",
           "hash": "5d41402abc4b2a76",
@@ -427,8 +447,10 @@
          "columns": 200,
          "done_ms": null,
          "folder": null,
+         "keeps": false,
          "moment": null,
          "now": false,
+         "now_why": null,
          "pin": "4242.1797800000.0.2.2.4252",
          "process": null,
          "project": null,
@@ -452,6 +474,7 @@
      }
     ]
    },
+   "state": "c3RhdGUtb2YtYWxsLWl0AA",
    "version": 2
   },
   "status": 200
@@ -459,5 +482,22 @@
  "request": {
   "method": "GET",
   "path": "/v2/agents"
+ },
+ "same": {
+  "about": "Asked with the word of the last answer, and nothing is new.",
+  "reply": {
+   "body": {
+    "captured_ms": 1797801052282,
+    "same": true,
+    "state": "c3RhdGUtb2YtYWxsLWl0AA",
+    "version": 2
+   },
+   "status": 200
+  },
+  "request": {
+   "method": "GET",
+   "path": "/v2/agents",
+   "query": "state=c3RhdGUtb2YtYWxsLWl0AA"
+  }
  }
 }

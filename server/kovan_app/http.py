@@ -3,13 +3,16 @@ is signed by the phone, and it can type: keys in the terminal, and whole message
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import errno
 import hashlib
+import hmac
 import ipaddress
 import json
 import re
 import resource
+import secrets
 import shutil
 import select
 import socket
@@ -33,6 +36,7 @@ from . import (
     fit,
     given,
     happened,
+    keeping,
     keys,
     listening,
     machines,
@@ -59,6 +63,7 @@ from .terminal import Ended, Terminal, accept_key, ending, fits
 API = 1
 BODY_LIMIT = 4096
 SAY_LIMIT = 131_072   # a message of 16 KB, however its signs are written
+STATE_RE = re.compile(r"[A-Za-z0-9_-]{22}")
 ID_RE = re.compile(r"[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}")
 TERMINALS_MAX = 4   # for one phone
 PASS_S = 5          # for the body of an alert of another computer
@@ -158,6 +163,14 @@ class Guests:
                 del self.lines[address]
 
 
+def timeless(inbox: dict) -> dict:
+    """The inbox without the time of its reading. What waits there says its age, which grows with every reading: here it is the time at
+    which it began, so an older one is the same and a new one is not."""
+    at = inbox.get("captured_ms") or 0
+    items = [{**one, "age_ms": at - one["age_ms"]} if type(one.get("age_ms")) is int else one for one in inbox.get("items", [])]
+    return {**inbox, "captured_ms": None, "items": items}
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "kovan-app"
     sys_version = ""
@@ -180,6 +193,7 @@ class Handler(BaseHTTPRequestHandler):
     stopped: say.Said
     closed: say.Said
     tasks: tasks.Tasks
+    keeping: keeping.Keeping
     happened: happened.Happened
     projects: alike_projects.Projects
     board: board.Board
@@ -190,6 +204,7 @@ class Handler(BaseHTTPRequestHandler):
     guests: Guests
     machines: machines.Machines
     passing: passing.Passing
+    word_key: bytes
 
     @staticmethod
     def addresses() -> list[dict]:
@@ -222,6 +237,20 @@ class Handler(BaseHTTPRequestHandler):
         if addresses := self.addresses():   # so that a phone finds this computer at home and outside
             body["addresses"] = addresses
         self._send(200, body)
+
+    def _agents(self, phone: str, query: str, data: dict) -> None:
+        """The list, or one line when it is the one that this phone has seen last. It is read anew each time: out of a memory a KOVAN that
+        has died would look alive. The word is made with a secret of this run, so it tells nothing of what stands in the list."""
+        asked = parse_qs(query, keep_blank_values=True).get("state")
+        if asked and not STATE_RE.fullmatch(asked[0]):
+            return self._error2(400, "bad_request")
+        now = int(time.time() * 1000)
+        body = {"version": 2, "data": data, **({"addresses": addresses} if (addresses := self.addresses()) else {})}
+        what = {**body, "phone": phone, "data": {**data, "inbox": timeless(data["inbox"])}}
+        state = base64.urlsafe_b64encode(hmac.digest(self.word_key, json.dumps(what, sort_keys=True).encode(), "sha256")[:16]).rstrip(b"=").decode()
+        if asked and asked[0] == state:
+            return self._send(200, {"version": 2, "captured_ms": now, "state": state, "same": True})
+        return self._send(200, {**body, "captured_ms": now, "state": state})
 
     def _error(self, status: int, code: str, detail: str = "") -> None:
         body = {"version": API, "error": code}
@@ -302,20 +331,24 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/v2/agents":
             try:
                 data = self.kovan.agents()
+                names = [session["session"] for session in data["sessions"]]
                 for session in data["sessions"]:
                     for pane in session["panes"]:
                         if "reach" in pane:
-                            pane["reach"]["question"] = self.desk.of(pane["reach"]["process"])
+                            pane["reach"]["question"] = ask.beside(names, self.desk.of(pane["reach"]["process"]))
                             pane["reach"]["project"] = self.projects.of(pane["reach"]["process"])
+                            pane["reach"]["keeps"] = pane["reach"]["talk"] and pane["reach"]["refusal"] is None
             except KovanError as error:
                 print(f"kovan-app: {url.path}: {error}", file=sys.stderr, flush=True)
                 return self._error2(502, "kovan_failed")
-            return self._data(2, data)
+            return self._agents(phone["id"], url.query, data)
         query = {k: v[0] for k, v in parse_qs(url.query, keep_blank_values=True).items()}
         if url.path == "/v2/machines":
             return self._data(2, {"machines": [{"name": name} for name in self.machines.names()]})
         if url.path == "/v2/alerts":
             return self._send(200, {"version": 2, "alerts": self.alerts.state(phone["id"])})
+        if url.path == "/v2/kept":
+            return self._send(200, {"version": 2, "kept": self.keeping.listed(phone["id"])})
         if url.path == "/v2/pass":
             return self._send(200, {"version": 2, "passes_for": self.passing.listed(phone["id"])})
         if url.path == "/v2/file":
@@ -331,7 +364,7 @@ class Handler(BaseHTTPRequestHandler):
         if url.path in ("/v2/projects", "/v2/tasks"):
             try:
                 data = {"projects": self.tasks.projects()} if url.path == "/v2/projects" else \
-                    {"tasks": self.tasks.listed(query.get("project"))}
+                    {"tasks": self.tasks.listed(query.get("project"), phone["id"])}
             except (KovanError, PaneGone, OSError) as error:
                 print(f"kovan-app: {url.path}: {error}", file=sys.stderr, flush=True)
                 return self._error2(502, "kovan_failed")
@@ -409,6 +442,60 @@ class Handler(BaseHTTPRequestHandler):
                     return speaker.say(whole, begin, now)
             return whole, act
         return self._typed(data, body, self.said, "sent", wanted)
+
+    def _keep(self, data: bytes, body: dict) -> None:
+        """A message that may wait here. The phone sends along, in the language of its person, when it was written, and what stood before
+        the person's eyes then."""
+        signed = self._signed(data)
+        if signed is None:
+            return None
+        phone, late = signed[0]["id"], self.late
+        id, pin, process = (str(body.get(name, "")) for name in ("id", "pin", "process"))
+        its, now = body.get("keep"), body.get("now", False)
+        line, seen, always, source, old = (its.get("line"), its.get("seen_ms"), its.get("always", False), its.get("talk"), its.get("old_ms", 0)) \
+            if isinstance(its, dict) else (None, None, None, None, None)
+        if not ID_RE.fullmatch(id) or not PIN_RE.fullmatch(pin) or not PROCESS_RE.fullmatch(process) or type(now) is not bool or type(always) is not bool \
+                or any(type(ms) is not int or not 0 <= ms < 2 ** 53 for ms in (seen, old)) or not isinstance(line, str) or not keeping.WRITTEN.fullmatch(line) \
+                or source is not None and not (isinstance(source, str) and keeping.SOURCE.fullmatch(source)):
+            return self._error2(400, "bad_request")
+        try:
+            if say.checked(line) != line:
+                raise ValueError
+            if now := now and not late:
+                print("kovan-app: /v2/say: a phone writes to an agent that may be at work", file=sys.stderr, flush=True)
+            return self._send(200, {"version": 2, **self.keeping.put(
+                phone, id, pin, process, say.checked(body.get("text")), its_files(body), line, seen, now, always, source, old)})
+        except say.BadText:
+            return self._error2(400, "bad_text")
+        except ValueError:
+            return self._error2(400, "bad_request")
+        except files.NoFile:
+            return self._error2(409, "no_file")
+        except tasks.Full:   # not taken: it stays on the phone, as without `keep`
+            return self._error2(409, "not_ready", why="working")
+        except Ended as end:
+            if end.why in ("agent_ended", "changed"):
+                return self._error2(409, end.why)
+            return self._error2(409, "refused", refusal=end.refusal) if end.why == "refused" else self._error2(409, "not_ready", why="unknown")
+        except (KovanError, PaneGone, OSError) as error:   # a hint for the eye: the phone keeps the words, and asks `drop` before it uses them anew
+            print(f"kovan-app: {self.path}: {error}", file=sys.stderr, flush=True)
+            return self._error2(409, "not_ready", why="unknown")
+
+    def _take_back(self, data: bytes, body: dict) -> None:
+        signed = self._signed(data)
+        if signed is None:
+            return None
+        id = str(body.get("id", ""))
+        if not ID_RE.fullmatch(id):
+            return self._error2(400, "bad_request")
+        try:
+            result = self.keeping.drop(signed[0]["id"], id)
+        except tasks.Begun:
+            return self._error2(409, "begun")
+        except OSError as error:
+            print(f"kovan-app: {self.path}: {error}", file=sys.stderr, flush=True)
+            return self._error2(502, "kovan_failed")
+        return self._send(200, {"version": 2, "result": result})
 
     def handle_expect_100(self) -> bool:
         """A phone that asks first whether it may send a file hears it after its signature was checked, see _file."""
@@ -517,9 +604,13 @@ class Handler(BaseHTTPRequestHandler):
             def act(speaker, begin):
                 if late:   # what the person saw is more than two seconds old. That says nothing about the turn: it may go on.
                     raise say.NotReady("late")
-                return speaker.stop(turn, begin)
+                over = speaker.stop(turn, begin)
+                if speaker.goes_on is not None:
+                    more["queued"] = speaker.goes_on
+                return over
             return turn, act
-        return self._typed(data, body, self.stopped, "stopped", wanted)
+        more = {}
+        return self._typed(data, body, self.stopped, "stopped", wanted, more)
 
     def _new_agent(self, data: bytes, body: dict) -> None:
         signed = self._signed(data)
@@ -561,8 +652,8 @@ class Handler(BaseHTTPRequestHandler):
             return seen, act
         return self._typed(data, body, self.closed, "closed", wanted)
 
-    def _typed(self, data: bytes, body: dict, done: say.Said, word: str, wanted) -> None:
-        """One thing typed for an agent, once for each id. `word` is the answer when it is certain."""
+    def _typed(self, data: bytes, body: dict, done: say.Said, word: str, wanted, more: dict | None = None) -> None:
+        """One thing typed for an agent, once for each id. `word` is the answer when it is certain, and `more` stands beside it then."""
         signed = self._signed(data)
         if signed is None:
             return None
@@ -586,15 +677,22 @@ class Handler(BaseHTTPRequestHandler):
             begun.append(True)
         try:
             with self.turns.of(pin, (phone, id)):
+                if word == "sent":   # also without `keep` an id that waits here, or has waited, is no new one
+                    try:
+                        if kept := self.keeping.known(phone, id, str(body["text"]), also_said=False):
+                            return self._send(200, {"version": 2, **kept})
+                    except ValueError:
+                        return self._error2(400, "bad_request")
                 known = done.known(phone, id)
                 if known:
                     if known["mark"] != say.mark(what):
                         return self._error2(400, "bad_request")
-                    return self._send(200, {"version": 2, "result": word if known["result"] == "sent" else known["result"]})
+                    return self._send(200, {"version": 2, "result": word, **known.get("more", {})} if known["result"] == "sent"
+                                      else {"version": 2, "result": known["result"]})
                 new = True
                 if act(self.kovan.speaker(pin, process), begin):
-                    done.sent(phone, id)
-                    return self._send(200, {"version": 2, "result": word})
+                    done.sent(phone, id, more)
+                    return self._send(200, {"version": 2, "result": word, **(more or {})})
         except say.Busy:
             return self._error2(503, "busy")
         except files.NoFile:
@@ -674,6 +772,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._error2(400, "bad_request")
         try:
             text, ids = say.checked(body.get("text")), its_files(body)
+            # It can begin a new agent, as in _new_agent. One that has been taken already gets its answer.
+            if agent is None and self.late and not self.tasks.has(id.upper()):
+                return self._error2(409, "not_ready", why="late")
             if agent is not None:
                 pin, process = str(agent.get("pin", "")), str(agent.get("process", ""))
                 if not PIN_RE.fullmatch(pin) or not PROCESS_RE.fullmatch(process):
@@ -926,6 +1027,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             data = self.kovan.talk(pin, process, after, before)
             say.named(data["items"], self.said.of(process))
+            self.keeping.shown(data["items"])
             self.files.shown(data["items"])   # after the names: a message is known by all that was typed
             data["question"] = self.desk.of(process)
             data["given"] = self.given.of(talk.note(process)["sessionId"])
@@ -1028,7 +1130,7 @@ class Handler(BaseHTTPRequestHandler):
         if path not in ("/v1/pair", "/v2/pair", "/v2/say", "/v2/answer", "/v2/stop", "/v2/file/forget", "/v2/given/forget",
                         "/v2/agents/new", "/v2/agents/close", "/v2/machines/introduce", "/v2/alerts", "/v2/alerts/off", "/v2/alerts/try", "/v2/listen/on", "/v2/listen/off",
                         "/v2/pass/slip", "/v2/pass/end",
-                        "/v2/tasks", "/v2/tasks/drop", "/v2/tasks/forget"):
+                        "/v2/tasks", "/v2/tasks/drop", "/v2/tasks/forget", "/v2/say/drop"):
             return self._unread(self._error, 404, "not_found")
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -1049,7 +1151,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/v2/pair":
             return self._pair2(data, body)
         if path == "/v2/say":
-            return self._say(data, body)
+            return self._keep(data, body) if "keep" in body else self._say(data, body)
+        if path == "/v2/say/drop":
+            return self._take_back(data, body)
         if path == "/v2/tasks":
             return self._new_task(data, body)
         if path in ("/v2/tasks/drop", "/v2/tasks/forget"):
@@ -1146,6 +1250,7 @@ class Server(ThreadingHTTPServer):
 
     desk: ask.Desk | None = None
     tasks: tasks.Tasks | None = None
+    keeping: keeping.Keeping | None = None
     happened: happened.Happened | None = None
     projects: alike_projects.Projects | None = None
     alerts: alerts.Alerts | None = None
@@ -1155,6 +1260,8 @@ class Server(ThreadingHTTPServer):
         super().server_close()
         if self.tasks:
             self.tasks.close()
+        if self.keeping:
+            self.keeping.close()
         if self.happened:
             self.happened.close()
         if self.projects:
@@ -1233,14 +1340,17 @@ def make_handler(store: Store, kovan: Kovan, server_name: str, fingerprint: str 
     handler.given = given.Given(store.dir, store.clock)
     handler.desk.give = lambda family, paths: handler.given.from_agent(family, paths, kovan.panes)
     handler.tasks = tasks.Tasks(store.dir, store.clock, kovan, store, handler.turns, handler.files)
+    handler.keeping = keeping.Keeping(store.dir, store.clock, kovan, store, handler.turns, handler.files, handler.said)
     handler.happened = happened.Happened(store.dir, store.clock, kovan)
     handler.projects = alike_projects.Projects()
+    handler.word_key = secrets.token_bytes(32)
     handler.board = board.Board(store.dir)
     handler.machines = machines.Machines(store.dir, store.clock, server_name, fingerprint)
     handler.alerts = alerts.Alerts(store.dir, store.clock, kovan, store, handler.desk)
     handler.alerts.fingerprint, handler.alerts.is_here = fingerprint, address_is_here
     handler.passing = passing.Passing(store.dir, store.clock, store, handler.alerts, fingerprint)
     handler.alerts.others = handler.passing.others
+    handler.desk.typed, handler.desk.heard = kovan.typed_at_the_computer if kovan else handler.desk.typed, handler.alerts.heard
     handler.listening = listening.Listening(store, kovan, handler.desk, fingerprint, lambda: alerts.WAITED_S)
     return handler
 
@@ -1249,6 +1359,7 @@ def open_desk(handler: type[Handler]) -> None:
     """The place where the hooks of the agents bring their questions. It is one for all addresses."""
     fit.put_back(handler.store.dir)   # windows whose host and keeper were both killed
     handler.tasks.start()
+    handler.keeping.start()
     handler.happened.start()
     handler.alerts.start()
     handler.listening.start()
@@ -1265,6 +1376,7 @@ def make_server(host: str, port: int, store: Store, kovan: Kovan, context: ssl.S
     server = Server((host, port), handler, context)
     open_desk(handler)
     server.tasks = handler.tasks
+    server.keeping = handler.keeping
     server.happened = handler.happened
     server.projects = handler.projects
     server.alerts = handler.alerts

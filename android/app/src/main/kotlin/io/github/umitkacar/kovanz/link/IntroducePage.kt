@@ -39,7 +39,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.umitkacar.kovanz.Command
 import io.github.umitkacar.kovanz.LocalPalette
+import io.github.umitkacar.kovanz.OnCommand
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.contract.NoSignature
 import io.github.umitkacar.kovanz.contract.Refusal
@@ -54,6 +56,7 @@ internal fun IntroducePage(phase: Phase, /** As the owner of the open computer c
     val there = TalkText.seen(name)
     // While it runs nobody leaves by a slip of the thumb.
     BackHandler { if (!phase.isBusy) close() }
+    for (command in Command.entries) OnCommand(command, act = null)
     Box(Modifier.testTag("introduce").fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.safeDrawing), Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 560.dp).verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(16.dp)) {
             Text(stringResource(R.string.add_a_computer), Modifier.semantics { heading() }, colors.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)

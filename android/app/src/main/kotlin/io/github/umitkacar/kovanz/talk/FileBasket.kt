@@ -32,6 +32,8 @@ class FileBasket(
         }
         /** As far as the phone knows, the computer has it or had it. */
         internal val hasArrived: Boolean get() = state == State.There || state == State.Lost
+        /** It goes along by itself. The others need the person first. */
+        internal val isWell: Boolean get() = state !is State.Failed && state != State.Lost
     }
 
     var files by mutableStateOf<List<Attachment>>(emptyList())

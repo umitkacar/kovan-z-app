@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
@@ -56,6 +57,22 @@ class DoorTest {
         assertEquals(2, asked.size)
         answer(true)
         screen.onNodeWithText("a talk").assertExists()
+    }
+
+    /** The sign says nothing that the phone has not said: this owner names none. */
+    @Test fun theButtonShowsHowThePhoneKnowsItsOwner() {
+        show()
+        screen.onNodeWithTag("owner-LOCK", useUnmergedTree = true).assertExists()
+    }
+
+    /** A wrong sign is worse than none: the finger or the face stands there only when the phone can ask for nothing else but the PIN. */
+    @Test fun theSignIsNeverAGuess() {
+        assertEquals(OwnerSign.FINGER, OwnerSign.of(knowsOne = true, hasFinger = true, hasFace = false, hasEye = false))
+        assertEquals(OwnerSign.FACE, OwnerSign.of(knowsOne = true, hasFinger = false, hasFace = true, hasEye = false))
+        assertEquals("either of them", OwnerSign.LOCK, OwnerSign.of(knowsOne = true, hasFinger = true, hasFace = true, hasEye = false))
+        for ((finger, face) in listOf(true to false, false to true, false to false)) assertEquals("or an eye", OwnerSign.LOCK, OwnerSign.of(knowsOne = true, hasFinger = finger, hasFace = face, hasEye = true))
+        assertEquals("something else", OwnerSign.LOCK, OwnerSign.of(knowsOne = true, hasFinger = false, hasFace = false, hasEye = false))
+        assertEquals("the PIN alone", OwnerSign.LOCK, OwnerSign.of(knowsOne = false, hasFinger = true, hasFace = false, hasEye = false))
     }
 
     @Test fun whoeverLeavesClosesTheDoor() {

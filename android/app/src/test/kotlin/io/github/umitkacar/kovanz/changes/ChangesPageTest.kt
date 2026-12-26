@@ -1,34 +1,45 @@
 package io.github.umitkacar.kovanz.changes
 
 import android.os.Looper
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import io.github.umitkacar.kovanz.HiveTheme
 import io.github.umitkacar.kovanz.InTheLanguageOfTheTexts
+import io.github.umitkacar.kovanz.beginsWithKeys
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.Change
 import io.github.umitkacar.kovanz.contract.Reply
+import io.github.umitkacar.kovanz.goesTo
+import io.github.umitkacar.kovanz.key
 import io.github.umitkacar.kovanz.link.ComputerWays
+import io.github.umitkacar.kovanz.link.LocalComputerName
 import io.github.umitkacar.kovanz.terminal.Ink
 import java.io.IOException
 import java.time.Duration
+import kotlinx.coroutines.CompletableDeferred
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -53,10 +64,14 @@ class ChangesPageTest {
     private val asked = mutableListOf<String>()
     private var closed = 0
     private var isSilent = false
-    private val way = ComputerWays { call -> asked += call.path; if (isSilent) throw IOException("nobody"); if (call.path == "/v2/changes") list else file }
+    /** The computer takes its time. */
+    private var word: CompletableDeferred<Unit>? = null
+    /** Null: there is only one computer. */
+    private var computer: String? = null
+    private val way = ComputerWays { call -> asked += call.path; word?.await(); if (isSilent) throw IOException("nobody"); if (call.path == "/v2/changes") list else file }
 
     private fun draw() {
-        phone.setContent { InTheLanguageOfTheTexts { HiveTheme { ChangesPage(agent, { closed += 1 }) { ChangesRoom(agent, way, pauseMs = 1) } } } }
+        phone.setContent { InTheLanguageOfTheTexts { HiveTheme { CompositionLocalProvider(LocalComputerName provides computer) { ChangesPage(agent, { closed += 1 }) { ChangesRoom(agent, way, pauseMs = 1) } } } } }
         phone.waitForIdle()
     }
     private fun texts(tag: String) = phone.onAllNodesWithTag(tag).fetchSemanticsNodes().map { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString("|") { it.text } }
@@ -74,6 +89,47 @@ class ChangesPageTest {
         assertEquals(emptyList<String>(), texts("more-files"))
         val leads = phone.onAllNodesWithTag("file").fetchSemanticsNodes().map { SemanticsActions.OnClick in it.config }
         assertEquals("a picture and a secret lead nowhere", listOf(true, true, true, true, false, false), leads)
+    }
+
+    /** The same folder can lie on two computers. */
+    @Test fun withSeveralComputersItSaysOnWhichOneTheFolderLies() {
+        computer = "studio"
+        draw()
+        assertEquals(listOf("Computer: studio|~/work/garden · main|3f2a9c1  The first bee flies"), texts("compared"))
+    }
+
+    private fun pull(page: String) { phone.onNodeWithTag(page).performTouchInput { swipeDown(startY = height * 0.2f, endY = height * 0.9f) }; phone.waitForIdle() }
+    private fun turning() = phone.onAllNodes(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate), useUnmergedTree = true).fetchSemanticsNodes().size
+
+    /** The sign turns until the answer is there, and what was read before stays under it. */
+    @Test fun aListThatIsPulledDownIsReadAnew() {
+        draw()
+        list = exampleOf("changes") { it.put("files", JSONArray()) }
+        word = CompletableDeferred()
+        pull("changes")
+        assertEquals(listOf("/v2/changes", "/v2/changes"), asked)
+        assertEquals(1 to 6, turning() to texts("file").size)
+        word!!.complete(Unit)
+        phone.waitForIdle()
+        assertEquals(listOf("All is committed|Nothing is changed in this folder."), texts("said"))
+        assertEquals(0, turning())
+    }
+
+    @Test fun aFileThatIsPulledDownIsReadAnew() {
+        draw()
+        phone.onNodeWithText("bee.py").performClick()
+        phone.waitForIdle()
+        file = exampleOf("no-change")
+        word = CompletableDeferred()
+        pull("change")
+        assertEquals(listOf("/v2/changes", "/v2/change", "/v2/change"), asked)
+        assertEquals(1, turning())
+        word!!.complete(Unit)
+        phone.waitForIdle()
+        assertEquals(listOf("This file is not changed any more. It was committed, or it is as it was."), texts("note"))
+        phone.onNodeWithTag("change").assertExists()
+        assertEquals("the list named a file that is not in it any more", "/v2/changes", asked.last())
+        assertEquals(0, turning())
     }
 
     @Test fun theLinesOfOneFileAndBack() {
@@ -205,5 +261,24 @@ class ChangesPageTest {
         assertEquals(listOf(Triple(0, 2, Ink.cursor), Triple(5, 7, Ink.cursor)), marked(Change.Mark.ADDED))
         assertEquals(emptyList<Any>(), marked(Change.Mark.GONE) + marked(Change.Mark.BOTH))
         assertFalse(wordsOf(Change.Line(Change.Mark.BOTH, "", 1, 1), emptyList()).text.isEmpty())
+    }
+
+    /** At a real keyboard: a line leads nowhere, so nobody stands in the list, and its pages are turned from the bar. */
+    @Test fun byKeysAFileIsReadToItsEnd() {
+        file = exampleOf("change") { data ->
+            val lines = JSONArray((0..199).map { JSONObject(mapOf("mark" to " ", "text" to "later $it")) })
+            data.getJSONArray("pieces").put(JSONObject(mapOf("from_old" to 40, "from_new" to 41, "lines" to lines)))
+        }
+        draw()
+        val window = phone.activity.window
+        phone.beginsWithKeys(window)
+        phone.goesTo(window, phone.onAllNodesWithTag("file")[0])
+        phone.key(window, KeyEvent.KEYCODE_ENTER)
+        phone.goesTo(window, phone.onNodeWithContentDescription("Back"))
+        phone.onNodeWithText("later 199").assertDoesNotExist()
+        repeat(5) { phone.key(window, KeyEvent.KEYCODE_PAGE_DOWN) }
+        phone.onNodeWithText("later 199").assertIsDisplayed()
+        repeat(5) { phone.key(window, KeyEvent.KEYCODE_PAGE_UP) }
+        phone.onNodeWithText("def fly(bee):").assertIsDisplayed()
     }
 }

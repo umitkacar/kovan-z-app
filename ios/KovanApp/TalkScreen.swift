@@ -11,9 +11,13 @@ struct TalkScreen: View {
     let reach: AgentReach?
     /// When the reading behind `reach` left the phone.
     let left: Date
+    /// The person has come for her question.
+    let atQuestion: Bool
     let source: any AgentSource
     /// False while her terminal covers the talk: a waiting message still goes, but nothing counts as read.
     var front = true
+    /// A sheet of her page lies over the talk.
+    let isUnderWindow: Bool
     /// For a question that only the terminal can answer.
     let openTerminal: () -> Void
 
@@ -24,7 +28,9 @@ struct TalkScreen: View {
     @StateObject private var answering = Answering()
     @StateObject private var stopping = Stopping()
     @StateObject private var shelf = GivenShelf()
+    @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scene
+    @Environment(\.verticalSizeClass) private var height
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var writing: Bool
     @State private var choosesPhotos = false
@@ -36,13 +42,16 @@ struct TalkScreen: View {
     /// A talk opens with one page and is drawn whole. Only reading on backwards changes that; a row that comes by itself never does:
     /// another kind of list is another view, and whoever had scrolled up would stand at the end.
     @State private var isLazy = false
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var placed = false
+    /// The person has come to the card, and what is new stands above it unread until its first line has been on the glass.
+    @State private var passedOver = false
     @State private var sight = Sight()
 
     /// The items on the screen now. Not a state of the view: nothing is drawn from it.
     private final class Sight { var ids: Set<String> = [] }
 
-    private enum Place: Hashable { case unread, end }
+    private enum Place: Hashable { case unread, end, card }
 
     private struct Her: Equatable {
         let reach: AgentReach?
@@ -58,7 +67,7 @@ struct TalkScreen: View {
 
     static let pause: Duration = .seconds(2)
 
-    init(agent: AgentID, name: String, pane: Pane?, reach: AgentReach?, left: Date, source: any AgentSource, front: Bool = true,
+    init(agent: AgentID, name: String, pane: Pane?, reach: AgentReach?, left: Date, source: any AgentSource, atQuestion: Bool = false, front: Bool = true, isUnderWindow: Bool = false,
          openTerminal: @escaping () -> Void) {
         self.agent = agent
         self.name = name
@@ -66,9 +75,14 @@ struct TalkScreen: View {
         self.reach = reach
         self.left = left
         self.source = source
+        self.atQuestion = atQuestion
         self.front = front
+        self.isUnderWindow = isUnderWindow
         self.openTerminal = openTerminal
-        _room = StateObject(wrappedValue: TalkRoom(agent: agent, source: source, memory: source.memory))
+        _room = StateObject(wrappedValue: .of(agent, source: source, memory: source.memory) { time in
+            // The agent reads it, and only when she has said something that the person had not seen.
+            String(localized: "[Written at \(time.timeText(.shortened)), before your last words]", comment: "For the agent: put before my message when she has spoken since. Keep the square brackets")
+        })
     }
 
     var body: some View {
@@ -87,6 +101,16 @@ struct TalkScreen: View {
                         FileTray(files: room.files, limits: room.limits, canRetry: room.canRetry, retry: { id in Task { await room.retry(id) } },
                                  remove: { id in Task { await room.detach(id) } })
                     }
+                    if room.gate == .open, room.mayBeRead {
+                        Label("The agent may have read these words already.", systemImage: "questionmark.circle").modifier(SmallNote())
+                    }
+                    if room.gate == .open, let most = room.tooManyFor {
+                        Label("Too many files: at most \(most) can go at once. Remove some.", systemImage: "exclamationmark.triangle.fill").modifier(SmallNote())
+                    }
+                    // Somebody writes on a low glass: the field and the talk have it alone.
+                    if let round = model.round, round.here.agent == agent, !(height == .compact && writing) {
+                        RoundRow(round: round, isInDoubt: isInDoubt, isAnswered: isAnswered, hasWritten: room.hasWritten, hasWords: !room.draft.isEmpty || !room.files.isEmpty)
+                    }
                     let hints = room.gate == .open ? HerCommands.beginning(with: room.draft, in: commands) : []
                     if !hints.isEmpty { CommandHints(commands: hints, choose: write) }
                     TalkField(draft: $room.draft, gate: room.gate, ready: room.canSend, focus: $writing, takesFiles: room.limits != nil,
@@ -95,7 +119,7 @@ struct TalkScreen: View {
                               openCommands: commands.isEmpty ? nil : openCommands) {
                         ear.stop()
                         following = true
-                        Task { await room.send() }
+                        Lasting.run { await room.send() }
                     }
                 }
             }
@@ -203,7 +227,12 @@ struct TalkScreen: View {
         .scrollDismissesKeyboard(.interactively)
         .task {
             // Once: to the first thing I have not read, else the end. Only then does an item on the screen count as read.
-            if room.firstUnread != nil { proxy.scrollTo(Place.unread, anchor: .top) }
+            // Whoever comes for her question lands at its card.
+            if atQuestion, asked != nil {
+                passedOver = room.firstUnread != nil
+                // In such letters the card is higher than the glass, and its end is no beginning.
+                if textSize.isAccessibilitySize { proxy.scrollTo(Place.card, anchor: .top) }
+            } else if room.firstUnread != nil { proxy.scrollTo(Place.unread, anchor: .top) }
             try? await Task.sleep(for: .milliseconds(350))
             placed = true
             markSeen()
@@ -211,7 +240,9 @@ struct TalkScreen: View {
         .onChange(of: room.items.last?.id) { _, _ in follow(proxy) }
         .onChange(of: room.given.last?.id) { _, _ in follow(proxy) }
         .onChange(of: room.outgoing?.id) { _, now in if now != nil { move(proxy) } }
+        .onChange(of: room.held) { _, _ in follow(proxy) }
         .onChange(of: room.gate) { _, _ in follow(proxy) }
+        .onChange(of: room.firstUnread) { _, _ in markSeen() }
         .onChange(of: room.activity == nil) { _, _ in follow(proxy) }
         .onChange(of: writing) { _, now in
             guard now, following else { return }
@@ -221,11 +252,27 @@ struct TalkScreen: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if !following, placed {
+            // In the largest letters it would lie over the very words of the question.
+            if !following, placed, !(textSize.isAccessibilitySize && onCard != nil) {
                 LatestButton { move(proxy) }
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .overlay(alignment: .top) {
+            if passedOver, placed, room.firstUnread != nil {
+                Button { withAnimation(reduceMotion ? nil : Theme.arrive) { proxy.scrollTo(Place.unread, anchor: .top) } } label: {
+                    Label("New", systemImage: "arrow.up").font(.footnote.weight(.semibold)).foregroundStyle(Theme.color(.honey))
+                        .padding(.horizontal, 16).frame(minHeight: 44)
+                        .background(Theme.cellFill, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 8)
+                .accessibilityHint(Text("New from here"))
+                .transition(.opacity)
+            }
+        }
+        .animation(reduceMotion ? nil : Theme.arrive, value: passedOver)
         .animation(reduceMotion ? nil : Theme.arrive, value: following)
     }
 
@@ -261,14 +308,22 @@ struct TalkScreen: View {
             NowLine(activity: activity, stopping: stopping, stop: { Task { await stopping.stop(agent, from: source) } }, openTerminal: openTerminal)
                 .transition(.opacity)
         }
+        ForEach(room.held) { message in
+            HeldWords(message: message, isBehind: room.isBehindUncertain(message), isLater: room.isLater(message), isAsking: room.isAsking(message), goesLater: isCutOff && room.goesByItself(message),
+                      noWord: room.noWord == message.id,
+                      sendNow: room.canSendNow(message) ? { Lasting.run { await room.sendNow(message) } } : nil, whyNotNow: room.whyNotNow(message), couldNotGo: room.notNow == message.id,
+                      takeBack: room.canTakeBack(message) ? { Lasting.run { await room.takeBack(message) } } : nil, openTerminal: openTerminal)
+        }
         if let message = room.outgoing, let fate = room.fate {
-            OutgoingWords(text: message.text, files: message.files ?? [], fate: fate, sendNow: room.canSendNow ? { Task { await room.sendNow() } } : nil, takeBack: room.takeBack, openTerminal: openTerminal)
+            OutgoingWords(text: message.text, files: message.files ?? [], fate: fate, sendNow: room.canSendNow ? { Lasting.run { await room.sendNow() } } : nil, whyNotNow: room.whyNotNow, couldNotGo: room.notNow == message.id,
+                          takeBack: { let asks = room.takeBack(); Lasting.run { await asks?.value } }, openTerminal: openTerminal)
         }
         if room.gate == .question {
             if let question = onCard {
-                QuestionCard(question: question, answering: answering, answer: { choice in
+                QuestionCard(question: question, isFront: front && !isUnderWindow && !showsCommands && !choosesPhotos && !choosesFiles, answering: answering, answer: { choice in
                     Task { await answering.answer(choice.n, to: question.hash, from: source) }
-                }, openTerminal: openTerminal)
+                }, openTerminal: openTerminal, toHead: { word in if let word { proxy.scrollTo(word, anchor: .bottom) } else { proxy.scrollTo(Place.card, anchor: .top) } })
+                .id(Place.card)
             } else {
                 WaitingCard(question: reach?.question, screen: reach?.screen ?? [], openTerminal: openTerminal)
             }
@@ -305,6 +360,11 @@ struct TalkScreen: View {
     }
 
     private func markSeen() {
+        if passedOver {
+            // Her talk can begin anew meanwhile, and then nothing of the old one is unread any more.
+            if let first = room.firstUnread, !sight.ids.contains(first) { return }
+            passedOver = false
+        }
         guard placed, front, let last = room.items.last(where: { sight.ids.contains($0.id) }) else { return }
         room.seen(last.id)
     }
@@ -314,6 +374,25 @@ struct TalkScreen: View {
         let time: Date?
         let isFirstUnread: Bool
         var id: String { entry.id }
+    }
+
+    private var isCutOff: Bool { if case .broken = room.phase { return true } else { return false } }
+
+    private var isAnswered: Bool { if case .sent = answering.phase { return true } else { return false } }
+
+    /// An answer that may not have arrived, or a message that is not hers yet: nothing leads the person back to it from another page.
+    private var isInDoubt: Bool {
+        switch answering.phase {
+        case .sending, .unsure: return true
+        case .ready, .sent, .failed: break
+        }
+        if room.outgoing != nil, room.fate != .sent { return true }
+        return room.held.contains { message in
+            switch message.fate {
+            case .asking, .known(.uncertain), .known(.back): return true
+            case .known(.waits), .known(.sent): return false
+            }
+        }
     }
 
     /// Her question while it is certain that it stands there now. An old one may be read, and not answered.
@@ -373,6 +452,7 @@ private struct TalkRow: View {
         case .text(let text, let cut):
             VStack(alignment: .leading, spacing: 6) {
                 if item.who == .me { MyWords(text: text) } else { TalkBlocks(text) }
+                if let written = item.written { small(Text("Written at \(written.momentText(.shortened))")).frame(maxWidth: .infinity, alignment: .trailing) }
                 if !item.files.isEmpty { SentFiles(files: item.files.map { .init(name: $0.name, kind: $0.kind) }) }
                 if cut { small(Text("The rest is too long for the phone. It is on the computer.")) }
             }

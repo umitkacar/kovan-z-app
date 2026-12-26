@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Through everybody who needs the person, one after the other. -->
+    <plurals name="go_through">
+        <item quantity="one">Sırayla bakın: %d</item>
+        <item quantity="other">Sırayla bakın: %d</item>
+    </plurals>
+    <string name="round_comes_next">Sırada: %s</string>
+    <plurals name="round_more">
+        <item quantity="one">%d ajan daha</item>
+        <item quantity="other">%d ajan daha</item>
+    </plurals>
+    <string name="round_next">Sıradaki</string>
+    <string name="round_later">Sona bırak</string>
+    <string name="round_last_one">Son ajan bu.</string>
+    <string name="round_is_over">Hepsine baktınız.</string>
+    <string name="round_may_go_on">Hâlâ sizi bekleyen olabilir.</string>
+    <string name="round_your_words_stay">Yazdığınız burada kalır</string>
+</resources>

@@ -1,10 +1,10 @@
 """A real TLS server that answers with the shared examples of contract 2 (tests/contract/v2) and checks every signature
 with openssl over the raw request line. argv: cert key port-file public-key.pem fingerprint vectors-dir mode
 mode: plain | skew (its clock is two hours ahead) | restarted (the first call is `repeated`) | old (knows only version 1) | tokenless (old, and its token is empty) | trouble (its check finds some)
-| mute (it stands there and never answers a signed call) | narrow (its list of agents never arrives)"""
+| mute (it stands there and never answers a signed call) | narrow (its list of agents never arrives) | same (it says in one line when nothing is new) | wordless (it knows no word for its list) | strict (it gives a word and takes none)"""
 import base64, hashlib, json, os, socket, ssl, subprocess, sys, tempfile, threading, time, urllib.parse
 cert, key, port_file, public_pem, fingerprint, vectors, mode = sys.argv[1:8]
-words, typed, polls, lock = set(), {}, [0], threading.Lock()
+words, typed, polls, asked, lock = set(), {}, [0], [], threading.Lock()
 vector = lambda name: json.load(open(os.path.join(vectors, name + ".json")))
 
 def checked(method, target, head, body):
@@ -41,7 +41,13 @@ def reply(method, target, head, body):
         if head["kovan-nonce"] in words or (mode == "restarted" and first): words.add(head["kovan-nonce"]); return 401, {"version": 2, "error": "repeated"}
         words.add(head["kovan-nonce"])
     if path == "/v2/agents":
+        asked.append(q.get("state"))
+        if mode == "same" and "state" in q:   # the third call hears of something new, the fourth of a word that nobody has sent
+            if len(asked) == 4: return 200, {**vector("agents")["same"]["reply"]["body"], "state": "x" * 22}
+            if len(asked) != 3: return vector("agents")["same"]["reply"]["status"], vector("agents")["same"]["reply"]["body"]
         r = vector("agents")["reply"]; port = int(open(port_file).read())
+        if mode == "wordless": r["body"].pop("state")
+        if mode == "strict" and "state" in q: return 400, {"version": 2, "error": "bad_request"}
         return r["status"], {**r["body"], "addresses": [{"host": "192.168.0.20", "port": port}, {"host": "100.64.0.7", "port": port}, {"host": "8.8.8.8", "port": port}]}
     if path == "/v2/talk":
         if q["pin"] in ("changed", "agent-ended"): r = vector(q["pin"])["reply"]; return r["status"], r["body"]
@@ -80,6 +86,7 @@ def reply(method, target, head, body):
     if path == "/v2/stop":
         turn = json.loads(body)["turn"]
         if turn == "garbage": return 200, {"version": 1, "result": "stopped"}
+        if turn == "older": return 200, {"version": 2, "result": "stopped"}
         if turn.startswith("not-ready "): return 409, {"version": 2, "error": "not_ready", "why": turn.split(" ")[1]}
         if os.path.exists(os.path.join(vectors, turn + ".json")): r = vector(turn)["reply"]; return r["status"], r["body"]
         return 200, {"version": 2, "result": "unknown"}
@@ -96,6 +103,7 @@ def reply(method, target, head, body):
     if path == "/v2/changes": r = vector("changes")["reply"]; return r["status"], r["body"]
     if path == "/v2/change":
         r = vector("change" if set(q) == {"pin", "process", "id"} and q["id"] == vector("change")["reply"]["body"]["data"]["file"]["id"] else "no-change")["reply"]; return r["status"], r["body"]
+    if path == "/asked": return 200, {"version": 2, "data": [a or "" for a in asked]}
     if path == "/typed": return 200, {"version": 2, "data": list(typed.values())}
     return 404, {"version": 2, "error": "not_found"}
 

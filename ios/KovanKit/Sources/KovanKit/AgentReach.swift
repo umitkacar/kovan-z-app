@@ -58,6 +58,17 @@ public struct AgentReach: Equatable, Sendable, Decodable {
     public let background: Bool
     /// She works, and the computer can hand her a message in the middle of it. Only a true says so.
     public let takesNow: Bool
+    /// Why no message can go in the middle of her work, when that is for her version of Claude Code or the owner's keys alone. Nil: it can, or
+    /// there is another reason, or the computer said a word that this app does not know.
+    public enum NowWhy: String, Sendable {
+        /// The computer's list does not have it, also when a message at rest has gone well with it.
+        case untried
+        case fails
+        case ownKeys = "own_keys"
+    }
+    public let nowWhy: NowWhy?
+    /// The computer takes a message for her also when she is not free, and gives it to her later. Only a true says so.
+    public let keeps: Bool
     /// Where she works, as a person writes it: "~/work/garden".
     public let folder: String?
     /// Nil: nobody can tell in which project she works, or the computer is older.
@@ -72,7 +83,9 @@ public struct AgentReach: Equatable, Sendable, Decodable {
 
     public init(agent: AgentID, talk: Bool, refusal: Refusal? = nil, asks: Bool = false, question: Question? = nil, screen: [String] = [],
                 turn: String? = nil, moment: String? = nil, closes: Bool = false, background: Bool = false, folder: String? = nil,
-                project: ProjectWord? = nil, doneMS: Int64? = nil, takesNow: Bool = false) {
+                project: ProjectWord? = nil, doneMS: Int64? = nil, takesNow: Bool = false, keeps: Bool = false, nowWhy: NowWhy? = nil) {
+        self.nowWhy = nowWhy
+        self.keeps = keeps
         self.takesNow = takesNow
         self.agent = agent
         self.talk = talk
@@ -90,7 +103,8 @@ public struct AgentReach: Equatable, Sendable, Decodable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case pin, process, talk, refusal, question, screen, turn, closes, background, moment, folder, project, now
+        case pin, process, talk, refusal, question, screen, turn, closes, background, moment, folder, project, now, keeps
+        case nowWhy = "now_why"
         case doneMS = "done_ms"
     }
 
@@ -111,6 +125,8 @@ public struct AgentReach: Equatable, Sendable, Decodable {
         closes = (try? c.decodeIfPresent(Bool.self, forKey: .closes)) == true && moment != nil
         background = (try? c.decodeIfPresent(Bool.self, forKey: .background)) == true
         takesNow = (try? c.decodeIfPresent(Bool.self, forKey: .now)) == true
+        nowWhy = ((try? c.decodeIfPresent(String.self, forKey: .nowWhy)) ?? nil).flatMap(NowWhy.init)
+        keeps = (try? c.decodeIfPresent(Bool.self, forKey: .keeps)) == true
         folder = ((try? c.decodeIfPresent(String.self, forKey: .folder)) ?? nil).map(Display.clean).flatMap { $0.isEmpty ? nil : $0 }
         project = (try? c.decodeIfPresent(ProjectWord.self, forKey: .project)) ?? nil
         doneMS = (try? c.decodeIfPresent(Int64.self, forKey: .doneMS)) ?? nil
@@ -166,6 +182,17 @@ public struct Question: Equatable, Sendable, Decodable, Identifiable {
 
     public let hash: String
     public let title: String
+    /// What she asks for. Nil: an older computer, which knew permissions alone.
+    public let kind: String?
+    /// `command` is something that a yes lets run, and has to look like it. Her own question and a plan stand there as well, and nothing of them
+    /// runs. Of a kind that this app does not know nobody can say it, so whatever could be allowed counts as one.
+    public var runs: Bool {
+        switch kind {
+        case nil, "permission": true
+        case "choice", "plan": false
+        default: isAnswerable && canBeAllowed && choices.contains { $0.role != .deny }
+        }
+    }
     /// Her own words about it. She can write anything over any command, so it is never the head of a question.
     public let detail: String?
     /// The command she wants to run, whole. An allowed command is one the person could read.
@@ -187,7 +214,7 @@ public struct Question: Equatable, Sendable, Decodable, Identifiable {
     public var canBeAllowed: Bool {
         guard !isCut, !isAltered else { return false }
         return ([title, detail, command].compactMap { $0 } + choices.map(\.label)).allSatisfy {
-            TalkText.clean($0) == $0.replacingOccurrences(of: "\t", with: "    ")
+            TalkText.clean($0) == $0.replacingOccurrences(of: "\t", with: "    ") && Marks.stayInTheirLine($0)
         }
     }
 
@@ -203,7 +230,8 @@ public struct Question: Equatable, Sendable, Decodable, Identifiable {
     public var open: [Choice] { !isAnswerable ? [] : canBeAllowed ? choices : choices.filter { $0.role == .deny } }
 
     public init(hash: String, title: String, detail: String? = nil, command: String? = nil, isCut: Bool = false, isAltered: Bool = false, isAnswerable: Bool = true,
-                lookAlikes: LookAlikes = .none, choices: [Choice]) {
+                kind: String? = nil, lookAlikes: LookAlikes = .none, choices: [Choice]) {
+        self.kind = kind
         (self.isCut, self.isAltered, self.isAnswerable, self.lookAlikes) = (isCut, isAltered, isAnswerable, lookAlikes)
         self.hash = hash
         self.title = title
@@ -212,12 +240,13 @@ public struct Question: Equatable, Sendable, Decodable, Identifiable {
         self.choices = choices
     }
 
-    enum CodingKeys: String, CodingKey { case hash, title, detail, command, choices, answerable, isAltered = "command_altered", isCut = "command_cut", lookAlikes = "look_alikes" }
+    enum CodingKeys: String, CodingKey { case hash, title, kind, detail, command, choices, answerable, isAltered = "command_altered", isCut = "command_cut", lookAlikes = "look_alikes" }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         hash = try c.decode(String.self, forKey: .hash)
         title = try c.decode(String.self, forKey: .title)
+        kind = (try? c.decodeIfPresent(String.self, forKey: .kind)) ?? nil
         detail = try c.decodeIfPresent(String.self, forKey: .detail)
         command = try c.decodeIfPresent(String.self, forKey: .command)
         choices = try c.decode([Choice].self, forKey: .choices)

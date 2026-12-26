@@ -67,6 +67,22 @@ final class SessionTests: XCTestCase {
         await wait("live") { line.drawnTotals == [3] }
     }
 
+    /// The byte counts and not the key; letters and arrows have said nothing to her.
+    func testWhatIsSentOffIsTold() async {
+        var returns = 0
+        session.returned = { returns += 1 }
+        engine.type("\r")
+        XCTAssertEqual(returns, 0, "before the first picture nothing goes")
+        let line = Line()
+        await open(line)
+        engine.type("go on")
+        engine.type("\u{1B}[A")
+        XCTAssertEqual(returns, 0)
+        engine.type("\r")
+        engine.type("text\n")
+        XCTAssertEqual(returns, 2)
+    }
+
     func testKeysArriveInTheOrderInWhichTheyWereMade() async {
         let line = Line()
         await open(line)

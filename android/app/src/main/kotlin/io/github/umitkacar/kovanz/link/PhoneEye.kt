@@ -2,6 +2,7 @@ package io.github.umitkacar.kovanz.link
 
 import android.content.Context
 import android.util.Size
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraInfoUnavailableException
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.CameraState
@@ -37,29 +38,38 @@ import java.util.concurrent.Executors
  */
 class PhoneEye(private val context: Context) : Eye {
     private var request by mutableStateOf<SurfaceRequest?>(null)
+    override var reach by mutableStateOf(1f..1f); private set
+    private var camera: Camera? = null
     private var turn = 0
     /** Takes away all that the last opening has made. */
     private var end: (() -> Unit)? = null
 
-    override fun open(owner: LifecycleOwner, seen: (String) -> Unit, broken: () -> Unit) {
+    override fun open(owner: LifecycleOwner, looks: () -> Unit, seen: (String) -> Unit, broken: () -> Unit) {
         close()
         val mine = turn
         val coming = ProcessCameraProvider.getInstance(context)
         // It may come after the person has gone: then nothing is opened.
-        coming.addListener({ if (mine == turn && !starts({ coming.get() }, owner, { if (mine == turn) seen(it) }) { if (mine == turn) broken() }) broken() }, context.mainExecutor)
+        coming.addListener({ if (mine == turn && !starts({ coming.get() }, owner, looks, { if (mine == turn) seen(it) }) { if (mine == turn) broken() }) broken() }, context.mainExecutor)
     }
 
-    private fun starts(come: () -> ProcessCameraProvider, owner: LifecycleOwner, seen: (String) -> Unit, broken: () -> Unit): Boolean = try {
+    private fun starts(come: () -> ProcessCameraProvider, owner: LifecycleOwner, looks: () -> Unit, seen: (String) -> Unit, broken: () -> Unit): Boolean = try {
         val cameras = come()
         val preview = Preview.Builder().build().apply { setSurfaceProvider { request = it } }
         val reads = ImageAnalysis.Builder().setResolutionSelector(sharp).build()
         val work = Executors.newSingleThreadExecutor()
         end = { reads.clearAnalyzer(); cameras.unbind(preview, reads); work.shutdown() }
-        reads.setAnalyzer(work) { picture -> readAndDrop(picture)?.let { context.mainExecutor.execute { seen(it) } } }
+        reads.setAnalyzer(work) { picture -> looks(); readAndDrop(picture)?.let { context.mainExecutor.execute { seen(it) } } }
         val back = CameraSelector.DEFAULT_BACK_CAMERA
-        val state = cameras.bindToLifecycle(owner, if (cameras.hasCamera(back)) back else CameraSelector.DEFAULT_FRONT_CAMERA, preview, reads).cameraInfo.cameraState
-        state.observe(owner) { if (it.error?.type == CameraState.ErrorType.CRITICAL) broken() }
-        end = { state.removeObservers(owner); reads.clearAnalyzer(); cameras.unbind(preview, reads); work.shutdown() }
+        val here = cameras.bindToLifecycle(owner, if (cameras.hasCamera(back)) back else CameraSelector.DEFAULT_FRONT_CAMERA, preview, reads)
+        camera = here
+        val state = here.cameraInfo.cameraState
+        // The first word comes at once and is still about the opening before this one.
+        var isOld = true
+        state.observe(owner) { if (!isOld && it.error?.type == CameraState.ErrorType.CRITICAL) broken() }
+        isOld = false
+        val zoom = here.cameraInfo.zoomState
+        zoom.observe(owner) { reach = it.minZoomRatio..it.maxZoomRatio }
+        end = { state.removeObservers(owner); zoom.removeObservers(owner); reads.clearAnalyzer(); cameras.unbind(preview, reads); work.shutdown() }
         true
     } catch (_: ExecutionException) { false } catch (_: CameraInfoUnavailableException) { false
     } catch (_: IllegalArgumentException) { false } catch (_: IllegalStateException) { false } catch (_: SecurityException) { false }
@@ -69,7 +79,11 @@ class PhoneEye(private val context: Context) : Eye {
         end?.invoke()
         end = null
         request = null
+        camera = null
+        reach = 1f..1f
     }
+
+    override fun nears(to: Float) { camera?.cameraControl?.setZoomRatio(to) }
 
     @Composable override fun Picture(modifier: Modifier) = Box(modifier, Alignment.Center) { request?.let { key(it) { Seen(it) } } }
 

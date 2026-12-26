@@ -196,12 +196,14 @@ struct RootView: View {
                 .tag(Tab.hive)
             NavigationStack { InboxView() }
                 .tabItem { Label(String(localized: "tab.inbox", defaultValue: "Inbox", comment: "Tab, short"), systemImage: "tray") }
-                .badge(model.inbox?.waiting ?? 0)
+                .badge((model.inbox?.waiting ?? 0) + model.cameBack.count)
                 .tag(Tab.inbox)
             NavigationStack { SettingsView() }
                 .tabItem { Label("Settings", systemImage: "gearshape") }
                 .tag(Tab.settings)
         }
         .onAppear { model.start() }
+        // A round can begin in the Inbox, and it leads over the pages of the hive.
+        .onChange(of: model.arrival) { _, now in if now != nil { tab = .hive } }
     }
 }

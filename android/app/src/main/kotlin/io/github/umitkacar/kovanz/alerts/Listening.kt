@@ -10,20 +10,24 @@ import io.github.umitkacar.kovanz.contract.PhoneKey
 import io.github.umitkacar.kovanz.contract.PhoneKeys
 import io.github.umitkacar.kovanz.link.Computers
 import io.github.umitkacar.kovanz.link.PairedComputer
+import io.github.umitkacar.kovanz.link.id
 import java.util.concurrent.ConcurrentHashMap
 
 /**
  * With which computers this phone listens, and with which key. Each entry belongs to one pairing, known by the name of its key that
- * acts: a new pairing with the same computer has none. Nothing here is a secret. Reads and writes files.
+ * acts. Where a new pairing takes the place of one that listened, it is written down that its alerts are lost ([isLost]), until they are
+ * on again or the person knows it. Nothing here is a secret. Reads and writes files.
  */
 class Listening(private val kept: SharedPreferences, private val keys: Keys, private val computers: Computers) {
     constructor(context: Context) : this(context.applicationContext.getSharedPreferences("listens", Context.MODE_PRIVATE), makeKeys(), Computers(context))
 
-    enum class State { OFF, ON, /** The computer has ended it, and the person has not heard of it yet. */ ENDED }
+    enum class State { OFF, ON, /** The computer has ended it, and the person has not switched it on again. */ ENDED }
 
-    fun state(pairing: String): State = when (word(pairing)?.substringBefore(' ')) { ON -> State.ON; ENDED -> State.ENDED; else -> State.OFF }
+    fun state(pairing: String): State = when (word(pairing)?.substringBefore(' ')) { ON -> State.ON; ENDED, HEARD -> State.ENDED; else -> State.OFF }
     private fun word(pairing: String) = kept.getString(pairing, null)
-    private fun name(pairing: String) = word(pairing)?.substringAfter(' ', "")?.ifEmpty { null }
+    private fun name(pairing: String) = word(pairing)?.split(' ')?.getOrNull(1)
+    /** The computer of an entry that listens. One of an older version has it from the next [sweep] on. */
+    private fun computer(pairing: String) = word(pairing)?.split(' ')?.getOrNull(2)
 
     /** A new key for this pairing. It listens only when the computer has taken it ([begin]). */
     @Synchronized @Throws(NoSignature::class) fun prepare(pairing: String): PhoneKey {
@@ -38,9 +42,15 @@ class Listening(private val kept: SharedPreferences, private val keys: Keys, pri
     /** False: the pairing is gone meanwhile, and its key with it. */
     @Synchronized fun begin(pairing: String): Boolean {
         val name = name(pairing) ?: return false
-        kept.edit(commit = true) { putString(pairing, "$ON $name") }
+        val computer = computers.all().firstOrNull { it.key == pairing }?.id
+        kept.edit(commit = true) { putString(pairing, listOfNotNull(ON, name, computer).joinToString(" ")); remove(LOST + pairing) }
         return true
     }
+
+    /** Its alerts were on, a new pairing with the same computer took its place, and they are not on again. */
+    fun isLost(pairing: String): Boolean = kept.contains(LOST + pairing)
+    /** The person knows it, or has decided anew. */
+    @Synchronized fun knowsLost(pairing: String) { if (isLost(pairing)) kept.edit(commit = true) { remove(LOST + pairing) } }
 
     /** At once, whether the computer is in reach or not: without this half nobody listens with the other one. */
     @Synchronized fun forget(pairing: String) {
@@ -58,13 +68,41 @@ class Listening(private val kept: SharedPreferences, private val keys: Keys, pri
     /** What belongs to no pairing goes. [isStart]: so does what was never finished. A pairing that cannot be read now keeps its own. */
     @Synchronized fun sweep(isStart: Boolean = false) {
         val pairings = computers.keys() ?: return
-        for (pairing in kept.all.keys.toList()) if (pairing !in pairings || isStart && word(pairing)?.startsWith(ASKED) == true) forget(pairing)
+        val ids = computers.all().filter { it.key in pairings }.associate { it.key to it.id }
+        for (entry in kept.all.keys.toList()) {
+            val pairing = entry.removePrefix(LOST)
+            if (pairing in pairings) {
+                if (entry != pairing) continue
+                if (isStart && word(pairing)?.startsWith(ASKED) == true) forget(pairing)
+                else if (state(pairing) == State.ON && computer(pairing) == null) ids[pairing]?.let { id -> kept.edit(commit = true) { putString(pairing, "$ON ${name(pairing)} $id") } }
+                continue
+            }
+            val computer = if (entry != pairing) word(entry) else if (state(pairing) == State.ON) computer(pairing) else null
+            val next = ids.entries.firstOrNull { it.value == computer }?.key
+            // In one step: so it is said once, also when the old key cannot be taken away now, and whatever ends in this moment.
+            kept.edit(commit = true) {
+                if (next != null && state(next) != State.ON) putString(LOST + next, computer)
+                if (entry != pairing) remove(entry) else name(pairing)?.let { putString(pairing, "$ASKED $it") }
+            }
+            if (entry == pairing) forget(pairing)
+        }
     }
 
     /** One that this phone listens to. */
     class Ear(val paired: PairedComputer, val open: () -> PhoneKey)
 
     fun ears(): List<Ear> = computers.all().filter { state(it.key) == State.ON }.mapNotNull { one -> name(one.key)?.let { name -> Ear(one) { keys.open(name) } } }
+    /** The person has read that the computer has ended it. False: there was nothing to read, or they knew it. */
+    @Synchronized fun hears(pairing: String): Boolean {
+        if (word(pairing) != ENDED) return false
+        kept.edit(commit = true) { putString(pairing, HEARD) }
+        return true
+    }
+
+    /** The pairings where the computer has ended it and the person has not heard of it yet. */
+    fun ended(): Set<String> = computers.all().map { it.key }.filter { word(it) == ENDED }.toSet()
+    /** The same as a yes or no, without a look at the pairings: for the main thread. */
+    val isUnread: Boolean get() = kept.all.values.any { it == ENDED }
     val isAny: Boolean get() = kept.all.values.any { it is String && it.startsWith("$ON ") }
 
     /** False: the key store did not take it away, and the entry stays for the next [sweep]. */
@@ -74,6 +112,9 @@ class Listening(private val kept: SharedPreferences, private val keys: Keys, pri
         private const val ASKED = "asked"
         private const val ON = "on"
         private const val ENDED = "ended"
+        private const val HEARD = "heard"
+        /** Before the name of a pairing, with its computer. */
+        private const val LOST = "lost "
 
         /** Another one only for a test on a computer, which has no key store of Android. */
         internal var makeKeys: () -> Keys = { PhoneKeys.listening() }
@@ -90,7 +131,11 @@ class Listening(private val kept: SharedPreferences, private val keys: Keys, pri
         fun wake(context: Context, isAny: Boolean): Boolean {
             ListensAgain.isWanted(context, isAny)
             val service = Intent(context, ListeningService::class.java)
-            return try { if (isAny) context.startForegroundService(service) else context.stopService(service); true } catch (_: IllegalStateException) { false }
+            if (isAny) return try { context.startForegroundService(service); true } catch (_: IllegalStateException) { false }
+            // Its standing notice goes with it, and what stood there of another computer. Where none ran, it was said before.
+            val hasRun = context.stopService(service)
+            if (!Listening(context).isUnread) Notices(context).forgetLast() else if (hasRun) Notices(context).last()
+            return true
         }
     }
 }

@@ -109,6 +109,30 @@ final class LiveTests: XCTestCase {
         XCTAssertFalse(computer.lines[0].log.contains("x"))
     }
 
+    /// A line that opens and breaks before the first picture is no line that has come back.
+    func testALineWithoutAPictureCountsAsATry() async {
+        let computer = Computer(), terminal = make(computer)
+        terminal.fit(.init(columns: 56, rows: 40))
+        for count in 1...4 {
+            await wait("line \(count)") { computer.lines.count == count }
+            guard computer.lines.count == count else { return }
+            computer.lines[count - 1].computer.yield(.opened)
+            await wait("open") { terminal.phase == .live }
+            computer.lines[count - 1].computer.finish()
+        }
+        try? await Task.sleep(for: .milliseconds(80))
+        XCTAssertEqual(computer.lines.count, 4)
+        XCTAssertEqual(terminal.phase, .ended(.lost))
+        terminal.again()
+        await wait("by hand") { computer.lines.count == 5 }
+        guard computer.lines.count == 5 else { return }
+        computer.lines[4].computer.yield(.opened)
+        computer.lines[4].computer.yield(.bytes(Data("x".utf8)))
+        await wait("picture") { computer.lines[4].drawnTotals == [1] }
+        computer.lines[4].computer.finish()
+        await wait("by itself") { computer.lines.count == 6 }
+    }
+
     func testAfterThreeTriesThePersonDecides() async {
         let broken: Error = URLError(.networkConnectionLost)
         let computer = Computer(refusals: Array(repeating: broken, count: 4)), terminal = make(computer)

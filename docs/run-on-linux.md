@@ -37,7 +37,7 @@ It runs from now on whenever you are logged in. Shall it also run when nobody is
 loginctl enable-linger
 ```
 
-Written like this, the server begins without anything of an agent. When an agent starts `serve` by hand all the same, it forgets what belongs to the session of that agent, so no agent that a phone starts gets it. Your own settings and your sign-in stay.
+Written like this, the server begins without anything of an agent. When an agent starts `serve` by hand all the same, it forgets what it knows to belong to the session of that agent, so no agent that a phone starts gets it. What sounds like it and is not known stays, and `serve` names it at its start. Your own settings and your sign-in stay.
 
 Leave `KillMode=process` where it is. An agent that you start from the phone can be a child of this server, and without that line she would end with it.
 

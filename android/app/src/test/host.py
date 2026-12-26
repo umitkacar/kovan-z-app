@@ -10,7 +10,12 @@ comes back from that with another certificate, `says-xwyn` takes the claim and a
 x hangs up, w "wait", y yes, n no, l the yes, but only after the word `now`; the last one stays,
 `repeated` has heard every random word before, and `repeated-gone` hangs up for good after it, `clock` calls every time a wrong one, `408` and `503` say "come again in 0 seconds", `mute` never answers.
 `hears-01cuox` has one sign for each call that listens: a state in which nobody (0) or somebody (1) waits, a wrong clock, off the
-list, too often, b busy, x hangs up; after the last one it is silent. `unlisten` takes the listening alone from every phone. `heard` says how many calls came to it.
+list, too often, b busy, x hangs up, q a quiet round: held for longer than a phone waits before it doubts a way, and then the same state again; after the last one it is silent. `unlisten` takes the listening alone from every phone. `heard` says how many calls came to it.
+
+`states-aasnz4u` has one sign for each call for the agents: a or b, the whole list with this word, and b has another session; s "nothing is new"
+to the word that was sent; n the whole list of a computer without words; z "nothing is new" to a word that nobody has sent, 4 a word that it
+does not take, u off the list, e "nothing is new" from a clock that was set back; the last one stays. By its clock three seconds pass from one call to
+the next. Somebody has handed something on five minutes before each list.
 
 `agent` lets a program with the name of Claude Code run in the session, which only sleeps, with the note that she would write
 about herself; `tells` adds words of hers to the record of her talk; `works` lets her work in a project with this remote, on the
@@ -63,10 +68,27 @@ def odd(state, what, heard):
                     return time.sleep(30)
                 if now == "x":
                     return self.connection.close()
+                if now == "q":
+                    time.sleep(1.6)
+                    return self.reply(200, {"turn": self.path.partition("turn=")[2], "waits": 0})
                 if now in "01":
                     return self.reply(200, {"turn": f"{len(heard):022d}", "waits": int(now)})
                 return self.reply(*{"c": (401, {"version": 2, "error": "clock", "now_ms": 1797800000000}), "u": (401, {"version": 2, "error": "unauthorized"}),
                                     "o": (429, {"version": 2, "error": "too_often"}), "b": (503, {"version": 2, "error": "busy"})}[now])
+            if what.startswith("states-") and self.path.startswith("/v2/agents"):
+                now = says.pop(0) if len(says) > 1 else says[0]
+                body = json.loads((ROOT / "tests" / "contract" / "v2" / "agents.json").read_text())["reply"]["body"]
+                body["captured_ms"] += 3000 * sum(path.startswith("/v2/agents") for path in heard)
+                body.pop("state")
+                body["data"]["inbox"]["items"] = [{"id": "h1", "kind": "handoff", "state": "assigned", "session": "demo", "from": "ada", "to": "bora", "age_ms": 300000}]
+                if now == "e":
+                    now, body["captured_ms"] = "s", 1797000000000
+                if now == "b":
+                    body["data"]["sessions"][0]["session"] = "other"
+                short = {"version": 2, "captured_ms": body["captured_ms"], "same": True}
+                return self.reply(*{"n": (200, body), "s": (200, {**short, "state": self.path.partition("state=")[2]}), "z": (200, {**short, "state": "z" * 22}),
+                                    "4": (400, {"version": 2, "error": "bad_request"}), "u": (401, {"version": 2, "error": "unauthorized"})}
+                                  .get(now, (200, {**body, "state": now * 22})))
             if what.startswith("says-"):
                 now = "w" if b'"claim"' not in asked else says.pop(0) if len(says) > 1 else says[0]
                 if now == "l":
@@ -95,7 +117,7 @@ def odd(state, what, heard):
         do_GET = do_POST = answer
         def log_message(self, *_):
             pass
-    doors, says = [], list(what.removeprefix("says-").removeprefix("hears-"))
+    doors, says = [], list(what.removeprefix("says-").removeprefix("hears-").removeprefix("states-"))
 
     def open_at(port, folder=state):
         door = ThreadingHTTPServer(("127.0.0.1", port), Door)

@@ -46,6 +46,8 @@ public final class Answering: ObservableObject {
     private var since: ContinuousClock.Instant?
     /// When the word of the computer came.
     private var answered = Date.distantFuture
+    /// When the answer was tapped, and again when the computer had it.
+    private var given: ContinuousClock.Instant?
     private let now: @Sendable () -> Date
     /// The clock of a phone can be set back. This one only goes forward, so no button stays without an answer for it.
     private let steady: @Sendable () -> ContinuousClock.Instant
@@ -69,18 +71,41 @@ public final class Answering: ObservableObject {
     ///
     /// `asked`: when this reading left the phone. A computer that says "another question" while the same one stands there in
     /// a later reading has only taken the tap for too old: the buttons come back.
-    public func show(_ question: Question?, of agent: AgentID?, isCertain: Bool = true, asked: Date = .distantPast) {
+    ///
+    /// `stillWaits`: her screen waits, whatever for. Behind an answer that is for a moment the old question (`isSettling`).
+    public func show(_ question: Question?, of agent: AgentID?, isCertain: Bool = true, stillWaits: Bool = false, asked: Date = .distantPast) {
+        if question == nil, stillWaits, agent == self.agent, isFresh { return }
         if isCertain, let question, question.hash == self.question?.hash, agent == self.agent, phase == .failed(.questionChanged), asked > answered {
             (phase, since) = (.failed(.late), steady())
         }
         guard question != self.question || agent != self.agent else { return }
         if !isCertain, underway != nil { return }
-        let isAnother = question?.hash != self.question?.hash || agent != self.agent
+        let isAnother = question?.hash != self.question?.hash || agent != self.agent, hasOtherButtons = question?.open != self.question?.open
         (self.question, self.agent) = (question, agent)
-        guard isAnother else { return }
+        guard isAnother else {
+            // The yes can come to the same question later, when what stood against it is gone. A finger may be on its way to the no.
+            if hasOtherButtons, phase == .ready || isFree { since = steady() }
+            return
+        }
         phase = .ready
         since = steady()
     }
+
+    /// The computer lets go of a question with its answer, and her screen shows it for a moment more. In between she seems to wait for something
+    /// that nobody can read. `next` is the call of a new reading: true while it is only that.
+    public func isSettling(_ next: HiveCall?) -> Bool {
+        guard let next, let agent, next.agent == agent, next.question == nil, !next.hasFailed else { return false }
+        return isFresh
+    }
+
+    private var isFresh: Bool {
+        guard let given, steady() - given < .seconds(Self.lets) else { return false }
+        switch phase {
+        case .sending, .sent: return true
+        case .ready, .failed, .unsure: return false
+        }
+    }
+    static let lets: TimeInterval = 4
 
     /// The question whose answer has left the phone. Its card has no buttons, so it may stay when the line breaks.
     public var underway: Question? {
@@ -92,10 +117,12 @@ public final class Answering: ObservableObject {
 
     /// The choice belongs to `hash`, the question that the person read. False: nothing was done.
     @discardableResult
-    public func answer(_ n: Int, to hash: String, from source: any AgentSource) async -> Bool {
-        guard let question, let agent, question.hash == hash, question.open.contains(where: { $0.n == n }),
+    /// `card`: whose question it was that the person read. Two agents can ask the same words.
+    public func answer(_ n: Int, to hash: String, of card: AgentID? = nil, from source: any AgentSource) async -> Bool {
+        guard let question, let agent, question.hash == hash, card == nil || card == agent, question.open.contains(where: { $0.n == n }),
               phase == .ready || isFree, since.map({ steady() - $0 >= .seconds(Self.settling) }) ?? true else { return false }
         phase = .sending(n)
+        given = steady()
         let id = UUID(), tap = question.choices.first { $0.n == n }?.role == .deny ? .withoutEnd : TapTime(counts: counts)
         var result = AnswerResult.noAnswer
         for attempt in 1...Self.tries {
@@ -109,7 +136,7 @@ public final class Answering: ObservableObject {
         // Meanwhile a reading may have brought another question. This word is not about that one.
         guard self.question?.hash == hash, self.agent == agent, phase == .sending(n) else { return true }
         switch result {
-        case .sent: phase = .sent(n)
+        case .sent: (phase, given) = (.sent(n), steady())
         case .noAnswer, .uncertain: phase = .unsure
         default: phase = .failed(result)
         }

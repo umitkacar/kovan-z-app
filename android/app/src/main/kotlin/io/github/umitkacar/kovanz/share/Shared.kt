@@ -58,6 +58,10 @@ data class Shared(
 
         internal fun isCommand(words: String) = command.containsMatchIn(words)
 
+        private val file = Regex("^\\p{M}*[@＠]")
+        /** One of them that does its work in the middle of a message as well. */
+        internal fun namesAFile(words: String) = file.containsMatchIn(words)
+
         fun of(kept: Bundle?): Shared? = if (kept == null) null else Shared(
             kept.getString(WORDS).orEmpty(), kept.getBoolean(CUT), BundleCompat.getParcelableArrayList(kept, FILES, Uri::class.java).orEmpty(), kept.getInt(MORE), kept.getInt(REFUSED), kept.getBoolean(QUOTED),
         )

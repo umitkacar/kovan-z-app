@@ -418,6 +418,22 @@ final class TalkRoomTests: XCTestCase {
         XCTAssertEqual(forgotten, [id], "it may have arrived")
     }
 
+    /// Every try is over, and the file stands there as one that failed. It may lie at the computer all the same, and the person takes it away.
+    func testAFailedFileThatMayHaveArrivedIsForgottenThereToo() async throws {
+        for (result, isAsked) in [(PutResult.noAnswer, true), (.clock, true), (.tooLong, false), (.notAllowed, false)] {
+            let room = room(), before = await her.forgotten.count
+            await room.look()
+            await her.answerPuts(result, result, result, result)
+            await room.attach(Data("a".utf8), name: "a.txt", isPhoto: false)
+            await her.answerPuts()
+            let file = try XCTUnwrap(room.files.last)
+            XCTAssertEqual(file.state, .failed(result))
+            await room.detach(file.id)
+            let forgotten = await her.forgotten.dropFirst(before)
+            XCTAssertEqual(Array(forgotten), isAsked ? [file.id] : [], "\(result)")
+        }
+    }
+
     func testFilesStayWithTheDraftAndComeBackWithTheWords() async throws {
         let one = room(.working)
         await one.look()

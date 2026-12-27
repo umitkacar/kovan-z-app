@@ -47,6 +47,7 @@ class OwnSentencesTest {
         assertEquals(List(30) { "sentence $it" }, sentences().all)
         mine.remove("sentence 7")
         assertEquals(What.REMOVED, mine.said!!.what)
+        assertEquals("this one alone", List(30) { "sentence $it" } - "sentence 7", sentences().all)
         mine.keep("one more")
         assertEquals(What.KEPT to "one more", mine.said!!.what to sentences().all.first())
         assertEquals(30, mine.all.size)
@@ -126,8 +127,8 @@ class OwnSentencesTest {
     }
 
     @Test fun theSearchTakesWordsAsAPersonWritesThem() {
-        val all = listOf("Nasıl gidiyor?", "KISA RAPOR yaz", "Yes, go on")
-        assertEquals(listOf("KISA RAPOR yaz"), OwnSentences.search("rapor kisa", all))
+        val all = listOf("Nasıl gidiyor?", "KISA RAPOR yaz", "KISA yaz", "RAPOR yaz", "Yes, go on")
+        assertEquals("all of the words", listOf("KISA RAPOR yaz"), OwnSentences.search("rapor kisa", all))
         assertEquals(all, OwnSentences.search(" ", all))
         assertNull(OwnSentences.search("nobody", all).firstOrNull())
     }

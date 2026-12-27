@@ -26,6 +26,7 @@
     <string name="only_the_beginning">Only the beginning is shown. Read the rest on the computer.</string>
     <string name="line_added">added</string>
     <string name="line_taken_away">taken away</string>
+    <string name="line_number">line %d</string>
     <plurals name="changed_files">
         <item quantity="one">%d file</item>
         <item quantity="other">%d files</item>

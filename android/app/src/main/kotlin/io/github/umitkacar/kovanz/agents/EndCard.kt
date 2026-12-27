@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,6 +50,7 @@ import io.github.umitkacar.kovanz.NoForeignWindows
 import io.github.umitkacar.kovanz.NotAllowed
 import io.github.umitkacar.kovanz.OneLine
 import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.SafeStart
 import io.github.umitkacar.kovanz.Worker
 import io.github.umitkacar.kovanz.allowsOnlyInSight
 import io.github.umitkacar.kovanz.contract.Pane
@@ -58,6 +60,7 @@ import io.github.umitkacar.kovanz.hive.PaneLook
 import io.github.umitkacar.kovanz.hive.look
 import io.github.umitkacar.kovanz.hive.worker
 import io.github.umitkacar.kovanz.joy.Outcome
+import io.github.umitkacar.kovanz.terminal.CLAUDE_CODE
 import io.github.umitkacar.kovanz.joy.Tells
 import io.github.umitkacar.kovanz.link.ComputerLine
 import io.github.umitkacar.kovanz.link.HoneyButton
@@ -110,13 +113,14 @@ internal fun EndCard(ending: Ending, name: String, place: String, pane: Pane?, e
                     if (pane?.isBackground == true || pane?.reach?.runsBehind == true) Word(R.string.program_ends_with_her, colors.of(PaneLook.Tone.HONEY))
                     Word(R.string.her_talk_stays, colors.textSecondary)
                     held?.let { Covered(it) }
-                    Column {
-                        Close(pane != null, Modifier.allowsOnlyInSight { held = it }, end)
-                        Plain(R.string.keep_her, done)
+                    val start = remember { SafeStart() }
+                    Column(start.answers) {
+                        Box(start.yes) { Close(pane != null, R.string.she_rests_with_words_in_her_field.takeIf { pane?.keepsHerOpen == true }, Modifier.allowsOnlyInSight { held = it }, end) }
+                        Box(start.no) { Plain(R.string.keep_her, done) }
                     }
                 }
                 phase == Ending.Phase.Sending -> Row(Modifier.testTag("closing").fillMaxWidth().heightIn(60.dp), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(24.dp).clearAndSetSemantics {}, colors.accent, 2.dp)
+                    CircularProgressIndicator(Modifier.size(24.dp).clearAndSetSemantics {}, colors.honey, 2.dp)
                     Word(R.string.closing, colors.textSecondary)
                 }
                 phase == Ending.Phase.MovedOn || phase == Ending.Phase.Failed(CloseResult.LATE) -> {
@@ -165,19 +169,33 @@ private fun Now(pane: Pane?) = Column(Modifier.testTag("now").fillMaxWidth().bac
         Pane.State.BLOCKED -> Word(R.string.question_goes_with_her, warning)
         Pane.State.IDLE, Pane.State.DONE -> Word(R.string.she_rests_now, colors.textPrimary)
         // Whoever cannot be read does not rest.
-        Pane.State.DOWN, Pane.State.UNKNOWN -> Word(pane.look.word, colors.textSecondary)
+        Pane.State.DOWN -> Word(pane.look.word, colors.textSecondary)
+        Pane.State.UNKNOWN -> when {
+            // A turn that has failed has its own word.
+            pane.hasFailed -> Word(pane.look.word, colors.textSecondary)
+            pane.keepsHerOpen -> Word(R.string.she_rests_with_words_in_her_field, colors.textPrimary)
+            else -> Word(R.string.not_known_whether_she_works, warning)
+        }
     }
     pane?.task?.let { cleanLine(it) }?.takeIf { it.isNotBlank() }?.let { Text(it, color = colors.textSecondary, fontSize = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) }
 }
+
+/** Words that nobody has sent are never lost by a closing: the computer refuses it. A question of Codex can stand over her field, and nobody would know of it. */
+private val Pane.keepsHerOpen get() = holdsDraft && agent == CLAUDE_CODE
 
 @Composable
 private fun Word(@StringRes words: Int, color: Color) = Text(stringResource(words), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color, fontSize = 15.sp)
 
 @Composable
-private fun Close(isOn: Boolean, inSight: Modifier, press: () -> Unit) = Box(
-    Modifier.testTag("close").then(inSight).fillMaxWidth().background(Color(0xFF9C1F4A).copy(alpha = if (isOn) 1f else 0.4f), RoundedCornerShape(16.dp)).clickable(isOn, role = Role.Button, onClick = press).heightIn(52.dp).padding(12.dp),
-    Alignment.Center,
-) { Text(stringResource(R.string.close), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
+private fun Close(isThere: Boolean, /** Why it cannot be pressed now, for the ear. */ @StringRes waits: Int?, inSight: Modifier, press: () -> Unit) {
+    val isOn = isThere && waits == null
+    val why = waits?.let { stringResource(it) }
+    Box(
+        Modifier.testTag("close").then(inSight).fillMaxWidth().background(Color(0xFF9C1F4A).copy(alpha = if (isOn) 1f else 0.4f), RoundedCornerShape(16.dp)).clickable(isOn, role = Role.Button, onClick = press)
+            .semantics { if (why != null) stateDescription = why }.heightIn(52.dp).padding(12.dp),
+        Alignment.Center,
+    ) { Text(stringResource(R.string.close), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
+}
 
 @Composable
 private fun Plain(@StringRes words: Int, press: () -> Unit) = Box(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = press).heightIn(48.dp), Alignment.Center) {

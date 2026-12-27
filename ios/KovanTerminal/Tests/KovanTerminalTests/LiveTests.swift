@@ -109,6 +109,58 @@ final class LiveTests: XCTestCase {
         XCTAssertFalse(computer.lines[0].log.contains("x"))
     }
 
+    /// The phone had given up, and then a reading of the same computer arrives: nobody has to tap.
+    func testATerminalOpensByItselfWhenTheComputerAnswersAgain() async {
+        let broken: Error = URLError(.networkConnectionLost)
+        let computer = Computer(refusals: Array(repeating: broken, count: 8)), terminal = make(computer), before = Date()
+        terminal.fit(.init(columns: 56, rows: 40))
+        await wait("given up") { computer.sizes.count == 4 && terminal.phase == .ended(.lost) && !terminal.isTryingAgain }
+        terminal.computerAnswered(asked: before)
+        try? await Task.sleep(for: .milliseconds(60))
+        XCTAssertEqual(computer.sizes.count, 4, "this reading had left before the line was given up")
+        terminal.computerAnswered(asked: .now + 1)
+        await wait("one more round") { computer.sizes.count == 8 && terminal.phase == .ended(.lost) && !terminal.isTryingAgain }
+        terminal.computerAnswered(asked: .now + 2)
+        try? await Task.sleep(for: .milliseconds(60))
+        XCTAssertEqual(computer.sizes.count, 8, "without a picture in between the person decides")
+        terminal.again()
+        await wait("by hand") { computer.lines.count == 1 }
+        guard computer.lines.count == 1 else { return }
+        computer.lines[0].computer.yield(.opened)
+        computer.lines[0].computer.yield(.bytes(Data("x".utf8)))
+        await wait("picture") { computer.lines[0].drawnTotals == [1] }
+        terminal.computerAnswered(asked: .now + 3)
+        XCTAssertEqual(terminal.phase, .live)
+        XCTAssertEqual(computer.lines.count, 1, "a line that stands is left alone")
+    }
+
+    /// While the computer is being asked the page says so, and shows no button that does nothing.
+    func testANewTryIsSaidWhileItLasts() async {
+        let broken: Error = URLError(.networkConnectionLost)
+        let computer = Computer(refusals: Array(repeating: broken, count: 4), thinks: .milliseconds(60)), terminal = make(computer)
+        terminal.fit(.init(columns: 56, rows: 40))
+        await wait("given up") { computer.sizes.count == 4 && terminal.phase == .ended(.lost) && !terminal.isTryingAgain }
+        terminal.computerAnswered(asked: .now + 1)
+        XCTAssertTrue(terminal.isTryingAgain)
+        await wait("a line") { computer.lines.count == 1 }
+        await wait("the try is over") { !terminal.isTryingAgain }
+        terminal.close()
+        terminal.again()
+        XCTAssertTrue(terminal.isTryingAgain, "the same by hand")
+    }
+
+    /// Her page was closed, or the phone lies in a pocket.
+    func testNobodyLooksSoNothingOpensByItself() async {
+        let broken: Error = URLError(.networkConnectionLost)
+        let computer = Computer(refusals: Array(repeating: broken, count: 4)), terminal = make(computer)
+        terminal.fit(.init(columns: 56, rows: 40))
+        await wait("given up") { computer.sizes.count == 4 && terminal.phase == .ended(.lost) && !terminal.isTryingAgain }
+        terminal.close()
+        terminal.computerAnswered(asked: .now + 1)
+        try? await Task.sleep(for: .milliseconds(60))
+        XCTAssertEqual(computer.sizes.count, 4)
+    }
+
     /// A line that opens and breaks before the first picture is no line that has come back.
     func testALineWithoutAPictureCountsAsATry() async {
         let computer = Computer(), terminal = make(computer)

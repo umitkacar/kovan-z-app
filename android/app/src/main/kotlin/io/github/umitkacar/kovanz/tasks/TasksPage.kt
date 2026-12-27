@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -36,7 +38,6 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,7 +73,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
@@ -92,6 +92,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import io.github.umitkacar.kovanz.AskingWindow
 import io.github.umitkacar.kovanz.BESIDE_THE_PAGE
 import io.github.umitkacar.kovanz.LettersUpTo
 import io.github.umitkacar.kovanz.LocalIsUnder
@@ -100,6 +101,7 @@ import io.github.umitkacar.kovanz.OneLine
 import io.github.umitkacar.kovanz.QuestionText
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.Under
+import io.github.umitkacar.kovanz.Waiting
 import io.github.umitkacar.kovanz.WhenLeft
 import io.github.umitkacar.kovanz.contract.Pane
 import io.github.umitkacar.kovanz.contract.Project
@@ -199,13 +201,15 @@ fun TasksPage(
     }
     val remove = { task: Task -> scope.launch { trouble = room.remove(task); if (trouble == null && opened == task.id) opened = null }; Unit }
     val shown = opened
+    // Whoever comes back from a task stands where they were in the list, and whoever has given one sees it.
+    val place = rememberLazyListState()
     when {
         isWriting -> NewTask(room, reading, last, showsSentences, { isWriting = false }) { project ->
             chose(project)
-            scope.launch { if (room.give(Pasted.leaving(room.text, room.pasted), project)) { isWriting = false; room.refresh() } }
+            scope.launch { if (room.give(Pasted.leaving(room.text, room.pasted), project)) { place.requestScrollToItem(0); isWriting = false; room.refresh() } }
         }
         shown != null -> OneTask(room, shown, reading, now, mayGive, remove, open) { opened = null }
-        else -> TaskList(room, reading, now, canGive, mayGive, { isWriting = true }, { opened = it.id }, remove) { room.leaves(); close() }
+        else -> TaskList(room, reading, now, place, canGive, mayGive, { isWriting = true }, { opened = it.id }, remove) { room.leaves(); close() }
     }
     val why = trouble
     val leftOut = room.leftOut
@@ -261,42 +265,44 @@ private fun Small(words: String, modifier: Modifier = Modifier, lines: Int = Int
 
 @Composable
 private fun TaskList(
-    room: TaskRoom, reading: HiveReading, now: Long, canGive: Boolean, mayRemove: Boolean, write: () -> Unit, show: (Task) -> Unit, remove: (Task) -> Unit, close: () -> Unit,
+    room: TaskRoom, reading: HiveReading, now: Long, place: LazyListState, canGive: Boolean, mayRemove: Boolean, write: () -> Unit, show: (Task) -> Unit, remove: (Task) -> Unit, close: () -> Unit,
 ) {
     BackHandler(onBack = close)
     val colors = LocalPalette.current
     Box(Modifier.testTag("tasks").fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.safeDrawing), Alignment.TopCenter) {
-        Pulled(room::refresh, Modifier.widthIn(max = WIDEST).fillMaxSize()) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 16.dp)) {
-                item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) { Bar(stringResource(R.string.tasks), close) }
-                        if (canGive && room.tasks.isNotEmpty()) Box(Modifier.testTag("new")) { Plain(stringResource(R.string.new_task), press = write) }
-                    }
-                }
-                item { Silence(room, reading) }
-                when (room.phase) {
-                    TaskRoom.Phase.STARTING -> item { Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp).clearAndSetSemantics {}, colors.accent, 2.dp) } }
-                    TaskRoom.Phase.OLD_HOST -> item { Said(R.string.the_computer_is_not_ready_for, R.string.it_needs_a_newer_kovan_app, R.drawable.queen_asleep) }
-                    TaskRoom.Phase.LIVE, TaskRoom.Phase.OLD -> {
-                        if (room.tasks.isEmpty()) item {
-                            // Without a project there is no button either: then the page does not ask for a sentence, and says what comes first.
-                            val hasNowhere = room.phase == TaskRoom.Phase.LIVE && room.projects.isEmpty()
-                            Said(R.string.nothing_to_do, if (hasNowhere) R.string.no_folder_here_yet else R.string.write_one_sentence_choose_a_project, R.drawable.queen_still)
-                            if (canGive) Box(Modifier.testTag("new").padding(top = 12.dp)) { HoneyButton(stringResource(R.string.new_task), press = write) }
-                        }
-                        for ((state, tasks) in room.groups) {
-                            item { Text(stringResource(state.head), Modifier.testTag("head").padding(start = 16.dp, top = 20.dp, bottom = 8.dp).semantics { heading() }, colors.of(state.look.tone), fontSize = 17.sp, fontWeight = FontWeight.Bold) }
-                            items(tasks.size, { tasks[it].id }) { i ->
-                                val top = if (i == 0) 26.dp else 0.dp
-                                val bottom = if (i == tasks.lastIndex) 26.dp else 0.dp
-                                Column(Modifier.clip(RoundedCornerShape(top, top, bottom, bottom)).background(colors.cellFill)) {
-                                    if (i > 0) Box(Modifier.padding(start = 76.dp, end = 16.dp).fillMaxWidth().heightIn(1.dp).background(colors.cellStroke.copy(alpha = 0.6f)))
-                                    TaskRow(tasks[i], room.projectOf(tasks[i]), room.saysMine(tasks[i]), now, tasks[i].id in room.leaving, mayRemove, { show(tasks[i]) }) { remove(tasks[i]) }
+        Column(Modifier.widthIn(max = WIDEST).fillMaxSize()) {
+            // It stays there, as on the iPhone: whoever is far down in the list can begin a task as well.
+            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { Bar(stringResource(R.string.tasks), close) }
+                if (canGive && room.tasks.isNotEmpty()) Box(Modifier.testTag("new")) { Plain(stringResource(R.string.new_task), press = write) }
+            }
+            Pulled(room::refresh, Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(Modifier.fillMaxSize(), place, PaddingValues(16.dp, 0.dp, 16.dp, 16.dp)) {
+                    item { Silence(room, reading) }
+                    when (room.phase) {
+                        TaskRoom.Phase.STARTING -> item { Waiting(stringResource(R.string.reading_the_tasks), Modifier.padding(vertical = 24.dp)) }
+                        TaskRoom.Phase.OLD_HOST -> item { Said(R.string.the_computer_is_not_ready_for, R.string.it_needs_a_newer_kovan_app, R.drawable.queen_asleep) }
+                        TaskRoom.Phase.LIVE, TaskRoom.Phase.OLD -> {
+                            // Before the first list nobody knows whether there is anything to do.
+                            if (room.tasks.isEmpty() && room.readAtMs != null) item {
+                                // Without a project there is no button either: then the page does not ask for a sentence, and says what comes first.
+                                val hasNowhere = room.phase == TaskRoom.Phase.LIVE && room.projects.isEmpty()
+                                Said(R.string.nothing_to_do, if (hasNowhere) R.string.no_folder_here_yet else R.string.write_one_sentence_choose_a_project, R.drawable.queen_still)
+                                if (canGive) Box(Modifier.testTag("new").padding(top = 12.dp)) { HoneyButton(stringResource(R.string.new_task), press = write) }
+                            }
+                            for ((state, tasks) in room.groups) {
+                                item { Text(stringResource(state.head), Modifier.testTag("head").padding(start = 16.dp, top = 20.dp, bottom = 8.dp).semantics { heading() }, colors.of(state.look.tone), fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+                                items(tasks.size, { tasks[it].id }) { i ->
+                                    val top = if (i == 0) 26.dp else 0.dp
+                                    val bottom = if (i == tasks.lastIndex) 26.dp else 0.dp
+                                    Column(Modifier.clip(RoundedCornerShape(top, top, bottom, bottom)).background(colors.cellFill)) {
+                                        if (i > 0) Box(Modifier.padding(start = 76.dp, end = 16.dp).fillMaxWidth().heightIn(1.dp).background(colors.cellStroke.copy(alpha = 0.6f)))
+                                        TaskRow(tasks[i], room.projectOf(tasks[i]), room.saysMine(tasks[i]), now, tasks[i].id in room.leaving, mayRemove, { show(tasks[i]) }) { remove(tasks[i]) }
+                                    }
                                 }
                             }
+                            if (room.tasks.isNotEmpty()) item { Text(stringResource(R.string.the_computer_keeps_the_text_of), Modifier.padding(16.dp, 12.dp), colors.textSecondary, fontSize = 13.sp) }
                         }
-                        if (room.tasks.isNotEmpty()) item { Text(stringResource(R.string.the_computer_keeps_the_text_of), Modifier.padding(16.dp, 12.dp), colors.textSecondary, fontSize = 13.sp) }
                     }
                 }
             }
@@ -317,8 +323,8 @@ internal fun Said(title: Int, text: AnnotatedString, face: Int) = Column(Modifie
 
 /** Who, where, since when, and whether from this phone. One name for two of them is said once. */
 @Composable
-private fun line(task: Task, project: Project?, saysMine: Boolean, now: Long, isStateSaid: Boolean): String = listOfNotNull(
-    if (isStateSaid) null else stringResource(task.state.word), task.agent?.let { cleanLine(it.name) }, project?.let { cleanLine(it.name) },
+private fun line(task: Task, project: Project?, saysMine: Boolean, now: Long): String = listOfNotNull(
+    task.agent?.let { cleanLine(it.name) }, project?.let { cleanLine(it.name) },
     duration(now - task.sinceMs, LocalConfiguration.current.locales[0]), if (saysMine) stringResource(R.string.from_this_phone) else null,
 ).filter { it.isNotBlank() }.distinct().joinToString(" · ")
 
@@ -339,8 +345,8 @@ internal fun TaskRow(task: Task, project: Project?, saysMine: Boolean, now: Long
         CellBee(task.state.look, task.worker)
         Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
             Text(cleanLine(task.text), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = most, overflow = TextOverflow.Ellipsis)
-            // The head of the group says the state already. Only the one that nobody knows stands among the finished ones.
-            Small(line(task, project, saysMine, now, isStateSaid = task.state != Task.State.UNKNOWN && task.state != Task.State.OTHER))
+            // The head of the group says the state already.
+            Small(line(task, project, saysMine, now))
             val more = task.result?.let { cleanLine(it) } ?: task.reason?.let { stringResource(it) }
             if (!more.isNullOrBlank()) Small(more, lines = most)
         }
@@ -353,8 +359,8 @@ internal fun TaskRow(task: Task, project: Project?, saysMine: Boolean, now: Long
 private fun Removal(task: Task, no: () -> Unit, yes: () -> Unit) {
     val colors = LocalPalette.current
     WhenLeft(no)
-    AlertDialog(
-        onDismissRequest = no, confirmButton = { Plain(stringResource(task.removal), hasStoodAMoment(task.id), yes) }, dismissButton = { Plain(stringResource(R.string.cancel), press = no) },
+    AskingWindow(
+        onDismissRequest = no, yes = { Plain(stringResource(task.removal), hasStoodAMoment(task.id), yes) }, no = { Plain(stringResource(R.string.cancel), press = no) },
         title = { Text(if (task.canBeDropped) cleanLine(task.text) else stringResource(R.string.delete_this_task), fontSize = 20.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) },
         text = if (task.canBeDropped) null else ({ QuestionText { Text(stringResource(R.string.its_text_and_her_answer_go), fontSize = 15.sp) } }),
         containerColor = colors.background, titleContentColor = colors.textPrimary, textContentColor = colors.textSecondary,
@@ -369,39 +375,44 @@ private fun OneTask(room: TaskRoom, id: String, reading: HiveReading, now: Long,
     val colors = LocalPalette.current
     // Stays readable when the task has left the list.
     var last by remember(id) { mutableStateOf<Task?>(null) }
-    val task = room.tasks.firstOrNull { it.id == id } ?: last
+    val listed = room.tasks.firstOrNull { it.id == id }
+    val task = listed ?: last
+    // Only a list that was read can say so. Whoever removes it here has just pressed, and knows.
+    val isGone = listed == null && room.readAtMs != null && room.phase != TaskRoom.Phase.OLD_HOST && id !in room.leaving
     LaunchedEffect(task) { last = task }
     var asks by rememberSaveable(id) { mutableStateOf(false) }
     Box(Modifier.testTag("one").fillMaxSize().background(colors.background), Alignment.TopCenter) {
         Column(Modifier.verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing).widthIn(max = WIDEST).padding(16.dp, 0.dp, 16.dp, 16.dp), Arrangement.spacedBy(14.dp)) {
             Bar(stringResource(R.string.task), back)
             Silence(room, reading)
-            if (task != null) TaskBody(task, room.projectOf(task), room.saysMine(task), id in room.leaving, reading.sessions, now, mayRemove, open) { if (task.canBeDropped) remove(task) else asks = true }
+            if (task == null && isGone) Small(stringResource(R.string.task_left_the_list))
+            if (task != null) TaskBody(task, isGone, room.projectOf(task), room.saysMine(task), id in room.leaving, reading.sessions, now, mayRemove, open) { if (task.canBeDropped) remove(task) else asks = true }
         }
     }
-    if (asks && task != null) Removal(task, { asks = false }) { asks = false; remove(task) }
+    if (asks && task != null && !isGone) Removal(task, { asks = false }) { asks = false; remove(task) }
 }
 
 @Composable
-private fun TaskBody(task: Task, project: Project?, saysMine: Boolean, isLeaving: Boolean, sessions: List<Session>, now: Long, mayRemove: Boolean, open: (Session, Pane, String) -> Unit, remove: () -> Unit) {
+private fun TaskBody(task: Task, /** What it was and did is not so any more. */ isGone: Boolean, project: Project?, saysMine: Boolean, isLeaving: Boolean, sessions: List<Session>, now: Long, mayRemove: Boolean, open: (Session, Pane, String) -> Unit, remove: () -> Unit) {
     val colors = LocalPalette.current
+    val state = if (isGone) Task.State.UNKNOWN else task.state
     Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-        CellBee(task.state.look, task.worker)
+        CellBee(state.look, task.worker)
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-            Text(stringResource(task.state.word), Modifier.testTag("state"), colors.of(task.state.look.tone), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Small(line(task, project, saysMine, now, isStateSaid = true))
+            Text(stringResource(if (isGone) R.string.task_left_the_list else state.word), Modifier.testTag("state"), colors.of(state.look.tone), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Small(line(task, project, saysMine, now))
         }
     }
-    task.reason?.let { Small(stringResource(it)) }
+    if (!isGone) task.reason?.let { Small(stringResource(it)) }
     Words(R.string.the_task, task.text, task.files)
     task.result?.takeIf { it.isNotBlank() }?.let { result ->
         Words(R.string.her_answer, result)
         if (task.isResultCut) Text(stringResource(R.string.only_the_beginning_the_whole_answer), color = colors.textSecondary, fontSize = 13.sp)
     }
     sessions.paneOf(task)?.let { (session, pane) ->
-        HoneyButton(stringResource(if (task.state == Task.State.NEEDS_YOU) R.string.answer_her else R.string.open_her_page)) { open(session, pane, session.labels.getValue(pane.id)) }
+        HoneyButton(stringResource(if (state == Task.State.NEEDS_YOU) R.string.answer_her else R.string.open_her_page)) { open(session, pane, session.labels.getValue(pane.id)) }
     }
-    if (mayRemove && (task.canBeDropped || task.canBeForgotten)) {
+    if (mayRemove && !isGone && (task.canBeDropped || task.canBeForgotten)) {
         Box(Modifier.testTag("remove").fillMaxWidth().alpha(if (isLeaving) 0.45f else 1f).clickable(!isLeaving, role = Role.Button, onClick = remove).heightIn(48.dp), Alignment.Center) {
             Text(stringResource(task.removal), color = colors.danger, fontSize = 17.sp)
         }
@@ -489,7 +500,7 @@ private fun NewTask(room: TaskRoom, reading: HiveReading, last: String?, /** The
             }
             room.giving.sentence?.let { Text(stringResource(it), Modifier.testTag("refusal").fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, colors.danger, fontSize = 15.sp, textAlign = TextAlign.Center) }
             if (room.holdsMore) Text(stringResource(R.string.what_you_shared_waits), Modifier.testTag("behind").fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, colors.textSecondary, fontSize = 13.sp, textAlign = TextAlign.Center)
-            if (isSending) Box(Modifier.testTag("sending").fillMaxWidth().heightIn(52.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp).clearAndSetSemantics {}, colors.accent, 2.dp) }
+            if (isSending) Waiting(stringResource(R.string.giving_the_task), Modifier.testTag("sending"))
             else Box(Modifier.testTag("give").bringIntoViewRequester(button).onGloballyPositioned { isInSight = it.size.height > 0 && it.boundsInWindow().height >= it.size.height - 1 }) {
                 HoneyButton(stringResource(if (room.giving == TaskRoom.Giving.Unsure) R.string.send_the_task_again else R.string.give_the_task), target != null && room.canGive(Pasted.leaving(text, room.pasted)), press = ::gives)
             }
@@ -510,7 +521,7 @@ private fun NewTask(room: TaskRoom, reading: HiveReading, last: String?, /** The
     val about: @Composable (Modifier) -> Unit = {
         ComputerLine(it)
         Silence(room, reading)
-        if (room.isNotSaved) NotSaved()
+        if (room.isNotSaved) NotSaved(files = room.hasFilesAlone)
     }
     val yours = stringResource(R.string.your_sentences)
     val keys = LocalFocusManager.current
@@ -528,7 +539,7 @@ private fun NewTask(room: TaskRoom, reading: HiveReading, last: String?, /** The
                     Card(landing.isOver) {
                         BasicTextField(
                             field, Modifier.testTag("text").fillMaxWidth().focusRequester(typing).offers(yours, opens).semantics { contentDescription = ask; if (opens != null) customActions = listOf(CustomAccessibilityAction(yours) { opens(); true }) }.pressesWithEnter(keys, ::entered), enabled = !isSending,
-                            textStyle = TextStyle(colors.textPrimary, 17.sp, lineHeight = 25.sp), lineLimits = TextFieldLineLimits.MultiLine(if (isShort) 1 else 3, 10), cursorBrush = SolidColor(colors.accent),
+                            textStyle = TextStyle(colors.textPrimary, 17.sp, lineHeight = 25.sp), lineLimits = TextFieldLineLimits.MultiLine(if (isShort) 1 else 3, 10), cursorBrush = SolidColor(colors.honey),
                             keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
                             decorator = { letters ->
                                 Box {
@@ -606,7 +617,7 @@ internal fun ProjectRow(project: Project, isChosen: Boolean, isOn: Boolean, choo
             Text(cleanLine(project.name), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             project.place?.let { OneLine(cleanLine(it), color = colors.textSecondary, fontSize = 13.sp) }
         }
-        if (project.asks == false) Icon(painterResource(R.drawable.ic_failed), null, Modifier.size(16.dp), colors.of(PaneLook.Tone.HONEY))
-        Box(Modifier.size(20.dp)) { if (isChosen) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp), colors.accent) }
+        if (project.asks == false) Icon(painterResource(R.drawable.ic_failed), stringResource(R.string.in_this_project_agents_work_without), Modifier.size(16.dp), colors.of(PaneLook.Tone.HONEY))
+        Box(Modifier.size(20.dp)) { if (isChosen) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp), colors.honey) }
     }
 }

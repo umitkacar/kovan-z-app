@@ -122,6 +122,21 @@ class TalkTextTest {
         assertEquals("", TalkText.cleanLine(null))
     }
 
+    /** They stand in what agents write all day long. */
+    @Test fun aPictureStaysAsItCame() {
+        for (emoji in listOf("\u26A0\uFE0F", "\u2764\uFE0F", "\uD83D\uDEE0\uFE0F", "1\uFE0F\u20E3", "#\uFE0F\u20E3", "\uD83D\uDC68\u200D\uD83D\uDCBB", "\uD83E\uDDD1\uD83C\uDFFD\u200D\uD83D\uDCBB",
+            "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67", "\uD83D\uDC69\u200D\u2764\uFE0F\u200D\uD83D\uDC8B\u200D\uD83D\uDC68", "\uD83C\uDFF3\uFE0F\u200D\uD83C\uDF08", "\u2728", "\uD83C\uDDF9\uD83C\uDDF7"))
+            for (text in listOf(emoji, "a${emoji}b", "$emoji$emoji", "\t$emoji\n1$emoji")) assertEquals(text.replace("\t", "    "), TalkText.clean(text))
+    }
+
+    /** Anywhere else the same two hide something, or say that two are one which are not. */
+    @Test fun outsideOfAPictureTheSameSignsHide() {
+        for ((text, seen) in listOf("rm\uFE0F x" to "rm  x", "r\u200Dm" to "r m", "1\uFE0F" to "1 ", "1\u20E3" to "1 ", "\u26A0\uFE0F\uFE0F" to "\u26A0\uFE0F ", "\u26A0\uFE0F\u200Drm" to "\u26A0\uFE0F rm",
+            "\uD83D\uDC68\u200D" to "\uD83D\uDC68 ", "\uD83D\uDC68\u200Drm" to "\uD83D\uDC68 rm", "\u200D\uD83D\uDCBB" to " \uD83D\uDCBB", "\uD83D\uDC68\u200B\uD83D\uDCBB" to "\uD83D\uDC68 \uD83D\uDCBB",
+            "\uD83D\uDC68\u200D\uD83D\uDCBB\u200Drm" to "\uD83D\uDC68\u200D\uD83D\uDCBB rm", "\uD83D\uDE80\uFE0F" to "\uD83D\uDE80 ", "\u26A0\uFE0E" to "\u26A0 ", "\u26A0\uFE0F\u0301" to "\u26A0\uFE0F ", "1\uFE0F\u20E3\u0301" to "1\uFE0F\u20E3 "))
+            assertEquals(seen, TalkText.clean(text))
+    }
+
     /** They stand one on the other, and the line beside them is where they end. */
     @Test fun aLetterBearsNoPileOfMarks() {
         fun both(text: String) = listOf(TalkText.clean(text), TalkText.cleanLine(text))

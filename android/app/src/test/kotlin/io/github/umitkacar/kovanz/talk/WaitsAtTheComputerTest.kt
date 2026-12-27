@@ -39,6 +39,8 @@ class WaitsAtTheComputerTest {
         val book = linkedMapOf<UUID, Kept>()
         val typed = mutableListOf<UUID>()
         val gives = mutableListOf<Triple<UUID, Keep, Boolean>>()
+        /** How long ago each of these was written, as the call says it. */
+        val olds = mutableListOf<Long?>()
         val taps = mutableListOf<Tap>()
         val plain = mutableListOf<String>()
         val dropped = mutableListOf<UUID>()
@@ -78,7 +80,8 @@ class WaitsAtTheComputerTest {
         override suspend fun say(text: String, agent: AgentId, id: UUID, files: List<UUID>): SayResult { plain += text; return SayResult.NotReady(Why.WORKING) }
         override suspend fun sayKept(text: String, agent: AgentId, id: UUID, files: List<UUID>, keep: Keep, now: Tap?): SayResult {
             if (isGone) return SayResult.NotSent
-            gives += Triple(id, keep, now != null)
+            gives += Triple(id, keep.copy(oldMs = null), now != null)
+            olds += keep.oldMs
             now?.let { taps += it }
             yield()
             if (isSlow) { late += { takes(id) }; return SayResult.NoAnswer }
@@ -334,6 +337,49 @@ class WaitsAtTheComputerTest {
         assertEquals(listOf(waits()) to 1, next.fates() to computer.gives.size)
     }
 
+    /** The two hours of the computer count from the writing. The clock on the wall was turned meanwhile, and nobody waited longer for that. */
+    @Test fun eachTrySaysHowLongAgoItWasWritten() = runBlocking {
+        val room = room()
+        room.look()
+        computer.isGone = true
+        room.gives("one")
+        computer.isGone = false
+        atMs += 5_400_000
+        setMs = 3_600_000
+        computer.losesAnswers = true
+        room.look()
+        computer.book.clear()
+        computer.losesAnswers = false
+        atMs += 60_000
+        room.look()
+        assertEquals(listOf<Long?>(5_400_000, 5_460_000), computer.olds)
+    }
+
+    /** The app has begun anew, and the phone has not. */
+    @Test fun behindANewStartItsAgeIsStillCertain() = runBlocking {
+        cutOff()
+        atMs += 5_400_000
+        setMs = 30_000
+        room().run { repeat(2) { look() } }
+        assertEquals(listOf<Long?>(0, 5_400_000), computer.olds)
+    }
+
+    /** Then only the clock on the wall can say it, and one that was turned back says nothing. */
+    @Test fun behindAnotherStartOfThePhoneTheClockOnTheWallSaysIt() = runBlocking {
+        for ((set, old) in listOf(5_000L to 65_000L, -3_600_000L to null)) {
+            start = 7
+            setMs = 0
+            val id = room().run { look(); gives("one") }
+            computer.book.clear()
+            computer.remembers[id] = SayResult.Sent
+            start = 8
+            atMs += 60_000
+            setMs = set
+            room().look()
+            assertEquals("$set", listOf<Long?>(0, old), computer.olds.takeLast(2))
+        }
+    }
+
     /** The list says nothing about it, and the computer knows its id. */
     @Test fun whoIsMissingIsAskedFor() = runBlocking {
         val room = room()
@@ -551,7 +597,7 @@ class WaitsAtTheComputerTest {
             computer.hears = said
             val id = room.gives("one")
             repeat(if (said == null) 3 else 0) { atMs += 10_000; room.look(); assertEquals("look $it", Fate.Waiting(Why.UNKNOWN), room.fate) }
-            assertEquals("a draft behind a restart", "one" to emptyList<Fate>(), room().run { draft to fates() })
+            assertEquals("a draft behind a restart", "one" to emptyList<Fate>(), room().run { look(); draft to fates() })
             computer.isGone = true
             room.takeBack(id)
             assertEquals("$said", Triple("one", null, emptyList<UUID>()), Triple(room.draft, room.fate, computer.dropped))
@@ -566,7 +612,7 @@ class WaitsAtTheComputerTest {
         computer.hears = SayResult.Clock
         val id = room.gives("one")
         assertEquals(Fate.Failed(Failure.CLOCK), room.fate)
-        assertEquals("a draft behind a restart", "one", room().draft)
+        assertEquals("a draft behind a restart", "one", room().run { look(); draft })
         computer.isGone = true
         room.takeBack(id)
         assertEquals("one" to null, room.draft to room.outgoing)
@@ -861,6 +907,88 @@ class WaitsAtTheComputerTest {
         assertFalse(room.isWantedBack(room.kept.single()))
     }
 
+    /** Its answer was lost, so the phone would send it once more by itself. */
+    @Test fun whatMayBeOnItsWayIsHeldBackToo() = runBlocking {
+        val room = room()
+        room.look()
+        computer.isSlow = true
+        val id = room.gives("one")
+        assertEquals("or this shows nothing", Fate.Unsure, room.fate)
+        room.holdsBack()
+        assertEquals("another run of the app knows it too", null to true, room.outgoing to memory().kept().single().isWanted)
+        computer.isSlow = false
+        computer.arrive()
+        room.look()
+        assertEquals("it was sent once, and she never gets it", Triple("one", listOf(id), 1), Triple(room.draft, computer.dropped, computer.gives.size))
+        assertEquals(emptyList<UUID>(), computer.typed)
+    }
+
+    /** The app ended while it was on its way, and it would go as soon as her talk stands there. She was stopped, and would begin anew with it. */
+    @Test fun whatTheRunBeforeLeftDoesNotGoBehindAHold() = runBlocking {
+        for (hold in listOf<(TalkRoom) -> Unit>({ it.holdsBack() }, { it.wantsBack(emptyList()) })) {
+            val id = cutOff()
+            val calls = computer.gives.size
+            val room = room()
+            room.look()
+            assertTrue("or this shows nothing", room.kept.single().isGoing)
+            hold(room)
+            assertEquals("the next run knows it too", false to true, memory().kept().single().run { isGoing to isWanted })
+            repeat(3) { room.look() }
+            assertEquals("it was not sent once more, and its words are back", Triple(calls, "one", true), Triple(computer.gives.size, room.draft, id in computer.dropped))
+            room.draft = ""
+            room.save()
+        }
+    }
+
+    /** This computer cannot be asked to let go of it. So the phone at least does not send it once more to somebody who was stopped. */
+    @Test fun whatNobodyKeepsIsNotSentOnceMoreWhenAllIsHeld() = runBlocking {
+        val old = object : TalkWay by computer { override suspend fun say(text: String, agent: AgentId, id: UUID, files: List<UUID>): SayResult { computer.plain += text; return SayResult.NoAnswer } }
+        val room = TalkRoom(agent, old, memory(), { atMs }, steadyMs = { atMs }).also { it.update(reach.copy(keeps = false), State.IDLE) }
+        room.look()
+        room.draft = "one"
+        room.send(LINE)
+        assertEquals("or this shows nothing", Fate.Unsure to listOf("one"), room.fate to computer.plain)
+        room.holdsBack()
+        repeat(3) { room.look() }
+        assertEquals("the person decides", Fate.Uncertain to listOf("one"), room.fate to computer.plain)
+    }
+
+    /** Her page is not there. In the field of somebody who ends nobody would look for the words, so they wait in the note, where the Inbox finds them. */
+    @Test fun whatNeverLeftWaitsInTheNoteWhenAllIsHeld() = runBlocking {
+        val room = room()
+        room.look()
+        computer.isGone = true
+        room.gives("one")
+        assertTrue("or this shows nothing", room.fate is Fate.Waiting)
+        room.holdsBack()
+        assertEquals("" to null, room.draft to room.outgoing)
+        assertEquals("the next run knows it too", listOf("one" to Kept.Why.DROPPED), memory().kept().map { it.message.text to it.back })
+        val inbox = CameBack(computer, memory(), { listOf(room) }, { atMs })
+        inbox.endsTheOld()
+        assertEquals("the Inbox names it", listOf("one" to Kept.Why.DROPPED), inbox.all.map { it.message.text to it.why })
+        computer.isGone = false
+        room.look()
+        assertEquals("her page stands there again", "one" to emptyList<Any>(), room.draft to room.kept)
+        assertEquals("nothing goes by itself, and the computer is asked for nothing", 0 to 0, computer.gives.size to computer.drops)
+    }
+
+    /** The person looks at her talk while all are stopped. */
+    @Test fun whatNeverLeftLiesInTheFieldAgainWhenAllIsHeld() = runBlocking {
+        val room = room()
+        room.look()
+        val page = launch { room.looks(60_000) }
+        while (!room.isWatched) yield()
+        computer.isGone = true
+        room.gives("one")
+        assertTrue("or this shows nothing", room.fate is Fate.Waiting)
+        room.holdsBack()
+        assertEquals(Triple("one", null, emptyList<Any>()), Triple(room.draft, room.outgoing, room.kept))
+        page.cancelAndJoin()
+        computer.isGone = false
+        room.look()
+        assertEquals("nothing goes by itself", 0, computer.gives.size)
+    }
+
     /** The list did not name it, and the phone asks for it with its id in the same moment. */
     @Test fun aWishWhileItIsAskedForIsNotForgotten() = runBlocking {
         val room = room()
@@ -953,6 +1081,50 @@ class WaitsAtTheComputerTest {
             room.asksForKept()
             assertEquals("$isLost", waits() to null, room.fates().last() to room.going)
         }
+    }
+
+    /** A command means the moment in which it was written, and her page has said that it goes only there. */
+    @Test fun aCommandNeverGoesWhileThePageIsClosed() = runBlocking {
+        for (isLost in listOf(false, true)) {
+            val room = room()
+            room.look()
+            if (isLost) computer.isSlow = true else computer.isGone = true
+            val id = room.gives("/clear")
+            computer.isSlow = false
+            computer.isGone = false
+            val calls = computer.gives.size
+            repeat(3) { room.asksForKept() }
+            assertEquals("$isLost: nobody sees her page", calls to id, computer.gives.size to room.outgoing?.id)
+            assertEquals(if (isLost) Fate.Unsure else Fate.Waiting(Why.UNKNOWN), room.fate)
+            assertFalse("the Inbox must not promise it", room.goesAlone)
+            // The person has sent this one, and it is there.
+            if (isLost) {
+                computer.arrive()
+                room.asksForKept()
+                assertEquals(waits() to null, room.fates().last() to room.outgoing)
+            }
+            assertEquals("no other call", calls, computer.gives.size)
+        }
+    }
+
+    /** The computer had no room for it, and a try can still be on its way. So the next visit asks for it back, and the words come when it has let go of the id. */
+    @Test fun aCommandWithoutRoomIsAskedBackAtTheNextVisit() = runBlocking {
+        val room = room()
+        room.look()
+        computer.isFull = true
+        val id = room.gives("/clear")
+        assertEquals(Fate.Waiting(Why.WORKING), room.fate)
+        computer.isFull = false
+        computer.isGone = true
+        room.isVisitedAnew()
+        room.look()
+        assertEquals("nobody has let go of it", "" to listOf(id), room.draft to room.kept.map { it.message.id })
+        assertTrue("and the wish stands", room.isWantedBack(room.kept.single()))
+        computer.isGone = false
+        room.look()
+        assertEquals("/clear" to listOf(id), room.draft to computer.dropped)
+        assertEquals("not given once more", 1 to emptyList<Fate>(), computer.gives.size to room.fates())
+        assertNull(room.outgoing)
     }
 
     /** The phone lay there over night with her talk open. Behind a restart it would be a draft, too. */

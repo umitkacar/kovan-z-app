@@ -171,6 +171,52 @@ class PhoneEarTest {
         assertTrue("it is not closed", made().isDestroyed)
     }
 
+    /** One page goes and another one comes within one piece of work. Android ends a recogniser only behind that, and the service with it. */
+    @Test fun aNewOneIsMadeOnlyBehindTheEndOfTheOld() {
+        ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
+        val yes = RecognitionSupport.Builder().addInstalledOnDeviceLanguage("en-US").build()
+        ear.asks("en-US") { assertTrue(ear.listen("en-US") {}) }
+        idle()
+        made().triggerSupportResult(yes)
+        idle()
+        val old = ShadowSpeechRecognizer.getLatestSpeechRecognizer()
+        assertFalse("it listens, or this shows nothing", made().isDestroyed)
+        ear.close()
+        PhoneEar(app).asks("en-US") { answers += it }
+        assertTrue("a new one has reached for the service that is about to close", old === ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+        idle()
+        assertTrue("the old one is gone", shadowOf(old).isDestroyed)
+        assertFalse("nobody was asked", old === ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+        made().triggerSupportResult(yes)
+        idle()
+        assertEquals(listOf(Hearing.YES), answers)
+    }
+
+    /** Its late answer would end it, and the service under the question of the next page. */
+    @Test fun aQuestionEndsWithItsPage() {
+        ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(true)
+        ear.asks("en-US") { answers += it }
+        idle()
+        val old = ShadowSpeechRecognizer.getLatestSpeechRecognizer()
+        ear.leave()
+        idle()
+        assertTrue("its question stays open behind the page", shadowOf(old).isDestroyed)
+        shadowOf(old).triggerSupportResult(RecognitionSupport.Builder().addInstalledOnDeviceLanguage("en-US").build())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(PhoneEar.UNANSWERED_MS + 100))
+        assertEquals("nobody is there to be told", emptyList<Hearing>(), answers)
+        // Gone before anybody was asked: nobody is.
+        ear.asks("en-US") { answers += it }
+        ear.leave()
+        idle()
+        assertTrue("one is made for a page that is gone", old === ShadowSpeechRecognizer.getLatestSpeechRecognizer())
+        // The same page may come back.
+        ear.asks("en-US") { answers += it }
+        idle()
+        made().triggerSupportResult(RecognitionSupport.Builder().addInstalledOnDeviceLanguage("en-US").build())
+        idle()
+        assertEquals(listOf(Hearing.YES), answers)
+    }
+
     @Test fun aPhoneWithoutOneIsNotAskedFurther() {
         ShadowSpeechRecognizer.setIsOnDeviceRecognitionAvailable(false)
         ear.asks("en-US") { answers += it }
@@ -290,6 +336,25 @@ class PhoneEarTest {
         assertTrue("afterwards it listens again", ear.listen("en-US") {})
     }
 
+    /** Whoever was silent has made no mistake, and what a person can mend has a word of its own. */
+    @Test fun eachErrorHasItsOwnEnd() {
+        val named = mapOf(
+            SpeechRecognizer.ERROR_NO_MATCH to null, SpeechRecognizer.ERROR_SPEECH_TIMEOUT to null,
+            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS to TalkEar.Trouble.NOT_ALLOWED, SpeechRecognizer.ERROR_AUDIO to TalkEar.Trouble.NO_SOUND,
+            SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED to TalkEar.Trouble.NO_LANGUAGE, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE to TalkEar.Trouble.NO_LANGUAGE,
+            SpeechRecognizer.ERROR_RECOGNIZER_BUSY to TalkEar.Trouble.NOT_READY,
+        )
+        for ((error, trouble) in named) {
+            val told = mutableListOf<Heard>()
+            assertTrue(ear.listen("en-US") { told += it })
+            idle()
+            made().triggerOnError(error)
+            idle()
+            assertEquals("$error", listOf<Heard>(Heard.End(trouble)), told)
+            ear.close()
+        }
+    }
+
     @Test fun whoHasStoppedIsToldNothingMore() {
         val told = mutableListOf<Heard>()
         assertTrue(ear.listen("en-US") { told += it })
@@ -306,15 +371,17 @@ class PhoneEarTest {
      * page of another app that listens, and the wish to stay offline are not there: each of them may send the sound away.
      */
     @Test fun noOtherRecognizerIsEverMade() {
-        val sources = File(System.getProperty("kovanz.main")!!).resolve("kotlin").walk().filter { it.extension == "kt" }.toList()
+        val root = File(System.getProperty("kovanz.main")!!).resolve("kotlin/io/github/umitkacar/kovanz")
+        val sources = root.walk().filter { it.extension == "kt" }.toList()
         assertTrue("the sources were read", sources.size > 50)
-        // Without the comments: they may name what is not done.
-        val codes = sources.associate { it.name to it.readText().replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), "").replace(Regex("(?m)//.*$"), "") }
+        // Without the comments: they may name what is not done. By their whole way: two files in two folders may have one name.
+        val codes = sources.associate { it.relativeTo(root).invariantSeparatorsPath to it.readText().replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), "").replace(Regex("(?m)//.*$"), "") }
+        assertEquals("each of them is looked at", sources.size, codes.size)
         fun naming(word: String) = codes.filterValues { word in it }.keys
-        assertEquals(setOf("PhoneEar.kt"), naming("android.speech.Recogni") + naming("android.speech.SpeechRecognizer") + naming("createOnDeviceSpeechRecognizer"))
+        assertEquals(setOf("talk/PhoneEar.kt"), naming("android.speech.Recogni") + naming("android.speech.SpeechRecognizer") + naming("createOnDeviceSpeechRecognizer"))
         for (never in listOf("createSpeechRecognizer", "PREFER_OFFLINE", "triggerModelDownload", "android.speech.*", "MediaRecorder", "AudioRecord", "ACTION_WEB_SEARCH", "ACTION_VOICE_SEARCH")) assertEquals(never, emptySet<String>(), naming(never))
         // The word for listening goes to the recogniser of the phone alone, never to a page of another app.
-        assertEquals(setOf("PhoneEar.kt"), naming("ACTION_RECOGNIZE_SPEECH"))
-        assertFalse("startActivity" in codes.getValue("PhoneEar.kt"))
+        assertEquals(setOf("talk/PhoneEar.kt"), naming("ACTION_RECOGNIZE_SPEECH"))
+        assertFalse("startActivity" in codes.getValue("talk/PhoneEar.kt"))
     }
 }

@@ -29,7 +29,7 @@ struct SettingsView: View {
                         Task { if await Owner.isThere() { asks = false } }
                     }))
                 } footer: { Quiet {
-                    Text("Face ID or the passcode of this phone. So a phone that somebody else picks up writes nothing on your computer.")
+                    Text("Face ID, Touch ID or the passcode of this phone. So a phone that somebody else picks up writes nothing on your computer.")
                 } }
                 .waxRows()
             }
@@ -130,9 +130,11 @@ private struct ComputerCard: View {
 
     /// What this phone may do is decided at the pairing: only a phone with a key can type.
     private var typing: Text {
-        pairing.key == nil
-            ? Text("This phone only watches. To type, it needs a newer server on the computer and a new pairing.")
-            : Text("This phone reads and types. What you type goes to the agent on your computer.")
+        if pairing.key == nil { return Text("This phone only watches. To type, it needs a newer server on the computer and a new pairing.") }
+        // The pairing allows it, and the owner of the computer does not.
+        let reaches = model.sessions.flatMap(\.panes).compactMap(\.reach)
+        if !reaches.isEmpty, reaches.allSatisfy({ $0.refusal == .managed }) { return Text("This computer only lets you look. Its owner decides that.") }
+        return Text("This phone reads and types. What you type goes to the agent on your computer.")
     }
 }
 
@@ -167,7 +169,7 @@ struct ConnectionDetails: View {
                     Section {
                         Button(role: .destructive) { confirm = true } label: { Text("Unpair this phone").foregroundStyle(Theme.danger) }
                     } footer: { Quiet {
-                        Text("To cut this phone off on the computer as well, run `kovan-app revoke` there.")
+                        Text("To cut this phone off on the computer as well, run `kovan-app devices` there, then `kovan-app revoke` with the ID of this phone.")
                     } }
                 }
                 .waxRows()

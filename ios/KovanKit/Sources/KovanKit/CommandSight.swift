@@ -59,8 +59,9 @@ public struct CommandSight: Equatable, Sendable {
     }
 
     /// Whoever sees the line and the button at the same time waits for nothing. `byEar`: the screen is read out.
-    public func takes(_ role: Question.Choice.Role, of question: String, byEar: Bool = false) -> Bool {
-        role == .deny || question == self.question && (wasHeard || !byEar && (wasSeen || since != nil))
+    /// A card that has long been there can bring its beginning onto the glass at this very moment, under a finger that is on its way.
+    public func takes(_ role: Question.Choice.Role, of question: String, byEar: Bool = false, now: ContinuousClock.Instant = .now) -> Bool {
+        role == .deny || question == self.question && (wasHeard || !byEar && (wasSeen || since.map { now - $0 >= Self.settling } == true))
     }
 
     private mutating func begin(_ question: String) {

@@ -127,8 +127,9 @@ class TaskRoomTest {
         listOf(State.DONE, State.WAITING, State.UNKNOWN, State.WORKING, State.NEEDS_YOU, State.OTHER).forEachIndexed { n, state -> desk.put(state, "$n", n.toLong()) }
         room.refresh()
         assertEquals(Phase.LIVE, room.phase)
-        assertEquals(listOf(State.NEEDS_YOU, State.WORKING, State.WAITING, State.DONE), room.groups.map { it.first })
-        assertEquals("what nobody knows stands with what is over, the newest first", listOf("5", "2", "0"), room.groups.last().second.map { it.text })
+        assertEquals(listOf(State.NEEDS_YOU, State.WORKING, State.WAITING, State.UNKNOWN, State.DONE), room.groups.map { it.first })
+        assertEquals("nobody knows whether these are over, the newest first", listOf("5", "2"), room.groups[3].second.map { it.text })
+        assertEquals(listOf("0"), room.groups.last().second.map { it.text })
         assertEquals("garden", room.projectOf(room.tasks[0])?.name)
     }
 
@@ -158,6 +159,41 @@ class TaskRoomTest {
         assertTrue(room.give("cut the hedge", "p"))
         assertEquals(4, desk.calls.size)
         assertEquals(1, desk.calls.distinct().size)
+    }
+
+    /** The person stops all agents while its answer is lost. A further try would arrive behind that, and begin a new agent. */
+    @Test fun whenAllAreStoppedNoFurtherTryGoesOut() = runBlocking {
+        val room = TaskRoom(desk, desk, pauseMs = 50)
+        assertNull("nothing is on its way", room.holdsBack())
+        desk.isGone = true
+        room.text = "cut the hedge"
+        val giving = async { room.give("cut the hedge", "p") }
+        while (desk.calls.isEmpty()) yield()
+        val mine = checkNotNull(room.holdsBack())
+        assertEquals(listOf(desk.calls.single().toString().uppercase(), "cut the hedge", "p"), listOf(mine.id, mine.text, mine.project))
+        assertFalse(giving.await())
+        assertFalse("the computer has not said that it has it", mine.ends())
+        assertEquals(1, desk.calls.size)
+        assertEquals("and its words stay", Giving.Unsure to "cut the hedge", room.giving to room.text)
+        mine.isTaken()
+        assertEquals("they stand elsewhere now", Giving.Ready to "", room.giving to room.text)
+    }
+
+    /** The answer comes after all: then the computer has it, and its words are not in the field. */
+    @Test fun aTaskWhoseAnswerCameIsSaidToBeThere() = runBlocking {
+        val hold = CompletableDeferred<Unit>().also { desk.hold = it }
+        room.text = "cut the hedge"
+        val giving = async { room.give("cut the hedge", "p") }
+        while (desk.calls.isEmpty()) yield()
+        val mine = checkNotNull(room.holdsBack())
+        val ends = async { mine.ends() }
+        yield()
+        assertFalse("its call is still out", ends.isCompleted)
+        hold.complete(Unit)
+        assertEquals(true to true, giving.await() to ends.await())
+        room.text = "something else"
+        mine.isTaken()
+        assertEquals("other words are not touched", "something else", room.text)
     }
 
     @Test fun aClockAfterALostAnswerIsStillADoubt() = runBlocking {
@@ -331,6 +367,38 @@ class TaskRoomTest {
         assertEquals(listOf("new"), room.tasks.map { it.text })
     }
 
+    /** The list was made before the tap, and comes behind the answer to it. */
+    @Test fun anOlderListDoesNotTakeAwayTheTaskThatWasJustGiven() = runBlocking {
+        room.refresh()
+        val gate = CompletableDeferred<Unit>()
+        desk.hold = gate
+        val slow = launch { room.refresh() }
+        yield()
+        desk.hold = null
+        assertTrue(room.give("build it", "p"))
+        gate.complete(Unit)
+        slow.join()
+        assertEquals(listOf("build it"), room.tasks.map { it.text })
+    }
+
+    @Test fun anOlderListDoesNotBringBackTheTaskThatWasJustTakenBack() = runBlocking {
+        desk.put(State.WAITING, "not this one", 1)
+        room.refresh()
+        val gate = CompletableDeferred<Unit>()
+        desk.hold = gate
+        val slow = launch { room.refresh() }
+        yield()
+        val next = CompletableDeferred<Unit>()
+        desk.hold = next
+        val taking = launch { room.remove(room.tasks.single()) }
+        while (room.tasks.isNotEmpty()) yield()
+        gate.complete(Unit)
+        slow.join()
+        assertEquals("the reading behind the tap is still on its way", emptyList<String>(), room.tasks.map { it.text })
+        next.complete(Unit)
+        taking.join()
+    }
+
     // Files with a task
 
     @Test fun filesGoWithTheTaskAndOnlyWithThisOne() = runBlocking {
@@ -455,6 +523,8 @@ class TaskRoomTest {
         way.cancelAndJoin()
         assertEquals(listOf("a.txt" to Attachment.State.There), room.seen)
         assertTrue(room.canGive("build it"))
+        room.save()
+        assertEquals("but it is said that one is missing", 1, another().notArrived)
     }
 
     @Test fun theTaskWaitsForItsFiles() = runBlocking {
@@ -654,6 +724,37 @@ class TaskRoomTest {
         assertEquals(false to "build it", room.isNotSaved to another().text)
     }
 
+    /** Its number is all that keeps a second try from making a second task, so nothing leaves before it is on the disk. */
+    @Test fun aTaskThatCannotBeNotedIsNotGiven() = runBlocking {
+        val folder = File(place.root, "studio").apply { writeText("no folder") }
+        room.text = "build it"
+        assertFalse(room.give("build it", "p"))
+        assertEquals("nothing went out", 0, desk.calls.size)
+        assertEquals(Giving.Failed(GiveResult.NotKept) to "build it", room.giving to room.text)
+        assertTrue(folder.delete())
+        assertTrue("and once it can be saved it goes", room.give("build it", "p"))
+        assertEquals(1 to false, desk.calls.size to room.isNotSaved)
+        assertTrue("a room without a place to write still gives", TaskRoom(desk, desk, pauseMs = 0).give("paint it", "p"))
+    }
+
+    /** The first try stands on the disk with its number, and it may have been made: nobody says that it was not. */
+    @Test fun aSecondTryOfWhatIsNotedGoesAlsoWithAFullDisk() = runBlocking {
+        room.text = "build it"
+        desk.isGone = true
+        assertFalse(room.give("build it", "p"))
+        assertEquals(Giving.Unsure, room.giving)
+        val folder = File(place.root, "studio")
+        assertTrue(folder.deleteRecursively())
+        folder.writeText("no folder")
+        desk.isGone = false
+        // Words from another app cannot be saved now. That is no reason to hold back a number that is.
+        room.takes("more", emptyList(), 0)
+        assertTrue(room.isNotSaved)
+        val before = desk.calls.size
+        assertTrue(room.give("build it", "p"))
+        assertEquals("the same number", 1 to 1, desk.calls.size - before to desk.calls.distinct().size)
+    }
+
     /** A turn of the phone makes the page anew and not the room: the file is still being read, and nobody has lost anything. */
     @Test fun aTurnOfThePhoneIsNoEndOfTheApp() = runBlocking {
         room.askForFiles()
@@ -728,6 +829,26 @@ class TaskRoomTest {
         assertEquals(Giving.Ready to "build it well", next.giving to next.text)
         assertTrue(next.give("build it", "p"))
         assertEquals("the old words have the old name", 1, desk.calls.distinct().size)
+    }
+
+    /** After the answer was lost the person has chosen another folder, or has taken the file away. That is another task too, and no page may call it the same one. */
+    @Test fun aDoubtIsAboutItsOwnFolderAndFiles() = runBlocking {
+        val ids = attached("a.txt")
+        desk.isGone = true
+        room.text = "build it"
+        room.choose("p")
+        assertFalse(room.give("build it", "p"))
+        fun next() = another().run { giving to text }
+        assertEquals("as it was", Giving.Unsure to "build it", next())
+        room.choose("q")
+        room.save()
+        assertEquals("for another folder", Giving.Ready to "build it", next())
+        room.choose("p")
+        room.save()
+        assertEquals("and back", Giving.Unsure to "build it", next())
+        room.detach(ids[0])
+        room.save()
+        assertEquals("without its file", Giving.Ready to "build it", next())
     }
 
     /** Shared while nobody knows whether the last task was made. They have no row yet, and the app may end before they get one. */

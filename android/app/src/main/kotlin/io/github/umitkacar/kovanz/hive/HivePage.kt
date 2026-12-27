@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import io.github.umitkacar.kovanz.CellWords
 import io.github.umitkacar.kovanz.CombCell
 import io.github.umitkacar.kovanz.EarsPlace
@@ -51,7 +52,6 @@ import io.github.umitkacar.kovanz.LeadsTheEarOn
 import io.github.umitkacar.kovanz.LocalEarsPlace
 import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.R
-import io.github.umitkacar.kovanz.combColumns
 import io.github.umitkacar.kovanz.contract.NoSignature
 import io.github.umitkacar.kovanz.contract.Pane
 import io.github.umitkacar.kovanz.contract.Session
@@ -79,7 +79,8 @@ import kotlinx.coroutines.withContext
 internal fun HivePage(
     reading: HiveReading, story: HiveStory, question: (@Composable () -> Unit)?, modifier: Modifier = Modifier, space: PaddingValues = PaddingValues(16.dp), title: String? = null,
     /** The person wants to see the panes without an agent. */ others: (Session) -> Unit, isStill: Boolean = rememberIsStill(), /** The one that the readings of [story] were made with. */ clock: () -> Long = System::currentTimeMillis,
-    /** The way through everybody who needs the person. Null: there is none to go. */ goesThrough: (@Composable () -> Unit)? = null, /** Another id is another question. */ askedId: Any? = Unit, open: (Session, Pane, String) -> Unit,
+    /** The way through everybody who needs the person. Null: there is none to go. */ goesThrough: (@Composable () -> Unit)? = null, /** Another id is another question. */ askedId: Any? = Unit,
+    /** Under all agents. */ foot: (@Composable () -> Unit)? = null, /** Whose page stands beside the hive, by session and pane. */ beside: Pair<String, String>? = null, open: (Session, Pane, String) -> Unit,
 ) {
     val colors = LocalPalette.current
     // Here, so that whoever scrolls back up does not wait for them again.
@@ -99,9 +100,10 @@ internal fun HivePage(
     LazyColumn(modifier.testTag("hive").fillMaxSize().background(colors.background), rememberReadersPlace(), space, verticalArrangement = Arrangement.spacedBy(20.dp)) {
         title?.let { item { Text(it, Modifier.semantics { heading() }, color = colors.textPrimary, fontSize = 34.sp, fontWeight = FontWeight.Bold) } }
         if (reading.isOld) item { OldReading(reading) }
-        if (reading.link == HiveReading.Link.LIVE && reading.sessions.isEmpty()) item { Text(stringResource(R.string.no_sessions), color = colors.textSecondary, fontSize = 17.sp) }
+        if (reading.link == HiveReading.Link.LIVE && reading.sessions.isEmpty()) item { NoSessions() }
         if (reading.sessions.isNotEmpty()) item("hero") { HiveHero(story, isStill = isStill, clock = clock, pictures = pictures, prepare = { snapshotFlow { isReady }.first { it } }) }
-        if (question != null) item("question") { Box(Modifier.then(room.watched).comesDown(comes)) { CompositionLocalProvider(LocalEarsPlace provides next) { question() } } }
+        // Marks of a name are drawn far beyond their line. None of them lies on what a yes allows, so the card is drawn after all that stands below it.
+        if (question != null) item("question") { Box(Modifier.zIndex(1f).then(room.watched).then(LocalQuestionRooms.current?.inTheHive?.watched ?: Modifier).comesDown(comes)) { CompositionLocalProvider(LocalEarsPlace provides next) { question() } } }
         // It comes with a second one who waits. Above the question it would push her buttons away under a thumb.
         if (goesThrough != null) item("round") { goesThrough() }
         reading.sessions.forEachIndexed { i, session -> item("session\n${names[i]}") {
@@ -110,13 +112,14 @@ internal fun HivePage(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(cleanLine(session.heading), Modifier.leadsTheEar(next.takeIf { i == 0 && question == null }).semantics { heading() }, colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 if (session.isUnavailable) Unreadable(cleanLine(session.error))
-                if (hasLargeLetters()) for (pane in agents) HerRow(pane, labels.getValue(pane.id), reading.isUnseen(pane), session.id, way)
-                else if (agents.isNotEmpty()) AgentComb(agents, labels, reading::isUnseen, story.workers.filter { it.session == session.id }.associateBy { it.pane }, pictures.takeIf { moves }, clock, session.id, way)
+                if (hasLargeLetters()) for (pane in agents) HerRow(pane, labels.getValue(pane.id), reading.isUnseen(pane), pane.id == beside.of(session), session.id, way)
+                else if (agents.isNotEmpty()) AgentComb(agents, labels, reading::isUnseen, story.workers.filter { it.session == session.id }.associateBy { it.pane }, pictures.takeIf { moves }, clock, beside.of(session), session.id, way)
                 if (plain.isNotEmpty()) Box(Modifier.testTag("others").clickable(onClickLabel = stringResource(R.string.show_the_list), role = Role.Button) { others(session) }.heightIn(48.dp), Alignment.CenterStart) {
                     Text(pluralStringResource(R.plurals.other_panes, plain.size, plain.size), color = colors.textSecondary, fontSize = 15.sp)
                 }
             }
         } }
+        if (foot != null) item("foot") { foot() }
     }
 }
 
@@ -144,14 +147,15 @@ private fun Modifier.comesDown(part: () -> Float) = clipToBounds().layout { it, 
 private const val COMING_MS = 300
 
 @Composable
-private fun HerRow(pane: Pane, name: String, isUnseen: Boolean, session: String, way: (String, Pane, String) -> Unit) = RowOfTheHive { AgentRow(pane, name, isUnseen) { way(session, pane, name) } }
+private fun HerRow(pane: Pane, name: String, isUnseen: Boolean, isOpen: Boolean, session: String, way: (String, Pane, String) -> Unit) =
+    RowOfTheHive { Box(Modifier.standsBeside(isOpen)) { AgentRow(pane, name, isUnseen, isOpen) { way(session, pane, name) } } }
 
 /** The cells, the bees over them, and the words on top. [pictures]: null while nobody moves, then all of it is in the cells. */
 @Composable
-private fun AgentComb(agents: List<Pane>, labels: Map<String, String>, isUnseen: (Pane) -> Boolean, workers: Map<String, HiveStory.Worker>, pictures: BeePictures?, clock: () -> Long, session: String, way: (String, Pane, String) -> Unit) = Box(Modifier.testTag("comb")) {
-    Honeycomb { for (pane in agents) labels.getValue(pane.id).let { name -> AgentCell(pane, name, isUnseen(pane), isWhole = pictures == null) { way(session, pane, name) } } }
+private fun AgentComb(agents: List<Pane>, labels: Map<String, String>, isUnseen: (Pane) -> Boolean, workers: Map<String, HiveStory.Worker>, pictures: BeePictures?, clock: () -> Long, /** Her page stands beside it. */ opened: String?, session: String, way: (String, Pane, String) -> Unit) = Box(Modifier.testTag("comb")) {
+    Honeycomb { for (pane in agents) labels.getValue(pane.id).let { name -> AgentCell(pane, name, isUnseen(pane), isWhole = pictures == null, isOpen = pane.id == opened) { way(session, pane, name) } } }
     if (pictures == null) return@Box
-    CombBees(agents, workers, pictures, combColumns(), Modifier.matchParentSize(), clock)
+    CombBees(agents, workers, pictures, Modifier.matchParentSize(), clock)
     // The cells say it already.
     Honeycomb(Modifier.clearAndSetSemantics {}) { for (pane in agents) WordsOverHer(pane, labels.getValue(pane.id), isUnseen(pane)) }
 }
@@ -167,7 +171,7 @@ private fun WordsOverHer(pane: Pane, name: String, isUnseen: Boolean) = BoxWithC
 private fun stateInCell(look: PaneLook) = stringResource(look.wordInCell)
 
 @Composable
-private fun AgentCell(pane: Pane, name: String, isUnseen: Boolean, isWhole: Boolean, open: () -> Unit) {
+private fun AgentCell(pane: Pane, name: String, isUnseen: Boolean, isWhole: Boolean, isOpen: Boolean, open: () -> Unit) {
     val look = pane.look
     val calls = look.bee == PaneLook.Bee.CALLING
     val task = cleanLine(pane.task)
@@ -180,7 +184,7 @@ private fun AgentCell(pane: Pane, name: String, isUnseen: Boolean, isWhole: Bool
         PaneLook.Bee.BUSY, PaneLook.Bee.LANDED -> worker.still
         PaneLook.Bee.NONE -> null
     }
-    CombCell(name, stateInCell(look), task, spoken, LocalPalette.current.of(look.tone), calls, picture, look.bee == PaneLook.Bee.LANDED, isUnseen, open, isWhole)
+    CombCell(name, stateInCell(look), task, spoken, LocalPalette.current.of(look.tone), calls, picture, look.bee == PaneLook.Bee.LANDED, isUnseen, open, isWhole, isOpen)
 }
 
 /**

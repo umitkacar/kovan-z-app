@@ -59,6 +59,19 @@ final class SeenEndsTests: XCTestCase {
         XCTAssertTrue(seen.mark([pane("%1", at: 300), pane("%2")], among: there), "one of them has ended anew")
     }
 
+    func testATapTooManyIsTakenBackAndNothingElse() throws {
+        let report = try inbox([item("%1"), item("%2"), item("%3")].joined(separator: ","))
+        let there = hive(pane("%1"), pane("%2"), pane("%3"))
+        var seen = SeenEnds()
+        _ = seen.mark([pane("%3")], among: there)
+        _ = seen.mark([pane("%1"), pane("%2")], among: there)
+        // One of them has ended once more meanwhile, and that end was seen as well.
+        _ = seen.mark([pane("%2", at: 200)], among: there)
+        XCTAssertTrue(seen.unmark([pane("%1"), pane("%2")]))
+        XCTAssertEqual(report.news(in: hive(pane("%1"), pane("%2", at: 200), pane("%3")), seen: seen).map(\.id), ["%1"])
+        XCTAssertFalse(seen.unmark([pane("%1")]), "it is news already")
+    }
+
     /// An older host, a program without a record, an agent whose process is not certain, one that works.
     func testWithoutATimeNothingIsMarkedAndTheRowStays() throws {
         let report = try inbox(item("%1"))

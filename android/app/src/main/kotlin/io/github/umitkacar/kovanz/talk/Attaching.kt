@@ -7,8 +7,10 @@ import io.github.umitkacar.kovanz.contract.Refusal
 import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.contract.SentFile
 import java.nio.ByteBuffer
-import java.nio.charset.CharacterCodingException
+import java.nio.CharBuffer
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** What became of a file on its way. */
 sealed interface PutResult {
@@ -89,16 +91,31 @@ fun kindOf(bytes: ByteArray): FileKind? {
         begins(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) -> FileKind.PNG
         begins(0x25, 0x50, 0x44, 0x46, 0x2D) -> FileKind.PDF
         bytes.isEmpty() || bytes.any { it == 0.toByte() } -> null
-        else -> try { Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)); FileKind.TEXT } catch (_: CharacterCodingException) { null }
+        else -> if (isText(bytes)) FileKind.TEXT else null
     }
 }
+
+/** Piece by piece: nobody needs the letters, and all of them at once would take twice the room of the file. */
+private fun isText(bytes: ByteArray): Boolean {
+    val decoder = Charsets.UTF_8.newDecoder()
+    val from = ByteBuffer.wrap(bytes)
+    val letters = CharBuffer.allocate(8 * 1024)
+    while (true) {
+        letters.clear()
+        val said = decoder.decode(from, letters, true)
+        if (!said.isOverflow) return !said.isError
+    }
+}
+
+/** So much is looked at in no time. Whatever is longer does not hold up the page. */
+private const val AT_ONCE = 64 * 1024
 
 /**
  * Every picture is drawn anew, wherever it was chosen and whatever its form: a phone writes HEIC, which no computer takes,
  * and none may keep its place. Null: nothing that can be sent.
  */
 suspend fun PhotoPress.ready(bytes: ByteArray, isPhoto: Boolean): ReadyFile? {
-    val kind = kindOf(bytes)
+    val kind = if (bytes.size <= AT_ONCE) kindOf(bytes) else withContext(Dispatchers.Default) { kindOf(bytes) }
     if (!isPhoto && (kind == FileKind.PDF || kind == FileKind.TEXT)) return ReadyFile(bytes, kind)
     return jpeg(bytes)?.let { ReadyFile(it, FileKind.JPEG) }
 }

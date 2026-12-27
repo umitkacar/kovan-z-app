@@ -13,6 +13,7 @@ import java.io.File
 import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeFalse
@@ -75,6 +76,22 @@ class TalkMemoryTest {
         assertTrue(memory.save(Note(kept = listOf(wanted)), "a"))
         assertTrue(memory.names(message.id, "ada"))
         assertEquals(listOf(wanted.copy(name = "ada")), memory.kept())
+    }
+
+    /** The computer was asked while the person held everything. What it says of one that waits is older than the wish. */
+    @Test fun anAnswerFromBeforeTheWishDoesNotTakeItAway() {
+        val message = Outgoing("run the tests", tried = true, keep = Keep("[x]", 0, talk = "s-1"), sentMs = 5)
+        val was = AtTheComputer(message, 7)
+        assertTrue(memory.save(Note(kept = listOf(was)), "a"))
+        assertTrue(memory.wants(message.id))
+        assertTrue(memory.change(message.id, was, was.copy(untilMs = 8)))
+        assertEquals(listOf(was.copy(untilMs = 8, isWanted = true)), memory.kept())
+        assertTrue("the computer has answered to the wish", memory.change(message.id, memory.kept().single(), was))
+        assertEquals(listOf(was), memory.kept())
+        val late = was.copy(back = Kept.Why.LATE)
+        assertTrue(memory.change(message.id, was, late))
+        assertTrue(memory.wants(message.id))
+        assertEquals("it is back, and nobody has to ask", listOf(late), memory.kept())
     }
 
     /** The phone went dark in the middle of a writing: no page shows these words, and no unpairing may be needed to be rid of them. */
@@ -160,10 +177,33 @@ class TalkMemoryTest {
         assertEquals("private words", SeveralMemory(memory).loadDraft())
         assertTrue(memory.saveBeside("several", "a message that somebody may have"))
         assertTrue(memory.saveBeside("answers", "what was answered"))
-        for (name in listOf("several-draft", "several", "answers")) assertTrue(saved(name, 31))
+        assertTrue(memory.saveBeside("several-hidden", "{damaged"))
+        for (name in listOf("several-draft", "several-hidden", "several", "answers")) assertTrue(saved(name, 31))
         memory.prune(nowMs = now)
         assertEquals("", SeveralMemory(memory).loadDraft())
         assertEquals("the others have a time of their own", listOf("answers.beside", "several.beside"), folder.list().orEmpty().sorted())
+    }
+
+    /** The disk refuses. Whoever reads it in this run of the app has it all the same, until the computer is unpaired. */
+    @Test fun whatTheDiskRefusesIsRememberedAndGoesWithThePairing() {
+        assertTrue(memory.saveBeside("several", "old"))
+        val inTheWay = File(folder, "several.beside.next").also { assertTrue(it.mkdir()) }
+        fun onTheDisk() = File(folder, "several.beside").run { if (exists()) readText() else null }
+        assertFalse(memory.saveBeside("several", "nobody asked to hold it"))
+        assertEquals("old" to true, TalkMemory(folder).loadBeside("several") to memory.writesBeside("several"))
+        assertFalse(memory.keepsBeside("several", "new"))
+        assertEquals(listOf("new", "old", null), listOf(TalkMemory(folder).loadBeside("several"), onTheDisk(), memory.loadBeside("answers")))
+        assertFalse(TalkMemory(folder).writesBeside("several"))
+        assertTrue(inTheWay.delete())
+        assertEquals("another one of the same folder brings it there", true to "new", TalkMemory(folder).writesBeside("several") to onTheDisk())
+        assertTrue(inTheWay.mkdir())
+        assertFalse(memory.keepsBeside("several", "newer"))
+        assertNull("and one of another folder does not", TalkMemory(File(place.root, "other")).loadBeside("several"))
+        val before = memory
+        assertTrue(memory.clear())
+        assertNull("it goes with the pairing", memory.loadBeside("several"))
+        assertFalse("and whoever is from before holds nothing", before.keepsBeside("several", "again"))
+        assertNull(memory.loadBeside("several"))
     }
 
     @Test fun aNoteThatCannotBeReadIsNotReplaced() {

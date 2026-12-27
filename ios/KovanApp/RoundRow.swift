@@ -60,7 +60,8 @@ struct RoundRow: View {
         let shown = (textSize.isAccessibilitySize ? notes : more).joined(separator: " · ")
         return HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
-                line.font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textPrimary)
+                // Two long names can differ at their ends alone.
+                line.font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textPrimary).truncationMode(.middle)
                 if !shown.isEmpty { Text(verbatim: shown).font(.footnote).foregroundStyle(Theme.textSecondary) }
             }
             .lineLimit(2)
@@ -76,6 +77,12 @@ struct RoundRow: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(hasStood ? Theme.color(.honey) : Theme.textSecondary)
                 .disabled(!hasStood)
+            } else if model.others.somebodyWaits {
+                // It says that somebody waits there, so it leads there.
+                NavigationLink { ComputersPage(others: model.others) } label: {
+                    Text("Computers").font(.body.weight(.semibold)).foregroundStyle(Theme.color(.honey)).frame(minWidth: 64, minHeight: 48).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)

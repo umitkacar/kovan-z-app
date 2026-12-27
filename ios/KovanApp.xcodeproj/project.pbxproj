@@ -14,6 +14,7 @@
 		4ED229F6365248D863AA0399 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F204A4AEF4A3B066E85B3289 /* Assets.xcassets */; };
 		5CAD4C80D39535689371E165 /* LookAlike.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC089DA5A62EFBA348CF38C5 /* LookAlike.swift */; };
 		726ABD9D7459E98F43C5FCED /* Base64URL.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9757EE711616DBC0FF177679 /* Base64URL.swift */; };
+		73DCDCCC8DB7376D0BEC6576 /* OwnWord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60DDA5D2A34B9EE168533CA5 /* OwnWord.swift */; };
 		798BB9649C285CED30C65E11 /* KovanKit in Frameworks */ = {isa = PBXBuildFile; productRef = 0305FFCD8AF43FAAA584F047 /* KovanKit */; };
 		811DB0E15D87A324EF5F59E7 /* KovanTerminal in Frameworks */ = {isa = PBXBuildFile; productRef = EED472C33ECA7245BE04D2BD /* KovanTerminal */; };
 		9B1AAC5700F806034B760E3F /* Marks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DB82B12F326E520E63145A7 /* Marks.swift */; };
@@ -48,6 +49,7 @@
 
 /* Begin PBXFileReference section */
 		5D54F124417666653D21D9CB /* Display.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Display.swift; path = KovanKit/Sources/KovanKit/Display.swift; sourceTree = "<group>"; };
+		60DDA5D2A34B9EE168533CA5 /* OwnWord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = OwnWord.swift; path = KovanKit/Sources/KovanKit/OwnWord.swift; sourceTree = "<group>"; };
 		668060DA18E1DFDEDC7C4D9C /* KovanAlert.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = KovanAlert.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		82C5CE61B88967D97487F4DB /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		832C6ECD27A405B169397559 /* HiveAlert.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HiveAlert.swift; path = KovanKit/Sources/KovanKit/HiveAlert.swift; sourceTree = "<group>"; };
@@ -129,6 +131,7 @@
 				832C6ECD27A405B169397559 /* HiveAlert.swift */,
 				BC089DA5A62EFBA348CF38C5 /* LookAlike.swift */,
 				9DB82B12F326E520E63145A7 /* Marks.swift */,
+				60DDA5D2A34B9EE168533CA5 /* OwnWord.swift */,
 				8A060A9EF183508CED47DA33 /* TalkText.swift */,
 			);
 			name = Shared;
@@ -282,6 +285,7 @@
 				3BC7228611792299A9DDC85F /* HiveAlert.swift in Sources */,
 				5CAD4C80D39535689371E165 /* LookAlike.swift in Sources */,
 				9B1AAC5700F806034B760E3F /* Marks.swift in Sources */,
+				73DCDCCC8DB7376D0BEC6576 /* OwnWord.swift in Sources */,
 				36F710CA3F2A3EBF65655034 /* TalkText.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -374,7 +378,7 @@
 				INFOPLIST_FILE = "KovanApp-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Hive-Z";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Hive-Z scans the pairing QR code shown on your computer.";
-				INFOPLIST_KEY_NSFaceIDUsageDescription = "Hive-Z opens only for you, because this phone may type on your computer.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "To open Hive-Z, since this phone may type on your computer.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Hive-Z connects to your own computer over your local network.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Hive-Z listens only while you speak a message.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "This phone turns your words into text by itself. Hive-Z sends nothing of it to Apple.";
@@ -432,7 +436,7 @@
 				INFOPLIST_FILE = "KovanApp-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Hive-Z";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Hive-Z scans the pairing QR code shown on your computer.";
-				INFOPLIST_KEY_NSFaceIDUsageDescription = "Hive-Z opens only for you, because this phone may type on your computer.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "To open Hive-Z, since this phone may type on your computer.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Hive-Z connects to your own computer over your local network.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Hive-Z listens only while you speak a message.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "This phone turns your words into text by itself. Hive-Z sends nothing of it to Apple.";

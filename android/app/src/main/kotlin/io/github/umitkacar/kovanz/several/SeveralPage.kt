@@ -92,6 +92,7 @@ import io.github.umitkacar.kovanz.hasLargeLetters
 import io.github.umitkacar.kovanz.hasStoodAMoment
 import io.github.umitkacar.kovanz.hive.HerName
 import io.github.umitkacar.kovanz.hive.HiveReading
+import io.github.umitkacar.kovanz.hive.Round.Companion.isWithout
 import io.github.umitkacar.kovanz.hive.HiveSearch
 import io.github.umitkacar.kovanz.hive.OldReading
 import io.github.umitkacar.kovanz.hive.isAgent
@@ -247,7 +248,7 @@ private fun ColumnScope.Write(place: SeveralPlace, choice: Choice) {
     @Composable fun Title() = Bar(pluralStringResource(R.plurals.write_to_agents, number, number), choice::chooseAgain)
     @Composable fun Field(modifier: Modifier) = BasicTextField(
         place.draft, { place.draft = it }, modifier.testTag("words").fillMaxWidth().padding(16.dp, 8.dp).background(colors.cellFill, shape).border(1.dp, colors.cellStroke.copy(alpha = 0.7f), shape).semantics { contentDescription = name }.pressesWithEnter(focus, ::goesOn),
-        textStyle = TextStyle(colors.textPrimary, 17.sp), cursorBrush = SolidColor(colors.accent), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
+        textStyle = TextStyle(colors.textPrimary, 17.sp), cursorBrush = SolidColor(colors.honey), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
     ) { letters ->
         Box(Modifier.padding(18.dp, 14.dp)) {
             if (place.draft.isEmpty()) Text(name, Modifier.clearAndSetSemantics {}, colors.textSecondary, fontSize = 17.sp)
@@ -277,15 +278,21 @@ private fun ColumnScope.Write(place: SeveralPlace, choice: Choice) {
 
 // All of it once more
 
+/** When it was written is the moment of the press, and not that of the picture. */
+@Composable
+private fun writtenNow(): () -> String {
+    val phone = LocalContext.current
+    val texts = LocalResources.current
+    val locale = LocalConfiguration.current.locales[0]
+    return { texts.getString(R.string.written_to_several, timeText(phone, locale, System.currentTimeMillis())) }
+}
+
 @Composable
 private fun ColumnScope.OnceMore(place: SeveralPlace, choice: Choice, isLive: Boolean, asksOwner: ((answer: (Boolean) -> Unit) -> Unit)?, pages: PageKeys) {
     val colors = LocalPalette.current
     val number = choice.ticked.size
-    val phone = LocalContext.current
-    val texts = LocalResources.current
-    val locale = LocalConfiguration.current.locales[0]
-    // When it was written is the moment of the press, and not that of the picture.
-    fun send() = place.send(texts.getString(R.string.written_to_several, timeText(phone, locale, System.currentTimeMillis())))
+    val written = writtenNow()
+    fun send() = place.send(written())
     var isAsking by remember { mutableStateOf(false) }
     val isLiveNow by rememberUpdatedState(isLive)
     /** What the person says yes to: who gets it, and what each of them has said. */
@@ -369,14 +376,14 @@ private fun Told(tag: String, words: String, again: Any = Unit) {
 }
 
 /** The same words twice are no change, and then the ear gets nothing the second time. So the place is empty for a moment in between. */
-private suspend fun says(before: String, words: String, put: (String) -> Unit) {
+internal suspend fun says(before: String, words: String, put: (String) -> Unit) {
     if (before.isNotEmpty()) { put(""); delay(EMPTY_MS) }
     put(words)
     if (words.isNotEmpty()) { delay(SAID_MS); put("") }
 }
 
 @Composable
-private fun Region(tag: String, said: String) = Box(Modifier.testTag(tag).size(1.dp).semantics { liveRegion = LiveRegionMode.Polite; if (said.isNotEmpty()) contentDescription = said })
+internal fun Region(tag: String, said: String) = Box(Modifier.testTag(tag).size(1.dp).semantics { liveRegion = LiveRegionMode.Polite; if (said.isNotEmpty()) contentDescription = said })
 
 @Composable
 private fun Words(text: String, modifier: Modifier = Modifier) = LocalPalette.current.let { colors ->
@@ -401,23 +408,30 @@ internal fun Heard(room: SeveralRoom) {
 @Composable
 private fun inOneSentence(room: SeveralRoom, message: ToSeveral): String =
     if (room.isSending) message.ones.size.let { pluralStringResource(R.plurals.sending_to_agents, it, it) } + " " + stringResource(R.string.keep_the_app_open)
-    else howItStands(room, message) + " " + stringResource(aboutTheBack(room, message) ?: afterwards(room))
+    else {
+        val about = howItStands(room, message) + " " + stringResource(aboutTheBack(room, message) ?: afterwards(room))
+        if (room.isWishNotWritten) about + " " + stringResource(R.string.taking_back_not_written) else about
+    }
 
 private fun aboutTheBack(room: SeveralRoom, message: ToSeveral): Int? = when (room.back) {
     SeveralRoom.Back.NOT_ALL -> R.string.not_all_taken_back.takeIf { !room.isSettled || message.inDoubt > 0 }
     SeveralRoom.Back.NOTHING -> R.string.nothing_taken_back
     SeveralRoom.Back.NOT_AWAY -> R.string.it_was_not_removed
+    SeveralRoom.Back.NOT_KEPT -> R.string.it_was_not_hidden
+    SeveralRoom.Back.NOT_DELETED -> R.string.it_was_not_deleted
     null -> null
 }
 
-/** What the person can do now, or why it stopped. */
-private fun afterwards(room: SeveralRoom): Int = if (room.isSending) R.string.keep_the_app_open else when (room.stopped) {
-    null -> R.string.you_can_leave_now
+/** What the person can do now, or why it stopped. Whoever is taken back is asked for by the phone, one after the other. */
+private fun afterwards(room: SeveralRoom): Int = if (room.isSending || room.isTakingBack) R.string.keep_the_app_open else when (room.stopped) {
+    // Each look asks again, and only while the app is open.
+    null -> if (room.asksOn) R.string.keep_the_app_open else R.string.you_can_leave_now
     SeveralRoom.Stop.LEFT -> R.string.keep_the_app_open
     SeveralRoom.Stop.NO_LINE -> R.string.computer_does_not_answer
-    SeveralRoom.Stop.CLOCK -> R.string.not_sent_clock
+    // Somebody has it or may have it: that nothing was sent is not true then, and all of it would go once more.
+    SeveralRoom.Stop.CLOCK -> if (room.hasBegun) R.string.rest_not_sent_clock else R.string.not_sent_clock
     SeveralRoom.Stop.TAKEN_OFF -> R.string.computer_took_the_phone_off
-    SeveralRoom.Stop.NOT_KEPT -> R.string.not_sent_not_kept
+    SeveralRoom.Stop.NOT_KEPT -> if (room.hasBegun) R.string.rest_not_sent_not_kept else R.string.not_sent_not_kept
 }
 
 /** One line about all of them. Whoever did not get it comes first. */
@@ -426,7 +440,10 @@ internal fun howItStands(room: SeveralRoom, message: ToSeveral): String {
     if (room.isSending) return stringResource(R.string.sending_so_many, message.gone.coerceAtLeast(1), message.ones.size)
     val parts = mutableListOf<String>()
     @Composable fun part(words: Int, number: Int) { if (number > 0) parts += pluralStringResource(words, number, number) }
-    if (room.stopped != null) part(R.plurals.stopped_before, room.left) else part(R.plurals.so_many_did_not, message.hasNot)
+    if (room.stopped != null) {
+        part(R.plurals.stopped_before, room.left)
+        part(R.plurals.so_many_will_not, message.hasNot - room.left)
+    } else part(R.plurals.so_many_did_not, message.hasNot)
     part(R.plurals.so_many_not_certain, message.inDoubt)
     part(R.plurals.so_many_have_it, message.has)
     val waiting = message.waiting
@@ -465,7 +482,7 @@ private fun ColumnScope.Became(place: SeveralPlace, reading: HiveReading, close:
         rows(order.mapNotNull { byId[it] }, inset = 16.dp, key = { it.id.toString() }) { one ->
             val her = there[one.agent]
             Column {
-                BecameLine(her?.let { (session, pane) -> session.labels.getValue(pane.id) } ?: stringResource(R.string.an_agent_that_has_ended), wordsAbout(one, answers) ?: becameOf(one, room.isSending), isGood(one, answers), her?.takeIf { leads }?.let { (session, pane) -> { open(session, pane) } })
+                BecameLine(her?.let { (session, pane) -> session.labels.getValue(pane.id) } ?: stringResource(if (reading.isRead && reading.isWithout(one.agent)) R.string.an_agent_that_has_ended else R.string.an_agent_that_cannot_be_read), wordsAbout(one, answers) ?: becameOf(one, room.isSending), isGood(one, answers), her?.takeIf { leads }?.let { (session, pane) -> { open(session, pane) } })
                 answers.answer(one.id)?.let { HerAnswer(it) }
             }
         }
@@ -489,8 +506,9 @@ private fun Card(place: SeveralPlace, message: ToSeveral) {
         if (message.ones.any { place.answers.answer(it.id)?.state == State.ANSWERED }) Text(stringResource(R.string.what_answered_means), Modifier.testTag("what-answered-means"), colors.textSecondary, fontSize = 13.sp)
         Text(stringResource(afterwards(room)), color = colors.textSecondary, fontSize = 15.sp)
         // Else whoever did not get it stands there alone, and the text seems to be gone.
-        if (!room.isSending && message.text == null && place.draft.isNotBlank() && message.ones.any { it.isFree }) Text(stringResource(R.string.your_text_is_kept), Modifier.testTag("kept"), colors.textSecondary, fontSize = 15.sp)
+        if (!room.isSending && message.text == null && message.isInTheField && place.draft.isNotBlank() && message.ones.any { it.isFree }) Text(stringResource(R.string.your_text_is_kept), Modifier.testTag("kept"), colors.textSecondary, fontSize = 15.sp)
         aboutTheBack(room, message)?.let { Text(stringResource(it), Modifier.testTag("not-back"), colors.honey, fontSize = 15.sp) }
+        if (room.isWishNotWritten) Text(stringResource(R.string.taking_back_not_written), Modifier.testTag("not-written"), colors.honey, fontSize = 15.sp)
     }
 }
 
@@ -500,15 +518,16 @@ private fun Ways(place: SeveralPlace, message: ToSeveral, reading: HiveReading, 
     val room = place.room
     val left = room.left
     val counts = hasStoodAMoment(left) && !room.isTakingBack
+    val written = writtenNow()
     /** Why the button for the rest did not take a touch or a key. */ var held by remember(left) { mutableStateOf<NotAllowed?>(null) }
     // It begins their turns, and their names stand above it.
     if (left > 0) NoForeignWindows()
     held?.let { Covered(it) }
-    if (left > 0) HoneyButton(if (left == 1) stringResource(R.string.send_to_the_last) else stringResource(R.string.send_to_the_rest, left), counts, Modifier.testTag("rest").allowsOnlyInSight { held = it }) { held = null; place.go() }
+    if (left > 0) HoneyButton(if (left == 1) stringResource(R.string.send_to_the_last) else stringResource(R.string.send_to_the_rest, left), counts, Modifier.testTag("rest").allowsOnlyInSight { held = it }) { held = null; place.go(written()) }
     val waiting = message.waiting.size
     if (waiting > 0) Plain(if (waiting == 1) stringResource(R.string.take_back_the_last) else stringResource(R.string.take_back_the_waiting, waiting), Modifier.testTag("take-back"), counts) { place.takeBack() }
     // The words are in the field again, or can come there: nobody waits for them any more.
-    else if (message.canChange || place.draft.isNotBlank() && message.ones.any { it.isFree && it.agent in there }) Plain(stringResource(R.string.change_the_message), Modifier.testTag("change"), counts) { place.changes(reading.sessions) }
+    else if (message.canChange || message.isInTheField && place.draft.isNotBlank() && message.ones.any { it.isFree && it.agent in there }) Plain(stringResource(R.string.change_the_message), Modifier.testTag("change"), counts) { place.changes(reading.sessions) }
     Plain(stringResource(R.string.put_away), Modifier.testTag("put-away"), counts) { place.putAway() }
     if (waiting > 0) Text(stringResource(R.string.those_that_wait_still_go), color = LocalPalette.current.textSecondary, fontSize = 13.sp)
 }
@@ -710,8 +729,8 @@ internal fun WayToSeveral(isAsked: Boolean, found: List<Pair<Session, List<Pane>
 
 /** The page asks to keep the app open, and many phones go dark after half a minute. A computer that never answers does not keep the glass lit for ever. */
 @Composable
-internal fun HoldsTheScreen(isSending: Boolean) {
-    if (!isSending) return
+internal fun HoldsTheScreen(isAtWork: Boolean) {
+    if (!isAtWork) return
     val view = LocalView.current
     var isLong by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(LONGEST_MS); isLong = true }

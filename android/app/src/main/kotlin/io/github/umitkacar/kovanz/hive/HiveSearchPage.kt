@@ -107,7 +107,7 @@ internal fun FoundInTheHive(search: HiveSearch, found: HiveSearch.Found, reading
         // Whoever hears the page comes to the field first, though it stands below them, then to the states, to these rows, and to the way out.
         LazyColumn(modifier.testTag("hits").fillMaxSize().background(colors.background).semantics { isTraversalGroup = true; traversalIndex = 2f }, list, PaddingValues(16.dp, if (isShort) 0.dp else 16.dp)) {
             if (reading.isOld) item { OldReading(reading) }
-            if (reading.link == HiveReading.Link.LIVE && reading.sessions.isEmpty()) item { Text(stringResource(R.string.no_sessions), color = colors.textSecondary, fontSize = 17.sp) }
+            if (reading.link == HiveReading.Link.LIVE && reading.sessions.isEmpty()) item { NoSessions() }
             else if (found.count == 0 && !question.isEmpty) item("nobody") { Nobody(question) { search.choose(null) } }
             // An old reading does not know who is there.
             val some = found.takeIf { several != null && !isShort && reading.link == HiveReading.Link.LIVE }?.forSeveral()
@@ -168,7 +168,7 @@ internal fun LooksFor(search: HiveSearch, found: HiveSearch.Found, isShort: Bool
         Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Press(R.drawable.ic_back, R.string.close_the_search, Modifier.testTag("closes").semantics { traversalIndex = 3f }, close)
             Field(search, Modifier.weight(1f))
-            HowMany(search.question, found.count)
+            HowMany(search.question, found.count, found.isWhole)
             // Without the line of the states nobody would see that one is chosen.
             val chosen = search.question.doing?.takeIf { isShort }
             if (chosen != null) LettersUpTo(BESIDE_THE_PAGE) { Chosen(chosen) { search.choose(null) } }
@@ -187,7 +187,7 @@ private fun Field(search: HiveSearch, modifier: Modifier) {
     val name = stringResource(R.string.find_an_agent)
     BasicTextField(
         search.question.query, search::type, modifier.testTag("wanted").focusRequester(typing).semantics { contentDescription = name },
-        textStyle = TextStyle(colors.textPrimary, 17.sp), singleLine = true, cursorBrush = SolidColor(colors.accent),
+        textStyle = TextStyle(colors.textPrimary, 17.sp), singleLine = true, cursorBrush = SolidColor(colors.honey),
         // The name of a project is no word of a language.
         keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
     ) { letters ->
@@ -198,18 +198,34 @@ private fun Field(search: HiveSearch, modifier: Modifier) {
     }
 }
 
-/** The number of the rows. It is said once, when the letters have come to rest, and not with each reading. */
+/** The number of the rows. It is said once, when the letters have come to rest, and not with each reading. Whoever goes there later hears the number of now. */
 @Composable
-private fun HowMany(question: HiveSearch.Question, count: Int) {
-    val now by rememberUpdatedState(if (count == 0) nobody(question) else pluralStringResource(R.plurals.found_here, count, count))
-    var said by remember { mutableStateOf("") }
-    LaunchedEffect(question) { if (question.isEmpty) said = "" else { delay(AT_REST_MS); said = now } }
-    Box(Modifier.testTag("how-many").clearAndSetSemantics { liveRegion = LiveRegionMode.Polite; contentDescription = said }.padding(horizontal = 8.dp), Alignment.Center) {
+private fun HowMany(question: HiveSearch.Question, count: Int, isWhole: Boolean) {
+    val number = if (count == 0) nobody(question) else pluralStringResource(R.plurals.found_here, count, count)
+    // The eye reads it below the rows. Without it the ear would take the number for certain.
+    val now by rememberUpdatedState(if (isWhole) number else "$number\n${stringResource(R.string.not_every_session_was_read)}")
+    var isAtRest by remember { mutableStateOf(false) }
+    /** What is being said by itself at this moment. */
+    var news by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(question) {
+        isAtRest = false
+        news = null
+        if (question.isEmpty) return@LaunchedEffect
+        delay(AT_REST_MS)
+        news = now
+        isAtRest = true
+        delay(SAID_MS)
+        news = null
+    }
+    val said = if (isAtRest) news ?: now else ""
+    Box(Modifier.testTag("how-many").clearAndSetSemantics { if (news != null) liveRegion = LiveRegionMode.Polite; contentDescription = said }.padding(horizontal = 8.dp), Alignment.Center) {
         if (!question.isEmpty) Text(count.toString(), color = LocalPalette.current.textSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
 private const val AT_REST_MS = 500L
+/** Android tells a screen reader of it well within this time. */
+private const val SAID_MS = 2_000L
 
 /** One of them is chosen at any time. Who waits is always among them, for the bar with that number is covered. */
 @Composable

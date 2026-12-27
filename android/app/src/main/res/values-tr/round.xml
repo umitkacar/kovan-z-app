@@ -15,5 +15,31 @@
     <string name="round_last_one">Son ajan bu.</string>
     <string name="round_is_over">Hepsine baktınız.</string>
     <string name="round_may_go_on">Hâlâ sizi bekleyen olabilir.</string>
+    <string name="round_asks_others">Öteki bilgisayarlarınıza soruluyor…</string>
     <string name="round_your_words_stay">Yazdığınız burada kalır</string>
+    <!-- The same way over several computers. The second number is that of the computers. -->
+    <plurals name="go_through_on">
+        <item quantity="one">Sırayla bakın: %1$d ajan, başka bir bilgisayar</item>
+        <item quantity="other">Sırayla bakın: %1$d ajan, %2$d bilgisayar</item>
+    </plurals>
+    <plurals name="at_least_wait">
+        <item quantity="one">En az %d ajan sizi bekliyor</item>
+        <item quantity="other">En az %d ajan sizi bekliyor</item>
+    </plurals>
+    <string name="round_next_computer">Sıradaki bilgisayar: %s</string>
+    <string name="round_computer_of">%1$d. bilgisayar, toplam %2$d</string>
+    <string name="round_looks_there">Orada sizi kimin beklediğine bakılıyor…</string>
+    <string name="round_nobody_on">Artık yanıtınızı bekleyen yok: %s</string>
+    <string name="round_perhaps_on">Hâlâ sizi bekleyen olabilir: %s</string>
+    <string name="round_doubt_there">Yanıtınızın ya da mesajınızın ulaşıp ulaşmadığı belli değil.</string>
+    <string name="round_silent">Yanıt vermiyor: %s</string>
+    <string name="round_unclear">Yanıt veriyor, ama ajanlarını göstermiyor: %s</string>
+    <string name="round_without_it">Onu atla</string>
+    <string name="round_to_its_hive">Kovanına git</string>
+    <string name="round_nobody_waits">Yanıtınızı bekleyen kimse kalmadı.</string>
+    <string name="round_seen_on">%2$d bilgisayarın %1$d tanesine baktınız.</string>
+    <string name="round_answer_on_its_way">Yanıtınız yolda</string>
+    <string name="round_files_on_their_way">Dosyalarınız yolda</string>
+    <string name="round_others_on_their_way">Henüz bitmeyen bir işlem var</string>
+    <string name="round_words_go">Yazdığınız kaybolacak: kaydedilemedi</string>
 </resources>

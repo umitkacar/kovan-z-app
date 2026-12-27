@@ -103,4 +103,14 @@ final class InboxNoticeTests: XCTestCase {
                                                                reach: AgentReach(agent: AgentID(pin: "p", process: "1.1"), talk: true, asks: true))])]
         XCTAssertEqual(told.calling(in: both).items.map(\.state), ["blocked"], "her question comes first, and she stands there once")
     }
+
+    /// The computer closes nobody over words that somebody has begun, so the phone says it before the tap.
+    func testWordsThatNobodyHasSentAreFoundInHerPaneAlone() throws {
+        let report = try JSONDecoder().decode(InboxReport.self, from: Data(#"""
+        {"complete":true,"errors":[],"items":[{"id":"%1","kind":"pane","session":"a","state":"unsent input"},{"id":"%2","kind":"pane","session":"a","state":"idle"},
+         {"id":"%3","kind":"message","session":"a","state":"unsent input"}]}
+        """#.utf8))
+        XCTAssertTrue(report.hasUnsentWords(in: "%1", of: "a"))
+        for (pane, session) in [("%1", "b"), ("%2", "a"), ("%3", "a"), ("%4", "a")] { XCTAssertFalse(report.hasUnsentWords(in: pane, of: session), pane) }
+    }
 }

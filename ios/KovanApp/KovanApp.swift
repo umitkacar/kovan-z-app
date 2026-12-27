@@ -94,6 +94,7 @@ struct RootView: View {
             switch now {
             case .background:
                 Sounds.shared.endSong()
+                model.others.leave()
                 gate?.leave(isNeeded: isNeeded)
                 // At once, and not with the next pass of the views: one that is left out while the app rests would open the page
                 // for a moment when the person comes back.
@@ -143,11 +144,11 @@ struct RootView: View {
             guard now?.canType == true, old?.deviceID != now?.deviceID, !wasOffered, !asks else { return }
             offers = true
         }
-        .alert("Open Hive-Z only for you?", isPresented: $offers) {
+        .alert("Shall Hive-Z ask before it opens?", isPresented: $offers) {
             Button("Yes, ask each time") { (asks, wasOffered) = (true, true) }
             Button("Not now", role: .cancel) { wasOffered = true }
         } message: {
-            Text("This phone can now write to your agents. Hive-Z can ask for Face ID or the passcode when it opens. You can change it in Settings.")
+            Text("This phone can now write to your agents. Hive-Z can ask for Face ID, Touch ID or the passcode when it opens. You can change it in Settings.")
         }
     }
 

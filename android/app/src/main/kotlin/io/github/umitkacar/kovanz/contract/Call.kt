@@ -71,7 +71,7 @@ class Call private constructor(
             val words = mutableListOf<Pair<String, Any>>("id" to id, "pin" to agent.pin, "process" to agent.process, "text" to text)
             if (files.isNotEmpty()) words += "files" to JSONArray(files)
             if (now != null) words += "now" to true
-            if (keep != null) words += "keep" to JSONObject().put("line", keep.line).put("seen_ms", keep.seenMs).apply { if (keep.always) put("always", true); keep.talk?.let { put("talk", it) } }
+            if (keep != null) words += "keep" to JSONObject().put("line", keep.line).put("seen_ms", keep.seenMs).apply { if (keep.always) put("always", true); keep.talk?.let { put("talk", it) }; keep.oldMs?.let { put("old_ms", it) } }
             return post("/v2/say", *words.toTypedArray(), tap = now)
         }
 

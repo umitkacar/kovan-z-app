@@ -12,6 +12,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import io.github.umitkacar.kovanz.LocalPalette
+import io.github.umitkacar.kovanz.Palette
+import io.github.umitkacar.kovanz.colourOf
 import io.github.umitkacar.kovanz.contract.NoSignature
 import io.github.umitkacar.kovanz.contract.Refusal.Why
 import io.github.umitkacar.kovanz.link.IntroductionRoom.Failure
@@ -87,6 +90,16 @@ class IntroducePageTest {
         assertEquals(listOf("go on"), done)
     }
 
+    /** Coral says that an agent needs the person, and here none does: a warning is honey, and what did not go is red. */
+    @Test fun noWordHereHasTheColourOfAnAgentWhoWaits() {
+        lateinit var colors: Palette
+        screen.setContent { colors = LocalPalette.current; IntroducePage(phase, "studio", "desk", { "studio at home" }, {}, {}, {}) {} }
+        phase = Phase.SameName(offer)
+        assertEquals(colors.honey, screen.colourOf("A computer of this name shows another certificate."))
+        phase = Phase.Failed(Failure.NoAnswer)
+        assertEquals(colors.danger, screen.colourOf("desk did not answer."))
+    }
+
     @Test fun eachFailureSaysWhatToDo() {
         show()
         for ((failure, words) in listOf(
@@ -105,7 +118,7 @@ class IntroducePageTest {
             Failure.OutOfReach(false) to "studio is ready, but this phone cannot reach it from here. It may stand in another network.",
             Failure.OutOfReach(true) to "studio is ready, but this phone cannot reach it from here. It may stand in another network. If kovan-app devices names this phone there, take it off.",
             Failure.Refused to "studio did not take the phone: the time was over. Try again.",
-            Failure.NotSaved to "This phone could not keep the pairing. On studio, take the phone off again: kovan-app revoke",
+            Failure.NotSaved to "This phone could not keep the pairing. On studio, take the phone off again: kovan-app devices shows its ID, kovan-app revoke ID does it.",
             Failure.NoKey(NoSignature.Why.NO_SCREEN_LOCK) to "First set a screen lock on this phone: a PIN, a pattern or a password. Then pair it.",
             Failure.NoKey(NoSignature.Why.NOT_RELEASED) to "Unlock the phone once with your PIN, pattern or password. Then try again.",
             Failure.NoKey(NoSignature.Why.FAILED) to "The phone could not use its key, so nothing was sent. Lock the phone, unlock it with your PIN, pattern or password, and try again.",

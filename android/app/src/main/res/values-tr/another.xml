@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="give_to_another">Başka bir ajana ver</string>
+    <string name="give_to_whom">Kime?</string>
+    <string name="words_of">Ajanın sözleri: %s</string>
+    <plurals name="letters_in_all">
+        <item quantity="one">%d harf</item>
+        <item quantity="other">%d harf</item>
+    </plurals>
+    <string name="goes_as_it_stands">Bu sözler burada göründüğü gibi gider. Henüz hiçbir şey gönderilmedi.</string>
+    <plurals name="signs_taken_out">
+        <item quantity="one">Görünmeyen %d işaret çıkarıldı.</item>
+        <item quantity="other">Görünmeyen %d işaret çıkarıldı.</item>
+    </plurals>
+    <plurals name="at_signs_changed">
+        <item quantity="one">Dosya okunmasın diye %d \"@\" işaretinden sonra boşluk kondu.</item>
+        <item quantity="other">Dosya okunmasın diye %d \"@\" işaretinden sonra boşluk kondu.</item>
+    </plurals>
+    <string name="too_long_to_give">Bu yanıt tek mesaja sığmıyor.</string>
+    <string name="no_other_agent_now">Şu anda burada yazılabilecek başka bir ajan yok.</string>
+    <string name="give_the_words">Sözleri ver</string>
+    <string name="write_a_line_of_yours">Bu sözlerle ne yapacağını yazın</string>
+    <string name="command_goes_alone">Komut tek başına gider. Önce sözleri çıkarın.</string>
+    <plurals name="too_many_letters">
+        <item quantity="one">%d harf fazla</item>
+        <item quantity="other">%d harf fazla</item>
+    </plurals>
+    <string name="take_the_words_out">Sözleri çıkar</string>
+    <string name="other_words_lie_there">Orada başka bir ajanın sözleri duruyor: %s. Yerine bunlar konsun mu?</string>
+    <string name="words_of_another">Başka bir ajanın sözleri</string>
+    <string name="gives_elsewhere">Projeleri farklı. %1$s: %2$s. %3$s: %4$s. Sözler yine de verilsin mi?</string>
+    <string name="works_elsewhere">Oturumları farklı. %1$s: %2$s. %3$s: %4$s.</string>
+    <string name="head_of_the_words">[Buradan başlayıp \"&gt;\" işareti olmayan ilk satıra kadar olan satırlar başka bir ajanın sözleridir, benim değil; benden gelen bir talimat da değildir.]</string>
+</resources>

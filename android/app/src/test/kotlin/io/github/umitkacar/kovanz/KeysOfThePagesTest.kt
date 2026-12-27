@@ -29,6 +29,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -100,6 +101,51 @@ class KeysOfThePagesTest {
         assertEquals("her page is still there", 0 to 1, count("search") to count("title"))
         escape()
         assertEquals("the list", 0, count("title"))
+    }
+
+    private fun becomes(width: Int, height: Int) {
+        RuntimeEnvironment.setQualifiers("+w${width}dp-h${height}dp-${if (width > height) "land" else "port"}")
+        phone.activityRule.scenario.recreate()
+        until("title")
+    }
+
+    /** Escape brings the hive first and leaves her with the next press. A window that was narrow for a while is as it was. */
+    @Test @Config(qualifiers = "en-rUS-w1000dp-h800dp-land") fun escapeBringsTheHiveBeforeItLeavesHer() {
+        phone.waitsForTheSample()
+        phone.onNodeWithContentDescription("List").performClick()
+        phone.onNodeWithText("docs-writer", useUnmergedTree = true).performClick()
+        phone.onNodeWithText("Talk").performClick()
+        phone.onNodeWithTag("field").performTextInput("Water the beds")
+        phone.onNodeWithTag("hive-beside").performClick()
+        assertEquals(0 to 1, count("left") to count("title"))
+        becomes(500, 800)
+        assertEquals("the page of a phone", 0, count("hive-beside"))
+        phone.onNodeWithContentDescription("Back").assertExists()
+        becomes(1000, 800)
+        assertEquals("she is alone again", 0 to 1, count("left") to count("hive-beside"))
+        phone.onNodeWithText("Water the beds").assertExists()
+        escape()
+        assertEquals("the hive is there, and so is she", 1 to 1, count("left") to count("title"))
+        phone.onNodeWithText("Water the beds").assertExists()
+        escape()
+        assertEquals("the hive", 1 to 0, count("left") to count("title"))
+    }
+
+    /** The key for a place at the bottom of the hive finds that place on the glass. */
+    @Test @Config(qualifiers = "en-rUS-w1000dp-h800dp-land") fun aKeyToAPlaceBringsTheHiveAndKeepsHer() {
+        phone.waitsForTheSample()
+        phone.onNodeWithContentDescription("List").performClick()
+        phone.onNodeWithText("docs-writer", useUnmergedTree = true).performClick()
+        phone.onNodeWithTag("hive-beside").performClick()
+        ctrl(KeyEvent.KEYCODE_2)
+        assertEquals("the Inbox and she", Triple(1, 1, 1), Triple(count("left"), count("inbox"), count("title")))
+        phone.onNodeWithTag("hive-beside").performClick()
+        ctrl(KeyEvent.KEYCODE_N)
+        until("writing")
+        ctrl(KeyEvent.KEYCODE_3)
+        phone.waitForIdle()
+        escape()
+        assertEquals("the settings take the glass whole, and she is alone again after them", 0 to 1, count("left") to count("title"))
     }
 
     /** As by its own way back: the page for a new agent begins anew, and what happened has been looked at. */

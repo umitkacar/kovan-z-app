@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import io.github.umitkacar.kovanz.MainActivity
+import io.github.umitkacar.kovanz.endsWithItsTest
 import io.github.umitkacar.kovanz.joy.Joy
 import io.github.umitkacar.kovanz.joy.OpeningRun
 import java.io.File
@@ -44,7 +45,7 @@ class UnreadPairingTest {
     private fun keepsItBack() { Computers(app).write(one); assertTrue(file.renameTo(aside) && file.mkdir()) }
     private fun givesItOut() = assertTrue(file.delete() && aside.renameTo(file))
     private fun open() {
-        MainActivity.models = viewModelFactory { initializer { AppModel(app, keys).also { model = it } } }
+        MainActivity.models = viewModelFactory { initializer { AppModel(app, keys).endsWithItsTest().also { model = it } } }
         shown = ActivityScenario.launch(MainActivity::class.java)
     }
     private fun has(words: String) = screen.onAllNodes(hasText(words)).fetchSemanticsNodes().isNotEmpty()
@@ -79,7 +80,7 @@ class UnreadPairingTest {
     /** From the making of the app's model to its first word, in milliseconds. It needs no page. */
     private fun firstWord(): Long {
         val made = System.nanoTime()
-        val model = AppModel(app, keys)
+        val model = AppModel(app, keys).endsWithItsTest()
         try {
             while (model.unread == null) {
                 assertTrue("it says nothing at all", System.nanoTime() - made < 20_000_000_000)

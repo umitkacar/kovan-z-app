@@ -85,7 +85,7 @@ kovan-app pair
 
 iPhone'da Kovan-Z'yi açın, **Eşleştirme kodunu okut** düğmesine dokunun, kamera ve yerel ağ iznini verin. İki ekranda aynı altı rakam görünür. Bilgisayar, bu telefonun okuyup yazmasına izin verip vermediğinizi sorar: `y` ile yanıtlayın.
 
-**Hepsi bu.** Ajanlarınız arı olarak görünür. Uygulama açıkken, biri sizi beklediğinde kraliçe çağırır. Bir arıya dokunun, terminaline bakın.
+**Hepsi bu.** Ajanlarınız arı olarak görünür. Uygulama açıkken, biri sizi beklediğinde kraliçe çağırır. Bir arıya dokunun, terminaline bakın. Sekiz ya da daha çok ajanınız varsa listenin üstünde **Ajan ara** durur.
 
 **Birden çok bilgisayarınız mı var?** Her birini aynı yolla eşleştirin; en çok sekiz olur. Aynı anda biri açıktır: değiştirmek için kovanın üstündeki adına dokunun. Yazdıklarınız yalnızca adı orada duran bilgisayara gider. Birincisi [telefonu ötekilere de götürebilir](start.md#i̇kinci-bilgisayar-kod-okutmadan).
 
@@ -111,7 +111,7 @@ Bu ayar olmadan, telefondan da terminalde yanıtlarsınız.
 
 Her zamanki gibi yazın. Ajan çalışırken bilgisayarınız mesajı saklar ve ajan hazır olunca ona iletir; en çok iki saat bekletir. Ne zamana kadar beklediği sayfada yazar. Telefonu kilitleyebilir ya da uygulamayı kapatabilirsiniz. Siz yazdıktan sonra ajan yeni bir şey söylediyse, mesajı saat kaçta yazdığınız ona bildirilir.
 
-Ajana iletilemeyen mesaj geri gelir ve nedenini söyler. Ajanın sohbetinde ya da **Gelen** sekmesinde **Geri gelenler** başlığı altında durur; hiçbir şey kendiliğinden yeniden gönderilmez.
+Ajana iletilemeyen mesaj geri gelir ve nedenini söyler. Ajanın sohbetinde ya da **Gelen** sekmesinde **Henüz ulaşmayanlar** başlığı altında durur; hiçbir şey kendiliğinden yeniden gönderilmez. Henüz gitmemiş bir mesajdan vazgeçtiyseniz satırını sola kaydırıp **Kaldır**'a dokunun; uygulama önce sorar.
 
 Sayfada **O zamana kadar bu sohbeti açık tutun** yazıyorsa mesaj telefonunuzda bekler ve yalnızca sohbet açıkken gider. Bilgisayardaki `kovan-app` eskidir ya da bu ajan için saklayabileceği kadar, yani beş mesaj saklıyordur.
 
@@ -154,7 +154,7 @@ Bilmeniz gereken üç şey var. Git neyin değiştiğini bilir, kimin değiştir
 
 ## Hangi ajanların işi bitti?
 
-**Gelen** sekmesinde en üstte sizi bekleyenler, altında **Haberler** başlığıyla işi bitenler durur. Sayfasını açtığınız ajan Haberler'den kalkar. İsterseniz satırını sola kaydırıp **Gördüm** düğmesine, ya da başlığın yanındaki **Hepsini gördüm** düğmesine dokunun. Yeni bir iş bitirdiğinde, uygulama o sırada kapalı olsa bile, yeniden görünür. Sizi bekleyen ajan, siz yanıtlayana kadar listede kalır.
+**Gelen** sekmesinde en üstte sizi bekleyenler, altında **Haberler** başlığıyla işi bitenler durur. Sayfasını açtığınız ajan Haberler'den kalkar. İsterseniz satırındaki **Gördüm** ya da başlığın yanındaki **Hepsini gördüm** düğmesine dokunun; **Geri al** bunu geri alır. Yeni bir iş bitirdiğinde, uygulama o sırada kapalı olsa bile, yeniden görünür. Sizi bekleyen ajan, siz yanıtlayana kadar listede kalır.
 
 Bu, Claude Code ve Codex için çalışır; başka bir ajan yeniden çalışmaya başlayana kadar Haberler'de kalır. Neyi gördüğünüzü her telefon kendisi aklında tutar.
 
@@ -216,7 +216,7 @@ Birinci bilgisayardan çıkardığınız telefon, siz onu orada da çıkarana ka
 
 ## Kaldırmak isterseniz
 
-1. Telefonda: Ayarlar, **Bağlantı ayrıntıları**, **Bu telefonun eşleştirmesini kaldır**.
+1. Telefonda: Ayarlar, **Bağlantı ayrıntıları**, **Bu telefonun eşleştirmesini kaldır**. Bunu uygulamayı silmeden önce yapın; iOS eşleştirme bilgisini tutabilir.
 2. İzin ver ve Reddet için ayarı eklediniz mi? Önce `~/.claude/settings.json` içinden `kovan-app` yazan `PermissionRequest` bölümünü çıkarın; yoksa Claude Code artık olmayan bir programı çağırır. `kovan-app give --print claude` komutunun satırlarını `~/.claude/CLAUDE.md` dosyasına eklediyseniz onları da çıkarın.
 3. `kovan-app serve` penceresini kapatın.
 4. `~/kovan-app` klasörünü ve `~/.local/bin/kovan-app` dosyasını silin. Eşleştirmeler, işler ve dosyalar `~/.local/state/kovan-app` klasöründedir: onu da silin. `serve`'ü `--state-dir` ile başlattıysanız ya da `XDG_STATE_HOME` kullanıyorsanız oradadır.

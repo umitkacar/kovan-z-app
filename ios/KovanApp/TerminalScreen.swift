@@ -57,6 +57,7 @@ struct TerminalScreen: View {
         .onChange(of: live?.isShell) { _, now in if now == true { isShell.wrappedValue = true } }
         .onChange(of: live?.phase) { _, phase in if phase == .ended(.refused(.oldCore)) { isTooOld() } }
         .onChange(of: scenePhase) { _, phase in live?.show(phase == .active) }
+        .onChange(of: model.readingAsked) { _, asked in live?.computerAnswered(asked: asked) }
         .onAppear { Turning.allow(true) }
         .onDisappear {
             Turning.allow(false)
@@ -166,7 +167,7 @@ private struct TerminalNotice: View {
             case .refused, .unseen: return Text("The computer did not change the size of her window.")
             case nil: return nil
             }
-        case .ended(.lost): return live.isTryingAgain ? Text("The line broke. Connecting again…") : Text("The line is broken.")
+        case .ended(.lost): return live.isTryingAgain ? Text("The line broke. Connecting again…") : Text("The line is broken. This is the last picture.")
         case .ended(.agentEnded): return isAgent ? Text("She has ended. This is her last picture.") : Text("This terminal has ended. This is its last picture.")
         case .ended(.paneChanged): return Text("Her window on the computer has changed. Open her again from the hive.")
         case .ended(.revoked): return Text("The computer has taken this phone off its list.")

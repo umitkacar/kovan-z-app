@@ -48,6 +48,7 @@ private actor Desk: AgentSource {
         } else { rows[place].fate = fate }
     }
     func forgetEverything() { (rows, given) = ([], [:]) }
+    func given(_ id: UUID) { given[id] = .sent }
 
     func read() async throws -> AgentReading { AgentReading(sessions: [], inbox: nil) }
     func talk(with agent: AgentID, _ part: TalkPart) async throws -> TalkPage {
@@ -229,8 +230,9 @@ final class KeepingTests: XCTestCase {
         }
         clock.go(-90_000)
         room.save()
-        // Her talk was left and is opened again: the same start of the app.
+        // Her talk was left and is opened again: the same start of the app. The computer hears it, and each answer is lost.
         await desk.silent(false)
+        await desk.lose(99)
         passed = 700
         _ = await open()
         age = await last()
@@ -372,15 +374,69 @@ final class KeepingTests: XCTestCase {
         XCTAssertEqual(typed, ["one"])
     }
 
-    /// Not on the list and nothing more: no proof. The same id is asked for, and never typed twice.
+    /// The computer has said that it lies there, and names it no more, not even as typed: it has lost its book. She may have read it. The Inbox
+    /// says so, and her talk says the same.
+    func testABookThatIsLostHasOneAnswerOnBothPages() async {
+        let first = room(), back = CameBack(desk, memory: TalkMemory(folder: folder))
+        await first.look()
+        await give("one", to: first)
+        await desk.forgetEverything()
+        await back.look(now: true, at: .now.addingTimeInterval(90))
+        XCTAssertEqual(back.rows.map(\.waitsForHerTalk), [false])
+        let asked = await desk.asked, later = room()
+        await later.look()
+        let now = await desk.asked
+        XCTAssertEqual(now, asked, "with a lost book the same id is a new one")
+        XCTAssertEqual(later.held.map(\.fate), [.known(.uncertain)])
+        XCTAssertFalse(later.held.contains { later.goesByItself($0) })
+    }
+
+    /// Its answer was lost, and the Inbox alone has heard that it lies there. That word counts in her talk too, when the book is lost behind it.
+    func testWhatTheInboxHeardIsNotForgotten() async {
+        let first = room(), back = CameBack(desk, memory: TalkMemory(folder: folder))
+        await first.look()
+        await desk.lose(99)
+        await give("one", to: first)
+        first.save()
+        await desk.lose(0)
+        await back.look(now: true)
+        XCTAssertNotNil(TalkMemory(folder: folder).allKept().first?.until)
+        await desk.forgetEverything()
+        let asked = await desk.asked, later = room()
+        await later.look()
+        let now = await desk.asked
+        XCTAssertEqual(now, asked, "she may have read it")
+        XCTAssertEqual(later.held.map(\.fate), [.known(.uncertain)])
+    }
+
+    /// An open talk that writes its note does not take that word away again.
+    func testAnOpenTalkKeepsWhatTheInboxHeard() async {
+        let open = room(), memory = TalkMemory(folder: folder), back = CameBack(desk, memory: memory)
+        await open.look()
+        await desk.lose(99)
+        await give("one", to: open)
+        open.save()
+        XCTAssertNil(memory.allKept().first?.until)
+        await desk.lose(0)
+        await back.look(now: true)
+        let heard = memory.allKept().first?.until
+        XCTAssertNotNil(heard)
+        open.draft = "next"
+        open.save()
+        XCTAssertEqual(memory.allKept().first?.until, heard)
+    }
+
+    /// Its answer was lost, so the computer has never said that it lies there. Not on the list is no proof then: the same id is asked for once more.
     func testAnAbsenceIsNoProof() async {
         await desk.nameNothingSent()
+        await desk.lose(1)
         let room = room()
         await room.look()
         await give("one", to: room)
-        await desk.become(.sent, room.held[0].id)
+        let id = await desk.rows[0].id
+        await desk.become(.sent, id)
         await room.look()
-        XCTAssertEqual(room.held.map(\.fate), [.known(.sent)])
+        XCTAssertEqual(room.fate, .sent)
         let (typed, asked) = (await desk.typed, await desk.asked)
         XCTAssertEqual(typed, ["one"])
         XCTAssertEqual(asked, 2)
@@ -597,7 +653,6 @@ final class KeepingTests: XCTestCase {
         await room.look()
         await give("one", to: room)
         let one = room.held[0]
-        XCTAssertTrue(room.goesByItself(one))
         await desk.silent(true)
         await room.takeBack(one)
         XCTAssertFalse(room.goesByItself(room.held[0]), "the page must not say that it goes")
@@ -677,9 +732,14 @@ final class KeepingTests: XCTestCase {
     func testATapCountsAlsoWhileAnotherOneIsAskedFor() async throws {
         let room = room()
         await room.look()
+        // Neither had an answer, so both are asked about by the phone.
+        await desk.silent(true)
         await give("one", to: room)
+        for _ in 0..<3 { await room.look() }
         await give("two", to: room)
-        await desk.forgetEverything()
+        for _ in 0..<3 { await room.look() }
+        XCTAssertEqual(room.held.map(\.fate), [.asking, .asking])
+        await desk.silent(false)
         let before = await desk.asked
         await desk.hold(true)
         let look = Task { await room.look() }
@@ -770,6 +830,67 @@ final class KeepingTests: XCTestCase {
         let note = try JSONDecoder().decode(TalkMemory.Note.self, from: old)
         XCTAssertNil(note.kept)
         XCTAssertNil(note.outgoing?.keep)
+    }
+
+    /// Three files as build 69 wrote them, by its own code: the version that people have before this one.
+    func testWhatBuild69HasWrittenIsRead() async throws {
+        let file = #""id":"7A2D3E45-6C7B-4D8E-9FA0-123456789ABC","kind":"pdf","name":"plan.pdf""#, id = "6F1C2D34-5B6A-4C7D-8E9F-0123456789AB"
+        let draft = #"{"note":{"draft":"half a sentence","files":[{\#(file)}],"lastRead":"i3","source":"r"},"saved":820000000}"#
+        let new = #"{"note":{"draft":"","outgoing":{"files":[{\#(file)}],"id":"\#(id)","text":"never left","tried":false},"source":"r"},"saved":820000000}"#
+        let tried = #"{"note":{"draft":"next","outgoing":{"id":"\#(id)","text":"perhaps there","tried":true},"source":"r"},"saved":820000000}"#
+        for (written, words, files, fate) in [(draft, "half a sentence", ["plan.pdf"], TalkRoom.Fate?.none), (new, "never left", ["plan.pdf"], nil), (tried, "next", [], .uncertain)] {
+            let memory = TalkMemory(folder: folder)
+            memory.save(.init(draft: "x"), for: TalkMemory.key(of: agent)) // its place and its name are those of today
+            let place = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).first)
+            try Data(written.utf8).write(to: place)
+            let room = room()
+            await room.look()
+            XCTAssertEqual(room.draft, words)
+            XCTAssertEqual(room.files.map(\.name), files, words)
+            XCTAssertEqual(room.fate, fate, words)
+            XCTAssertEqual(room.outgoing?.text, fate == nil ? nil : "perhaps there")
+            XCTAssertEqual(room.held, [])
+            let asked = await desk.asked, plain = await desk.plain
+            XCTAssertEqual([asked, plain], [0, 0], "nothing goes by itself")
+            _ = memory.clear()
+        }
+    }
+
+    /// "She may have read these" belongs to the words, also when her page is opened anew.
+    func testTheWarningStaysWithTheWords() async throws {
+        let first = room()
+        await first.look()
+        await give("one", to: first)
+        await desk.become(.uncertain, first.held[0].id)
+        await first.look()
+        await first.takeBack(first.held[0])
+        XCTAssertTrue(first.mayBeRead)
+        first.save()
+        let later = room()
+        await later.look()
+        XCTAssertEqual([later.draft == "one", later.mayBeRead], [true, true])
+        later.draft = ""
+        later.save()
+        let last = room()
+        await last.look()
+        last.draft = "two"
+        XCTAssertFalse(last.mayBeRead, "other words")
+    }
+
+    /// Her talk is open in one tab, and the Inbox has heard meanwhile that she has it.
+    func testAnOpenTalkDoesNotWriteBackWhatIsOver() async {
+        let open = room(), memory = TalkMemory(folder: folder), back = CameBack(desk, memory: memory)
+        await open.look()
+        await give("one", to: open)
+        open.save()
+        await desk.become(.sent, open.held[0].id)
+        await back.look(now: true)
+        XCTAssertEqual(memory.allKept().count, 0)
+        open.draft = "next"
+        open.save()
+        XCTAssertEqual(memory.allKept().count, 0)
+        XCTAssertEqual(open.draft, "next")
+        XCTAssertEqual(open.held, [])
     }
 
     // MARK: now, and back
@@ -890,6 +1011,23 @@ final class KeepingTests: XCTestCase {
             later.draft = ""
             later.save()
         }
+    }
+
+    /// The computer has a list to be asked for, so nobody waits forty seconds in front of a message without a button.
+    func testAMessageWithoutAnAnswerCanBeHadBackAfterOneMoreTry() async throws {
+        let room = room()
+        await room.look()
+        await desk.silent(true)
+        await give("one", to: room)
+        XCTAssertEqual(room.fate, .unsure)
+        for _ in 0..<2 { await room.look() }
+        XCTAssertNil(room.outgoing)
+        XCTAssertEqual(room.held.map { room.canTakeBack($0) }, [true])
+        await desk.silent(false)
+        await room.takeBack(try XCTUnwrap(room.held.first))
+        XCTAssertEqual(room.draft, "one")
+        let typed = await desk.typed
+        XCTAssertEqual(typed, [])
     }
 
     /// Her page has been open all the time, so the person still means it.
@@ -1136,7 +1274,7 @@ final class KeepingTests: XCTestCase {
         await back.look(now: true, at: .now.addingTimeInterval(90))
         await desk.silent(true)
         let gone = await back.putAway(try XCTUnwrap(back.rows.first))
-        XCTAssertTrue(gone)
+        XCTAssertEqual(gone, .noAnswer)
         await desk.silent(false)
         let asked = await desk.asked
         await open.look()
@@ -1251,6 +1389,144 @@ final class KeepingTests: XCTestCase {
 
     // MARK: one who has ended
 
+    /// The tap met a silent computer, and the person went elsewhere. Nobody opens her talk again, and she must not get it.
+    func testAWishIsAskedAgainWithoutHerTalk() async throws {
+        let room = room()
+        await room.look()
+        await give("one", to: room)
+        await give("two", to: room)
+        let one = room.held[0]
+        await desk.silent(true)
+        await room.takeBack(one)
+        await desk.silent(false)
+        let back = CameBack(desk, memory: TalkMemory(folder: folder)), start = Date.now // also after a restart
+        await back.look(at: start)
+        var dropped = await desk.dropped
+        XCTAssertEqual(dropped, [], "an open talk would ask by itself")
+        await back.look(at: start + CameBack.pause + 1)
+        dropped = await desk.dropped
+        XCTAssertEqual(dropped, [one.id], "and nothing that nobody wanted back")
+        XCTAssertEqual(back.rows.map(\.text), ["one"], "its words are not lost")
+        XCTAssertEqual(back.rows.map(\.why), [.dropped])
+        XCTAssertEqual(back.rows.map(\.name), ["ada"])
+        await back.look(at: start + 2 * CameBack.pause + 2)
+        let calls = await desk.dropCalls
+        XCTAssertEqual(calls, 1)
+        let later = self.room()
+        XCTAssertEqual(later.held.first { $0.id == one.id }?.fate, .known(.back(.dropped)))
+    }
+
+    /// Whether the computer let go of it nobody knows then, so nobody says it.
+    func testALostAnswerToAWishIsNoYes() async throws {
+        let room = room()
+        await room.look()
+        await give("one", to: room)
+        await desk.silent(true)
+        await room.takeBack(room.held[0])
+        await desk.silent(false)
+        let back = CameBack(desk, memory: TalkMemory(folder: folder)), start = Date.now
+        await back.look(at: start)
+        await desk.loseDrop()
+        await back.look(at: start + CameBack.pause + 1)
+        let calls = await desk.dropCalls
+        XCTAssertEqual(calls, 1)
+        XCTAssertEqual(back.rows, [])
+    }
+
+    func testAChangeOfMindIsHeardBeforeAWishIsAskedAgain() async throws {
+        let room = room()
+        await room.look()
+        await give("one", to: room)
+        let one = room.held[0]
+        await desk.silent(true)
+        await room.takeBack(one)
+        await desk.silent(false)
+        let back = CameBack(desk, memory: TalkMemory(folder: folder)), start = Date.now
+        await back.look(at: start)
+        TalkMemory(folder: folder).change(one.id, of: one.agent ?? AgentID(pin: "1.2.3", process: "70.99")) { $0.isWantedBack = false; return true }
+        await back.look(at: start + CameBack.pause + 1)
+        let dropped = await desk.dropped
+        XCTAssertEqual(dropped, [])
+        XCTAssertEqual(back.rows, [])
+    }
+
+    /// "Sent" is said aloud and has a sound of its own. The field is empty in each of these cases.
+    func testOnlyWhatSomebodyHasGotForCertainHasArrived() async throws {
+        let room = room()
+        await room.look()
+        await give("one", to: room)
+        XCTAssertEqual(room.arrival, .init(id: room.held[0].id, what: .atTheComputer), "she has not got it yet")
+        await desk.silent(true)
+        await give("two", to: room)
+        for _ in 0...TalkRoom.patience { await room.look() }
+        XCTAssertNil(room.fate)
+        XCTAssertEqual(room.held.count, 2)
+        XCTAssertEqual(room.arrival?.id, room.held[0].id, "nobody has answered for the second one")
+        await desk.silent(false)
+        let free = Desk(), other = TalkRoom(agent: agent, source: free, memory: TalkMemory(folder: folder.appending(path: "other")), now: { .now })
+        other.update(reach: AgentReach(agent: agent, talk: true), state: .idle)
+        await other.look()
+        await give("three", to: other)
+        XCTAssertEqual(other.arrival?.what, .atHer)
+    }
+
+    /// It went while the question stood on the glass. Then nobody may believe that it was not sent.
+    func testAMessageThatHadGoneWhenItWasToBeDroppedIsNamed() async throws {
+        for hasGone in [false, true] {
+            let room = room()
+            await room.look()
+            await desk.silent(true)
+            await give("one", to: room)
+            room.save()
+            await desk.silent(false)
+            let back = CameBack(desk, memory: TalkMemory(folder: folder))
+            await back.look(now: true, at: .now.addingTimeInterval(90))
+            let row = try XCTUnwrap(back.rows.first)
+            XCTAssertTrue(row.waitsForHerTalk)
+            if hasGone { await desk.given(row.id) }
+            let isGone = await back.putAway(row)
+            XCTAssertEqual(isGone, hasGone ? .tooLate : .gone)
+            if hasGone {
+                let warning = try XCTUnwrap(back.rows.first)
+                XCTAssertEqual(warning.removal, .tooLate)
+                let count = await desk.dropCalls
+                let dismissed = await back.putAway(warning)
+                XCTAssertEqual(dismissed, .gone)
+                let after = await desk.dropCalls
+                XCTAssertEqual(count, after)
+            }
+        }
+    }
+
+    /// Put away while the computer is silent, and an open talk was asking for it in that very moment: it arrives behind the word of the person.
+    func testWhatArrivesBehindBeingPutAwayIsLetGo() async throws {
+        for arrives in [true, false] {
+            let room = room()
+            await room.look()
+            await desk.silent(true)
+            await give("one", to: room)
+            room.save()
+            await desk.silent(false)
+            let back = CameBack(desk, memory: TalkMemory(folder: folder)), start = Date.now.addingTimeInterval(90)
+            await back.look(now: true, at: start)
+            let row = try XCTUnwrap(back.rows.first)
+            await desk.silent(true)
+            let isGone = await back.putAway(row, at: start)
+            XCTAssertEqual(isGone, .noAnswer)
+            await desk.silent(false)
+            if arrives { _ = await desk.say("one", to: agent, id: row.id, files: [], keep: try XCTUnwrap(Keep(line: "[Written at 14:38]", seenMS: 0)), now: false) }
+            let (listed, dropped) = (await desk.listed, await desk.dropped)
+            await back.look(now: true, at: start + 1)
+            let now = await desk.dropped
+            XCTAssertEqual(now.subtracting(dropped), [row.id])
+            XCTAssertEqual(back.rows, [])
+            await back.look(now: true, at: start + CameBack.underway + 2)
+            await back.look(now: true, at: start + CameBack.underway + 3)
+            let asked = await desk.listed
+            XCTAssertEqual(asked - listed, 1, "nobody asks for ever")
+        }
+    }
+
     /// Nobody opens her talk any more, and the person believes that she has it.
     func testWhatCameBackIsFoundWithoutHerTalk() async throws {
         let room = room(), back = CameBack(desk, memory: TalkMemory(folder: folder))
@@ -1277,15 +1553,15 @@ final class KeepingTests: XCTestCase {
         await back.look(now: true)
         XCTAssertEqual(back.rows.count, 2, "a broken line says nothing")
         let stays = await back.putAway(try XCTUnwrap(back.rows.last))
-        XCTAssertFalse(stays, "the computer holds everything behind a doubt until it lets go of it")
+        XCTAssertEqual(stays, .noAnswer, "the computer holds everything behind a doubt until it lets go of it")
         XCTAssertEqual(back.rows.count, 2)
         let gone = await back.putAway(try XCTUnwrap(back.rows.first))
-        XCTAssertTrue(gone, "of one that came back nothing is left to be asked")
+        XCTAssertEqual(gone, .gone, "of one that came back nothing is left to be asked")
         XCTAssertEqual(back.rows.map(\.text), ["two"])
         await desk.silent(false)
         await back.look(now: true)
-        XCTAssertEqual(back.rows.map(\.text), ["two"], "it does not come again, though the list still names it")
-        XCTAssertEqual(self.room().held.map(\.text), ["two", "three"], "the phone keeps its words no more, and the others stay")
+        XCTAssertEqual(back.rows.map(\.text), [], "the pending drop was confirmed")
+        XCTAssertEqual(self.room().held.map(\.text), ["three"], "the phone keeps its words no more, and the others stay")
         listed = await desk.listed
         XCTAssertGreaterThan(listed, 0)
     }
@@ -1365,8 +1641,8 @@ final class KeepingTests: XCTestCase {
         XCTAssertEqual(back.rows.map(\.text), ["one"])
         XCTAssertEqual(back.rows.map(\.why), [nil])
         await desk.silent(true)
-        let gone = await back.putAway(try XCTUnwrap(back.rows.first))
-        XCTAssertTrue(gone, "the computer has nothing to let go of")
+        let gone = await back.putAway(try XCTUnwrap(back.rows.first), at: .now + 3 * 86_400)
+        XCTAssertEqual(gone, .gone, "the computer has nothing to let go of")
     }
 
     /// An open talk holds the same messages and writes the same note.
@@ -1380,7 +1656,7 @@ final class KeepingTests: XCTestCase {
         let back = CameBack(desk, memory: TalkMemory(folder: folder))
         await back.look()
         let gone = await back.putAway(try XCTUnwrap(back.rows.first))
-        XCTAssertTrue(gone)
+        XCTAssertEqual(gone, .gone)
         await desk.become(.back(.cleared), room.held[1].id)
         await back.look(now: true)
         room.draft = "something else"
@@ -1403,7 +1679,7 @@ final class KeepingTests: XCTestCase {
         XCTAssertEqual(back.rows.map(\.text), ["one"])
         XCTAssertEqual(back.rows.map(\.why), [nil])
         let gone = await back.putAway(try XCTUnwrap(back.rows.first))
-        XCTAssertTrue(gone)
+        XCTAssertEqual(gone, .gone)
         let (listed, dropped) = (await anew.listed, await anew.dropped)
         XCTAssertEqual(listed, 0)
         XCTAssertEqual(dropped, [])
@@ -1417,5 +1693,215 @@ final class KeepingTests: XCTestCase {
         await back.look(at: .now + CameBack.pause + 1)
         let listed = await desk.listed
         XCTAssertEqual(listed, 1)
+    }
+}
+
+extension KeepingTests {
+    private func missingRow(_ text: String = "line") async throws -> (TalkRoom, CameBack, CameBack.Row) {
+        let talk = room()
+        await talk.look()
+        await desk.silent(true)
+        await give(text, to: talk)
+        talk.save()
+        await desk.silent(false)
+        let back = CameBack(desk, memory: TalkMemory(folder: folder))
+        await back.look(now: true, at: .now + 90)
+        return (talk, back, try XCTUnwrap(back.rows.first { $0.text == text }))
+    }
+
+    func testRemovalSilentThenSent() async throws { try await removeThenSent(restart: false) }
+    func testRemovalRestartThenSent() async throws { try await removeThenSent(restart: true) }
+
+    private func removeThenSent(restart: Bool) async throws {
+        let (_, back, row) = try await missingRow()
+        await desk.silent(true)
+        _ = await back.putAway(row)
+        XCTAssertEqual(back.rows.map(\.id), [row.id])
+        XCTAssertEqual(TalkMemory(folder: folder).allKept().first?.isWantedBack, true)
+        await desk.silent(false)
+        await desk.given(row.id)
+        let next = restart ? CameBack(desk, memory: TalkMemory(folder: folder)) : back
+        await next.look(now: true)
+        XCTAssertEqual(next.rows.map(\.id), [row.id])
+        XCTAssertFalse(next.rows.first?.waitsForHerTalk ?? true)
+        XCTAssertEqual(next.rows.first?.removal, .tooLate)
+    }
+
+    func testRemovalOpenTalkCannotOverwriteMarkOrRetry() async throws {
+        let (talk, back, row) = try await missingRow()
+        await desk.silent(true)
+        _ = await back.putAway(row)
+        talk.draft = "new draft"
+        talk.save()
+        XCTAssertEqual(TalkMemory(folder: folder).allKept().first?.isWantedBack, true)
+        let requests = await desk.asked
+        await desk.silent(false)
+        await talk.look()
+        let after = await desk.asked
+        XCTAssertEqual(after, requests)
+        XCTAssertEqual(talk.draft, "new draft")
+        XCTAssertTrue(talk.held.isEmpty)
+    }
+
+    func testRemovalBegunStaysUntilDismissed() async throws {
+        let (_, back, row) = try await missingRow()
+        await desk.given(row.id)
+        _ = await back.putAway(row)
+        XCTAssertEqual(back.rows.map(\.id), [row.id])
+        let next = CameBack(desk, memory: TalkMemory(folder: folder))
+        await next.look(now: true)
+        XCTAssertEqual(next.rows.map(\.id), [row.id])
+    }
+}
+
+extension KeepingTests {
+    func testRemovalWaitsThenDropped() async throws { try await removedWaits(restart: false, begun: false) }
+    func testRemovalWaitsThenBegun() async throws { try await removedWaits(restart: false, begun: true) }
+    func testRemovalRestartWaitsThenDropped() async throws { try await removedWaits(restart: true, begun: false) }
+    func testRemovalRestartWaitsThenBegun() async throws { try await removedWaits(restart: true, begun: true) }
+
+    private func removedWaits(restart: Bool, begun: Bool) async throws {
+        let (_, back, row) = try await missingRow()
+        await desk.silent(true)
+        let result = await back.putAway(row)
+        XCTAssertEqual(result, .noAnswer)
+        await desk.silent(false)
+        let keep = try XCTUnwrap(Keep(line: "[Written at 14:38]", seenMS: 0))
+        _ = await desk.say(row.text, to: agent, id: row.id, files: [], keep: keep, now: false)
+        let next = restart ? CameBack(desk, memory: TalkMemory(folder: folder)) : back
+        if begun { await desk.whileListed { [desk] in await desk?.given(row.id) } }
+        await next.look(now: true)
+        XCTAssertEqual(next.rows.map(\.id), begun ? [row.id] : [])
+        let calls = await desk.dropCalls
+        XCTAssertEqual(calls, 1)
+        await next.look(now: true)
+        let later = await desk.dropCalls
+        XCTAssertEqual(later, calls)
+    }
+
+    func testRemovalUntriedHasNoInboxRow() async throws {
+        let memory = TalkMemory(folder: folder)
+        let message = TalkMemory.Outgoing(text: "draft", keep: Keep(line: "line", seenMS: 0), device: desk.device, agent: agent)
+        XCTAssertTrue(memory.save(.init(outgoing: message), for: TalkMemory.key(of: agent)))
+        await desk.silent(true)
+        let back = CameBack(desk, memory: memory)
+        await back.look(now: true)
+        XCTAssertTrue(back.rows.isEmpty)
+    }
+
+    func testRemovalConcurrentAnswersRemainSeparate() async throws {
+        let (_, _, first) = try await missingRow()
+        let (_, back, second) = try await missingRow("another")
+        await desk.given(first.id)
+        await desk.holdDrops(true)
+        let pending = Task { await back.putAway(first) }
+        for _ in 0..<100 where await desk.dropCalls == 0 { try await Task.sleep(for: .milliseconds(3)) }
+        XCTAssertTrue(TalkMemory(folder: folder).allKept().contains { $0.id == first.id && $0.isWantedBack == true })
+        await desk.holdDrops(false)
+        let other = await back.putAway(second)
+        let late = await pending.value
+        XCTAssertEqual(late, .tooLate)
+        XCTAssertEqual(other, .gone)
+    }
+
+    func testRemovalComputerChangeKeepsOutcomeInOldRoom() async throws {
+        let (_, old, row) = try await missingRow()
+        await desk.given(row.id)
+        await desk.holdDrops(true)
+        let pending = Task { await old.putAway(row) }
+        for _ in 0..<100 where await desk.dropCalls == 0 { try await Task.sleep(for: .milliseconds(3)) }
+        let current = CameBack(Desk(), memory: TalkMemory(folder: folder.appending(path: "second")))
+        await desk.holdDrops(false)
+        _ = await pending.value
+        XCTAssertTrue(current.rows.isEmpty)
+        XCTAssertEqual(old.rows.map(\.id), [row.id])
+    }
+
+    func testRemovalWriteFailureBeforeDrop() async throws {
+        let (_, back, row) = try await missingRow()
+        let memory = TalkMemory(folder: folder)
+        let note = try memory.load(TalkMemory.key(of: agent))
+        XCTAssertTrue(memory.clear())
+        XCTAssertTrue(TalkMemory(folder: folder).save(note, for: TalkMemory.key(of: agent)))
+        let answer = await back.putAway(row)
+        XCTAssertEqual(answer, .notWritten)
+        let calls = await desk.dropCalls
+        XCTAssertEqual(calls, 0)
+    }
+
+    func testRemovalChangedDuringConfirmation() async throws {
+        let (_, back, row) = try await missingRow()
+        let memory = TalkMemory(folder: folder)
+        XCTAssertTrue(memory.change(row.id, of: agent) { _ in false })
+        let answer = await back.putAway(row)
+        XCTAssertEqual(answer, .changed)
+        XCTAssertTrue(memory.allKept().isEmpty)
+    }
+
+    func testRemovalReopenTalkNoResendNoDraft() async throws {
+        let (_, back, row) = try await missingRow()
+        await desk.silent(true)
+        _ = await back.putAway(row)
+        let reopened = room()
+        reopened.draft = "keep me"
+        await desk.silent(false)
+        let requests = await desk.asked
+        await reopened.look()
+        let after = await desk.asked, dropped = await desk.dropped
+        XCTAssertEqual(after, requests)
+        XCTAssertTrue(dropped.contains(row.id))
+        XCTAssertTrue(reopened.held.isEmpty)
+        XCTAssertEqual(reopened.draft, "keep me")
+    }
+}
+
+extension KeepingTests {
+    private func mark(_ id: UUID) -> TalkMemory.Outgoing.Removed? { TalkMemory(folder: folder).allKept().first { $0.id == id }?.removed }
+
+    /// The button stood there before the message was removed on another page.
+    func testRemovalIsNotUndoneBySendNow() async throws {
+        let talk = room(takesNow: true)
+        await talk.look()
+        await give("one", to: talk)
+        let old = try XCTUnwrap(talk.held.first)
+        XCTAssertTrue(talk.canSendNow(old))
+        XCTAssertTrue(TalkMemory(folder: folder).change(old.id, of: agent) { ($0.isWantedBack, $0.removed) = (true, .init(isTooLate: false)); return true })
+        let before = await desk.asked
+        await talk.sendNow(old)
+        let after = await desk.asked, typed = await desk.typed
+        XCTAssertEqual(after, before)
+        XCTAssertEqual(typed, [])
+        XCTAssertEqual(mark(old.id), .init(isTooLate: false))
+    }
+
+    /// Her page shows the message before any list has named it. The row in the Inbox goes on saying that she has it.
+    func testRemovalIsToldWhenHerPageShowsTheMessage() async throws {
+        let (talk, back, row) = try await missingRow()
+        await desk.silent(true)
+        let answer = await back.putAway(row)
+        XCTAssertEqual(answer, .noAnswer)
+        talk.save()
+        await desk.silent(false)
+        await desk.given(row.id)
+        await desk.add(row.text, at: 9_000, who: .me, said: row.id)
+        await talk.look()
+        XCTAssertEqual(mark(row.id), .init(isTooLate: true))
+        await back.look(now: true)
+        XCTAssertEqual(back.rows.map(\.removal), [.tooLate])
+    }
+
+    /// The computer has let go of it, so nothing of it is on the disk any more. Her open talk still held it as one without an answer.
+    func testRemovalThatIsOverIsNotSaidByAnOpenTalk() async throws {
+        let (talk, back, row) = try await missingRow()
+        XCTAssertEqual(talk.outgoing?.id, row.id)
+        let answer = await back.putAway(row)
+        XCTAssertEqual(answer, .gone)
+        let before = await desk.asked
+        await talk.look()
+        let after = await desk.asked
+        XCTAssertEqual(after, before)
+        XCTAssertNil(talk.outgoing)
+        XCTAssertEqual(talk.held, [])
+        XCTAssertEqual(talk.draft, "")
     }
 }

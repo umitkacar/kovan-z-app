@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What stands beside a turning wheel. The iPhone app shows the wheel alone. -->
+<resources>
+    <string name="reading_what_happened">Reading what happened</string>
+    <string name="reading_the_list">Reading the list</string>
+    <string name="reading_the_changes">Reading the changes</string>
+    <string name="reading_the_file">Reading the file</string>
+    <string name="reading_the_projects">Reading the projects</string>
+    <string name="reading_the_tasks">Reading the tasks</string>
+    <string name="opening_the_file">Opening the file</string>
+    <string name="giving_the_task">Giving the task</string>
+</resources>

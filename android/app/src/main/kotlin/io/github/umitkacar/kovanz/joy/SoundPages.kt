@@ -34,11 +34,13 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -89,14 +91,14 @@ fun SoundPage(choosing: SoundChoosing, voices: () -> Unit, close: () -> Unit) {
     val choice = choosing.choice
     Page(R.string.music_and_sounds, close) {
         Section(R.string.music, R.string.touch_a_piece) {
-            Toggle(R.string.music_when_the_app_opens, choice.switches.song, choosing::music)
+            Toggle(R.string.music_when_the_app_opens, choice.switches.song, turn = choosing::music)
             if (choice.switches.song) for (song in Song.entries) {
                 Choice(stringResource(song.title), stringResource(song.pace.word), song == choice.song, song == choosing.heard) { choosing.piece(song) }
             }
         }
         Section(R.string.sounds, R.string.every_set_says_the_same) {
-            Toggle(R.string.the_hive_calls, choice.switches.sounds, choosing::calls)
-            Toggle(R.string.tap_sounds, choice.switches.touches, choosing::touches)
+            Toggle(R.string.the_hive_calls, choice.switches.sounds, turn = choosing::calls)
+            Toggle(R.string.tap_sounds, choice.switches.touches, turn = choosing::touches)
             if (choice.switches.sounds || choice.switches.touches) for (set in SoundSet.entries) {
                 Choice(stringResource(set.title), null, set == choice.set, false) { choosing.set(set) }
             }
@@ -170,9 +172,10 @@ internal fun Section(@StringRes title: Int?, @StringRes below: Int?, rows: @Comp
 
 /** The whole row is the switch, for a finger and for a screen reader. */
 @Composable
-internal fun Toggle(@StringRes words: Int, isOn: Boolean, turn: (Boolean) -> Unit) {
+internal fun Toggle(@StringRes words: Int, isOn: Boolean, /** False: it takes no touch now. */ isFree: Boolean = true, turn: (Boolean) -> Unit) {
     val colors = LocalPalette.current
-    Row(Modifier.fillMaxWidth().toggleable(isOn, role = Role.Switch, onValueChange = turn).heightIn(56.dp).padding(16.dp, 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    // Not by its `enabled`: whoever goes with the keys would lose their place each time.
+    Row(Modifier.fillMaxWidth().alpha(if (isFree) 1f else 0.45f).semantics { if (!isFree) disabled() }.toggleable(isOn, role = Role.Switch) { if (isFree) turn(it) }.heightIn(56.dp).padding(16.dp, 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Text(stringResource(words), Modifier.weight(1f), colors.textPrimary, fontSize = 17.sp)
         Switch(isOn, null, colors = SwitchDefaults.colors(checkedTrackColor = colors.accent, checkedThumbColor = colors.background, uncheckedTrackColor = colors.background, uncheckedThumbColor = colors.textSecondary, uncheckedBorderColor = colors.textSecondary))
     }
@@ -185,13 +188,13 @@ private fun Choice(title: String, note: String?, isChosen: Boolean, isHeard: Boo
     val row = Modifier.fillMaxWidth().selectable(isChosen, role = Role.RadioButton, onClick = choose).heightIn(56.dp).padding(16.dp, 7.dp)
     @Composable fun Cell() {
         val shape = Hexagon(5.dp)
-        Box(Modifier.size(38.dp, 42.dp).background(colors.cellLight, shape).border(if (isChosen) 2.dp else 1.dp, if (isChosen) colors.accent else colors.cellStroke, shape), Alignment.Center) {
-            Icon(painterResource(if (isHeard) R.drawable.ic_sound else R.drawable.ic_note), null, Modifier.size(18.dp), if (isChosen) colors.accent else colors.textSecondary)
+        Box(Modifier.size(38.dp, 42.dp).background(colors.cellLight, shape).border(if (isChosen) 2.dp else 1.dp, if (isChosen) colors.honey else colors.cellStroke, shape), Alignment.Center) {
+            Icon(painterResource(if (isHeard) R.drawable.ic_sound else R.drawable.ic_note), null, Modifier.size(18.dp), if (isChosen) colors.honey else colors.textSecondary)
         }
     }
     @Composable fun Name(place: Modifier) = Text(title, place, colors.textPrimary, fontSize = 17.sp, fontWeight = if (isChosen) FontWeight.SemiBold else FontWeight.Normal)
     @Composable fun Note() { note?.let { Text(it, color = colors.textSecondary, fontSize = 15.sp) } }
-    @Composable fun Mark() = Box(Modifier.size(20.dp)) { if (isChosen) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp), colors.accent) }
+    @Composable fun Mark() = Box(Modifier.size(20.dp)) { if (isChosen) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp), colors.honey) }
     // Side by side the largest letters would break the words in the middle.
     if (hasLargeLetters()) Column(row, Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { Cell(); Mark() }

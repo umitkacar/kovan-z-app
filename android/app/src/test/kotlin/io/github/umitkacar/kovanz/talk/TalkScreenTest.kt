@@ -23,6 +23,11 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -36,7 +41,9 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import io.github.umitkacar.kovanz.HiveTheme
@@ -55,6 +62,7 @@ import io.github.umitkacar.kovanz.contract.Question.Choice
 import io.github.umitkacar.kovanz.contract.Question.Role
 import io.github.umitkacar.kovanz.contract.Reach
 import io.github.umitkacar.kovanz.contract.Refusal.Why
+import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.contract.Session
 import io.github.umitkacar.kovanz.contract.TalkFile
 import io.github.umitkacar.kovanz.contract.TalkItem
@@ -70,12 +78,19 @@ import io.github.umitkacar.kovanz.joy.LocalSounds
 import io.github.umitkacar.kovanz.joy.WrittenDown
 import io.github.umitkacar.kovanz.key
 import io.github.umitkacar.kovanz.layoutOf
+import io.github.umitkacar.kovanz.link.ComputerWays
 import io.github.umitkacar.kovanz.timeText
+import io.github.umitkacar.kovanz.isReadAloud
+import io.github.umitkacar.kovanz.ledTo
+import io.github.umitkacar.kovanz.losesTheFrame
+import io.github.umitkacar.kovanz.takesTheFrame
 import java.io.File
 import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -103,7 +118,9 @@ class TalkScreenTest {
         var word: CompletableDeferred<Unit>? = null
         var read: TalkRead? = null
         var items = listOf(TalkItem("i1", 0, Who.AGENT, "Ready.", false, null, null))
-        override suspend fun latest(agent: AgentId) = read ?: TalkRead.Page(TalkPage("r", "c", items, false, null))
+        /** A computer that takes its time for her talk. */
+        var reads: CompletableDeferred<Unit>? = null
+        override suspend fun latest(agent: AgentId): TalkRead { reads?.await(); return read ?: TalkRead.Page(TalkPage("r", "c", items, false, null)) }
         override suspend fun newer(agent: AgentId, cursor: String) = latest(agent)
         override suspend fun older(agent: AgentId, item: String) = latest(agent)
         override suspend fun say(text: String, agent: AgentId, id: UUID, files: List<UUID>): SayResult { typed += text; word?.await(); return says }
@@ -128,7 +145,9 @@ class TalkScreenTest {
         override suspend fun kept(): KeptRead = if (read == TalkRead.Lost) KeptRead.Lost else KeptRead.Rows(book.map { (id, kept) -> Kept.Row(id, AgentId("1.2.3", "70.99"), kept) })
         var asks: CompletableDeferred<Unit>? = null
         override suspend fun dropSaid(id: UUID): DropResult { asks?.await(); if (drops in setOf(DropResult.DROPPED, DropResult.UNKNOWN)) book -= id; return drops }
-        override suspend fun limits(): LimitsRead = LimitsRead.Takes(FileLimits(mapOf(FileKind.TEXT to 1_000L), 1))
+        /** So many it takes with one message. */
+        var filesAtOnce = 1
+        override suspend fun limits(): LimitsRead = LimitsRead.Takes(FileLimits(mapOf(FileKind.TEXT to 1_000L), filesAtOnce))
         override suspend fun put(bytes: ByteArray, name: String, id: UUID): PutResult = PutResult.There
         override suspend fun forget(id: UUID) {}
     }
@@ -163,6 +182,8 @@ class TalkScreenTest {
     private var bees: Dance? = null
     private fun felt() = shadowOf(glass).lastHapticFeedbackPerformed()
     private val stops = mutableListOf<String>()
+    /** A computer that answers in the words of the contract. Null: [stopped] is the answer. */
+    private var stopWay: StopWay? = null
     private fun working(turn: String? = "t1") = pane(open.copy(turn = turn), State.WORKING)
 
     /** What the phone understands, and every step of the microphone. */
@@ -177,7 +198,10 @@ class TalkScreenTest {
         override fun listen(language: String, told: (Heard) -> Unit): Boolean { heard += "listens"; this@TalkScreenTest.told = told; return true }
         override fun finish() { heard += "finishes" }
         override fun close() { heard += "closes" }
+        override fun leave() { left += 1 }
     }
+    /** How often a page has let go of it for good. */
+    private var left = 0
     /** Null: the one of the phone. */
     private var mouth: Mouth? = null
     private val aloud = mutableListOf<String>()
@@ -188,18 +212,18 @@ class TalkScreenTest {
     private var between: (() -> Unit)? = null
     @Composable private fun Between() = DisposableEffect(room!!.draft) { between?.also { between = null }?.invoke(); onDispose {} }
 
-    private fun draw(first: TalkRoom = room(), at: Pane? = pane(open), hasFiles: Boolean = true) {
+    private fun draw(first: TalkRoom = room(), at: Pane? = pane(open), hasFiles: Boolean = true, puts: (@Composable () -> Unit) -> Unit = { phone.setContent { it() } }) {
         room = first
         hers = at
         phone.mainClock.autoAdvance = false
-        phone.setContent {
+        puts {
             InTheLanguageOfTheTexts { HiveTheme { CompositionLocalProvider(LocalSounds provides speaker.sounds, LocalDance provides bees) {
                 glass = LocalView.current
                 Between()
                 // As in the app: it does not end with the page.
                 val herRoom = rememberCoroutineScope()
                 if (isOpen) TalkScreen("ada", hers ?: pane(null), hers, room!!, answering, { _, hash, _, _, _ -> answers += hash; answer.await() }, { unsigned++ }, { quiet += it },
-                    if (hasFiles) FileChoice({ chosen += "photos" }, { chosen += "documents" }) else null, stopping, { turn, _, _ -> stops += turn; stopped.await() }, { beganMs }, if (isSilent) ({ Text("silent") }) else null, { terminals++ }, terminal = side, phoneEar = { ear }, answers = herRoom, mouth = { mouth ?: PhoneMouth(it) }) {}
+                    if (hasFiles) FileChoice({ chosen += "photos" }, { chosen += "documents" }) else null, stopping, { turn, agent, id -> stops += turn; stopWay?.stop(turn, agent, id) ?: stopped.await() }, { beganMs }, if (isSilent) ({ Text("silent") }) else null, { terminals++ }, terminal = side, phoneEar = { ear }, answers = herRoom, mouth = { mouth ?: PhoneMouth(it) }) {}
             } } }
         }
         pass(200)
@@ -211,6 +235,7 @@ class TalkScreenTest {
     private fun SemanticsNodeInteraction.inSight(): SemanticsNodeInteraction { phone.mainClock.autoAdvance = true; performScrollTo(); phone.waitForIdle(); phone.mainClock.autoAdvance = false; return this }
     private fun words(tag: String) = phone.onAllNodesWithTag(tag).fetchSemanticsNodes().map { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString("|") { it.text } }
     private fun prompts() = phone.onAllNodesWithTag("prompt", useUnmergedTree = true).fetchSemanticsNodes().size
+    private fun timesItStands(words: String) = phone.onAllNodes(hasText(words)).fetchSemanticsNodes().size
     private fun count(tag: String) = phone.onAllNodesWithTag(tag).fetchSemanticsNodes().size
 
     private fun saidOver() = phone.onNodeWithTag("over").fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
@@ -230,6 +255,62 @@ class TalkScreenTest {
         assertEquals(emptyList<String>(), saidOver())
         becomes(pane(open, State.DONE))
         assertEquals("not a second time", emptyList<String>(), saidOver())
+    }
+
+    /** Each word about the end of her turn that comes within [ms], in its order. */
+    private fun heardOfTheEnd(ms: Long): List<String> {
+        val heard = mutableListOf(saidOver())
+        repeat((ms / 50).toInt()) { pass(50); if (saidOver() != heard.last()) heard += saidOver() }
+        return heard.flatten()
+    }
+    private fun stopsHer() { draw(at = working()); pass(700); tap("stop") }
+
+    /** She did not finish: the person has stopped her. */
+    @Test fun aStopThatWentWellIsSaidAsOne() {
+        stopsHer()
+        val first = heardOfTheEnd(2_000)
+        phone.runOnUiThread { hers = pane(open) }
+        assertEquals("once, and not that she has finished", listOf("Stopped."), first + heardOfTheEnd(9_000).drop(first.size))
+        becomes(working("t2"))
+        becomes(pane(open, State.DONE))
+        assertEquals("the next turn ends by itself", listOf("ada has finished"), saidOver())
+    }
+
+    /** The reading that shows her at rest is faster than the word of the computer. */
+    @Test fun nobodySaysThatSheHasFinishedWhileTheStopIsOnItsWay() {
+        stopped = CompletableDeferred()
+        stopsHer()
+        phone.runOnUiThread { hers = pane(open) }
+        assertEquals(emptyList<String>(), heardOfTheEnd(2_000))
+        stopped.complete(StopResult.STOPPED)
+        assertEquals(listOf("Stopped."), heardOfTheEnd(9_000))
+    }
+
+    @Test fun whoHadFinishedBeforeTheStopHasFinished() {
+        stopped = CompletableDeferred(StopResult.OVER)
+        stopsHer()
+        phone.runOnUiThread { beganMs = phone.mainClock.currentTime; hers = pane(open, State.DONE) }
+        assertEquals(listOf("ada has finished"), heardOfTheEnd(9_000))
+    }
+
+    /** The line under her work says it with its reason. */
+    @Test fun aStopBehindWhichSheGoesOnIsNotSaidTwice() {
+        saysThatSoManyWaited(2)
+        stopsHer()
+        assertEquals(1 to emptyList<String>(), count("goeson") to heardOfTheEnd(3_000))
+    }
+
+    @Test fun aStopOfLongAgoIsNoNewsWhenThePageComesAgain() {
+        stopsHer()
+        becomes(pane(open))
+        pass(9_000)
+        phone.runOnIdle { isOpen = false }
+        pass(100)
+        assertEquals("the page has gone", 0, count("over"))
+        phone.runOnIdle { isOpen = true }
+        // The clock stands still here: without this the page has not been drawn yet.
+        pass(50)
+        assertEquals(emptyList<String>(), heardOfTheEnd(3_000))
     }
 
     private fun saidSent() = phone.onAllNodesWithTag("arrived").fetchSemanticsNodes().flatMap { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
@@ -315,6 +396,40 @@ class TalkScreenTest {
         pass(700)
         assertEquals(listOf("ada has finished"), saidOver())
     }
+
+    /** The line of what she does now goes away under the frame of a screen reader, and her question has come. */
+    private fun asksUnderTheFrame(reach: Reach): List<String> {
+        phone.activity.isReadAloud()
+        draw(at = working())
+        phone.onNodeWithTag("now").fetchSemanticsNode().let { phone.runOnUiThread { it.takesTheFrame() } }
+        pass(200)
+        becomes(pane(reach, State.BLOCKED))
+        assertEquals("the line has gone, or this shows nothing", 0, count("now"))
+        return phone.ledTo()
+    }
+    @Test fun whoHeardWhatSheDoesIsLedToHerQuestion() = assertEquals(listOf("Asks for permission"), asksUnderTheFrame(open.copy(asks = true, question = question)))
+    @Test fun alsoToOneThatNobodyCanReadHere() = assertEquals(listOf("She waits for your answer."), asksUnderTheFrame(open.copy(asks = true)))
+
+    private fun asks(which: Question?) = pane(open.copy(asks = true, question = which), State.BLOCKED)
+    /** One card takes the place of another in her talk, with the frame of a screen reader on these words of the old one. */
+    private fun changesUnderTheFrame(before: Question?, words: String, change: () -> Unit): List<String> {
+        phone.activity.isReadAloud()
+        draw(at = asks(before))
+        pass(700)
+        phone.onNode(hasText(words) and hasAnyAncestor(hasTestTag(if (before == null) "waiting" else "card"))).fetchSemanticsNode().let { phone.runOnUiThread { it.takesTheFrame() } }
+        pass(200)
+        change()
+        return phone.ledTo()
+    }
+    /** What stands in the terminal can be read one reading later, and answered here. */
+    @Test fun whoHeardThatSheWaitsIsLedToHerQuestion() = assertEquals(listOf("Asks for permission"), changesUnderTheFrame(null, "She waits for your answer.") { becomes(asks(question)) })
+    @Test fun andTheOtherWayRound() = assertEquals(listOf("She waits for your answer."), changesUnderTheFrame(question, "Allow") { becomes(asks(null)) })
+    /** Her newest words are no place to be led to when the next card has come meanwhile. */
+    @Test fun theNextQuestionWithinAMomentIsHeardFromItsHead() = assertEquals(listOf("Asks for permission"), changesUnderTheFrame(question, "Allow") {
+        phone.runOnIdle { hers = working() }
+        pass(100)
+        becomes(asks(question.copy(hash = "b")))
+    })
 
     /** Whoever hears her words may want to know whose they are. */
     @Test fun aFingerOnHerNameDoesNotEndTheReadingAloud() {
@@ -606,7 +721,7 @@ class TalkScreenTest {
     private val untilThen get() = timeText(phone.activity, Locale.US, UNTIL)
     @Test fun aPressThatDoesNothingIsSaid() = aPressIsAnswered(false, "Goes when she is ready", "Send now", "It could not be sent just now. It goes on waiting.")
     @Test fun aPressThatDoesNothingIsSaidOfOneThatWaitsAtTheComputer() =
-        aPressIsAnswered(true, "Your message is on your computer. She gets it when she is ready, until $untilThen at the latest. You can lock the phone.", "Send now", "It could not be sent just now. It goes on waiting.")
+        aPressIsAnswered(true, "Your message is on your computer. She gets it when she is ready. It waits until $untilThen. If she has not got it by then, it comes back. You can lock the phone.", "Send now", "It could not be sent just now. It goes on waiting.")
     @Test @Config(qualifiers = "tr-rTR-w320dp-h640dp", fontScale = 2f) fun aPressThatDoesNothingIsSaidInTheLargestLettersInTurkish() = aPressIsAnswered(false, "Hazır olunca gidecek", "Şimdi gönder", "Şu anda gönderilemedi. Mesaj beklemeye devam ediyor.")
 
     /** With an older computer the message would seem to stand there for good, though she rests. */
@@ -633,13 +748,13 @@ class TalkScreenTest {
         write("Good morning")
         tap("send")
         val time = timeText(phone.activity, Locale.US, UNTIL)
-        val waits = "Your message is on your computer. She gets it when she is ready, until $time at the latest. You can lock the phone."
+        val waits = "Your message is on your computer. She gets it when she is ready. It waits until $time. If she has not got it by then, it comes back. You can lock the phone."
         assertEquals(listOf(waits), words("fate"))
         assertEquals("only of one that waits on the phone", listOf("She breaks off her sentence and reads your message. A command that runs goes on in the background."), words("beside"))
         assertTrue(computer.lines.single(), Regex("""\[Written at [^\[\]\n]+, before your last words]""").matches(computer.lines.single()))
         write("And the garden")
         tap("send")
-        val behind = "It goes after that one, until $time."
+        val behind = "It goes after that one and waits until $time."
         assertEquals("the second says it short", listOf(waits, behind), words("fate"))
         assertEquals("the ear hears which", listOf("Good morning: $waits", "And the garden: $behind"), phone.onAllNodesWithTag("fate").fetchSemanticsNodes().map { it.config[SemanticsProperties.ContentDescription].single() })
         pass(700)
@@ -676,6 +791,40 @@ class TalkScreenTest {
         pass(100)
         assertEquals("And the garden" to 0, room!!.draft to count("outgoing"))
         assertEquals("these came back for certain", listOf(""), words("may-be-read"))
+    }
+
+    /** Two were removed in the Inbox. Her talk says the same of them, sends neither, and has their words still. */
+    @Test fun herTalkSaysWhatCameOfARemoval() {
+        val those = listOf("Good morning", "And the garden").mapIndexed { i, words -> TalkMemory.Outgoing(words, tried = true, keep = Keep("[x]", 0, talk = "r"), sentMs = 1_000L + i) }
+        memory().save(TalkMemory.Note(source = "r", kept = those.map { TalkMemory.AtTheComputer(it, UNTIL, back = Kept.Why.UNCERTAIN, isWanted = true, isRemoved = true) }), TalkMemory.keyOf(her))
+        computer.drops = DropResult.NO_ANSWER
+        draw(at = working().let { it.copy(reach = it.reach!!.copy(takesNow = true, keeps = true)) })
+        pass(2_100)
+        val noAnswer = "You removed it. The computer has not answered yet, so it may still reach her."
+        assertEquals(listOf(noAnswer, noAnswer), words("fate"))
+        assertEquals("the ear hears which", those.map { "${it.text}: $noAnswer" }, phone.onAllNodesWithTag("fate").fetchSemanticsNodes().map { it.config[SemanticsProperties.ContentDescription].single() })
+        assertEquals("while nobody has answered there is nothing to put away", listOf(0, 0, 0, 0, 2), listOf("OK", "Take back", "Send now", "Open the terminal", "Back to the text field").map(::timesItStands))
+        computer.drops = DropResult.BEGUN
+        val tooLate = "You removed it, but it was on its way already, so she may have it. Look into her talk before you write it again."
+        var steps = 0
+        while (words("fate").first() != tooLate && steps++ < 100) pass(50)
+        assertEquals(listOf(tooLate, tooLate), words("fate"))
+        assertEquals("this is her talk, and no button leads away from it", listOf(2, 0, 0, 0, 2), listOf("OK", "Take back", "Send now", "Open the terminal", "Back to the text field").map(::timesItStands))
+        for (button in listOf("OK", "Back to the text field")) {
+            phone.onAllNodesWithText(button).onFirst().inSight().assertIsNotEnabled().performClick()
+            assertEquals("a finger that was on its way has not read it", 2 to "", count("outgoing") to room!!.draft)
+            assertEquals(tooLate, phone.onAllNodesWithText(button).onFirst().fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        }
+        pass(700)
+        phone.onAllNodesWithText("OK").onFirst().inSight().assertIsEnabled().performClick()
+        pass(100)
+        assertEquals("put away, and the other one stays", listOf("And the garden") to listOf("And the garden"), room!!.kept.map { it.message.text } to memory().kept().map { it.message.text })
+        pass(700)
+        phone.onNodeWithText("Back to the text field").inSight().performClick()
+        pass(100)
+        assertEquals("And the garden" to 0, room!!.draft to count("outgoing"))
+        assertEquals(listOf("The agent may have read these words already."), words("may-be-read"))
+        assertEquals("neither was handed over", emptyList<String>(), computer.lines + computer.now + computer.typed)
     }
 
     /** In the lift: what it waits for is the line, and nothing sends the person to the terminal. */
@@ -785,6 +934,55 @@ class TalkScreenTest {
         write("/compact")
         tap("send")
         assertEquals(listOf("No connection. It goes when the phone reaches your computer again.") to listOf("Keep this talk open until then."), words("fate") to words("beside"))
+    }
+
+    private fun leavesAndComesBack() { phone.runOnIdle { isOpen = false }; pass(100); phone.runOnIdle { isOpen = true }; pass(300) }
+
+    /** Whoever has left her page and opens it anew does not mean the command any more, and turning the phone is no new visit. */
+    @Test fun aCommandThatNeverLeftIsInTheFieldAtTheNextVisit() {
+        val turned = StateRestorationTester(phone)
+        draw(at = working().let { it.copy(reach = it.reach!!.copy(keeps = true)) }) { turned.setContent(it) }
+        computer.read = TalkRead.Lost
+        computer.saysKept = SayResult.NotSent
+        write("/compact")
+        tap("send")
+        phone.mainClock.autoAdvance = true
+        turned.emulateSavedInstanceStateRestore()
+        phone.mainClock.autoAdvance = false
+        pass(300)
+        assertEquals("the phone was turned", "/compact" to "", room!!.outgoing?.text to room!!.draft)
+        computer.read = null
+        computer.saysKept = null
+        leavesAndComesBack()
+        assertEquals("the person decides", null to "/compact", room!!.outgoing to room!!.draft)
+        assertEquals(emptyList<TalkMemory.AtTheComputer>(), room!!.kept)
+    }
+
+    /** It may have arrived, so it is no draft, and nobody types it once more. */
+    @Test fun aCommandBehindALostAnswerIsADoubtAtTheNextVisit() {
+        draw(at = working().let { it.copy(reach = it.reach!!.copy(keeps = true)) })
+        computer.saysKept = SayResult.NoAnswer
+        computer.read = TalkRead.Lost
+        write("/compact")
+        tap("send")
+        assertEquals(TalkRoom.Fate.Unsure, room!!.fate)
+        computer.read = null
+        computer.saysKept = null
+        leavesAndComesBack()
+        assertEquals(listOf<TalkRoom.Fate>(TalkRoom.Fate.Uncertain) to "", room!!.kept.map { room!!.fateOf(it) } to room!!.draft)
+    }
+
+    /** What is no command goes as before, with the page open once more. */
+    @Test fun aMessageThatNeverLeftGoesAtTheNextVisit() {
+        draw(at = working().let { it.copy(reach = it.reach!!.copy(keeps = true)) })
+        computer.read = TalkRead.Lost
+        computer.saysKept = SayResult.NotSent
+        write("yes")
+        tap("send")
+        computer.read = null
+        computer.saysKept = null
+        leavesAndComesBack()
+        assertEquals(listOf("yes") to "", room!!.kept.map { it.message.text } to room!!.draft)
     }
 
     /** She has said nothing since: that it was written before her last words would not be true. The clock of the phone was set in the meantime. */
@@ -950,11 +1148,11 @@ class TalkScreenTest {
         phone.onNodeWithText(sendNow).assertExists()
     }
     private fun inEnglish() = saysWhyItCannotGoNow(
-        "Goes when she is ready", "Send now", "Send now is off: kovan-app does not know this version of Claude Code yet. A newer kovan-app can bring it back.",
+        "Goes when she is ready", "Send now", "Send now is off: kovan-app does not know this version of Claude Code yet. At the computer, 'kovan-app check --try' tries it. If that command is not there, update kovan-app.",
         "Send now is off: it does not work with this version of Claude Code.", "Send now is off: you have set Ctrl+X or Ctrl+S yourself in Claude Code.",
     )
     private fun inTurkish() = saysWhyItCannotGoNow(
-        "Hazır olunca gidecek", "Şimdi gönder", "Şimdi gönder kapalı: kovan-app bu Claude Code sürümünü henüz tanımıyor. Yeni bir kovan-app sürümüyle geri gelebilir.",
+        "Hazır olunca gidecek", "Şimdi gönder", "Şimdi gönder kapalı: kovan-app bu Claude Code sürümünü henüz tanımıyor. Bilgisayarda 'kovan-app check --try' yazarak deneyebilirsiniz. Bu komut yoksa kovan-app'i güncelleyin.",
         "Şimdi gönder kapalı: bu Claude Code sürümünde çalışmıyor.", "Şimdi gönder kapalı: Claude Code'da Ctrl+X ya da Ctrl+S tuşunu kendiniz ayarlamışsınız.",
     )
     @Test fun whyItCannotGoNowIsSaid() = inEnglish()
@@ -971,9 +1169,9 @@ class TalkScreenTest {
         write("And the garden")
         tap("send")
         val time = timeText(phone.activity, Locale.US, UNTIL)
-        val waits = "Your message is on your computer. She gets it when she is ready, until $time at the latest. You can lock the phone."
-        val behind = "It goes after that one, until $time."
-        val why = "Send now is off: kovan-app does not know this version of Claude Code yet. A newer kovan-app can bring it back."
+        val waits = "Your message is on your computer. She gets it when she is ready. It waits until $time. If she has not got it by then, it comes back. You can lock the phone."
+        val behind = "It goes after that one and waits until $time."
+        val why = "Send now is off: kovan-app does not know this version of Claude Code yet. At the computer, 'kovan-app check --try' tries it. If that command is not there, update kovan-app."
         assertEquals("only of the one that would go", listOf("$waits|$why", behind), words("fate"))
         assertEquals(listOf("Good morning: $waits\n$why", "And the garden: $behind"), phone.onAllNodesWithTag("fate").fetchSemanticsNodes().map { it.config[SemanticsProperties.ContentDescription].single() })
         phone.onNodeWithText("Send now").assertDoesNotExist()
@@ -994,9 +1192,9 @@ class TalkScreenTest {
     }
 
     @Test @Config(qualifiers = "en-rUS-w320dp-h640dp", fontScale = 2f) fun severalThatWaitAreWholeInTheLargestLetters() =
-        threeAreWhole("Your message is on your computer. She gets it when she is ready, until %s at the latest. You can lock the phone.", "It goes after that one, until %s.", "It came back: it could not be given to her within two hours.", Locale.US, "Take back", "Send now", "Back to the text field")
+        threeAreWhole("Your message is on your computer. She gets it when she is ready. It waits until %s. If she has not got it by then, it comes back. You can lock the phone.", "It goes after that one and waits until %s.", "It came back: it could not be given to her within two hours.", Locale.US, "Take back", "Send now", "Back to the text field")
     @Test @Config(qualifiers = "tr-rTR-w320dp-h640dp", fontScale = 2f) fun severalThatWaitAreWholeInTheLargestLettersInTurkish() =
-        threeAreWhole("Mesajınız bilgisayarınızda. Ajan hazır olunca iletilecek; en geç %s. Telefonu kilitleyebilirsiniz.", "Öncekinden sonra gidecek, en geç %s.", "Geri geldi: mesaj iki saat içinde iletilemedi.", Locale.forLanguageTag("tr"), "Geri al", "Şimdi gönder", "Metin alanına geri al")
+        threeAreWhole("Mesajınız bilgisayarınızda. Ajan hazır olunca iletilecek. Son saat: %s; o zamana kadar iletilemezse geri gelir. Telefonu kilitleyebilirsiniz.", "Öncekinden sonra gidecek. Son saat: %s.", "Geri geldi: mesaj iki saat içinde iletilemedi.", Locale.forLanguageTag("tr"), "Geri al", "Şimdi gönder", "Yazı alanına geri al")
 
     /** One that came back, one that is the next, and one behind it. */
     private fun threeAreWhole(waits: String, behind: String, back: String, language: Locale, vararg buttons: String) {
@@ -1034,6 +1232,175 @@ class TalkScreenTest {
         phone.runOnUiThread { isOpen = true }
         pass(200)
         assertEquals("the page comes again, and it is old", listOf("Nothing was sent. Something else runs there now.") to emptyList<String>(), words("fate") to speaker.heard())
+    }
+
+    /** The computer can let go of it before the page is drawn once more. Then nothing stands between "not sure" and nothing at all. */
+    @Test fun aMessageThatThePersonHasBackIsNotFeltAsSent() {
+        draw(at = working().let { it.copy(reach = it.reach!!.copy(keeps = true)) })
+        computer.saysKept = SayResult.NoAnswer
+        write("Good morning")
+        tap("send")
+        assertEquals(listOf("Not sure yet whether it arrived"), words("fate"))
+        speaker.heard()
+        phone.onNodeWithText("Take back").performClick()
+        pass(300)
+        assertEquals("Good morning" to 0, room!!.draft to count("outgoing"))
+        assertEquals(-1 to emptyList<String>(), felt() to speaker.heard())
+        assertEquals(emptyList<String>(), saidSent())
+    }
+
+    private fun saidOfAnswers() = phone.onAllNodesWithTag("answered").fetchSemanticsNodes().flatMap { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
+    /** Each word that comes within [ms], in its order. */
+    private fun heardOfAnswers(ms: Long): List<String> {
+        val heard = mutableListOf(saidOfAnswers())
+        repeat((ms / 50).toInt()) { pass(50); if (saidOfAnswers() != heard.last()) heard += saidOfAnswers() }
+        return heard.flatten()
+    }
+    private fun givesAnAnswer(tag: String = "allow") { draw(at = asks(question)); pass(700); answer = CompletableDeferred(); tap(tag) }
+
+    /** She goes on at once, and the reading that takes her question away is faster than the word. Without the glass nobody would know whether the yes has arrived. */
+    @Test fun whatBecameOfAnAnswerIsHeardThoughItsCardHasGone() {
+        for ((tag, result, said) in listOf(
+            Triple("allow", AnswerResult.SENT, "Allowed"), Triple("deny", AnswerResult.SENT, "Denied"),
+            Triple("allow", AnswerResult.NO_ANSWER, "It is not certain that your answer arrived. Look at the terminal."),
+        )) {
+            if (room == null) givesAnAnswer(tag) else { becomes(asks(question)); answer = CompletableDeferred(); tap(tag) }
+            phone.runOnUiThread { hers = working(); answer.complete(result) }
+            pass(50)
+            assertEquals("or this shows nothing", 0, count("card"))
+            assertEquals("once, and then the ear does not find it", listOf(said), heardOfAnswers(9_000))
+            assertEquals(emptyList<String>(), saidOfAnswers())
+        }
+    }
+
+    /** She waits, and the computer names no question: her screen still shows the one that was answered. */
+    private fun waitsWithoutOne() = pane(open.copy(screen = listOf("Do you want to proceed?")), State.BLOCKED)
+    private fun cards() = count("card") to count("waiting")
+    private fun isRead() { phone.runOnUiThread { beganMs = phone.mainClock.currentTime }; pass(100) }
+
+    @Test fun anAnswerGivesNoSecondCard() {
+        givesAnAnswer()
+        answer.complete(AnswerResult.SENT)
+        becomes(waitsWithoutOne())
+        assertEquals("the card of the answer stays", 1 to 0 to listOf("Allowed"), cards() to words("word"))
+        pass(2_500)
+        isRead()
+        assertEquals(1 to 0, cards())
+        pass(1_000)
+        assertEquals("she does wait for something, and that shows without another reading", 0 to 1, cards())
+    }
+
+    /** The reading was faster than the word of the computer. */
+    @Test fun anAnswerOnItsWayGivesNoSecondCardEither() {
+        givesAnAnswer()
+        becomes(waitsWithoutOne())
+        assertEquals(1 to 0 to listOf("Sending your answer…"), cards() to words("word"))
+        answer.complete(AnswerResult.SENT)
+        pass(100)
+        assertEquals("the word is not lost", listOf("Allowed"), words("word"))
+        becomes(working())
+        assertEquals("she goes on, and the card goes at once", 0 to 0, cards())
+    }
+
+    /** Only a wait without a question is held back. */
+    @Test fun aQuestionBehindAnAnswerIsThereAtOnce() {
+        givesAnAnswer()
+        answer.complete(AnswerResult.SENT)
+        becomes(waitsWithoutOne())
+        assertEquals("or this shows nothing", 1 to 0, cards())
+        becomes(asks(question.copy(hash = "b", command = "rm -r build")))
+        assertEquals("with its buttons", 1, count("allow"))
+        tap("allow")
+        becomes(waitsWithoutOne())
+        assertEquals("the same behind the next answer", 1 to 0, cards())
+        becomes(asks(null))
+        assertEquals("the computer names one, and this app cannot read it", 0 to 1, cards())
+    }
+
+    @Test fun anAnswerThatDidNotGoHidesNothing() {
+        givesAnAnswer()
+        answer.complete(AnswerResult.UNCERTAIN)
+        becomes(waitsWithoutOne())
+        assertEquals(0 to 1, cards())
+    }
+
+    @Test fun theWordIsHeardOnceWhereverTheCardIsMeanwhile() {
+        givesAnAnswer()
+        val card = phone.onNodeWithTag("word").fetchSemanticsNode()
+        assertTrue("that it is on its way the card says itself", SemanticsProperties.LiveRegion in card.config)
+        answer.complete(AnswerResult.SENT)
+        pass(100)
+        assertEquals(listOf("Allowed"), words("word"))
+        assertFalse("the page says it, and not both", SemanticsProperties.LiveRegion in phone.onNodeWithTag("word").fetchSemanticsNode().config)
+        assertEquals("the card stays", listOf("Allowed"), heardOfAnswers(4_000))
+        becomes(working())
+        assertEquals("and goes behind it", emptyList<String>(), heardOfAnswers(9_000).drop(1))
+    }
+
+    /** [frame]: what the frame of a screen reader does beside the word of the card, which stays. The answer: what the page says. */
+    private fun saidBesideAFrame(before: () -> Unit = {}, result: AnswerResult = AnswerResult.SENT, word: String = "Denied", frame: () -> Unit = {}): List<String> {
+        phone.activity.isReadAloud()
+        givesAnAnswer("deny")
+        before()
+        answer.complete(result)
+        pass(100)
+        assertEquals("or this shows nothing", listOf(word), words("word"))
+        frame()
+        return heardOfAnswers(4_000)
+    }
+    private fun word() = phone.onNodeWithTag("word").fetchSemanticsNode()
+    private fun framesTheWord() { word().let { phone.runOnUiThread { it.takesTheFrame() } }; pass(100) }
+
+    /** The reader is led to the card, and there it reads the word. */
+    @Test fun whatTheReaderHasReadFromTheCardIsNotSaidOnceMore() = assertEquals(emptyList<String>(), saidBesideAFrame { framesTheWord() })
+    /** It has read "Sending your answer…", and of the words that come in their place it says nothing by itself. */
+    @Test fun aWordThatChangesUnderTheFrameIsSaid() = assertEquals(listOf("Denied"), saidBesideAFrame(before = ::framesTheWord))
+    /** It takes some seconds, and nobody knows whether the reader has come to its end. */
+    @Test fun aLongWordIsSaidThoughTheReaderWasLedToIt() {
+        val long = "It is not certain that your answer arrived. Look at the terminal."
+        assertEquals(listOf(long), saidBesideAFrame(result = AnswerResult.UNCERTAIN, word = long) { framesTheWord() })
+    }
+    @Test fun aWordThatWasCutOffIsSaid() = assertEquals(listOf("Denied"), saidBesideAFrame { framesTheWord(); word().let { phone.runOnUiThread { it.losesTheFrame() } } })
+
+    /** Else it would sound like an answer to the one that stands there now. */
+    @Test fun behindTheNextQuestionItSaysToWhichItBelongs() {
+        givesAnAnswer()
+        phone.runOnUiThread { hers = asks(question.copy(hash = "b", command = "rm -r build")); answer.complete(AnswerResult.SENT) }
+        assertEquals(listOf("Your answer to the question before: Allowed"), heardOfAnswers(4_000))
+        assertEquals("the next one is still open", 1, count("allow"))
+    }
+
+    /** Agents ask again soon after a yes, and the word may still stand there. */
+    @Test fun noBareWordStandsBesideTheNextQuestion() {
+        givesAnAnswer()
+        phone.runOnUiThread { hers = working(); answer.complete(AnswerResult.SENT) }
+        assertEquals("or this shows nothing", listOf("Allowed"), heardOfAnswers(2_000))
+        phone.runOnUiThread { hers = asks(question.copy(hash = "b", command = "rm -r build")) }
+        pass(100)
+        assertEquals(listOf("Your answer to the question before: Allowed"), heardOfAnswers(6_000))
+    }
+
+    /** That one can go quickly too, and the word would sound like an answer to it. */
+    @Test fun noBareWordComesBackBehindTheNextQuestion() {
+        givesAnAnswer()
+        phone.runOnUiThread { hers = working(); answer.complete(AnswerResult.SENT) }
+        assertEquals("or this shows nothing", listOf("Allowed"), heardOfAnswers(2_000))
+        phone.runOnUiThread { hers = asks(question.copy(hash = "b", command = "rm -r build")) }
+        pass(100)
+        phone.runOnUiThread { hers = working() }
+        pass(100)
+        assertEquals(listOf("Your answer to the question before: Allowed"), heardOfAnswers(6_000))
+    }
+
+    @Test fun whoHasLeftThePageHearsNothingOfIt() {
+        givesAnAnswer()
+        phone.runOnIdle { isOpen = false }
+        pass(100)
+        phone.runOnUiThread { hers = working(); answer.complete(AnswerResult.SENT) }
+        pass(100)
+        phone.runOnIdle { isOpen = true }
+        assertEquals("what was over before is no news", emptyList<String>(), heardOfAnswers(4_000))
+        assertEquals("or this shows nothing", listOf("a"), answers)
     }
 
     @Test fun anAnswerIsFeltAndHeard() {
@@ -1134,6 +1501,30 @@ class TalkScreenTest {
         assertEquals("the person may try again", 1, count("allow"))
     }
 
+    /** The one gold button would go again under the finger, and Allow and Deny come in its place. */
+    @Test fun nothingLeadsAwayWhileHerTalkIsRead() {
+        computer.reads = CompletableDeferred()
+        draw(at = asks(question))
+        assertEquals("the question stands there at once, and no way out of it", listOf(1, 0, 0), listOf("waiting", "terminal", "allow").map(::count))
+        phone.onNodeWithText("Run this command?").assertIsDisplayed()
+        assertEquals("on a slow line it takes seconds, and the card itself says why", listOf("Reading the talk"), words("only-read"))
+        assertEquals("the ear comes past it once", 1, timesItStands("Reading the talk"))
+        computer.reads!!.complete(Unit)
+        pass(700)
+        assertEquals("then she is answered here", listOf(0, 0, 1), listOf("waiting", "terminal", "allow").map(::count))
+    }
+
+    @Test fun whatCannotBeAnsweredHereLeadsToTheTerminalAtOnce() {
+        computer.reads = CompletableDeferred()
+        draw(at = asks(null))
+        assertEquals("nobody can name her question", listOf(1, 1, 0), listOf("waiting", "terminal", "only-read").map(::count))
+        assertEquals("this card does not say it, so it stands above", 1, timesItStands("Reading the talk"))
+        computer.read = TalkRead.Lost
+        computer.reads!!.complete(Unit)
+        becomes(asks(question))
+        assertEquals("the line broke before her talk came", listOf(1, 1, 0), listOf("waiting", "terminal", "allow").map(::count))
+    }
+
     @Test fun aQuestionThatNobodyCanNameLeadsToTheTerminal() {
         draw(at = pane(open.copy(asks = true, screen = listOf("Pick one", "> red")), State.BLOCKED))
         phone.onNodeWithText("She waits for your answer.").assertIsDisplayed()
@@ -1149,6 +1540,32 @@ class TalkScreenTest {
         assertEquals(0 to 1, count("allow") + count("deny") to count("waiting"))
         phone.onNodeWithText("swift test").assertIsDisplayed()
         assertEquals(1, prompts())
+        // A plan is words, here too: whole on the glass, and nothing of it leads out to the side.
+        val plan = "First the tests, then the page. ".repeat(6) + "Then I ask you."
+        val asked = JSONObject().put("hash", "p").put("title", "Go on with this plan?").put("command", plan).put("command_cut", false).put("command_altered", false).put("kind", "plan").put("answerable", false).put("choices", JSONArray())
+        phone.runOnUiThread { hers = pane(open.copy(asks = true, question = Question(asked)), State.BLOCKED) }
+        pass(700)
+        assertEquals(0 to 1, prompts() to count("waiting"))
+        val seen = mutableListOf<TextLayoutResult>().also { phone.onNodeWithText(plan).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(it) }.single()
+        assertTrue("it is broken into lines: ${seen.lineCount}", seen.lineCount > 2)
+        val sentence = "Only the beginning is shown. Read the rest on the computer."
+        assertEquals("all of it is here", 0, phone.onAllNodesWithText(sentence).fetchSemanticsNodes().size)
+        phone.runOnUiThread { hers = pane(open.copy(asks = true, question = Question(asked.put("command_cut", true))), State.BLOCKED) }
+        pass(700)
+        phone.onNodeWithText(sentence).assertExists()
+    }
+
+    /** The card without buttons says the computer's own words in the person's language as well. */
+    @Test @Config(qualifiers = "tr-rTR-w400dp-h900dp") fun theComputersOwnWordsAreInTurkishWithoutButtonsToo() {
+        val several = "(more than one can be chosen)"
+        val asked = JSONObject().put("hash", "c").put("title", "She asks you something").put("command", "Which days? $several\n- Monday").put("command_cut", false).put("command_altered", false).put("kind", "choice").put("answerable", false).put("choices", JSONArray())
+            .put("own_words", JSONArray().put(JSONObject().put("code", "several").put("line", 0).put("text", several)))
+        draw(at = pane(open.copy(asks = true, screen = listOf("Pick one")), State.BLOCKED))
+        computer.read = TalkRead.Lost
+        phone.runOnUiThread { hers = pane(open.copy(asks = true, question = Question(asked)), State.BLOCKED) }
+        pass(2_100)
+        assertEquals(1, count("waiting"))
+        phone.onNodeWithText("Which days? (birden çok seçenek seçilebilir)\n- Monday").assertIsDisplayed()
     }
 
     /** Her question closes the field that would show them. One that comes from another app meanwhile is not read before she is open again. */
@@ -1197,7 +1614,7 @@ class TalkScreenTest {
         tap("clip")
         phone.onNodeWithText("Photos").performClick(); pass(100)
         tap("clip")
-        phone.onNodeWithText("PDF or text").performClick(); pass(100)
+        phone.onNodeWithText("Photo, PDF or text").performClick(); pass(100)
         assertEquals(listOf("photos", "documents"), chosen)
         phone.runOnUiThread { runBlocking { room!!.attach("notes".toByteArray(), "notes.txt", isPhoto = false) } }
         pass(100)
@@ -1209,6 +1626,18 @@ class TalkScreenTest {
         computer.says = SayResult.NotReady(Why.WORKING)
         tap("send")
         assertEquals(listOf("notes.txt") to 0, words("went") to count("file"))
+    }
+
+    /** Over a keyboard there is no room for two in the largest letters. A finger still comes to the last of them. */
+    @Test @Config(qualifiers = "en-rUS-w320dp-h420dp", fontScale = 2f) fun onALowGlassEachFileCanStillBeTakenOut() {
+        computer.filesAtOnce = 2
+        draw()
+        val names = listOf("what we have measured since monday, part 1.txt", "what we have measured since monday, part 2.txt")
+        for (name in names) { phone.runOnUiThread { runBlocking { room!!.attach(name.toByteArray(), name, isPhoto = false) } }; pass(100) }
+        assertEquals(2, count("file"))
+        phone.onNodeWithContentDescription("Remove ${names[1]}").inSight().assertIsDisplayed().performClick()
+        pass(100)
+        assertEquals(listOf(names[0]), room!!.files.map { it.name })
     }
 
     @Test fun withoutFilesThereIsNoClip() {
@@ -1245,6 +1674,39 @@ class TalkScreenTest {
         tap("send")
         pass(1_000)
         phone.onNodeWithTag("fate").assertIsDisplayed()
+    }
+
+    /** Its words grow without a new row, and the button under them would come to lie below the edge of the talk. */
+    @Test fun whatBecomesOfAMessageStaysWholeAtTheEndOfALongTalk() {
+        computer.items = (1..40).map { TalkItem("i$it", 0, Who.AGENT, "answer $it", false, null, null) }
+        draw(at = working().let { it.copy(reach = it.reach!!.copy(keeps = true)) })
+        fun isWhole(at: String) {
+            pass(1_000)
+            val talk = phone.onNodeWithTag("talk").getUnclippedBoundsInRoot()
+            val button = phone.onNodeWithText("Take back").getUnclippedBoundsInRoot()
+            assertTrue("$at: $button in $talk", button.bottom <= talk.bottom)
+        }
+        computer.read = TalkRead.Lost
+        computer.saysKept = SayResult.NotSent
+        write("Good morning")
+        tap("send")
+        isWhole("no line")
+        computer.read = null
+        computer.saysKept = SayResult.NoAnswer
+        pass(2_100)
+        isWhole("no answer")
+        computer.read = TalkRead.Lost
+        pass(2_100)
+        isWhole("both are said")
+        // Whoever has gone back is not called to the end by it.
+        phone.onNodeWithTag("talk").performTouchInput { swipeDown() }
+        pass(1_000)
+        // Her words alone: "The computer does not answer." comes and goes below them.
+        val before = phone.onAllNodesWithText("answer ", substring = true).fetchSemanticsNodes().map { it.config[SemanticsProperties.Text].single().text }
+        computer.read = null
+        computer.saysKept = null
+        pass(4_200)
+        assertEquals(before, phone.onAllNodesWithText("answer ", substring = true).fetchSemanticsNodes().map { it.config[SemanticsProperties.Text].single().text })
     }
 
     @Test fun aSilentComputerIsSaidOnce() {
@@ -1300,6 +1762,38 @@ class TalkScreenTest {
         }
     }
 
+    private fun saysThatSoManyWaited(count: Int) { stopWay = ComputerWays { Reply.read(200, """{"version":2,"result":"stopped","queued":$count}""".toByteArray()) } }
+
+    /** Else the person sees her at work again and does not know why. */
+    @Test fun whatSheGoesOnWithIsSaidAsLongAsThatTurnLasts() {
+        saysThatSoManyWaited(2)
+        draw(at = working())
+        pass(700)
+        tap("stop")
+        val why = listOf("Stopped. She goes on with 2 messages that waited in her terminal.")
+        assertEquals("at once", why, words("goeson"))
+        phone.runOnUiThread { hers = working("t2") }
+        pass(700)
+        assertEquals("and with the button for that turn", why to 1, words("goeson") to count("stop"))
+        phone.runOnUiThread { hers = working("t3") }
+        pass(700)
+        assertEquals("another turn is about something else", emptyList<String>() to 1, words("goeson") to count("stop"))
+        saysThatSoManyWaited(1)
+        tap("stop")
+        assertEquals(listOf("Stopped. She goes on with 1 message that waited in her terminal."), words("goeson"))
+    }
+
+    /** A later reading shows the same turn: then nothing was stopped, and only that is said. */
+    @Test fun whoDidNotStopGoesOnWithNothingNew() {
+        saysThatSoManyWaited(2)
+        draw(at = working())
+        pass(700)
+        tap("stop")
+        phone.runOnUiThread { beganMs = phone.mainClock.currentTime }
+        pass(100)
+        assertEquals(listOf("She works on, so nothing was stopped. Try again.") to emptyList<String>(), words("stopword") to words("goeson"))
+    }
+
     /** What an older computer says for a wish that came too late. The hand feels a success only when there is one. */
     @Test fun overWithTheSameTurnIsNoSuccess() {
         stopped = CompletableDeferred(StopResult.OVER)
@@ -1352,6 +1846,30 @@ class TalkScreenTest {
         write("only here")
         pass(2_100)
         assertEquals(listOf("Your text could not be saved. It is only on this screen."), words("unsaved"))
+    }
+
+    /** It has arrived at the computer, but only this page knows that it goes with my next words. */
+    @Test fun aFileAloneThatCannotBeSavedIsNamedToo() {
+        File(place.root, "talk").writeText("no folder")
+        draw()
+        phone.runOnUiThread { runBlocking { room!!.attach("notes".toByteArray(), "notes.txt", isPhoto = false) } }
+        pass(100)
+        assertEquals(true to 1, room!!.isNotSaved to count("file"))
+        assertEquals("nobody has written anything", "", room!!.draft)
+        assertEquals(1, count("unsaved"))
+    }
+
+    /** They would be gone with the app, and no text is lost there. */
+    @Test fun filesThatCannotBeSavedAreNamedWithoutWordsToo() {
+        File(place.root, "talk").writeText("no folder")
+        draw()
+        phone.runOnUiThread { runBlocking { room!!.attach("notes".toByteArray(), "notes.txt", isPhoto = false) } }
+        pass(2_100)
+        assertEquals("or this shows nothing", listOf("notes.txt") to "", room!!.files.map { it.name } to room!!.draft)
+        assertEquals(listOf("Your files could not be saved. If the app ends, add them again."), words("unsaved"))
+        write("only here")
+        pass(2_100)
+        assertEquals("one line, and the text counts more", listOf("Your text could not be saved. It is only on this screen."), words("unsaved"))
     }
 
     /** What is said stands in her field, and goes to her only by the person's own touch. */
@@ -1583,7 +2101,9 @@ class TalkScreenTest {
         speaks().let { phone.activityRule.scenario.moveToState(Lifecycle.State.CREATED); isClosed("the app is left", it, hasGlass = false) }
         phone.activityRule.scenario.moveToState(Lifecycle.State.RESUMED); pass(100)
         assertEquals("back again, and nobody listens", 0, count("listening"))
+        assertEquals("the page is still there", 0, left)
         speaks().let { isOpen = false; isClosed("the page goes", it) }
+        assertEquals("an open question to the phone ends with its page", 1, left)
         isOpen = true; pass(100)
         speaks().let { tap("send"); isClosed("the words are sent", it) }
     }

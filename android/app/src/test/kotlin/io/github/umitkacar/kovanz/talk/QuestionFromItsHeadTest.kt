@@ -293,6 +293,68 @@ class QuestionFromItsHeadTest {
         assertEquals("now they have been read", listOf(1), answered)
     }
 
+    /** A first word of two lines on a glass that has no room for both: it is never there whole, and the way to a yes stays open. */
+    @Test @Config(fontScale = 2f) fun onAGlassLowerThanTheFirstWordItsFirstLineHasToDo() {
+        hers = waits(question("a").copy(command = "\n".repeat(60) + "swiftformatter --all\n" + (1..60).joinToString("\n") { "make part$it" })); atTheEnd = true
+        draw(DpSize(240.dp, 860.dp))
+        val words = phone.onNodeWithText("swiftformatter --all", substring = true, useUnmergedTree = true)
+        val lines = phone.layoutOf(words)
+        val first = lines.layoutInput.text.indexOf("swiftformatter")
+        val line = lines.getLineForOffset(first)
+        assertEquals("its twelfth sign stands in the next line, or this shows nothing", line + 1, lines.getLineForOffset(first + 11))
+        val high = lines.getLineBottom(line) - lines.getLineTop(line)
+        repeat(3) { val more = (glassHeight() - 1.5f * high) / phone.density.density; phone.runOnIdle { lower += more.dp }; pass() }
+        assertTrue("less than two lines, or this shows nothing: ${glassHeight()} for $high", glassHeight() > 1.3f * high && glassHeight() < 1.8f * high)
+        toAllow()
+        allows()
+        pass()
+        assertEquals("nobody has seen what it allows", emptyList<Int>(), answered)
+        toAllow()
+        allows()
+        pass()
+        assertEquals("the way there has shown its first line", listOf(1), answered)
+    }
+
+    /** "Latest" lies over the lowest part of the glass, and the first words can come to stand under it. */
+    @Test fun whatLatestLiesOverWasNotSeen() {
+        hers = waits(hidden()); atTheEnd = true
+        draw(upright)
+        val words = phone.onNodeWithText("rm -r build", substring = true, useUnmergedTree = true)
+        val lines = phone.layoutOf(words)
+        val foot = lines.getLineBottom(lines.getLineForOffset(lines.layoutInput.text.indexOf("rm -r build")))
+        fun end() = words.fetchSemanticsNode().positionInRoot.y + foot
+        val glass = phone.onNodeWithTag("talk").fetchSemanticsNode().boundsInRoot
+        var times = 0
+        while (end() > glass.bottom && times < 100) { pushes(if (end() > glass.bottom + 300 * phone.density.density) 200 else 30); times += 1 }
+        val latest = phone.onNodeWithText("Latest").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("the line is on the glass and reaches under the button, or this shows nothing: ${end()}, $latest, $glass", end() <= glass.bottom && end() > latest.top + 2)
+        toAllow()
+        allows()
+        pass()
+        assertEquals("nobody has seen what it allows", emptyList<Int>(), answered)
+        assertTrue("the touch has led to the words, and they stand free: ${end()}", end() > glass.top && end() <= latest.top)
+        toAllow()
+        allows()
+        pass()
+        assertEquals("now they have been read", listOf(1), answered)
+    }
+
+    /** Between the keyboard and a long draft little is left: "Latest" would lie over the very place where the way to the first words ends. */
+    @Test fun onALowGlassTheWayToTheFirstWordsIsNoCircle() {
+        hers = waits(hidden()); atTheEnd = true
+        draw(upright)
+        repeat(3) { val more = glassHeight() / phone.density.density - 100; phone.runOnIdle { lower += more.dp }; pass() }
+        assertEquals("a glass of 100 dp, or this shows nothing", 100f, glassHeight() / phone.density.density, 2f)
+        toAllow()
+        allows()
+        pass()
+        assertEquals("nobody has seen what it allows", emptyList<Int>(), answered)
+        toAllow()
+        allows()
+        pass()
+        assertEquals("now they have been read", listOf(1), answered)
+    }
+
     /** What moves cannot be read: the moment begins when the first words have come to rest. */
     @Test fun theMomentBeginsWhenTheFirstWordsStandStill() {
         hers = waits(hidden()); atTheEnd = true

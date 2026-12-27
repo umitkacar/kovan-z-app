@@ -21,7 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / "server"))
 sys.path.insert(0, str(Path(__file__).parent))
 import test_say  # noqa: E402
-from kovan_app import say, talk, tasks  # noqa: E402
+from kovan_app import cli, say, talk, tasks  # noqa: E402
 
 V2 = Path(__file__).parent / "contract" / "v2"
 
@@ -231,6 +231,221 @@ class Given(test_say.Disturbed):
                 self.record(note, me, *looks, words)
                 self.assertEqual(self.task(id, "done", wait=2)["result"], "All pass.")
                 self.tmux("kill-session", "-t", "work")
+
+    def test_a_long_turn_keeps_its_last_answer(self):
+        id = self.new(agent=self.worker())[1]["task"]["id"]
+        self.task(id, "working")
+        self.record(json.loads(self.note.read_text()), ("me", "Run the tests."),
+                    *(("agent", f"Step {n}") for n in range(40)), ("agent", "All pass."))
+        self.change(status="idle", statusUpdatedAt=int(time.time() * 1000))
+        self.assertEqual(self.task(id, "done")["result"], "All pass.")
+
+    def test_a_long_turn_stops_at_the_next_request(self):
+        who = self.worker()
+        task = {"agent": {"process": who[1]}, "text": "First.", "typed_ms": int(time.time() * 1000)}
+        note = json.loads(self.note.read_text())
+        self.record(note, ("me", "First."), *(("agent", f"Step {n}") for n in range(40)),
+                    ("agent", "First answer."), ("me", "First."), ("agent", "Later answer."))
+        self.assertEqual(self.tasks._result(task), ({"result": "First answer.", "result_cut": False}, True))
+
+    def test_only_a_turn_without_another_request_can_use_the_page_limit(self):
+        who = self.worker()
+        task = {"agent": {"process": who[1]}, "text": "First.", "typed_ms": int(time.time() * 1000)}
+        note = json.loads(self.note.read_text())
+        steps = [("agent", f"Step {n}") for n in range(20 * talk.PAGE)]
+        self.record(note, ("me", "First."), *steps, ("agent", "Last."))
+        self.assertEqual(self.tasks._result(task), ({"result": "Last.", "result_cut": False}, True))
+        self.record(note, ("me", "First."), *steps, ("me", "Next."), ("agent", "Not ours."))
+        self.assertEqual(self.tasks._result(task), ({}, False))
+        self.record(note, ("agent", "No task here."))
+        self.assertEqual(self.tasks._result(task), ({}, False))
+
+    def test_a_long_personal_turn_keeps_the_agent_out_of_the_pool(self):
+        self.pane("other", "exec cat")
+        self.known()
+        self.starter()
+        first = self.new("First.")[1]["task"]["id"]
+        process = self.task(first, "working", wait=12)["agent"]["process"]
+        self.note = self.tmp / ".claude" / "sessions" / f"{process.split('.')[0]}.json"
+        note = json.loads(self.note.read_text())
+        self.record(note, ("me", "First."), ("agent", "Done."))
+        self.change(status="idle", statusUpdatedAt=int(time.time() * 1000) + 1)
+        self.task(first, "done")
+        for count in (40, 20 * talk.PAGE + 1):
+            self.record(note, ("me", "My own question."), *(("agent", f"Step {n}") for n in range(count)))
+            self.assertFalse(self.tasks._only_tasks(process))
+        self.record(note, ("me", "My own question."), *(("agent", f"Step {n}") for n in range(40)))
+        second = self.new("Second.")[1]["task"]["id"]
+        self.assertNotEqual(self.task(second, "working", wait=12)["agent"]["process"], process)
+
+    def test_three_busy_agents_leave_an_idle_one_alone_unless_named(self):
+        self.pane("other", "exec cat")
+        self.known()
+        self.starter()
+        other = self.garden.parent / "second"
+        other.mkdir()
+        project = self.known(other)
+        first = self.new("First.", project=project)[1]["task"]["id"]
+        agent = self.task(first, "working", wait=12)["agent"]
+        self.note = self.tmp / ".claude" / "sessions" / f"{agent['process'].split('.')[0]}.json"
+        self.record(json.loads(self.note.read_text()), ("me", "First."), ("agent", "Done."))
+        self.change(status="idle", statusUpdatedAt=int(time.time() * 1000) + 1)
+        self.task(first, "done")
+        busy = [self.new(f"Busy {n}.")[1]["task"]["id"] for n in range(3)]
+        for id in busy:
+            self.task(id, "working", wait=15)
+        waiting = self.new("Wait.", project=project)[1]["task"]["id"]
+        self.task(waiting, "waiting", why="full", wait=4)
+        self.assertNotIn(b"Wait.", (other / "log").read_bytes())
+        named = self.new("Named.", agent=(agent["pin"], agent["process"]), project=project)[1]["task"]["id"]
+        self.assertEqual(self.task(named, "working")["agent"]["process"], agent["process"])
+        self.assertEqual((other / "log").read_bytes().count(b"Named."), 1)
+
+    def test_a_project_that_goes_before_launch_never_had_an_agent(self):
+        self.tasks.close()
+        self.known()
+        id = self.new()[1]["task"]["id"]
+        self.garden.rename(self.garden.with_name("moved"))
+        self.tasks._start(self.tasks.book.tasks()[0])
+        task = self.task(id, "unknown")
+        self.assertEqual((task["why"], task["typed"], task["agent"]), ("no_project", False, None))
+
+    def test_a_second_phone_forgets_the_task_before_a_retry(self):
+        self.pane("other", "exec cat")
+        self.known()
+        self.starter()
+        other = self.paired()
+        id = self.new()[1]["task"]["id"]
+        process = self.task(id, "working", wait=12)["agent"]["process"]
+        self.note = self.tmp / ".claude" / "sessions" / f"{process.split('.')[0]}.json"
+        self.record(json.loads(self.note.read_text()), ("me", "Run the tests."), ("agent", "The final result."))
+        self.change(status="idle", statusUpdatedAt=int(time.time() * 1000) + 1)
+        done = self.task(id, "done")
+        self.assertEqual(other.ask("POST", "/v2/tasks/forget", {"id": id})[0], 200)
+        self.assertEqual(self.new(id=id), (200, {"version": 2, "task": {
+            **done, "agent": None, "result": None, "result_cut": False, "forgotten": True}}))
+        self.assertEqual(self.new(phone=other, id=id)[0], 400)
+        self.assertEqual(self.tasks.book.tasks(), [])
+        self.assertEqual(len(self.sessions()), 1)
+        with self.tasks.book.open(write=False) as data:
+            self.assertEqual(set(data["forgotten"][0]), {"id", "phone", "state", "why", "typed_ms", "made_ms", "since_ms"})
+        self.assertEqual((self.garden / "log").read_bytes().count(b"Run the tests."), 1)
+        for path in (self.tmp / "phones").rglob("*"):
+            if path.is_file():
+                self.assertNotIn(b"Run the tests.", path.read_bytes())
+                self.assertNotIn(b"The final result.", path.read_bytes())
+
+    def test_a_drop_survives_restart_and_a_late_retry(self):
+        self.tasks.close()
+        project = self.known()
+        id = self.new()[1]["task"]["id"]
+        self.assertEqual(self.ends("drop", id)[0], 200)
+        again = tasks.Tasks(self.tmp / "phones", self.store.clock, self.kovan, self.store, say.Turns(), self.tasks.files)
+        self.assertTrue(again.has(id))
+        self.assertTrue(again.add(self.phone.id, id, project, "Run the tests.", None)["forgotten"])
+        self.server.RequestHandlerClass.gate.started -= 60_000
+        self.phone.ahead = -3_000
+        status, body = self.new(id=id.lower())
+        self.assertEqual(status, 200)
+        task = body["task"]
+        self.assertEqual((task["state"], task["why"], task["typed"], task["forgotten"]), ("unknown", "dropped", False, True))
+        self.assertEqual(again.book.tasks(), [])
+
+    def test_a_dropped_task_needs_neither_the_agent_nor_the_project_on_retry(self):
+        who = self.worker(status="busy")
+        id = self.new(agent=who)[1]["task"]["id"]
+        self.task(id, "waiting")
+        self.assertEqual(self.ends("drop", id)[0], 200)
+        self.tmux("respawn-pane", "-k", "-t", "work", "exec cat")
+        self.garden.rename(self.garden.with_name("moved"))
+        status, body = self.new(id=id, agent=who)
+        self.assertEqual(status, 200)
+        self.assertTrue(body["task"]["forgotten"])
+        self.assertEqual(self.tasks.book.tasks(), [])
+
+    def test_retired_history_is_bounded_and_survives_the_book_cut(self):
+        self.tasks.close()
+        project = self.known()
+        rows = [{"id": str(n), "phone": self.phone.id, "state": "done", "why": None,
+                 "typed_ms": 1, "made_ms": 1, "since_ms": 2, "text": "Old text."}
+                for n in range(1001 + tasks.KEPT)]
+        with self.tasks.book.open() as data:
+            data["tasks"] = rows[:tasks.KEPT + 1]
+        self.assertTrue(self.tasks.add(self.phone.id, "0", project, "Old text.", None)["forgotten"])
+        with self.tasks.book.open() as data:
+            data["tasks"].extend(rows[tasks.KEPT + 1:])
+        self.assertFalse(self.tasks.has("0"))
+        self.assertTrue(self.tasks.has("1"))
+        self.assertEqual(len(self.tasks.book.tasks()), tasks.KEPT)
+        self.assertTrue(self.tasks.add(self.phone.id, "1000", project, "Old text.", None)["forgotten"])
+        self.assertEqual(len(self.tasks.book.tasks()), tasks.KEPT)
+
+    def revoke(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.main(["--state-dir", str(self.store.dir), "revoke", self.phone.id]), 0)
+
+    def test_revoke_removes_only_this_phones_task_receipts(self):
+        self.tasks.close()
+        self.known()
+        other = self.paired()
+        for phone in (self.phone, other, self.phone):
+            id = self.new(phone=phone)[1]["task"]["id"]
+            self.assertEqual(self.ends("drop", id)[0], 200)
+        book = self.tasks.book.file
+        before = json.loads(book.read_text())["forgotten"]
+        self.assertEqual([r["phone"] for r in before], [self.phone.id, other.id, self.phone.id])
+        self.revoke()
+        self.assertEqual(json.loads(book.read_text())["forgotten"], [before[1]])
+
+    def test_removal_after_revoke_cannot_make_another_receipt(self):
+        self.tasks.close()
+        self.known()
+        other = self.paired()
+        forgotten, trimmed, waiting = [self.new()[1]["task"]["id"] for _ in range(3)]
+        for id in (forgotten, trimmed):
+            self.assertTrue(self.tasks.book.change(id, ("waiting",), state="done", why=None))
+        self.revoke()
+        self.assertEqual(other.ask("POST", "/v2/tasks/forget", {"id": forgotten})[0], 200)
+        self.tasks._give(next(t for t in self.tasks.book.tasks() if t["id"] == waiting))
+        with self.tasks.book.open() as data:
+            data["tasks"].extend({"id": str(n), "phone": other.id, "state": "done"} for n in range(tasks.KEPT))
+        after = json.loads(self.tasks.book.file.read_text())
+        self.assertEqual(len(after["tasks"]), tasks.KEPT)
+        self.assertFalse(any(t["phone"] == self.phone.id for t in after["tasks"]))
+        self.assertFalse(any(r["phone"] == self.phone.id for r in after.get("forgotten", [])))
+
+    def test_three_named_agents_do_not_fill_the_automatic_pool(self):
+        for n in range(3):
+            who = self.worker()
+            self.tmux("rename-session", "-t", "=work", f"named-{n}")
+            id = self.new(f"Named {n}.", agent=who)[1]["task"]["id"]
+            self.task(id, "working")
+        self.starter()
+        fourth = self.new("Automatic.")[1]["task"]["id"]
+        self.task(fourth, "working", wait=12)
+        self.assertEqual(len(self.sessions()), 1)
+        self.assertEqual((self.garden / "log").read_bytes().count(b"Automatic."), 1)
+
+    def test_two_pages_from_different_records_are_never_joined(self):
+        process = self.worker()[1]
+        self.record(json.loads(self.note.read_text()), ("me", "First."), *(("agent", str(n)) for n in range(40)))
+        path, _ = talk.record(process)
+        # Same offsets, another file. Observe the first real page return without changing either page.
+        replacement = self.tmp / "replacement"
+        replacement.write_bytes(path.read_bytes())
+
+        def replace_between_pages(frame, event, value):
+            if event == "return" and frame.f_code is talk.page.__code__ and replacement.exists():
+                replacement.replace(path)
+
+        previous = sys.getprofile()
+        try:
+            sys.setprofile(replace_between_pages)
+            with self.assertRaises(talk.Changed):
+                tasks.talk_window(process)
+        finally:
+            sys.setprofile(previous)
+        self.assertFalse(replacement.exists())
 
     def test_a_long_answer_is_cut_and_says_so(self):
         for words, cut in (("x" * tasks.RESULT_MAX, False), ("x" * tasks.RESULT_MAX + "y", True)):

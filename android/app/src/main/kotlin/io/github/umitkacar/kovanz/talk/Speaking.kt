@@ -102,7 +102,7 @@ internal fun rememberSpeaking(mayStay: Boolean, draft: () -> String, write: (Str
     DisposableEffect(hears, language) {
         var isHere = true
         hears.asks(language) { if (isHere) hearing = it }
-        onDispose { isHere = false }
+        onDispose { isHere = false; hears.leave() }
     }
     // The question of Android for the microphone lies over the app too: that one is waited for. Whoever is asked still and is not in front when the phone answers is not heard.
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { if (ear.phase != Phase.ASKING) ear.stop() }

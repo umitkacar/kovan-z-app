@@ -81,6 +81,12 @@ public final class TalkRoom: ObservableObject {
     @Published public private(set) var gate = Gate.readOnly(.unknown)
     @Published public private(set) var outgoing: TalkMemory.Outgoing?
     @Published public private(set) var fate: Fate?
+    /// My last message that somebody has got for certain. `fate` becomes nil also when nobody knows what became of it, and then it is not here.
+    @Published public private(set) var arrival: Arrival?
+    public struct Arrival: Equatable, Sendable {
+        public enum What: Sendable { case atHer, atTheComputer }
+        public let id: UUID, what: What
+    }
     /// My messages that lie at the computer, oldest first. The phone may be locked: they do not need it any more.
     @Published public private(set) var held: [HeldMessage] = []
     /// The computer did not answer when the person wanted this one back, so it is still there.
@@ -291,9 +297,18 @@ public final class TalkRoom: ObservableObject {
         show(page.given)
         readAt = .now
         if phase != .ready { phase = .ready }
-        if let outgoing, items.contains(where: { $0.said == outgoing.id }) { finish() }
+        takeOver()
+        if let outgoing, items.contains(where: { $0.said == outgoing.id }) {
+            hasArrived(outgoing.id, .atHer)
+            finish()
+        }
         let here = Set(items.compactMap(\.said))
-        if held.contains(where: { here.contains($0.id) }) { leave { here.contains($0.id) } }
+        if held.contains(where: { here.contains($0.id) }) {
+            for one in held where here.contains(one.id) && one.removed != nil {
+                memory.change(one.id, of: agent) { $0.removed?.isTooLate = true; return true }
+            }
+            leave { here.contains($0.id) && $0.removed == nil }
+        }
     }
 
     private func show(_ files: [GivenFile]?) {
@@ -435,6 +450,7 @@ public final class TalkRoom: ObservableObject {
     }
 
     private func deliver() async {
+        takeOver()
         guard var message = outgoing else { return }
         switch fate {
         case .waiting:
@@ -453,7 +469,7 @@ public final class TalkRoom: ObservableObject {
             }
         case .unsure:
             retries += 1
-            if retries > Self.patience {
+            if retries > (message.keep == nil ? Self.patience : 1) { // one that keeps messages has a list to be asked for
                 guard let keep = message.keep else { fate = .uncertain; return }
                 held.append(HeldMessage(message, keep: keep, fate: .asking, device: source.device)) // the computer's list knows it
                 return finish()
@@ -487,6 +503,7 @@ public final class TalkRoom: ObservableObject {
             return isNow ? await source.sayNow(message.text, to: agent, id: message.id, files: files)
                 : await source.say(message.text, to: agent, id: message.id, files: files)
         }
+        takeOver()
         guard outgoing?.id == message.id, fate != .sent else { return }
         /// Nothing was typed, so it waits like a new one.
         func wait(_ why: SayResult.Why) {
@@ -497,9 +514,12 @@ public final class TalkRoom: ObservableObject {
         }
         switch result {
         case .sent:
+            hasArrived(message.id, .atHer)
             fate = items.contains { $0.said == message.id } ? nil : .sent
             unsaved = true // else the note would go on saying that it may have arrived
-        case .kept(let known): hold(message, known)
+        case .kept(let known):
+            if case .waits = known { hasArrived(message.id, .atTheComputer) }
+            hold(message, known)
         // The computer lets nothing of mine go behind it before it is certain, so it stands among those that lie there.
         case .uncertain where message.keep != nil: hold(message, .uncertain)
         case .agentEnded: fate = .failed(.ended)
@@ -562,8 +582,17 @@ public final class TalkRoom: ObservableObject {
         }
         takeOver() // the same, while the list was on its way
         for id in held.map(\.id) where asked.contains(id) {
+            takeOver()
             // As it stands now: while the one before was asked for, the person may have tapped this one.
             guard moving != id || settled == id, settled != nil || !tapped.contains(id), let message = held.first(where: { $0.id == id }), !message.isOver else { continue }
+            if message.removed != nil {
+                switch list.fates[id] {
+                case .sent?: settleRemoval(id, .begun)
+                case .back?: settleRemoval(id, .dropped)
+                default: if settled == nil { await letGo(message) }
+                }
+                continue
+            }
             guard let fate = list.fates[message.id] else {
                 if settled == nil { await askOnce(message) }
                 continue
@@ -604,6 +633,14 @@ public final class TalkRoom: ObservableObject {
 
     private func know(_ id: UUID, _ fate: KeptFate) {
         guard let place = held.firstIndex(where: { $0.id == id }) else { return }
+        if held[place].removed != nil {
+            switch fate {
+            case .sent: settleRemoval(id, .begun)
+            case .back: settleRemoval(id, .dropped)
+            default: break
+            }
+            return
+        }
         if fate == .sent, items.contains(where: { $0.said == id }) { return leave { $0.id == id } }
         if fate == .back(.dropped) { return bringBack(held[place]) }
         defer { forgive(id) }
@@ -629,7 +666,7 @@ public final class TalkRoom: ObservableObject {
     /// As with one that waits on the phone, and only for the first one: she reads them in their order.
     public func canSendNow(_ message: HeldMessage) -> Bool {
         // As it stands now, and not as it stood when the button was drawn.
-        guard let message = held.first(where: { $0.id == message.id }), case .known(.waits(.working, _)) = message.fate, working, takesNow, gate == .open, moving == nil, !message.text.hasPrefix("/") else { return false }
+        guard let message = held.first(where: { $0.id == message.id }), message.removed == nil, case .known(.waits(.working, _)) = message.fate, working, takesNow, gate == .open, moving == nil, !message.text.hasPrefix("/") else { return false }
         return held.first { !$0.isOver }?.id == message.id
     }
 
@@ -641,6 +678,7 @@ public final class TalkRoom: ObservableObject {
 
     /// One tap is one try. Whatever becomes of its answer, the list says how the message stands.
     public func sendNow(_ message: HeldMessage) async {
+        takeOver()
         guard canSendNow(message) else { return }
         (moving, notNow) = (message.id, nil)
         tapped.insert(message.id)
@@ -686,7 +724,7 @@ public final class TalkRoom: ObservableObject {
     public func isLater(_ message: HeldMessage) -> Bool { held.prefix { $0.id != message.id }.contains { !$0.isOver } }
 
     public func canTakeBack(_ message: HeldMessage) -> Bool {
-        if moving != nil { return false }
+        if moving != nil || message.removed != nil { return false }
         switch message.fate {
         case .known(.sent): return false
         case .asking, .known(.waits), .known(.back), .known(.uncertain): return true
@@ -696,6 +734,17 @@ public final class TalkRoom: ObservableObject {
     /// The words come back into the field when the computer has let go of them: else they could be there twice.
     public func takeBack(_ message: HeldMessage) async {
         if canTakeBack(message) { await letGo(message) }
+    }
+
+    private func settleRemoval(_ id: UUID, _ answer: DropResult) {
+        guard answer != .noAnswer else { return }
+        memory.change(id, of: agent) { one in
+            guard let mark = one.removed, !mark.isTooLate else { return true }
+            if answer == .dropped { return false }
+            one.removed?.isTooLate = true
+            return true
+        }
+        takeOver()
     }
 
     private func letGo(_ message: HeldMessage) async {
@@ -710,7 +759,9 @@ public final class TalkRoom: ObservableObject {
         defer { moving = nil }
         tapped.insert(message.id)
         let answer = message.isForeign ? .begun : await source.dropKept(message.id)
+        takeOver()
         guard let now = held.first(where: { $0.id == message.id }), now.fate != .known(.sent) else { return save() } // she has it meanwhile
+        if now.removed != nil { return settleRemoval(message.id, answer) }
         let isBack = now.back != nil // nothing was typed, and nothing will be
         switch answer {
         case .noAnswer where !isBack:
@@ -740,6 +791,10 @@ public final class TalkRoom: ObservableObject {
         leave { $0.id == message.id }
     }
 
+    private func hasArrived(_ id: UUID, _ what: Arrival.What) {
+        if arrival != Arrival(id: id, what: what) { arrival = Arrival(id: id, what: what) }
+    }
+
     private func finish() {
         if notNow == outgoing?.id { notNow = nil }
         outgoing = nil
@@ -757,6 +812,7 @@ public final class TalkRoom: ObservableObject {
         lastRead = note.lastRead
         let written = draft // before the phone was unlocked
         draft = [note.draft, written].filter { !$0.isEmpty }.joined(separator: "\n")
+        if note.mayBeRead == true, !draft.isEmpty { mayBeRead = true }
         basket.bring(note.files ?? [])
         noted = Set(note.lying.map(\.id))
         fromBefore.formUnion((note.kept ?? []).map(\.id) + [note.outgoing?.id].compactMap { $0 })
@@ -780,12 +836,27 @@ public final class TalkRoom: ObservableObject {
 
     /// The Inbox writes into the same note: what it has heard of a message, and that the person has put one away.
     private func takeOver() {
-        guard !noted.isEmpty, let note = try? memory.load(key) else { return }
+        guard !noted.isEmpty || outgoing?.tried == true, let note = try? memory.load(key) else { return }
+        if let until = note.outgoing?.until, note.outgoing?.id == outgoing?.id, outgoing?.until == nil { outgoing?.until = until }
         let there = Dictionary(note.lying.map { ($0.id, $0) }) { $1 }
-        held.removeAll { noted.contains($0.id) && there[$0.id] == nil && ($0.back != nil || $0.fate == .known(.uncertain) || $0.fate == .asking) }
+        if let current = outgoing, current.tried, let keep = current.keep {
+            if let marked = there[current.id], marked.removed != nil {
+                held.append(HeldMessage(marked, keep: keep, fate: .asking, device: source.device))
+                noted.insert(current.id)
+                finish()
+            } else if noted.contains(current.id), there[current.id] == nil {
+                finish()
+            }
+        }
+        held.removeAll { noted.contains($0.id) && there[$0.id] == nil && $0.fate != .known(.sent) }
         for place in held.indices {
             guard let one = there[held[place].id] else { continue }
             held[place].name = one.name
+            if let mark = one.removed {
+                held[place].removed = mark
+                held[place].isWantedBack = true
+            }
+            if held[place].until == nil { held[place].until = one.until }
             if !held[place].isOver, let why = one.back { held[place].fate = .known(.back(why)) }
         }
     }
@@ -802,9 +873,12 @@ public final class TalkRoom: ObservableObject {
         takeOver()
         let open = fate == .sent ? nil : outgoing
         let kept = held.filter { $0.fate != .known(.sent) }.map(\.note)
-        let done = memory.save(.init(source: record, lastRead: lastRead, draft: draft, outgoing: open, files: basket.arrived, kept: kept), for: key)
+        let done = memory.save(.init(source: record, lastRead: lastRead, draft: draft, outgoing: open, files: basket.arrived, kept: kept, mayBeRead: mayBeRead), for: key)
         unsaved = !done
-        if done { noted = Set(kept.map(\.id)) }
+        if done {
+            noted = Set(kept.map(\.id))
+            if let open, open.tried, open.keep != nil { noted.insert(open.id) }
+        }
         if notSaved == done { notSaved = !done }
     }
 }

@@ -58,6 +58,9 @@ internal fun hasLongDay(context: Context): Boolean {
     return DateFormat.is24HourFormat(if (app.resources.configuration.locales[0] == phone) app else app.createConfigurationContext(Configuration().apply { setLocale(phone) }))
 }
 
+/** With its day also when it is today: who reads it later would take the time for one of their own day. */
+fun dayAndTime(phone: Context, locale: Locale, atMs: Long): String = written(locale, "dMMMM" + if (hasLongDay(phone)) "Hm" else "hm", atMs)
+
 /** The hour alone, for what comes within a day. */
 fun hourText(context: Context, atMs: Long): String = written(context.resources.configuration.locales[0], if (hasLongDay(context)) "Hm" else "hm", atMs)
 

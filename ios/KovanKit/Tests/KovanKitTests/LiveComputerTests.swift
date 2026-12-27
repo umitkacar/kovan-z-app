@@ -242,7 +242,7 @@ final class LiveComputerTests: XCTestCase {
         XCTAssertFalse(row.name.isEmpty)
         print("LIVE it stands in the Inbox: \(row.name)")
         let gone = await back.putAway(row)
-        XCTAssertTrue(gone)
+        XCTAssertEqual(gone, .gone)
         await back.look(now: true)
         XCTAssertEqual(back.rows, [])
     }

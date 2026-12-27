@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -28,6 +30,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -83,6 +86,8 @@ class TalkViewTest {
     /** The person came for what stands at the end. */
     private var atTheEnd = false
     private var toQuestion by mutableIntStateOf(0)
+    /** Another one is another question. */
+    private var askedId by mutableStateOf<String?>(null)
     /** How high the card is, and whether it has stood its moment. */
     private var cardHeight = 300.dp
     private var counts = false
@@ -101,9 +106,9 @@ class TalkViewTest {
     private fun long(from: Int, to: Int, more: Boolean = false) = page { data ->
         data.put("items", JSONArray((from..to).map { words("n$it", "answer $it\n\nline\n\nline\n\nline") })).put("more", more).put("doing", JSONObject.NULL)
     }
-    private fun draw(first: TalkReading) {
+    private fun draw(first: TalkReading, sets: (@Composable () -> Unit) -> Unit = phone::setContent) {
         reading = first
-        phone.setContent { InTheLanguageOfTheTexts { HiveTheme { TalkView(reading, reading.activity(isWorking = true, asks), Modifier.heightIn(max = most), pages = pages, mine = if (toMine > 0) ({ Box(Modifier.testTag("my-message").fillMaxWidth().height(80.dp)) }) else null, toMine = toMine, asked = if (hasCard) ({ val isUnder = LocalIsUnder.current; counts = hasStoodAMoment(isUnder) && !isUnder; Box(Modifier.testTag("card").fillMaxWidth().height(cardHeight)) }) else null, atTheEnd = atTheEnd, toQuestion = toQuestion, seen = { seen += it }) { older++ } } } }
+        sets { InTheLanguageOfTheTexts { HiveTheme { TalkView(reading, reading.activity(isWorking = true, asks), Modifier.heightIn(max = most), pages = pages, mine = if (toMine > 0) ({ Box(Modifier.testTag("my-message").fillMaxWidth().height(80.dp)) }) else null, toMine = toMine, asked = if (hasCard) ({ val isUnder = LocalIsUnder.current; counts = hasStoodAMoment(isUnder) && !isUnder; Box(Modifier.testTag("card").fillMaxWidth().height(cardHeight)) }) else null, askedId = askedId, atTheEnd = atTheEnd, toQuestion = toQuestion, seen = { seen += it }) { older++ } } } }
         phone.waitForIdle()
     }
     private fun texts(tag: String) = phone.onAllNodesWithTag(tag).fetchSemanticsNodes().map { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString("|") { it.text } }
@@ -162,6 +167,13 @@ class TalkViewTest {
         draw(TalkReading().latest(page { data -> data.getJSONArray("items").getJSONObject(1).getJSONObject("work").getJSONArray("steps").getJSONObject(0).put("title", title) }, 1))
         phone.onNodeWithTag("work").performClick()
         phone.isWhole(title, lines = 8)
+    }
+
+    /** Two lines of large letters hold no more than the beginning of a command. */
+    @Test @Config(qualifiers = "en-rUS-w320dp-h640dp", fontScale = 2f) fun whatRunsNowIsWholeInTheLargestLetters() {
+        val title = "python3 -m unittest tests.test_everything_that_a_phone_asks_of_the_computer"
+        draw(TalkReading().latest(page { data -> data.getJSONObject("doing").getJSONArray("steps").getJSONObject(0).put("title", title) }, 1))
+        phone.isWhole("Bash  $title", lines = 8)
     }
 
     /** Side and colour say to the eye who wrote it, and a finger marks what it wants to have. */
@@ -242,14 +254,147 @@ class TalkViewTest {
         assertEquals("n24", seen.last())
     }
 
+    /** [turns]: Android makes the page anew. Else only its height changes, as with a keyboard. */
+    private fun theEndStaysInALowerGlass(turns: Boolean) {
+        val page = StateRestorationTester(phone)
+        draw(TalkReading().latest(long(1, 20), 1), page::setContent)
+        for (height in listOf(240.dp, 700.dp, 400.dp)) {
+            most = height
+            if (turns) page.emulateSavedInstanceStateRestore()
+            phone.waitForIdle()
+            // In the lowest one her answer is higher than the glass, and its last line is what stands there.
+            if (height > 240.dp) phone.onNodeWithText("answer 20").assertIsDisplayed()
+            phone.onNodeWithTag("copy").assertIsDisplayed()
+            phone.onNodeWithText("Latest").assertDoesNotExist()
+        }
+        phone.runOnIdle { reading = reading.newer(long(21, 24), 2)!! }
+        phone.waitForIdle()
+        phone.onNodeWithText("answer 24").assertIsDisplayed()
+    }
+    @Test fun theEndStaysWhenThePageBecomesLower() = theEndStaysInALowerGlass(turns = false)
+    @Test fun theEndStaysWhenThePhoneIsTurned() = theEndStaysInALowerGlass(turns = true)
+
+    /** [first] sends the talk on a way, and [then] comes before it has arrived. Each is drawn by itself: two changes in one drawing would be no such moment. [isShort]: the way to the end of a few words is over within some frames, so [then] comes as soon as the talk has left its place. */
+    private fun onItsWay(first: () -> Unit, isShort: Boolean = false, then: () -> Unit) {
+        fun range() = phone.onNodeWithTag("talk").fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        fun place() = range().value()
+        fun changes(what: () -> Unit) = phone.runOnUiThread { what(); Snapshot.sendApplyNotifications() }
+        phone.mainClock.autoAdvance = false
+        val before = place()
+        changes(first)
+        if (isShort) {
+            var frames = 0
+            while (place() == before && frames++ < 30) phone.mainClock.advanceTimeByFrame()
+            assertTrue("it has left and is not at the end: $before, ${place()}", place() != before && range().run { value() < maxValue() })
+        } else {
+            phone.mainClock.advanceTimeBy(80)
+            val one = place()
+            phone.mainClock.advanceTimeByFrame()
+            assertTrue("it moves: $before, $one, ${place()}", one != before && place() != one)
+        }
+        changes(then)
+        phone.mainClock.autoAdvance = true
+        phone.waitForIdle()
+    }
+
+    /** Her second answer comes while the talk is on its way to the first one. */
+    @Test fun twoAnswersInOneMomentLeaveTheReaderAtTheEnd() {
+        draw(TalkReading().latest(long(1, 20), 1))
+        onItsWay({ reading = reading.newer(long(21, 24), 2)!! }, isShort = true) { reading = reading.newer(long(25, 28), 3)!! }
+        phone.onNodeWithText("answer 28").assertIsDisplayed()
+        phone.onNodeWithText("Latest").assertDoesNotExist()
+    }
+
+    /** The person has read back and is led to her question, and the words that she wrote before it come while the talk is on its way there. The question is higher than the glass and begins at its upper edge. */
+    private fun herLastWordsDoNotHoldTheQuestionBack() {
+        asks = true; hasCard = true; cardHeight = 1_600.dp
+        draw(TalkReading().latest(long(1, 20), 1))
+        repeat(2) { phone.onNodeWithTag("talk").performTouchInput { swipeDown() }; phone.waitForIdle() }
+        onItsWay({ toQuestion += 1 }) { reading = reading.newer(long(21, 23), 2)!! }
+        val top = phone.onNodeWithTag("card").fetchSemanticsNode().positionInRoot.y
+        assertTrue("its head stands at the upper edge: $top", top >= 0 && top < 20 * phone.density.density)
+    }
+    @Test fun herLastWordsComeWhileTheQuestionIsBrought() = herLastWordsDoNotHoldTheQuestionBack()
+    @Test @Config(fontScale = 2f) fun theyComeInTheLargestLetters() = herLastWordsDoNotHoldTheQuestionBack()
+
+    /**
+     * The page opens from an alert with what the app knew before: the question before this one. That goes, the new one comes, and then the words that
+     * she wrote before it, each in a reading of its own. How many frames lie between them nobody knows.
+     */
+    private fun theQuestionBeforeDoesNotHoldTheNewOneBack() {
+        asks = true; hasCard = true; askedId = "before"; atTheEnd = true; toQuestion = 1; cardHeight = 1_600.dp
+        draw(TalkReading().latest(long(1, 20), 1))
+        phone.mainClock.autoAdvance = false
+        fun changes(frames: Int, what: () -> Unit) {
+            phone.runOnUiThread { what(); Snapshot.sendApplyNotifications() }
+            repeat(frames) { phone.mainClock.advanceTimeByFrame() }
+        }
+        var last = 20
+        for (gone in listOf(0, 1, 3, 12)) for (between in listOf(0, 1, 3, 12)) {
+            changes(gone) { hasCard = false; asks = false }
+            changes(between) { hasCard = true; asks = true; askedId = "now $gone $between" }
+            changes(0) { reading = reading.newer(long(last + 1, last + 2), last.toLong())!! }
+            last += 2
+            phone.mainClock.advanceTimeBy(3_000)
+            val top = phone.onNodeWithTag("card").fetchSemanticsNode().positionInRoot.y
+            assertTrue("$gone frames without a card, $between before her words: its head stands at $top", top >= 0 && top < 20 * phone.density.density)
+        }
+        phone.mainClock.autoAdvance = true
+    }
+    @Test fun theQuestionBeforeIsGoneAndTheNewOneStandsAtTheUpperEdge() = theQuestionBeforeDoesNotHoldTheNewOneBack()
+    @Test @Config(fontScale = 2f) fun andInTheLargestLetters() = theQuestionBeforeDoesNotHoldTheNewOneBack()
+
+    /**
+     * A talk that stayed behind comes back with its old words when its computer is opened again. Her new question stands there from the first moment,
+     * and what she wrote before it comes [frames] later.
+     */
+    private fun oldWordsDoNotHoldTheQuestionBack(frames: Int) {
+        asks = true; hasCard = true; askedId = "now"; atTheEnd = true; toQuestion = 1; cardHeight = 1_600.dp
+        phone.mainClock.autoAdvance = false
+        draw(TalkReading().latest(long(1, 20), 1))
+        repeat(frames) { phone.mainClock.advanceTimeByFrame() }
+        phone.runOnUiThread { reading = reading.newer(long(21, 24), 2)!!; Snapshot.sendApplyNotifications() }
+        phone.mainClock.advanceTimeBy(3_000)
+        val top = phone.onNodeWithTag("card").fetchSemanticsNode().positionInRoot.y
+        phone.mainClock.autoAdvance = true
+        assertTrue("her words came $frames frames later: its head stands at $top", top >= 0 && top < 20 * phone.density.density)
+    }
+    @Test fun aTalkThatStayedBehindShowsTheNewQuestionFromItsHead() = oldWordsDoNotHoldTheQuestionBack(0)
+    @Test fun alsoWhenItsWordsComeInTheMiddleOfTheWay() = oldWordsDoNotHoldTheQuestionBack(5)
+    @Test fun andWhenTheyComeBehindIt() = oldWordsDoNotHoldTheQuestionBack(90)
+    @Test @Config(fontScale = 2f) fun andSoInTheLargestLetters() = oldWordsDoNotHoldTheQuestionBack(5)
+
+    /** They were at the end and are led to a message of theirs, which has no room beside her question. Her words that come now do not take them away from it. */
+    @Test fun herWordsDoNotTakeThemFromTheirMessage() {
+        most = 300.dp; asks = true; hasCard = true; cardHeight = 260.dp
+        draw(TalkReading().latest(long(1, 20), 1))
+        phone.onNodeWithTag("card").assertIsDisplayed()
+        onItsWay({ toMine += 1 }) { reading = reading.newer(long(21, 24), 2)!! }
+        phone.onNodeWithTag("my-message").assertIsDisplayed()
+    }
+
+    /** All of it was on the glass, and now it is not. */
+    @Test fun aShortTalkThatHasNoRoomAnyMoreShowsItsEnd() {
+        val page = StateRestorationTester(phone)
+        draw(TalkReading().latest(long(1, 3), 1), page::setContent)
+        phone.onNodeWithText("answer 1").assertIsDisplayed()
+        most = 240.dp
+        page.emulateSavedInstanceStateRestore()
+        phone.waitForIdle()
+        phone.onNodeWithTag("copy").assertIsDisplayed()
+        phone.onNodeWithText("Latest").assertDoesNotExist()
+    }
+
     @Test fun aReaderWhoWentBackStaysThere() {
         draw(TalkReading().latest(long(1, 20), 1))
         phone.onNodeWithTag("talk").performTouchInput { swipeDown() }
         phone.onNodeWithText("Latest").assertIsDisplayed()
-        val before = texts("hers").size to phone.onAllNodesWithTag("hers").fetchSemanticsNodes().first().positionInRoot
+        // All answers are equally high, so a place without its words would say little.
+        fun first() = texts("hers").first() to phone.onAllNodesWithTag("hers").fetchSemanticsNodes().first().positionInRoot
+        val before = first()
         phone.runOnIdle { reading = reading.newer(long(21, 24), 2)!! }
         phone.waitForIdle()
-        assertEquals(before, texts("hers").size to phone.onAllNodesWithTag("hers").fetchSemanticsNodes().first().positionInRoot)
+        assertEquals(before, first())
         phone.onNodeWithText("Latest").performClick()
         phone.onNodeWithText("answer 24").assertIsDisplayed()
         phone.onNodeWithText("Latest").assertDoesNotExist()
@@ -332,7 +477,10 @@ class TalkViewTest {
     @Test fun aCardThatComesAMomentLaterIsWaitedFor() {
         asks = true; atTheEnd = true
         draw(muchUnread)
-        phone.runOnIdle { reading = reading.newer(long(21, 24), 2)!!; hasCard = true }
+        phone.runOnIdle { reading = reading.newer(long(21, 24), 2)!! }
+        phone.waitForIdle()
+        phone.onNodeWithTag("card").assertDoesNotExist()
+        phone.runOnIdle { hasCard = true }
         phone.waitForIdle()
         phone.onNodeWithTag("card").assertIsDisplayed()
         phone.onNodeWithTag("to-the-new").assertIsDisplayed()
@@ -453,7 +601,7 @@ class TalkViewTest {
         assertEquals(emptyList<String>(), texts("old"))
         phone.runOnIdle { reading = reading.lost() }
         phone.onNodeWithText("110 test geçti, hata yok.").assertIsDisplayed()
-        assertTrue(phone.onNodeWithText("The computer does not answer. As of", substring = true).fetchSemanticsNode().config[SemanticsProperties.Text].single().text.contains(":10"))
+        assertTrue(phone.onNodeWithText("The computer does not answer. Last read:", substring = true).fetchSemanticsNode().config[SemanticsProperties.Text].single().text.contains(":10"))
         assertEquals("nothing goes on for certain", emptyList<String>(), texts("now"))
     }
 
@@ -550,8 +698,8 @@ class TalkViewTest {
         assertEquals(1, ledBehindTheCard(TalkReading()).size)
 
     private val quiet get() = TalkReading().latest(page { it.put("doing", JSONObject.NULL) }, 1)
-    /** The words under the frame of the reader, as Android finds them. Null: the frame stands nowhere. */
-    private fun isFramed(): Boolean = (phone.onRoot().fetchSemanticsNode().root as ViewRootForTest).view.accessibilityNodeProvider.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY) != null
+    /** What stands under the frame of the reader, as Android finds it. Two are equal when they are the same place of the page. Null: the frame stands nowhere. */
+    private fun framed(): AccessibilityNodeInfo? = (phone.onRoot().fetchSemanticsNode().root as ViewRootForTest).view.accessibilityNodeProvider.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
     private fun framesWhatIsLedTo() {
         val led = phone.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true), useUnmergedTree = true).fetchSemanticsNode()
         phone.runOnUiThread { led.takesTheFrame() }
@@ -578,9 +726,11 @@ class TalkViewTest {
         phone.mainClock.autoAdvance = false
         then { hasCard = false }
         framesWhatIsLedTo()
-        assertTrue("the frame stands there, or this shows nothing", isFramed())
+        val before = checkNotNull(framed()) { "the frame stands there, or this shows nothing" }
+        assertTrue("on all of her words at once, or this shows nothing", before.isScreenReaderFocusable)
         then { asks = false }
         assertEquals(1, texts("now").size)
-        assertTrue("the words under the frame are the same ones", isFramed())
+        assertEquals("the words under the frame are the same ones", before, framed())
+        assertTrue("and they are still one stop, though something stands below them now", framed()!!.isScreenReaderFocusable)
     }
 }

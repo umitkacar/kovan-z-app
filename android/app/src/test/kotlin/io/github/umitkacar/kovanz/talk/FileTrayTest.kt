@@ -12,6 +12,7 @@ import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -87,7 +88,7 @@ class FileTrayTest {
         screen.setContent { CompositionLocalProvider(LocalActivityResultRegistryOwner provides pages) { choice = rememberFileChoice(place, 2, later) } }
         screen.runOnIdle {
             choice.photos()
-            assertEquals(listOf("Photo.jpg" to Attachment.State.Coming, "Photo.jpg" to Attachment.State.Coming), place.basket.files.map { it.name to it.state })
+            assertEquals(listOf("Photo 1.jpg" to Attachment.State.Coming, "Photo 2.jpg" to Attachment.State.Coming), place.basket.files.map { it.name to it.state })
         }
     }
 
@@ -129,7 +130,7 @@ class FileTrayTest {
         screen.runOnIdle { choice.documents() }
         assertEquals(listOf("application/pdf", "text/*", "application/json", "application/xml", "image/*"), kinds)
         screen.waitUntil(5_000) { place.basket.files.size == 2 && place.basket.files.none { it.name.isEmpty() } }
-        assertEquals(listOf("Photo.jpg" to FileKind.JPEG, "plan.pdf" to FileKind.OTHER), place.basket.files.map { it.name to it.kind })
+        assertEquals(listOf("Photo 1.jpg" to FileKind.JPEG, "plan.pdf" to FileKind.OTHER), place.basket.files.map { it.name to it.kind })
     }
 
     /** Another app that has files. */
@@ -143,11 +144,43 @@ class FileTrayTest {
         override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<String>?) = 0
     }
 
+    /** Two photos with one name had one "Remove" too. The number says nothing about when they were taken. */
+    @Test fun eachPhotoHasANumberOfItsOwn() {
+        val basket = FileBasket(null, { it }, 0)
+        val photo = FileBasket.About("Photo.jpg", isPhoto = true)
+        fun names() = basket.files.map { it.name }
+        val first = basket.expect(listOf(photo, photo)).first()
+        assertEquals(listOf("Photo 1.jpg", "Photo 2.jpg"), names())
+        basket.leave(listOf(first))
+        basket.expect(listOf(photo))
+        assertEquals("the one that stays keeps its number, and the new one has none that was there", listOf("Photo 2.jpg", "Photo 3.jpg"), names())
+        val (document, picture) = basket.expect(listOf(FileBasket.About("", isPhoto = false), FileBasket.About("", isPhoto = false)))
+        basket.call(document, FileBasket.About("Photo 9.jpg", isPhoto = false))
+        basket.call(picture, photo)
+        assertEquals("a document keeps its own name, and a picture out of the files is counted like the others", listOf("Photo 2.jpg", "Photo 3.jpg", "Photo 9.jpg", "Photo 10.jpg"), names())
+        basket.leave(basket.files.map { it.id })
+        basket.expect(listOf(photo))
+        assertEquals("the next words begin anew", listOf("Photo 1.jpg"), names())
+    }
+
     @Test fun whatFailedCanGoAgainOrAway() {
         show(file("a.jpg", failed(PutResult.NoAnswer)))
         screen.onNodeWithContentDescription("Send a.jpg again").assertHasClickAction().performClick()
         screen.onNodeWithContentDescription("Remove a.jpg").performClick()
         assertEquals(listOf("again a.jpg", "away a.jpg"), pressed)
+    }
+
+    /** The line broke, or the answer was lost. Nobody knows here whether the computer has it, whole or in part. */
+    @Test fun whatNobodyKnowsIsNotCalledHalf() {
+        show(file("a.jpg", failed(PutResult.NoAnswer)))
+        screen.onNodeWithText("It is not certain that this file has arrived. Try again.", useUnmergedTree = true).assertExists()
+    }
+
+    /** For the one it is enough to wait, for the other somebody has to make room at the computer. */
+    @Test fun aBusyComputerAndAFullOneAreNotTheSame() {
+        show(file("a.jpg", failed(PutResult.Busy)), file("b.jpg", failed(PutResult.NoRoom)))
+        val said = listOf("a.jpg", "b.jpg").map { screen.onNodeWithText(it).fetchSemanticsNode().config[SemanticsProperties.Text].last().text }
+        assertEquals(listOf("Another file is on its way. Try again in a moment.", "The computer has no room for it."), said)
     }
 
     @Test fun whatCanNeverPassOffersNoSecondTry() {

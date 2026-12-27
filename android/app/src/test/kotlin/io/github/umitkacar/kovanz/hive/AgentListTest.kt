@@ -150,6 +150,18 @@ class AgentListTest {
         assertEquals("nothing else was opened by that tap", emptyList<String>(), opened)
     }
 
+    /** The first page of somebody who has just paired can be this one. */
+    @Test @Config(qualifiers = "en-rUS") fun whereNobodyIsTheHelpSaysWhy() {
+        draw(HiveReading().read(emptyList(), 0))
+        phone.onNodeWithText("No KOVAN sessions on this computer.").assertIsDisplayed()
+        phone.onNodeWithText("What can I do?").performClick()
+        phone.onNodeWithText("Is an agent running", substring = true).assertIsDisplayed()
+        phone.onNodeWithText("Is the computer awake,", substring = true).assertDoesNotExist()
+        phone.onNodeWithContentDescription("Back").performClick()
+        phone.runOnIdle { reading = live() }
+        phone.onNodeWithText("What can I do?").assertDoesNotExist()
+    }
+
     @Test @Config(qualifiers = "tr-rTR") fun anOldReadingSaysItsDayInTurkish() {
         draw(live().lost())
         assertTrue("word for word as on the iPhone: ${row("old")}", "20 Aralık 21:10:49" in row("old").single()[1])

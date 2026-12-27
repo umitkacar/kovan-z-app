@@ -53,6 +53,15 @@ class HerRoom(val talk: TalkRoom, /** What a page of hers asks the computer for.
         if (files.isNotEmpty()) scope.launch(start = CoroutineStart.UNDISPATCHED) { bring(files, more) }
     }
 
+    /** An answer of hers that the person wants to give to another agent. The page for it stands as long as this. */
+    var gives by mutableStateOf<Giving?>(null)
+
+    /** What another agent wrote, when the person has chosen her for it. */
+    internal fun takes(words: WordsOfAnother, from: String?) {
+        talk.lays(words, from)
+        wantsTalk = true
+    }
+
     /** The person has touched a message of mine that came back from her. */
     fun leadsToMine() { wantsMine = true; wantsTalk = true }
 }

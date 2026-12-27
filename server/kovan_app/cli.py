@@ -29,7 +29,7 @@ import time
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
-from . import VERSION, alerts, ask, board, files, given, keeping, keys, machines, of_a_session, passing, say, talk, tls, trial
+from . import VERSION, alerts, ask, board, files, given, keeping, keys, machines, of_a_session, passing, say, talk, tasks, tls, trial
 from .doors import Doors, OneServer, is_home
 from .http import address_is_here, check_bind_address, lan_address, make_handler, more_files, open_desk, tailnet_address
 from .kovan import Kovan, KovanError, program_of
@@ -490,6 +490,7 @@ def revoke_one(store: Store, state: Path, id: str) -> int:
             say.Said(store.dir, store.clock, name).forget(id)   # after the phone is out: nothing new can come
         files.Files(store.dir, store.clock).forget_phone(id)
         keeping.forget_phone(store.dir, store.clock, id)
+        tasks.forget_phone(store.dir, store.clock, id)
         if not store.devices():   # nobody is left who could look at them
             given.Given(store.dir, store.clock).clear()
         alerts.Alerts(store.dir, store.clock, None, store, None).forget(id)

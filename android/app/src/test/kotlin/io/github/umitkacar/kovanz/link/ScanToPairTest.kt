@@ -27,6 +27,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import io.github.umitkacar.kovanz.HiveTheme
 import io.github.umitkacar.kovanz.InTheLanguageOfTheTexts
+import io.github.umitkacar.kovanz.endsWithItsTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -48,7 +49,7 @@ class ScanToPairTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val link = "kovan://pair?v=1&host=192.168.0.20&port=8765&fp=${"ab".repeat(32)}&code=${"A".repeat(43)}&name=my-computer"
     private val keys = SoftKeys()
-    private val model by lazy { AppModel(app, keys) }
+    private val model by lazy { AppModel(app, keys).endsWithItsTest() }
     private val steps = mutableListOf<String>()
     private var sees: (String) -> Unit = {}
     private var breaks: () -> Unit = {}

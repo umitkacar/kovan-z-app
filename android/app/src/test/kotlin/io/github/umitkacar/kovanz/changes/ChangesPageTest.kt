@@ -16,8 +16,10 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasProgressBarRangeInfo
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -33,7 +35,9 @@ import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.Change
 import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.goesTo
+import io.github.umitkacar.kovanz.isWhole
 import io.github.umitkacar.kovanz.key
+import io.github.umitkacar.kovanz.layoutOf
 import io.github.umitkacar.kovanz.link.ComputerWays
 import io.github.umitkacar.kovanz.link.LocalComputerName
 import io.github.umitkacar.kovanz.terminal.Ink
@@ -132,13 +136,25 @@ class ChangesPageTest {
         assertEquals(0, turning())
     }
 
+    /** The dark page of one file has words of its own beside the wheel. */
+    @Test fun aFileThatIsOnItsWaySaysSo() {
+        draw()
+        word = CompletableDeferred()
+        phone.onNodeWithText("bee.py").performClick()
+        phone.waitForIdle()
+        phone.onNodeWithText("Reading the file").assertExists()
+        word!!.complete(Unit)
+        phone.waitForIdle()
+        phone.onNodeWithText("Reading the file").assertDoesNotExist()
+    }
+
     @Test fun theLinesOfOneFileAndBack() {
         draw()
         phone.onNodeWithText("bee.py").performClick()
         phone.waitForIdle()
         assertEquals(listOf("def fly(bee):", "    return bee", "    ask(\"раypal.com\")", "    return bee.up()"), texts("line"))
         val fates = phone.onAllNodesWithTag("line").fetchSemanticsNodes().map { it.config.getOrNull(SemanticsProperties.StateDescription) }
-        assertEquals("said, and not by the colour alone", listOf(null, "taken away", "added", "added"), fates)
+        assertEquals("said, and not by the colour alone", listOf(null, "taken away, line 11", "added, line 11", "added, line 12"), fates)
         assertEquals(listOf("Each line of this file ends as on Windows."), texts("note"))
         assertEquals(listOf("“paypal” is not what it seems. These letters come from another alphabet: р а"), texts("alike"))
         phone.onNodeWithTag("changes").assertDoesNotExist()
@@ -166,6 +182,25 @@ class ChangesPageTest {
         assertEquals("a warning that cannot be read is still one", listOf("A word here reads as something else than it is. Look at it at the computer."), texts("alike"))
         assertEquals("a gap stands between two pieces", 1, texts("left-out").size)
         assertEquals("later", texts("line").last())
+    }
+
+    /** The end of a name tells which of several files it is, and nothing below repeats it. */
+    @Test @Config(qualifiers = "en-rUS-w320dp-h1600dp", fontScale = 2f) fun inTheLargestLettersAFileAndACommitAreKnownByTheirNames() {
+        val name = "what_the_queen_says_when_the_bees_come_home_late_in_the_evening_test.kt"
+        val commit = "The bees come home before the rain, and whoever is late waits at the door until somebody opens it"
+        list = exampleOf("changes") { data ->
+            data.getJSONObject("base").put("title", commit)
+            data.getJSONArray("files").getJSONObject(0).put("name", "src/$name")
+        }
+        draw()
+        phone.isWhole("3f2a9c1  $commit", lines = 99)
+        phone.onAllNodesWithTag("file").onFirst().performClick()
+        phone.waitForIdle()
+        val title = phone.layoutOf(phone.onAllNodes(isHeading()).onFirst())
+        assertFalse("nothing is cut off below", title.didOverflowHeight || (0 until title.lineCount).any { title.isLineEllipsized(it) })
+        assertTrue("${title.layoutInput.text}", title.layoutInput.text.endsWith("evening_test.kt".takeLast(12)))
+        assertTrue("the file has the page: ${title.lineCount} lines", title.lineCount <= 3)
+        phone.onNodeWithContentDescription(name).assertExists("the ear gets all of it")
     }
 
     @Test fun aFileThatChangedSaysSoAndTheListIsReadAnew() {

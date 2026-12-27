@@ -19,6 +19,8 @@ struct QuestionCard: View {
     var name: String?
     /// How many others wait too.
     var others = 0
+    /// Whose question it is. Nil: with a computer that only shows.
+    let agent: AgentID?
     let question: Question
     /// False while something else lies over the card and it is drawn all the same.
     var isFront = true
@@ -55,7 +57,7 @@ struct QuestionCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             head
-            if let command = question.command, !command.isEmpty {
+            if let command, !command.isEmpty {
                 CommandText(text: TalkText.clean(command), marked: question.lookAlikes.known.map(\.written), runs: question.runs, name: beginningName, isInSight: firstLine)
                     .accessibilityFocused($frame, equals: .command)
             }
@@ -82,52 +84,62 @@ struct QuestionCard: View {
             }
         }
         .sounds(answering.phase)
+        .onChange(of: answering.phase) { _, _ in if let outcome { Aloud.say(outcome) } }
         // Another question is another card: a finger that is down on the old one lets go.
-        .id(question.hash)
+        .id(card)
         // The moment begins when the card can be seen, and not under a window that is about to close: its last tap must not fall on a yes.
-        .task(id: Seen(question: question.hash, isOnGlass: isOpen)) {
+        // And anew when the buttons come back behind a tap that came too late: they rest then as well, and say so.
+        .task(id: Rest(card: buttons, isOnGlass: isOpen, isBack: answering.phase == .failed(.late))) {
             settled = nil
             guard isOpen else { return }
             try? await Task.sleep(for: .seconds(Answering.settling))
-            if !Task.isCancelled { settled = question.hash }
+            if !Task.isCancelled { settled = buttons }
         }
-        .onChange(of: Seen(question: question.hash, isOnGlass: linesInSight.contains(question.hash) && isOpen), initial: true) { _, now in
+        .onChange(of: Seen(question: card, isOnGlass: linesInSight.contains(card) && isOpen), initial: true) { _, now in
             sight.shows(now.isOnGlass, of: now.question)
         }
         .hearsTheFrame { framed = $0 }
         // What the frame stands on behind another app or a window is not read to anybody.
-        .onChange(of: Seen(question: question.hash, isOnGlass: framed == beginningName && isOpen), initial: true) { _, now in
+        .onChange(of: Seen(question: card, isOnGlass: framed == beginningName && isOpen), initial: true) { _, now in
             sight.hears(now.isOnGlass, of: now.question)
         }
     }
 
-    private func askForGood(_ choice: Question.Choice) { asksForGood = ForGood(question: question.hash, choice: choice) }
+    /// Two agents can ask the same words, and with an older computer both have one hash. What was seen of one is not seen of the other.
+    private var card: String { [agent?.pin, agent?.process, question.hash].map { $0 ?? "-" }.joined(separator: " ") }
+
+    private func askForGood(_ choice: Question.Choice) { asksForGood = ForGood(question: card, choice: choice) }
 
     /// Nothing lies over it.
     private var isOpen: Bool { isFront && isEnabled && scene == .active }
 
     /// By this the system names what has to be heard: the command, or the question itself when there is none. Another question has another name.
-    private var beginningName: String { "question.beginning." + question.hash }
+    private var beginningName: String { "question.beginning." + card }
 
+    /// The buttons that stand there. The same question can get its yes later, in the place where the no was a moment ago.
+    private var buttons: String { card + " " + question.open.map { "\($0.n)\($0.role)" }.joined(separator: ",") }
+
+    private struct Rest: Equatable { let card: String, isOnGlass: Bool, isBack: Bool }
     private struct Seen: Equatable { let question: String, isOnGlass: Bool }
 
-    private var hasCommand: Bool { question.command?.isEmpty == false }
+    private var command: String? { question.command(saying: Words.own) }
+    private var hasCommand: Bool { command?.isEmpty == false }
 
-    private var beginsEmpty: Bool { CommandSight.beginsEmpty(TalkText.clean(hasCommand ? question.command ?? "" : question.title)) }
+    private var beginsEmpty: Bool { CommandSight.beginsEmpty(TalkText.clean(hasCommand ? command ?? "" : question.title)) }
 
     private var firstLine: (Bool) -> Void {
-        { [hash = question.hash] isThere in if isThere { linesInSight.insert(hash) } else { linesInSight.remove(hash) } }
+        { [hash = card] isThere in if isThere { linesInSight.insert(hash) } else { linesInSight.remove(hash) } }
     }
 
     /// Who does not see where the page stands hears what the touch will do.
     private func hint(_ choice: Question.Choice) -> Text {
-        if sight.takes(choice.role, of: question.hash, byEar: isReadOut) { return Text(verbatim: "") }
+        if sight.takes(choice.role, of: card, byEar: isReadOut) { return Text(verbatim: "") }
         return hasCommand ? Text("Shows where the command begins") : Text("Shows where the question begins")
     }
 
     /// Whatever lets her go on. No dead button: a touch that does not count yet shows what there is to read.
     private func choose(_ choice: Question.Choice, _ act: () -> Void) {
-        if sight.takes(choice.role, of: question.hash, byEar: isReadOut) { return act() }
+        if sight.takes(choice.role, of: card, byEar: isReadOut) { return act() }
         withAnimation(reduceMotion ? nil : Theme.arrive) { toHead(beginsEmpty ? .first : nil) }
         guard isReadOut else { return }
         // The page first: a frame does not go to what is not on the glass yet. And away from there before, or nothing would change.
@@ -175,12 +187,12 @@ struct QuestionCard: View {
             terminal(true)
         case .ready: choices
         case .sending: word(Text("Sending your answer…"), symbol: nil)
-        case .sent(let n): word(done(n), symbol: "checkmark.circle.fill", color: Theme.color(.leaf))
+        case .sent(let n): word(Text(verbatim: done(n)), symbol: "checkmark.circle.fill", color: Theme.color(.leaf))
         case .failed(let why):
-            word(sentence(why), symbol: "arrow.uturn.backward.circle")
+            word(Text(verbatim: sentence(why)), symbol: "arrow.uturn.backward.circle")
             if answering.isFree { choices } else { terminal(why == .notPossible) }
         case .unsure:
-            word(Text("It is not certain that your answer arrived. Look at the terminal."), symbol: "questionmark.circle", color: Theme.warning)
+            word(Text(verbatim: outcome ?? ""), symbol: "questionmark.circle", color: Theme.warning)
             terminal(false)
         }
     }
@@ -222,26 +234,30 @@ struct QuestionCard: View {
                 terminal(true)
             }
         }
-        .disabled(settled != question.hash)
+        .disabled(settled != buttons)
         .confirmationDialog(Text(verbatim: TalkText.clean(asksForGood?.choice.label ?? "")),
-                            isPresented: Binding { asksForGood?.question == question.hash } set: { if !$0 { asksForGood = nil } },
+                            isPresented: Binding { asksForGood?.question == card } set: { if !$0 { asksForGood = nil } },
                             titleVisibility: .visible, presenting: asksForGood) { asked in
             // Asked again behind the second question too: this tap is the one that counts.
-            Button("Allow from now on") { if asked.question == question.hash { choose(asked.choice) { answer(asked.choice) } } }
+            Button("Allow from now on") { if asked.question == card { choose(asked.choice) { answer(asked.choice) } } }
         } message: { _ in
             Text("She will not ask you again for this.")
         }
         .whenLeft { asksForGood = nil }
-        .onChange(of: question.hash) { _, _ in asksForGood = nil }
+        .onChange(of: card) { _, _ in asksForGood = nil }
         if !isReadable {
-            Label { question.isCut ? Text("This command is longer than what came here. It can be allowed only at the computer.")
-                        : Text("This question has characters that cannot be shown safely here. It can be allowed only at the computer.") } icon: { Image(systemName: "eye.slash") }
+            Label { question.isStoppedByASessionsName ? Text("A session on this computer has characters in its name that cannot be shown safely. Give it another name there, then you can allow this here.")
+                        : question.isCut ? Text("This command is longer than what came here. You can allow it only in her terminal.")
+                        : Text("This question has characters that cannot be shown safely here. You can allow it only in her terminal.") } icon: { Image(systemName: "eye.slash") }
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Theme.warning)
         }
-        Label("Your answer goes only to this question.", systemImage: "lock")
-            .font(.footnote)
-            .foregroundStyle(Theme.textSecondary)
+        // Not beside a yes that holds from now on.
+        if !question.open.contains(where: { $0.role == .always }) {
+            Label("Your answer goes only to this question.", systemImage: "lock")
+                .font(.footnote)
+                .foregroundStyle(Theme.textSecondary)
+        }
     }
 
     private func no(_ deny: Question.Choice) -> some View { Button { answer(deny) } label: { Text("Deny") }.buttonStyle(WaxButtonStyle()) }
@@ -256,31 +272,42 @@ struct QuestionCard: View {
 
     private func word(_ text: Text, symbol: String?, color: Color = Theme.textSecondary) -> some View {
         HStack(spacing: 10) {
-            if let symbol { Image(systemName: symbol).foregroundStyle(color) } else { ProgressView().tint(Theme.accent) }
+            if let symbol { Image(systemName: symbol).foregroundStyle(color) } else { ProgressView().tint(Theme.color(.honey)) }
             text.font(.headline).foregroundStyle(Theme.textPrimary).fixedSize(horizontal: false, vertical: true)
         }
         .frame(minHeight: 44)
         .accessibilityElement(children: .combine)
     }
 
-    private func done(_ n: Int) -> Text {
-        guard let choice = question.choices.first(where: { $0.n == n }) else { return Text("Sent") }
-        switch choice.role {
-        case .allow, .always: return Text("Allowed")
-        case .deny: return Text("Denied")
-        case .other: return Text(verbatim: TalkText.clean(choice.label))
+    /// What became of the answer. The card may go with the next reading, and the button that was touched is gone at once.
+    private var outcome: String? {
+        switch answering.phase {
+        case .ready, .sending: nil
+        case .sent(let n): done(n)
+        case .failed(let why): sentence(why)
+        case .unsure: String(localized: "It is not certain that your answer arrived. Look at the terminal.")
         }
     }
 
-    private func sentence(_ why: AnswerResult) -> Text {
+    private func done(_ n: Int) -> String {
+        guard let choice = question.choices.first(where: { $0.n == n }) else { return String(localized: "Sent") }
+        switch choice.role {
+        case .allow: return String(localized: "Allowed")
+        case .always: return String(localized: "Allowed from now on")
+        case .deny: return String(localized: "Denied")
+        case .other: return TalkText.clean(choice.label)
+        }
+    }
+
+    private func sentence(_ why: AnswerResult) -> String {
         switch why {
-        case .answeredThere: return Text("Already answered on the computer.")
-        case .questionChanged, .changed: return Text("The question has changed. Nothing was sent.")
-        case .late: return Text("Too late to be sure, so nothing was sent. Try again.")
-        case .agentEnded: return Text("She has ended. Nothing was sent.")
-        case .unsigned: return Text("The phone could not use its key, so nothing was sent. That happens when it was locked at that moment. Try again. If it stays so, copy what you still need, then unpair in Settings and pair again.")
-        case .clock: return Text("The clocks of the phone and the computer are too far apart. Nothing was sent.")
-        default: return Text("This question can only be answered in the terminal.")
+        case .answeredThere: return String(localized: "Already answered on the computer.")
+        case .questionChanged, .changed: return String(localized: "The question has changed. Nothing was sent.")
+        case .late: return String(localized: "Too late to be sure, so nothing was sent. Try again.")
+        case .agentEnded: return String(localized: "She has ended. Nothing was sent.")
+        case .unsigned: return String(localized: "The phone could not use its key, so nothing was sent. That happens when it was locked at that moment. Try again. If it stays so, copy what you still need, then unpair in Settings and pair again.")
+        case .clock: return String(localized: "The clocks of the phone and the computer are too far apart. Nothing was sent.")
+        default: return String(localized: "This question can only be answered in the terminal.")
         }
     }
 }
@@ -351,12 +378,11 @@ private struct FirstLine: View {
             .fixedSize(horizontal: false, vertical: true)
             .hidden()
             .accessibilityHidden(true)
-            .onGeometryChange(for: Bool.self) { [half] place in
+            .modifier(OnTheGlass(tell: isThere) { [half] place in
                 guard let glass = place.bounds(of: .scrollView(axis: .vertical)) else { return false }
                 let middle = place.size.height - min(half, place.size.height / 2)
                 return glass.minY <= middle && middle <= glass.maxY
-            } action: { isThere($0) }
-            .onDisappear { isThere(false) }
+            })
     }
 }
 

@@ -4,12 +4,13 @@ import java.util.UUID
 import org.json.JSONObject
 
 /**
- * What goes along with a message that the computer may keep, made once when the person sends it and the same for every try.
+ * What goes along with a message that the computer may keep, made once when the person sends it and, but for [oldMs], the same for every try.
  * [line] says to her when it was written, in the language of the person. [seenMs]: the time of her last word that the person had
  * seen, by the clock of the computer; 0: none. [talk]: the [TalkPage.source] of the talk that they had before them; in another one the
  * computer does not type it, however late it comes there. Null: they had none.
  */
-data class Keep(val line: String, val seenMs: Long, /** She reads the line in any case. */ val always: Boolean = false, val talk: String? = null)
+data class Keep(val line: String, val seenMs: Long, /** She reads the line in any case. */ val always: Boolean = false, val talk: String? = null,
+    /** So long ago the person has sent it, for the two hours of the computer count from there. Taken anew for each call, and never on the disk. Null: nobody can say it. */ val oldMs: Long? = null)
 
 /** What became of a message that the computer has taken. */
 sealed interface Kept {

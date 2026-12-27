@@ -109,6 +109,22 @@ class TalkRoomTest {
     private fun room(state: State = State.IDLE) = TalkRoom(agent, her, TalkMemory(folder), { 5_000L }).also { it.update(reach(), state) }
     private fun ids(room: TalkRoom) = room.reading.items.map { it.id }
 
+    /** A computer that keeps nothing cannot say what became of it, and once more now would be a command that nobody means any more. */
+    @Test fun aCommandWhoseAnswerWasLostIsADoubtAtTheNextVisit() = runBlocking {
+        val room = room()
+        room.look()
+        room.draft = "/clear"
+        her.next += SayResult.NoAnswer
+        room.send()
+        assertEquals(Fate.Unsure, room.fate)
+        room.isVisitedAnew()
+        repeat(3) { room.look() }
+        assertEquals("nobody types it", Fate.Uncertain to emptyList<String>(), room.fate to her.typed)
+        assertEquals("nor is it a draft by itself", "", room.draft)
+        room.takeBack()
+        assertEquals("/clear" to null, room.draft to room.outgoing)
+    }
+
     // In the middle of her work
 
     private fun atWork(asks: Boolean = false) = reach(asks = asks).copy(takesNow = true)
@@ -750,7 +766,7 @@ class TalkRoomTest {
         room.draft = "hello"
         room.send()
         assertEquals(Fate.Waiting(Why.UNKNOWN), room.fate)
-        assertEquals("nothing was typed, so it is a draft after a restart", "hello", room().draft)
+        assertEquals("nothing was typed, so it is a draft after a restart", "hello", room().run { look(); draft })
     }
 
     @Test fun afterEnoughTriesThePersonLooks() = runBlocking {
@@ -781,6 +797,37 @@ class TalkRoomTest {
             room.save()
         }
         assertEquals(emptyList<String>(), her.typed)
+    }
+
+    /** The person has read that nothing was sent. The next run of the app says nothing else. */
+    @Test fun whatWasRefusedAtOnceIsADraftAfterARestart() = runBlocking {
+        for (no in listOf(SayResult.AgentEnded, SayResult.Changed, SayResult.BadText, SayResult.NoFile, SayResult.Clock)) {
+            val room = room()
+            her.next += no
+            room.draft = "my text"
+            room.send()
+            assertTrue("$no", room.fate is Fate.Failed)
+            val next = room()
+            next.look()
+            assertEquals("$no", Triple("my text", null, null), Triple(next.draft, next.fate, next.outgoing))
+            next.draft = ""
+            next.save()
+        }
+        assertEquals(emptyList<String>(), her.typed)
+    }
+
+    /** Its first try may have been typed, and a no to the second one takes nothing of that back. */
+    @Test fun aNoBehindALostAnswerIsStillADoubtAfterARestart() = runBlocking {
+        val room = room()
+        her.loseAnswers = 1
+        room.draft = "once"
+        room.send()
+        assertEquals(Fate.Unsure, room.fate)
+        her.refusals += SayResult.AgentEnded
+        room.look()
+        assertEquals(Fate.Failed(Failure.ENDED), room.fate)
+        assertEquals("" to Fate.Uncertain, room().run { draft to fate })
+        assertEquals(listOf("once"), her.typed)
     }
 
     @Test fun aRoomThatKnowsNothingYetIsClosed() = runBlocking {
@@ -837,6 +884,8 @@ class TalkRoomTest {
         assertEquals(Fate.Waiting(Why.UNKNOWN), room.fate)
         assertTrue("nothing has gone out", room.canTakeBack)
         val afterARestart = room()
+        assertEquals("the Inbox names it until her page is there", "in the lift" to "", afterARestart.neverLeft?.text to afterARestart.draft)
+        afterARestart.look()
         assertEquals("it comes back as a draft and not as a doubt", "in the lift", afterARestart.draft)
         assertNull(afterARestart.outgoing)
         room.look()
@@ -901,9 +950,9 @@ class TalkRoomTest {
         first.draft = "yesterday"
         first.send()
         val second = room()
+        second.look()
         assertEquals("yesterday", second.draft)
         assertNull(second.outgoing)
-        second.look()
         assertEquals("it does not go by itself on another day", 0, her.asked)
     }
 
@@ -944,6 +993,21 @@ class TalkRoomTest {
         second.look()
         assertEquals("first\nsecond", second.draft)
         assertEquals("first\nsecond", room().draft)
+    }
+
+    /** Nothing goes over a note that cannot be read, and what is typed there stands on the screen alone. */
+    @Test fun whatIsTypedOverANoteThatCannotBeReadIsNotSaved() = runBlocking {
+        room().apply { draft = "first"; save() }
+        val file = folder.listFiles()!!.single()
+        assertTrue("a folder is no note, not even for one who may read everything", file.delete() && file.mkdir())
+        val second = room()
+        second.draft = "second"
+        second.look()
+        assertEquals("it does not go, and it says why", false to true, second.canSend to second.isNotSaved)
+        assertTrue(file.delete())
+        second.look()
+        assertEquals(true to false, second.canSend to second.isNotSaved)
+        assertEquals("second", room().draft)
     }
 
     /** Loaded when the note could not be read, and saved before the next look: the open message must survive. */

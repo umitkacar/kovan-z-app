@@ -7,6 +7,9 @@ import android.net.Uri
 import android.os.Looper
 import android.os.SystemClock
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -27,6 +30,7 @@ import io.github.umitkacar.kovanz.alerts.Listening
 import io.github.umitkacar.kovanz.agents.BeginResult
 import io.github.umitkacar.kovanz.agents.Beginning
 import io.github.umitkacar.kovanz.answers.nameOf
+import io.github.umitkacar.kovanz.brake.Braked
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.FileKind
 import io.github.umitkacar.kovanz.contract.GivenFile
@@ -34,24 +38,40 @@ import io.github.umitkacar.kovanz.contract.Keep
 import io.github.umitkacar.kovanz.contract.Kept
 import io.github.umitkacar.kovanz.contract.Keys
 import io.github.umitkacar.kovanz.contract.NoSignature
+import io.github.umitkacar.kovanz.contract.Pane
 import io.github.umitkacar.kovanz.contract.Phone
 import io.github.umitkacar.kovanz.contract.PhoneKey
 import io.github.umitkacar.kovanz.contract.PhoneKeys
+import io.github.umitkacar.kovanz.contract.Reach
 import io.github.umitkacar.kovanz.contract.Refusal
 import io.github.umitkacar.kovanz.contract.Reply
+import io.github.umitkacar.kovanz.contract.Session
+import io.github.umitkacar.kovanz.contract.TalkItem
+import io.github.umitkacar.kovanz.contract.TalkPage
 import io.github.umitkacar.kovanz.contract.Tap
+import io.github.umitkacar.kovanz.endsWithItsTest
 import io.github.umitkacar.kovanz.filesThatHold
 import io.github.umitkacar.kovanz.hive.HiveReading
+import io.github.umitkacar.kovanz.hive.SeenEnds
+import io.github.umitkacar.kovanz.hive.WhatTheySaid
+import io.github.umitkacar.kovanz.hive.isUnseen
 import io.github.umitkacar.kovanz.joy.Joy
 import io.github.umitkacar.kovanz.joy.OpeningRun
 import io.github.umitkacar.kovanz.joy.Owner
 import io.github.umitkacar.kovanz.joy.PhoneOwner
 import io.github.umitkacar.kovanz.settings.SettingsStore
+import io.github.umitkacar.kovanz.several.Choice
+import io.github.umitkacar.kovanz.several.Gets
+import io.github.umitkacar.kovanz.several.SeveralMemory
+import io.github.umitkacar.kovanz.several.SeveralRoom
+import io.github.umitkacar.kovanz.several.ToSeveral
 import io.github.umitkacar.kovanz.talk.FileBasket.Attachment
 import io.github.umitkacar.kovanz.talk.GivenFolder
+import io.github.umitkacar.kovanz.talk.KeptRead
 import io.github.umitkacar.kovanz.talk.OwnSentences
 import io.github.umitkacar.kovanz.talk.Picked
 import io.github.umitkacar.kovanz.talk.TalkMemory
+import io.github.umitkacar.kovanz.talk.TalkRead
 import io.github.umitkacar.kovanz.talk.TalkRoom
 import io.github.umitkacar.kovanz.tasks.TaskRoom
 import java.io.File
@@ -103,7 +123,7 @@ class SeveralComputersTest {
         }
         override fun open(name: String): PhoneKey {
             val key = keys.open(name)
-            return object : PhoneKey by key { override fun sign(text: ByteArray) = if (String(text).lines()[3] == unsigned) throw NoSignature(NoSignature.Why.NOT_RELEASED) else if (String(text).lines()[3] == held && holds.get()?.await(20, TimeUnit.SECONDS) != null) throw NoSignature(NoSignature.Why.FAILED) else if (name in keys.pairs) key.sign(text).also { calls += String(text).lines().let { it[1] to it[3] } } else throw NoSignature(NoSignature.Why.LOST) }
+            return object : PhoneKey by key { override fun sign(text: ByteArray) = if (String(text).lines()[3] == unsigned) throw NoSignature(NoSignature.Why.NOT_RELEASED) else if (String(text).lines()[3] == held && holds.get()?.await(20, TimeUnit.SECONDS) != null) throw NoSignature(NoSignature.Why.FAILED) else if (name in keys.pairs) key.sign(text).also { String(text).lines().let { calls += it[1] to it[3]; if (it[3] == "/v2/agents") lists += it[1] to it[4] } } else throw NoSignature(NoSignature.Why.LOST) }
         }
     }
     /** The phone signs no call to this path. */
@@ -119,6 +139,8 @@ class SeveralComputersTest {
     private val made = CopyOnWriteArrayList<String>()
     /** Every call that was signed: for which certificate, and its path. */
     private val calls = CopyOnWriteArrayList<Pair<String, String>>()
+    /** Of the calls for the agents: for which certificate, and which list they say they have. */
+    private val lists = CopyOnWriteArrayList<Pair<String, String>>()
     init { Joy.opening = { OpeningRun.Kind.NONE }; SettingsStore(app).wasOffered = true }
     private var shown: ActivityScenario<MainActivity>? = null
     @After fun close() { shown?.close(); MainActivity.models = null; MainActivity.owner = ::PhoneOwner }
@@ -128,7 +150,12 @@ class SeveralComputersTest {
     private fun waitsUntil(isTrue: () -> Boolean) = screen.waitUntil(20_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10)); screen.waitForIdle(); isTrue() }
     private fun has(text: String) = screen.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
     private fun counts(text: String) = waitsUntil { screen.onAllNodesWithText(text).fetchSemanticsNodes().singleOrNull()?.config?.contains(SemanticsProperties.Disabled) == false }
-    private fun press(text: String) { counts(text); screen.onNodeWithText(text).performScrollTo().performClick() }
+    /** What stands above a page or below it has nothing around it that scrolls. */
+    private fun press(text: String) {
+        counts(text)
+        if (screen.onAllNodes(hasText(text) and hasAnyAncestor(hasScrollAction())).fetchSemanticsNodes().isNotEmpty()) screen.onNodeWithText(text).performScrollTo()
+        screen.onNodeWithText(text).performClick()
+    }
     /** The yes of a question comes a moment later, and nothing around it scrolls. The same with a card over the hive. */
     private fun answers(text: String) { counts(text); screen.onNodeWithText(text).performClick() }
     private fun name(host: TestHost) = model().names.getValue(host.id)
@@ -141,7 +168,7 @@ class SeveralComputersTest {
     private fun isAllowed(host: TestHost, words: String?) {
         val link = host.ask("pair").getString("link")
         if (shown == null) {
-            MainActivity.models = viewModelFactory { initializer { AppModel(app, phoneKeys) } }
+            MainActivity.models = viewModelFactory { initializer { AppModel(app, phoneKeys).endsWithItsTest() } }
             shown = ActivityScenario.launch(Intent(app, MainActivity::class.java).apply { action = Intent.ACTION_VIEW; data = Uri.parse(link) })
         } else shown!!.onActivity { model().open(link) }
         waitsUntil { has("Pair with test-host?") }
@@ -427,6 +454,21 @@ class SeveralComputersTest {
         assertFalse(model().failure != null)
     }
 
+    /** Three wait there, and the phone knows how many and not who. A computer that has something to tell is never one on which nobody waits. */
+    @Test fun whoWaitsOnTheOtherIsKnownWithoutOpeningIt() {
+        pair(first, null)
+        pair(second, SAME_NAME)
+        val model = model()
+        first.ask("wait 3")
+        val looks = MainScope()
+        looks.launch { while (true) { model.lookAtOthers(); delay(500) } }
+        waitsUntil { model.elsewhere().map { it.first.id to (it.second as? There.Some)?.many } == listOf(first.id to 3) }
+        assertTrue("the other one is open all the while", isOpen(second))
+        first.ask("revoke")
+        waitsUntil { model.elsewhere().single().second == There.Unclear }
+        looks.cancel()
+    }
+
     /** Two real computers with an agent in one project, whose address each writes in its own way. The phone is the one place that sees both. */
     @Test fun theSameProjectOnBothIsSaidOnHerPage() {
         for ((host, address) in listOf(first to "git@example.org:Bees/Garden.git", second to "https://example.org/bees/garden")) { host.ask("agent"); host.ask("works $address") }
@@ -470,6 +512,165 @@ class SeveralComputersTest {
         assertEquals("what is kept is found: a note for each of them", agents.size, app.filesThatHold("half a sentence").size)
         assertTrue("the settings of the app are looked through too", app.filesThatHold(second.id).any { it.startsWith("shared_prefs") })
         assertEquals(emptyMap<String, List<String>>(), names.associateWith(app::filesThatHold).filterValues { it.isNotEmpty() })
+    }
+
+    /** The page "What they said" has no book of its own: what was read there goes into that of each computer. */
+    @Test fun anEndThatWasReadIsSeenOnItsOwnComputer() {
+        pair(first, null)
+        pair(second, SAME_NAME)
+        val model = model()
+        val (there, here) = listOf(first, second).map { host -> model.paired.single { it.id == host.id }.key }
+        fun her(n: Int, atMs: Long) = Pane("%$n", "ada$n", "claude", Pane.State.DONE, null, true, Reach(AgentId("9.9.$n", "9.9"), true, null, false, null, emptyList(), doneMs = atMs))
+        fun hive(vararg panes: Pane) = listOf(Session("$9", "work", panes.toList()))
+        Computers(app).ends(first.id, SeenEnds().with(listOf(her(7, 700)), hive(her(7, 700))))
+        fun reads(pairing: String, her: Pane) = model.whatTheySaid.run {
+            val end = WhatTheySaid.End(her.reach!!.agent!!, her.reach.doneMs)
+            hears(pairing, hive(her, her(7, 700)), Computers(app).ends(first.id), Long.MAX_VALUE)
+            reads(pairing, end, TalkRead.Page(TalkPage("s", "c", listOf(TalkItem("i", 1, TalkItem.Who.AGENT, "words", false, null, null)), false, null)))
+            hasStood(pairing, end)
+        }
+        shown!!.onActivity { model.whatTheySaid.begin(listOf(here, there)); reads(there, her(1, 100)); reads(here, her(1, 200)); model.marksWhatWasRead() }
+        assertTrue("on the one that is not open, and whoever was seen there before stays seen", Computers(app).ends(first.id).run { holds(her(1, 100)) && holds(her(7, 700)) && !holds(her(1, 200)) })
+        assertTrue("on the open one its hive hears it too", model.reading.seen.run { holds(her(1, 200)) && !holds(her(1, 100)) } && Computers(app).ends(second.id) == model.reading.seen)
+        // Its book is loaded once when it opens: what was read has to be in it by then.
+        shown!!.onActivity { reads(there, her(2, 300)); model.goTo(first.id) }
+        waitsUntil { isOpen(first) }
+        assertTrue(model.reading.seen.run { holds(her(2, 300)) && holds(her(7, 700)) })
+        // Paired anew it is another one, and nobody has read anything of it.
+        shown!!.onActivity { model.whatTheySaid.begin(listOf(there, here)); reads(here, her(3, 400)) }
+        pair(second, KNOWN)
+        shown!!.onActivity { model.marksWhatWasRead() }
+        assertFalse(Computers(app).ends(second.id).holds(her(3, 400)))
+    }
+
+    /** Two real computers, and on each an agent who has finished while nobody looked. */
+    @Test fun whatTheySaidIsReadOnBothAndWrittenNowhere() {
+        first.ask("agent"); second.ask("agent")
+        pair(first, null)
+        pair(second, SAME_NAME)
+        first.ask("ends The roses are watered.")
+        second.ask("ends The windows are clean.")
+        val model = model()
+        val (there, here) = listOf(first, second).map { host -> model.paired.single { it.id == host.id }.key }
+        fun words() = model.whatTheySaid.all.associate { of -> of.pairing to of.ones.map { (it.words as? WhatTheySaid.Words.Said)?.text } }
+        fun talks() = calls.count { (_, path) -> path.startsWith("/v2/talk") }
+        waitsUntil { model.reading.sessions.flatMap { it.panes }.any(model.reading::isUnseen) }
+        assertEquals("nobody asks for words before the page", 0, talks())
+        shown!!.onActivity { model.opensWhatTheySaid() }
+        assertEquals(listOf(here, there), model.whatTheySaid.all.map { it.pairing })
+        waitsUntil { model.whatTheySaid.isAll }
+        assertEquals(mapOf(here to listOf("The windows are clean."), there to listOf("The roses are watered.")), words())
+        assertEquals("one call for each, and none while the page stands", 2, talks())
+        for (word in listOf("roses", "windows")) assertEquals(word, emptyList<String>(), app.filesThatHold(word))
+
+        // Read, and on to the other computer: there it is no news any more.
+        val end = model.whatTheySaid.all.single { it.pairing == there }.ones.single().end
+        shown!!.onActivity { model.whatTheySaid.hasStood(there, end) }
+        shown!!.moveToState(Lifecycle.State.STARTED)
+        assertEquals("the notices lie over the app: nobody has left", listOf("The roses are watered."), words()[there])
+        shown!!.moveToState(Lifecycle.State.CREATED)
+        assertEquals("the open one stays, and the other one is forgotten", mapOf(here to listOf("The windows are clean."), there to emptyList<String?>()), words())
+        shown!!.moveToState(Lifecycle.State.RESUMED)
+        shown!!.onActivity { model.goTo(first.id) }
+        waitsUntil { isOpen(first) && model.reading.sessions.flatMap { it.panes }.any { it.isUnseen } }
+        assertFalse("it was written before the door closed", model.reading.sessions.flatMap { it.panes }.any(model.reading::isUnseen))
+        shown!!.onActivity { model.whatTheySaid.stop() }
+        assertEquals(emptyList<WhatTheySaid.Of>(), model.whatTheySaid.all)
+    }
+
+    /** Each on her own computer, finished while nobody looked, and the page over both. */
+    private fun opensWhatTheySaid(): AppModel {
+        first.ask("agent"); second.ask("agent")
+        pair(first, null)
+        pair(second, SAME_NAME)
+        first.ask("ends The roses are watered.")
+        second.ask("ends The windows are clean.")
+        val model = model()
+        press("Inbox")
+        assertEquals("nothing of the other one is asked for before the page opens", 0, calls.count { (_, path) -> path.startsWith("/v2/talk") })
+        press("What they said")
+        waitsUntil { has("The roses are watered.") && has("The windows are clean.") }
+        return model
+    }
+    private fun key(host: TestHost) = model().paired.single { it.id == host.id }.key
+    private fun showsHer() = screen.onAllNodesWithTag("title").fetchSemanticsNodes().isNotEmpty()
+    private fun stands() = screen.onAllNodesWithTag("what-they-said").fetchSemanticsNodes().isNotEmpty()
+    /** The one row under the name of this computer. The open one stands first. */
+    private fun pressHer(at: Int) = screen.onAllNodesWithTag("said-by")[at].performClick()
+
+    /** To her on her own computer, with the page beneath: Back comes to it again, and the next Back leaves nothing of it. */
+    @Test fun herNameOnThePageLeadsToHerOnHerComputer() {
+        val model = opensWhatTheySaid()
+        val name = name(first)
+        assertTrue("each block names its computer", has(name) && has(name(second)))
+        waitsUntil { !model.whatTheySaid.hasUnseen }
+        val asked = calls.count { (_, path) -> path.startsWith("/v2/talk") }
+        assertEquals(2, asked)
+        pressHer(1)
+        waitsUntil { isOpen(first) && showsHer() && !model.isUnderWay }
+        waitsUntil { has("The roses are watered.") }
+        assertFalse(stands())
+        assertFalse("read there, and no news on its own computer", model.reading.sessions.flatMap { it.panes }.any(model.reading::isUnseen))
+        shown!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        waitsUntil { stands() && has("The windows are clean.") }
+        shown!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        waitsUntil { !stands() }
+        assertEquals("gone with the page", emptyList<WhatTheySaid.Of>(), model.whatTheySaid.all)
+        assertFalse(has("The windows are clean."))
+    }
+
+    /** The names of the open one are on its page when the person comes back. Those of the other one are nowhere meanwhile. */
+    @Test fun inThePocketNoNameOfTheOtherOneStays() {
+        for (host in listOf(first, second)) host.ask("agent")
+        pair(first, null)
+        pair(second, SAME_NAME)
+        val model = model()
+        waitsUntil { model.others.glances[first.id] is Glance.Answers && isOpen(second) && lists.count { it.first == second.id } > 1 }
+        shown!!.moveToState(Lifecycle.State.CREATED)
+        val before = lists.size
+        fun next(host: TestHost) = lists.drop(before).firstOrNull { it.first == host.id }?.second
+        shown!!.moveToState(Lifecycle.State.RESUMED)
+        waitsUntil { next(first) != null && next(second) != null }
+        assertEquals("which list is here: the last one of the open computer, and none of the other", true to "", next(second)!!.startsWith("state=") to next(first))
+    }
+
+    /** To the pocket and back: the page is there, and the words of the other one were asked for anew. */
+    @Test fun inThePocketNothingOfTheOtherOneStays() {
+        val model = opensWhatTheySaid()
+        fun words(host: TestHost) = model.whatTheySaid.all.single { it.pairing == key(host) }.ones.size
+        waitsUntil { !model.whatTheySaid.hasUnseen }
+        shown!!.moveToState(Lifecycle.State.CREATED)
+        assertEquals("gone when the app leaves the front", 1 to 0, words(second) to words(first))
+        val before = lists.size
+        fun begins(host: TestHost) = lists.drop(before).first { it.first == host.id }.second.isNotEmpty()
+        shown!!.moveToState(Lifecycle.State.RESUMED)
+        waitsUntil { model.whatTheySaid.all.all { it.told == WhatTheySaid.Told.ALL } }
+        waitsUntil { lists.drop(before).any { it.first == second.id } }
+        assertEquals("whether the first look behind it says which list is here: of the open one, and not of the other", true to false, begins(second) to begins(first))
+        assertTrue(stands())
+        assertEquals("read before the pocket, so it is no news now", 0, words(first))
+        assertFalse(has("The roses are watered."))
+    }
+
+    /** Whoever has gone is said on the page itself, and nobody else's page opens. */
+    @Test fun whoeverHasGoneLeadsToNobody() {
+        val model = opensWhatTheySaid()
+        val gone = Pane("%9", "eve", "claude", Pane.State.DONE, null, true, Reach(AgentId("9.9.9", "9.9"), false, null, false, null, emptyList(), doneMs = 1))
+        shown!!.onActivity { model.whatTheySaid.hears(key(first), listOf(Session("$9", "work", listOf(gone))), SeenEnds(), Long.MAX_VALUE) }
+        waitsUntil { has("eve") }
+        shown!!.onActivity { model.leadsFromWhatTheySaid(key(first), WhatTheySaid.End(gone.reach!!.agent!!, 1)) }
+        waitsUntil { isOpen(first) && !model.isUnderWay && model.led == null }
+        assertTrue(stands() && !showsHer())
+        assertTrue(model.whatTheySaid.all.flatMap { it.ones }.single { it.name == "eve" }.isGone)
+    }
+
+    /** Another way out ends the page. */
+    @Test fun aComputerOpenedByHandEndsIt() {
+        val model = opensWhatTheySaid()
+        shown!!.onActivity { model.goTo(first.id) }
+        waitsUntil { isOpen(first) }
+        assertFalse(stands())
+        assertEquals(emptyList<WhatTheySaid.Of>(), model.whatTheySaid.all)
     }
 
     @Test fun aKnownOneIsPairedAnewInItsPlace() {
@@ -606,6 +807,105 @@ class SeveralComputersTest {
         assertEquals(emptyList<String>(), said())
     }
 
+    /** To the one agent of the first computer. She has no field for words there, so the message waits. */
+    private fun writesToSeveral(): SeveralRoom {
+        fun hers() = model().reading.sessions.flatMap { session -> session.panes.map { session to it } }.singleOrNull { (_, pane) -> pane.reach?.keeps == true && pane.reach!!.canType }
+        waitsUntil { hers() != null }
+        val (session, pane) = hers()!!
+        val several = model().several!!.room
+        var hasBegun = false
+        shown!!.onActivity { hasBegun = several.begin("Say where you stand today", "[Written at 14:38 to several agents at once]", listOf(Choice.Person(session, pane, Gets.of(pane, false), isTicked = true))) }
+        assertTrue(hasBegun)
+        does { several.go() }
+        assertTrue("or this shows nothing: ${several.message}", several.message!!.ones.single().end is ToSeveral.End.Waits)
+        return several
+    }
+
+    /** The stop and the message to several are two rooms, and only the app joins them. */
+    @Test fun theMessageToSeveralHearsWhatTheStopOfAllHasTakenBack() {
+        first.ask("agent")
+        first.ask("tells Good morning")
+        pair(first, null)
+        val several = writesToSeveral()
+        val brake = model().brake!!.room
+        does { brake.hold(model().reading.sessions) }
+        assertEquals(Braked.Messages(several = 1), brake.braked!!.messages)
+        assertEquals(ToSeveral.End.TakenBack, several.message!!.ones.single().end)
+        does { several.look() }
+        assertEquals("the computer names it nowhere", ToSeveral.End.TakenBack, several.message!!.ones.single().end)
+        // The next one is hidden while it waits.
+        assertTrue(several.handsOver { true })
+        writesToSeveral()
+        var isAway = false
+        does { isAway = several.putAway { true } }
+        assertTrue(isAway)
+        does { brake.hold(model().reading.sessions) }
+        assertEquals("its words stand in the report", listOf(Braked.Words("Say where you stand today", from = 1)) to Braked.Messages(), brake.braked!!.run { words to messages })
+        assertEquals("and there alone", emptyList<SeveralMemory.Hidden>(), SeveralMemory(Computers(app).memory(first.id)).hidden())
+    }
+
+    /** No answer comes to the wish. Whoever was stopped would begin anew with the message as soon as she can get it. */
+    @Test fun theMessageToSeveralIsAskedForAgainBehindTheStopOfAll() {
+        first.ask("agent")
+        first.ask("tells Good morning")
+        pair(first, null)
+        val several = writesToSeveral()
+        unsigned = "/v2/say/drop"
+        val brake = model().brake!!.room
+        does { brake.hold(model().reading.sessions) }
+        assertEquals("nobody is told that it came back", Braked.Messages(unknown = 1), brake.braked!!.messages)
+        assertTrue("or this shows nothing", several.message!!.ones.single().end is ToSeveral.End.Waits)
+        unsigned = null
+        // The hive looks as well, and one look at a time is enough.
+        repeat(3) { does { several.look() } }
+        assertEquals("she does not get it", ToSeveral.End.TakenBack, several.message!!.ones.single().end)
+    }
+
+    /** The person stops all, and goes on to another computer before this one has answered. */
+    @Test fun theWishOfAStopReachesAComputerThatIsNotOpen() {
+        first.ask("agent")
+        first.ask("tells Good morning")
+        pair(first, null)
+        writesToSeveral()
+        unsigned = "/v2/say/drop"
+        does { model().brake!!.room.hold(model().reading.sessions) }
+        pair(second, SAME_NAME)
+        fun end() = SeveralMemory(Computers(app).memory(first.id)).load()!!.ones.single().end
+        assertTrue("or this shows nothing: ${end()}", end() is ToSeveral.End.Waits)
+        unsigned = null
+        repeat(3) { does { model().lookAtOthers() } }
+        assertEquals("she does not get it while the person is elsewhere", ToSeveral.End.TakenBack, end())
+    }
+
+    /** Nothing is lost with it, and else whoever was stopped would get it a moment later. */
+    @Test fun aFullDiskDoesNotKeepAMessageAtTheComputerWhoseWordsStandInItsTalk() {
+        first.ask("agent")
+        first.ask("tells Good morning")
+        pair(first, null)
+        fun pane() = model().reading.sessions.flatMap { it.panes }.singleOrNull { it.reach?.keeps == true && it.reach!!.canType }
+        waitsUntil { pane() != null }
+        val (pane, her) = pane()!!.let { it to it.reach!!.agent!! }
+        val room = model().room(her)
+        does { room.talk.update(pane.reach, pane.state); room.talk.look() }
+        shown!!.onActivity { room.talk.draft = "Water the roses"; room.scope.launch { room.talk.send("[Written at 14:38]") } }
+        waitsUntil { room.talk.outgoing == null && room.talk.kept.isNotEmpty() }
+        val id = room.talk.kept.single().message.id
+        suspend fun waits() = (room.ways.kept() as KeptRead.Rows).rows.any { it.id == id && it.kept is Kept.Waits }
+        var isThere = false
+        does { isThere = waits() }
+        assertTrue("or this shows nothing", isThere)
+        val note = app.noBackupFilesDir.walk().single { it.extension == "json" && "Water the roses" in it.readText() }
+        // Nothing can take this place, as on a full disk.
+        assertTrue(File(note.parentFile, "brake.beside/x").mkdirs())
+        val brake = model().brake!!.room
+        does { brake.hold(model().reading.sessions) }
+        assertTrue(Braked.Miss.NOT_WRITTEN in brake.braked!!.misses)
+        assertEquals(Braked.Messages(taken = 1), brake.braked!!.messages)
+        does { isThere = waits() }
+        assertFalse(isThere)
+        assertTrue("the words are here still", "Water the roses" in note.readText())
+    }
+
     /** The finger came down while the first one was open. Whatever it began goes there or nowhere, also when it takes until after the change. */
     @Test fun whatBeganOnOneNeverReachesTheOther() {
         pair(second, null)
@@ -666,6 +966,24 @@ class SeveralComputersTest {
             waitsUntil { isOpen(host) }
             assertEquals(there, model().tasks!!.let { it.text to at(it) })
         }
+    }
+
+    /** The phone was still reading the first of three, and none of them may be lost without a word. */
+    @Test fun filesThatWereBrokenOffByAnotherComputerAreAllCounted() {
+        pair(second, null)
+        pair(first, SAME_NAME)
+        val tasks = model().tasks!!
+        val files = List(3) { Picked("notes$it.txt", held = CompletableDeferred()) }
+        shown!!.onActivity { tasks.isShown = true; tasks.text = "Look at them" }
+        val way = tasks.scope!!.launch { while (!tasks.askForFiles()) delay(100); tasks.bring(files) }
+        waitsUntil { files[0].reads == 1 }
+        goes(second)
+        waitsUntil { way.isCompleted }
+        // As the page does when it goes.
+        shown!!.onActivity { tasks.save() }
+        assertEquals("the other computer has nothing to do with it", 0, model().tasks!!.notArrived)
+        goes(first)
+        assertEquals("Look at them" to 3, model().tasks!!.let { it.text to it.notArrived })
     }
 
     /** The page of the pairing was opened from the list. When the new one is there it has done its work. */

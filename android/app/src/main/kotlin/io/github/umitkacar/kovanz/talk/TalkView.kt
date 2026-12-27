@@ -33,6 +33,7 @@ import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,8 +46,11 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -64,16 +68,19 @@ import io.github.umitkacar.kovanz.EarsPlace
 import io.github.umitkacar.kovanz.EarsRoom
 import io.github.umitkacar.kovanz.Hexagon
 import io.github.umitkacar.kovanz.LeadsTheEarOn
+import io.github.umitkacar.kovanz.LocalCoveredFrom
 import io.github.umitkacar.kovanz.LocalEarsPlace
 import io.github.umitkacar.kovanz.LocalIsCovered
 import io.github.umitkacar.kovanz.LocalIsUnder
 import io.github.umitkacar.kovanz.LocalPalette
+import io.github.umitkacar.kovanz.LocalQuestionsHead
 import io.github.umitkacar.kovanz.PageKeys
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.contract.GivenFile
 import io.github.umitkacar.kovanz.contract.TalkItem
 import io.github.umitkacar.kovanz.contract.TalkText.cleanLine
 import io.github.umitkacar.kovanz.hasLargeLetters
+import io.github.umitkacar.kovanz.hive.LocalQuestionRooms
 import io.github.umitkacar.kovanz.isLow
 import io.github.umitkacar.kovanz.leadsTheEar
 import io.github.umitkacar.kovanz.timeText
@@ -94,25 +101,27 @@ private const val ASKED = "asked"
 /** The talk with one agent: at the first thing I have not read, else at the end (TalkScreen of the iPhone app). [atTheEnd]: the person came for her question, so it begins there also with much unread. [asked] is the card of a question: it stands after her last words,
  * and [mine], a message of mine that is not in the talk yet, before it. */
 @Composable
-fun TalkView(reading: TalkReading, activity: TalkReading.Activity?, modifier: Modifier = Modifier, asked: (@Composable () -> Unit)? = null, /** Another id is another question. */ askedId: Any? = null, atTheEnd: Boolean = false, /** With each more the talk goes to her question. */ toQuestion: Int = 0,
+fun TalkView(reading: TalkReading, activity: TalkReading.Activity?, modifier: Modifier = Modifier, asked: (@Composable () -> Unit)? = null, /** Another id is another question. */ askedId: Any? = null, /** Whether [asked] is the card of a question that was read, also of one for the terminal alone. If that changes, another card stands there. */ isACard: Boolean = true, /** Whether [asked] itself says that the talk is read. Then nothing above it does: on a low glass the page goes past that, and the ear would hear it twice. */ saysWhy: Boolean = false, atTheEnd: Boolean = false, /** With each more the talk goes to her question. */ toQuestion: Int = 0,
     mine: (@Composable () -> Unit)? = null, /** Another id is another message: the talk goes to it. */ mineId: Any? = null, /** With each more it goes there too, also from the first new words. */ toMine: Int = 0, /** The keys that turn its pages. */ pages: PageKeys? = null, canWrite: Boolean = false, openTerminal: (() -> Unit)? = null,
     /** The wish to stop her, beside what she does now. */ stopping: Stopping? = null, stop: (() -> Unit)? = null,
-    /** Before the button that copies her newest words. */ readAloud: (@Composable RowScope.(item: String, text: String) -> Unit)? = null, /** The files that she gave. */ given: List<GivenFile> = emptyList(), givenCard: @Composable (GivenFile) -> Unit = {}, seen: (String) -> Unit, older: () -> Unit) {
+    /** Before the button that copies her newest words. */ readAloud: (@Composable RowScope.(item: String, text: String) -> Unit)? = null, /** The files that she gave. */ given: List<GivenFile> = emptyList(), givenCard: @Composable (GivenFile) -> Unit = {}, /** Gives an answer of hers to another agent. Null: that cannot be done from here. */ give: ((TalkItem) -> Unit)? = null, seen: (String) -> Unit, older: () -> Unit) {
     val entries = remember(reading.items, given, reading.hasMore) { TalkEntry.order(reading.items, given, reading.hasMore) }
     // To which one the talk has gone. Another record begins at its own place and not there once more.
     val gone = remember { mutableIntStateOf(0) }
     val room = remember { EarsRoom() }
     // What stands last when her question has gone: what she does now, or her newest words.
     val lasts = remember { EarsPlace() }
-    LeadsTheEarOn(asked != null, room, lasts, at = entries.isEmpty() to (activity != null))
-    val card: (@Composable () -> Unit)? = asked?.let { { Box(room.watched) { it() } } }
+    val head = remember { EarsPlace() }
+    // Or the card that has come in its place.
+    LeadsTheEarOn(if (asked == null) null else isACard, room, if (asked == null) lasts else head, at = Triple(asked == null, entries.isEmpty(), activity != null))
+    val card: (@Composable () -> Unit)? = asked?.let { { Box(room.watched.then(LocalQuestionRooms.current?.inHerTalk?.watched ?: Modifier)) { it() } } }
     Column(modifier.fillMaxSize().background(LocalPalette.current.background)) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            CompositionLocalProvider(LocalIsUnder provides (LocalIsUnder.current || LocalIsCovered.current), LocalEarsPlace provides lasts) {
+            CompositionLocalProvider(LocalIsUnder provides (LocalIsUnder.current || LocalIsCovered.current), LocalEarsPlace provides lasts, LocalQuestionsHead provides head) {
                 // Another record is another talk: it opens at its own place.
-                if (entries.isNotEmpty()) key(reading.source) { Talk(pages, reading, entries, givenCard, activity, card, askedId, atTheEnd, toQuestion, mine, mineId, toMine, gone, stopping, stop, openTerminal, readAloud, seen, older) }
+                if (entries.isNotEmpty()) key(reading.source) { Talk(pages, reading, entries, givenCard, activity, card, askedId, atTheEnd, toQuestion, mine, mineId, toMine, gone, stopping, stop, openTerminal, readAloud, give, seen, older) }
                 // A question is there to be answered, and my message to be followed, also when there is no talk to read.
-                else WithoutATalk(askedId, card, mine) { Nothing(reading.phase, canWrite, openTerminal.takeIf { asked == null }) }
+                else WithoutATalk(askedId, card, mine) { if (card == null || !saysWhy) Nothing(reading.phase, canWrite, openTerminal.takeIf { asked == null }) }
             }
         }
         if (entries.isNotEmpty()) when (reading.phase) {
@@ -152,7 +161,7 @@ private suspend fun afterTheFinger(page: ScrollableState, go: suspend () -> Unit
 }
 
 @Composable
-private fun Talk(pages: PageKeys?, reading: TalkReading, entries: List<TalkEntry>, givenCard: @Composable (GivenFile) -> Unit, activity: TalkReading.Activity?, asked: (@Composable () -> Unit)?, askedId: Any?, atTheEnd: Boolean, toQuestion: Int, mine: (@Composable () -> Unit)?, mineId: Any?, toMine: Int, gone: MutableIntState, stopping: Stopping?, stop: (() -> Unit)?, openTerminal: (() -> Unit)?, readAloud: (@Composable RowScope.(String, String) -> Unit)?, seen: (String) -> Unit, older: () -> Unit) {
+private fun Talk(pages: PageKeys?, reading: TalkReading, entries: List<TalkEntry>, givenCard: @Composable (GivenFile) -> Unit, activity: TalkReading.Activity?, asked: (@Composable () -> Unit)?, askedId: Any?, atTheEnd: Boolean, toQuestion: Int, mine: (@Composable () -> Unit)?, mineId: Any?, toMine: Int, gone: MutableIntState, stopping: Stopping?, stop: (() -> Unit)?, openTerminal: (() -> Unit)?, readAloud: (@Composable RowScope.(String, String) -> Unit)?, give: ((TalkItem) -> Unit)?, seen: (String) -> Unit, older: () -> Unit) {
     val items = reading.items
     val before = if (reading.hasMore) 1 else 0
     val end = before + entries.size + (if (activity != null) 1 else 0) + (if (mine != null) 1 else 0) + if (asked != null) 1 else 0
@@ -165,26 +174,28 @@ private fun Talk(pages: PageKeys?, reading: TalkReading, entries: List<TalkEntry
     /** The first of the new words was not on the glass yet. */
     val isNewAbove by rememberUpdatedState(unread > entries.indexOfFirst { it is TalkEntry.Item && it.item.id == reading.lastRead })
     val ear = LocalEarsPlace.current
-    // What she does now goes away as well, and the reader may stand there.
-    val now = remember { EarsRoom() }
-    if (ear != null) LeadsTheEarOn(activity != null, now, ear, leads = activity == null)
     var heardWhole by remember { mutableStateOf<String?>(null) }
     if (ear?.isLed == true && activity == null) heardWhole = entries.last().key
     val list = rememberLazyListState(if (isLed) atMine else if (unread < 0 || atTheEnd) foot else before + unread)
     val scope = rememberCoroutineScope()
     // At the end the talk moves on with her. A reader who has gone back stays where they are.
     var following by rememberSaveable { mutableStateOf(!isLed && (unread < 0 || atTheEnd)) }
+    // What she does now goes away as well, and the reader may stand there. When she asks, the talk brings her question, and it is heard from its head.
+    val now = remember { EarsRoom() }
+    val next = if (asked != null && following) LocalQuestionsHead.current else ear
+    if (next != null) LeadsTheEarOn(activity != null, now, next, at = asked != null, leads = activity == null)
     /** The person began below the first unread words and has not been there yet. */
     var isPassedOver by rememberSaveable { mutableStateOf(unread >= 0 && (atTheEnd || isLed)) }
     /** How many movements of the talk are not by a finger and have not ended. */
     var brings by remember { mutableIntStateOf(0) }
-    suspend fun goesTo(place: Int) { brings += 1; try { list.animateScrollToItem(place) } finally { brings -= 1 } }
+    /** Words that come in above [place] meanwhile give it another number, and the list goes to the one that it was told. */
+    suspend fun goesTo(place: () -> Int) { brings += 1; try { do { val to = place(); list.animateScrollToItem(to) } while (to != place()) } finally { brings -= 1 } }
     /** Whoever stands at the head of a high question is not at the end. */
-    suspend fun goesToTheEnd() { goesTo(foot); if (asked != null) following = !list.canScrollForward }
+    suspend fun goesToTheEnd() { goesTo { foot }; if (asked != null) following = !list.canScrollForward }
     LaunchedEffect(list) {
-        // Before the first drawing the list knows no size and says that it cannot move.
-        snapshotFlow { Triple(list.layoutInfo.totalItemsCount > 0, list.isScrollInProgress, list.canScrollForward) }
-            .collect { (isDrawn, moves, isBefore) -> if (isDrawn && (moves || !isBefore)) following = !isBefore }
+        // Before the first drawing the list knows no size and says that it cannot move. On its own way to the end the talk is before it too, and has not let go of it.
+        snapshotFlow { Triple(list.layoutInfo.totalItemsCount > 0, list.isScrollInProgress && brings == 0, list.canScrollForward) }
+            .collect { (isDrawn, isMoved, isBefore) -> if (isDrawn && (isMoved || !isBefore)) following = !isBefore }
     }
     val last = entries.last().key
     // Her last words: the ones to copy.
@@ -196,11 +207,18 @@ private fun Talk(pages: PageKeys?, reading: TalkReading, entries: List<TalkEntry
     // Whoever has just written wants to see what becomes of it. One that was there when the page opened moves nothing.
     var known by remember { mutableStateOf(mineId) }
     LaunchedEffect(mineId) { val isNew = mineId != known; known = mineId; if (isNew && mineId != null) { following = true; goesToTheEnd() } }
+    // The words about it change and grow, and its buttons with them, without a new row: whoever reads the end still sees it whole.
+    val hasMine by rememberUpdatedState(mine != null && asked == null)
+    LaunchedEffect(list) {
+        snapshotFlow { hasMine && brings == 0 && !list.isScrollInProgress && list.canScrollForward }.collect { if (it) afterTheFinger(list) { if (following) goesTo { foot } } }
+    }
     LaunchedEffect(toMine) {
         if (toMine <= gone.intValue) return@LaunchedEffect
         gone.intValue = toMine
         if (isNewAbove) isPassedOver = true
-        goesTo(atMine)
+        // Her next words do not call them to the end while they are on the way.
+        following = false
+        goesTo { atMine }
         following = !list.canScrollForward
     }
     // The keyboard takes half of the page: whoever reads the end still reads it. Only asked for: the height changes while the page is being laid out.
@@ -252,9 +270,10 @@ private fun Talk(pages: PageKeys?, reading: TalkReading, entries: List<TalkEntry
 
     // A question off the glass may be drawn already, and one that is being brought has not come to rest. Its moment begins after both.
     val isInSight by remember(list) { derivedStateOf { list.layoutInfo.run { visibleItemsInfo.any { it.key == ASKED && it.offset < viewportEndOffset && it.offset + it.size > viewportStartOffset } } } }
+    val covered = remember { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
     Column(Modifier.fillMaxSize()) {
     // Over the talk and not on it: nothing of a question is covered.
-    if (isPassedOver && unread >= 0) ToTheNew { scope.launch { following = false; goesTo(before + unread) } }
+    if (isPassedOver && unread >= 0) ToTheNew { scope.launch { following = false; goesTo { before + unread } } }
     Box(Modifier.weight(1f)) {
     LazyColumn(
         Modifier.testTag("talk").fillMaxSize(), list, PaddingValues(16.dp, 12.dp), verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.Bottom),
@@ -276,7 +295,7 @@ private fun Talk(pages: PageKeys?, reading: TalkReading, entries: List<TalkEntry
                 if (item != null && item.id == reading.firstUnread) UnreadMark()
                 if (entry is TalkEntry.File) givenCard(entry.file)
                 if (item != null) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TalkRow(item)
+                    TalkRow(item, give)
                     if (item.id == newest) {
                         val isLarge = hasLargeLetters()
                         Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
@@ -284,21 +303,27 @@ private fun Talk(pages: PageKeys?, reading: TalkReading, entries: List<TalkEntry
                             if (!isLarge) CopyButton(item.text.orEmpty())
                         }
                         if (isLarge) CopyButton(item.text.orEmpty())
+                        // Three beside each other have no room on a phone.
+                        if (give != null) Box(Modifier.testTag("gives")) { Act(R.string.give_to_another, { give(item) }) }
                     }
                 }
             }
         }
         if (activity != null) item("now") { Box(now.watched) { NowLine(activity, stopping, stop, openTerminal) } }
         if (mine != null) item("mine") { mine() }
-        if (asked != null) item(ASKED) { CompositionLocalProvider(LocalIsUnder provides (isUnder || !isInSight || brings > 0)) { asked() } }
+        if (asked != null) item(ASKED) { CompositionLocalProvider(LocalIsUnder provides (isUnder || !isInSight || brings > 0), LocalCoveredFrom provides covered) { asked() } }
         item("end") { Box(Modifier.height(1.dp)) }
     }
-    val hasFewWords = hasLargeLetters() || isLow()
-    // In the largest letters and on a phone on its side it would lie over the very words of the question, and a yes counts them as read.
+    // The keyboard and a long draft take room as well, and the height of the phone says nothing of them.
+    val enough = with(LocalDensity.current) { 200.dp.toPx() }
+    val hasLittleRoom by remember(list, enough) { derivedStateOf { list.layoutInfo.viewportSize.height < enough } }
+    val hasFewWords = hasLargeLetters() || isLow() || hasLittleRoom
+    // In the largest letters and on a low glass it would lie over the very words of the question, and a yes counts them as read.
     if (!following && list.canScrollForward && !(hasFewWords && isInSight)) Box(Modifier.fillMaxSize().padding(bottom = 12.dp), contentAlignment = Alignment.BottomCenter) {
         val colors = LocalPalette.current
+        DisposableEffect(covered) { onDispose { covered.floatValue = Float.POSITIVE_INFINITY } }
         Row(
-            Modifier.clip(CircleShape).background(colors.textPrimary).clickable(role = Role.Button) { scope.launch { if (list.firstVisibleItemIndex < foot) goesToTheEnd() else goesTo(end) } }.heightIn(48.dp).padding(horizontal = 16.dp),
+            Modifier.onGloballyPositioned { covered.floatValue = it.positionInWindow().y }.clip(CircleShape).background(colors.textPrimary).clickable(role = Role.Button) { scope.launch { if (list.firstVisibleItemIndex < foot) goesToTheEnd() else goesTo { lowest } } }.heightIn(48.dp).padding(horizontal = 16.dp),
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
         ) {
             Icon(painterResource(R.drawable.ic_down), null, Modifier.size(16.dp), colors.background)
@@ -320,12 +345,12 @@ private fun ToTheNew(go: () -> Unit) = Row(
 }
 
 @Composable
-private fun TalkRow(item: TalkItem) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+private fun TalkRow(item: TalkItem, give: ((TalkItem) -> Unit)?) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     val text = item.text
     val work = item.work
     when {
         text != null -> {
-            if (item.who == TalkItem.Who.ME) MyWords(text, isWhole = !item.isCut) else HerWords(text)
+            if (item.who == TalkItem.Who.ME) MyWords(text, isWhole = !item.isCut) else HerWords(text, give?.let { { it(item) } })
             FilesOf(item.files)
             // It stands where she got it.
             if (item.writtenMs != null) Text(stringResource(R.string.written_at, timeText(item.writtenMs)), Modifier.testTag("written").fillMaxWidth(), LocalPalette.current.textSecondary, fontSize = 13.sp, textAlign = TextAlign.End)
@@ -355,7 +380,7 @@ private fun NowLine(activity: TalkReading.Activity, stopping: Stopping?, stop: (
                 is TalkReading.Activity.Doing -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     val steps = activity.work.steps
                     (steps.lastOrNull { it.ok == null } ?: steps.lastOrNull())?.let {
-                        Text(cleanLine(it.tool) + "  " + cleanLine(it.title), color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(cleanLine(it.tool) + "  " + cleanLine(it.title), color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace, maxLines = if (isLarge) 8 else 2, overflow = TextOverflow.Ellipsis)
                     }
                     // One step alone is still running: to call it done would be too early. One that was denied does not run.
                     if (steps.singleOrNull()?.isRefused != false) Text(activity.work.summary, color = colors.textSecondary, fontSize = 13.sp)
@@ -393,7 +418,7 @@ private fun Nothing(phase: TalkReading.Phase, canWrite: Boolean, openTerminal: (
     val (title, detail) = when (phase) {
         TalkReading.Phase.LOADING -> R.string.reading_the_talk to null
         TalkReading.Phase.READY -> R.string.nothing_said_yet to if (canWrite) R.string.write_the_first_words else null
-        TalkReading.Phase.NO_TALK -> R.string.no_record_of_this_talk to R.string.her_terminal_shows_everything
+        TalkReading.Phase.NO_TALK -> R.string.no_record_of_this_talk to R.string.her_terminal_shows_what_is_there_now
         TalkReading.Phase.LOST -> R.string.computer_does_not_answer to R.string.the_app_keeps_trying
     }
     Text(stringResource(title), Modifier.leadsTheEar(LocalEarsPlace.current).semantics { heading() }, colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)

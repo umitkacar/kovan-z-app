@@ -41,6 +41,8 @@ LANGUAGES = {"tr": ("tr-TR", "values-tr"), "en": ("en-US", "values")}
 MODES = {"day": ("no", "1.0"), "night": ("yes", "1.0"), "large": ("no", "2.0")}
 # Only letters that the keyboard of adb has.
 TASK = {"tr": "Arama testini yaz", "en": "Write the test for the search"}
+# The last choice of the first question in the sample hive, in its own words.
+FOR_GOOD = {"tr": "Bu oturumda hep izin ver", "en": "Always allow in this session"}
 MOST_BYTES = 8 * 1024 * 1024
 # What a page says when it could not read something. Nobody shall see that on a picture.
 NOT_READ = ("screen_not_certain", "line_is_broken", "line_broke_again", "terminal_closed", "nothing_to_read", "needs_newer_kovan_app",
@@ -235,9 +237,9 @@ class Walk:
         # The app remembers whether the person looked at the list last.
         self.go("hive")
         self.picture("02-sample-hive", "tasks")
-        # The last line of the card: the buttons alone may still lie half under the bar.
-        self.glass.reach(self.words["only_to_this_question"])
-        self.picture("08-hive-question", "allow", "only_to_this_question")
+        # The last line of the card: the two buttons over it may still lie half under the bar.
+        self.glass.reach(FOR_GOOD[self.language])
+        self.picture("08-hive-question", "allow")
 
     def list(self) -> None:
         self.go("list")
@@ -258,7 +260,8 @@ class Walk:
         self.picture("23-search")
 
     def terminal(self) -> None:
-        self.open("team-planner", side="terminal")
+        # Hers has the most in it.
+        self.open("release-notes", side="terminal")
         self.glass.waits_for_no(self.words["opening_her_terminal"])
         self.picture("26-terminal")
         if self.size == "phone":

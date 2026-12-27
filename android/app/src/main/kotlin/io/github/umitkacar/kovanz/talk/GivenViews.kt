@@ -4,10 +4,12 @@ import android.graphics.Bitmap
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -15,6 +17,8 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -41,7 +45,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -55,6 +58,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,11 +67,18 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -79,6 +90,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
@@ -88,6 +100,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.umitkacar.kovanz.AskingWindow
 import io.github.umitkacar.kovanz.KeepsItsEnd
 import io.github.umitkacar.kovanz.LateYes
 import io.github.umitkacar.kovanz.LocalPalette
@@ -96,6 +109,7 @@ import io.github.umitkacar.kovanz.OpensAddress
 import io.github.umitkacar.kovanz.PageKeys
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.Turns
+import io.github.umitkacar.kovanz.Waiting
 import io.github.umitkacar.kovanz.WhenLeft
 import io.github.umitkacar.kovanz.contract.GivenFile
 import io.github.umitkacar.kovanz.contract.WebAddress
@@ -116,7 +130,8 @@ internal fun GivenCard(file: GivenFile, isLoading: Boolean, trouble: GivenShelf.
     var asks by remember { mutableStateOf(false) }
     val takesOut = stringResource(R.string.given_take_out)
     // One that cannot be shown has nothing to open, and says so. It can still be taken out.
-    val press = Modifier.combinedClickable(role = Role.Button.takeIf { file.canBeShown }, onLongClickLabel = stringResource(R.string.touch_take_out_of_the_talk), onLongClick = { asks = true }) { if (file.canBeShown) open() }
+    val hint = stringResource(R.string.touch_take_out_of_the_talk)
+    val press = if (file.canBeShown) Modifier.combinedClickable(role = Role.Button, onLongClickLabel = hint, onLongClick = { asks = true }, onClick = open) else Modifier.onlyHeld(hint) { asks = true }
     Row(
         Modifier.testTag("given").fillMaxWidth().clip(shape).background(colors.cellFill, shape).border(1.dp, colors.cellStroke.copy(alpha = 0.6f), shape)
             .then(press).heightIn(56.dp).padding(16.dp, 12.dp),
@@ -127,17 +142,32 @@ internal fun GivenCard(file: GivenFile, isLoading: Boolean, trouble: GivenShelf.
             KeepsItsEnd(file.name, color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             Text(words(file, isLoading, trouble), color = if (trouble == null || isLoading) colors.textSecondary else colors.danger, fontSize = 13.sp)
         }
-        if (isLoading) CircularProgressIndicator(Modifier.size(20.dp).clearAndSetSemantics {}, colors.accent, 2.dp)
+        if (isLoading) CircularProgressIndicator(Modifier.size(20.dp).clearAndSetSemantics {}, colors.honey, 2.dp)
     }
     WhenLeft { asks = false }
-    if (asks) AlertDialog(
+    if (asks) AskingWindow(
         onDismissRequest = { asks = false },
-        confirmButton = { LateYes({ asks = false; takeOut() }) { Text(takesOut, color = colors.danger) } },
-        dismissButton = { TextButton({ asks = false }) { Text(stringResource(R.string.cancel), color = colors.honey) } },
+        yes = { LateYes({ asks = false; takeOut() }) { Text(takesOut, color = colors.danger) } },
+        no = { TextButton({ asks = false }) { Text(stringResource(R.string.cancel), color = colors.honey) } },
         title = { Text(stringResource(R.string.given_take_out_asks), fontSize = 20.sp) }, text = { Column(Modifier.verticalScroll(rememberScrollState())) { Text(stringResource(R.string.given_copy_goes), fontSize = 15.sp) } },
         containerColor = colors.background, titleContentColor = colors.textPrimary, textContentColor = colors.textSecondary,
     )
 }
+
+/** A finger or a key that stays, and a tap is not offered to anybody: it would do nothing. */
+@Composable
+private fun Modifier.onlyHeld(words: String, act: () -> Unit): Modifier {
+    val acts by rememberUpdatedState(act)
+    val haptics = LocalHapticFeedback.current
+    val stands = remember { MutableInteractionSource() }
+    return semantics(mergeDescendants = true) { onLongClick(words) { acts(); true } }
+        .pointerInput(Unit) { detectTapGestures(onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); acts() }) }
+        // The first repeat comes when the key has been held as long as a finger.
+        .onKeyEvent { event -> (event.key in ENTERS && event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 1).also { if (it) acts() } }
+        .indication(stands, LocalIndication.current).focusable(interactionSource = stands)
+}
+
+private val ENTERS = setOf(Key.Enter, Key.NumPadEnter, Key.DirectionCenter, Key.Spacebar)
 
 @Composable
 private fun words(file: GivenFile, isLoading: Boolean, trouble: GivenShelf.Trouble?): String = when {
@@ -194,7 +224,7 @@ internal fun GivenPage(shown: GivenShelf.Shown, folder: GivenFolder = GivenFolde
         if (isTooLong) InsteadShare(R.string.given_too_long_to_copy, Modifier, if (canShare) ({ share() }) else null) { isTooLong = false }
         Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
             when (val read = inside) {
-                null -> CircularProgressIndicator(Modifier.testTag("opens"), colors.accent)
+                null -> Waiting(stringResource(R.string.opening_the_file), Modifier.testTag("opens"))
                 is GivenInside.Leaves -> Leaves(read, shown.file.name, pages, if (canShare) ({ share() }) else null)
                 is GivenInside.Words -> {
                     val page = rememberScrollState()

@@ -533,6 +533,8 @@ class ContractTwoTest {
         fun keep(always: Boolean) = JSONObject(String(Call.say(agent, id, "x", keep = Keep("[x]", 5, always)).body)).getJSONObject("keep")
         assertEquals("only who wants it says it", true to false, keep(true).getBoolean("always") to keep(false).has("always"))
         assertFalse("without a page of her talk there is no name of one", keep(false).has("talk"))
+        fun written(oldMs: Long?) = JSONObject(String(Call.say(agent, id, "x", keep = Keep("[x]", 5, oldMs = oldMs)).body)).getJSONObject("keep")
+        assertEquals("how long ago it was written, if anybody can say it", listOf(0L, 5_400_000L, null), listOf(0L, 5_400_000L, null).map { old -> written(old).run { if (has("old_ms")) getLong("old_ms") else null } })
         val waits = Kept.Waits(Refusal.Why.WORKING, 1_797_808_249_282)
         assertEquals(SayResult.Taken(waits), SayResult.of(reply("kept")))
         assertEquals(SayResult.Taken(Kept.Back(Kept.Why.ENDED)), SayResult.of(read(file.getJSONObject("back"))))

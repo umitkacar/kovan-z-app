@@ -31,7 +31,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,15 +66,18 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
+import io.github.umitkacar.kovanz.KeepsItsEnd
 import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.PageKeys
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.Turns
+import io.github.umitkacar.kovanz.Waiting
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.Change
 import io.github.umitkacar.kovanz.contract.ChangedFile
 import io.github.umitkacar.kovanz.contract.Changes
 import io.github.umitkacar.kovanz.groundToTheEdge
+import io.github.umitkacar.kovanz.hasLargeLetters
 import io.github.umitkacar.kovanz.hive.Pulled
 import io.github.umitkacar.kovanz.link.ComputerLine
 import io.github.umitkacar.kovanz.link.said
@@ -163,9 +165,11 @@ private val ChangedFile.ownName get() = name.substringAfterLast('/')
 }
 
 @Composable
-private fun Bar(title: String, color: Color, close: () -> Unit, again: () -> Unit) = Box(Modifier.widthIn(max = WIDEST).fillMaxWidth().heightIn(56.dp), contentAlignment = Alignment.Center) {
+private fun Bar(title: String, color: Color, close: () -> Unit, again: () -> Unit, /** The name of a file: its end tells which one it is. */ isAFile: Boolean = false) = Box(Modifier.widthIn(max = WIDEST).fillMaxWidth().heightIn(56.dp), contentAlignment = Alignment.Center) {
     IconButton(R.drawable.ic_back, stringResource(R.string.back), color, Modifier.align(Alignment.CenterStart).padding(start = 4.dp), close)
-    Text(title, Modifier.padding(horizontal = 56.dp).semantics { heading() }, color, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    val place = Modifier.padding(horizontal = 56.dp).semantics { heading() }
+    if (isAFile) KeepsItsEnd(title, place, color, 17.sp, FontWeight.SemiBold, TextAlign.Center, large = 3)
+    else Text(title, place, color, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
     IconButton(R.drawable.ic_again, stringResource(R.string.look_again), color, Modifier.align(Alignment.CenterEnd).padding(end = 4.dp), again)
 }
 
@@ -186,7 +190,7 @@ private fun ListPage(room: ChangesRoom, place: LazyListState, close: () -> Unit,
         Bar(stringResource(R.string.changes_in_this_folder), colors.textPrimary, close, again)
         Pulled(pulled, Modifier.weight(1f).widthIn(max = WIDEST).fillMaxWidth()) { LazyColumn(Modifier.fillMaxSize(), place, PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (val list = room.list) {
-                ChangesRead.Reading -> item { Waits(colors.accent) }
+                ChangesRead.Reading -> item { Waiting(stringResource(R.string.reading_the_changes), Modifier.testTag("waits").padding(vertical = 24.dp)) }
                 is ChangesRead.There -> content(list.value, open)
                 is ChangesRead.Failed -> item { Said(R.string.nothing_to_read, list.why.sentence, R.drawable.queen_asleep) }
                 is ChangesRead.Broken -> item { Said(R.string.not_now, list.words(), R.drawable.queen_asleep) }
@@ -195,16 +199,13 @@ private fun ListPage(room: ChangesRoom, place: LazyListState, close: () -> Unit,
     }
 }
 
-@Composable
-private fun Waits(color: Color) = Box(Modifier.testTag("waits").fillMaxWidth().padding(40.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp).clearAndSetSemantics {}, color, 2.dp) }
-
 private fun LazyListScope.content(changes: Changes, open: (ChangedFile) -> Unit) {
     item {
         val colors = LocalPalette.current
         Column(Modifier.testTag("compared").fillMaxWidth().background(colors.cellFill, RoundedCornerShape(16.dp)).padding(16.dp, 12.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(4.dp)) {
             ComputerLine()
             Text(listOfNotNull(changes.folder, changes.branch).joinToString(" · "), color = colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            changes.base?.let { Text(it.commit + "  " + it.title, color = colors.textSecondary, fontSize = 13.sp, fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            changes.base?.let { Text(it.commit + "  " + it.title, color = colors.textSecondary, fontSize = 13.sp, fontFamily = FontFamily.Monospace, maxLines = if (hasLargeLetters()) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis) }
         }
     }
     if (changes.files.isEmpty()) item { Said(R.string.all_is_committed, R.string.nothing_is_changed_here, R.drawable.queen_still) }
@@ -280,11 +281,11 @@ private fun FilePage(room: ChangesRoom, file: ChangedFile, close: () -> Unit, ag
     val pages = remember { PageKeys() }
     pages.Turns(list)
     Column(Modifier.testTag("change").turnsPages(pages).fillMaxSize().groundToTheEdge(Ink.paper, hasLightSigns = true).background(Ink.paper), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth().groundToTheEdge(Ink.bar).background(Ink.bar).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)), Alignment.TopCenter) { Bar(file.ownName, Ink.text, close, again) }
+        Box(Modifier.fillMaxWidth().groundToTheEdge(Ink.bar).background(Ink.bar).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)), Alignment.TopCenter) { Bar(file.ownName, Ink.text, close, again, isAFile = true) }
         Pulled(pulled, Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) { SelectionContainer(Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize(), list, contentPadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).let { insets -> with(LocalDensity.current) { PaddingValues(top = 8.dp, bottom = 8.dp + insets.getBottom(this).toDp()) } }, horizontalAlignment = Alignment.CenterHorizontally) {
                 when (val read = room.file) {
-                    ChangesRead.Reading -> item { Waits(Ink.cursor) }
+                    ChangesRead.Reading -> item { Waiting(stringResource(R.string.reading_the_file), Modifier.testTag("waits").padding(vertical = 24.dp), Ink.cursor, Ink.text) }
                     is ChangesRead.Failed -> item { Note(read.why.sentence) }
                     is ChangesRead.Broken -> item { Note(read.words()) }
                     is ChangesRead.There -> lines(read.value, room.isNewer)
@@ -326,14 +327,17 @@ private fun LineRow(line: Change.Line, marked: List<String>) {
         Change.Mark.GONE -> Color(0xFFF58FB0) to Color(0xFF4A1724)
         Change.Mark.BOTH -> Ink.text to Color.Transparent
     }
+    val number = line.new ?: line.old
     val fate = when (line.mark) { Change.Mark.ADDED -> stringResource(R.string.line_added); Change.Mark.GONE -> stringResource(R.string.line_taken_away); Change.Mark.BOTH -> null }
+        // Whoever speaks of a changed line with her names it by its number.
+        ?.let { if (number == null) it else it + ", " + stringResource(R.string.line_number, number) }
     Row(
         Modifier.testTag("line").widthIn(max = WIDEST).fillMaxWidth().background(paper).padding(8.dp, 1.5.dp).clearAndSetSemantics { text = AnnotatedString(line.text); if (fate != null) stateDescription = fate },
         Arrangement.spacedBy(6.dp),
     ) {
         // Whoever copies a line wants the line.
         DisableSelection {
-            Text("${line.new ?: line.old ?: ""}", Modifier.widthIn(34.dp).alignByBaseline(), Ink.text.copy(alpha = 0.55f), fontSize = 13.sp, fontFamily = FontFamily.Monospace, textAlign = TextAlign.End)
+            Text("${number ?: ""}", Modifier.widthIn(34.dp).alignByBaseline(), Ink.text.copy(alpha = 0.55f), fontSize = 13.sp, fontFamily = FontFamily.Monospace, textAlign = TextAlign.End)
             Text(if (line.mark == Change.Mark.GONE) "−" else line.mark.sign, Modifier.alignByBaseline(), sign, fontSize = 13.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
         }
         // Long lines break: nobody has to look to the side for what stands there.

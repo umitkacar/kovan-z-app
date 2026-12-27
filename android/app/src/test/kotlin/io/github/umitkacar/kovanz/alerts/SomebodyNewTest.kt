@@ -96,6 +96,46 @@ class SomebodyNewTest {
         assertEquals("and it does not say that there are more", listOf("An agent needs you"), words)
     }
 
+    /** Android lays the notices of an app that are in no group under one head, and a touch there opens the app and not the page of whoever waits. */
+    @Test fun theAlertStandsUnderNoCommonHead() {
+        listens()
+        fun apart(name: String) {
+            val (standing, alert) = listOf(Notices.STANDING, Notices.ALERT).map { shadowOf(notices).getNotification(it)!!.group }
+            assertTrue("$name: $standing and $alert", standing != null && alert != null && standing != alert)
+        }
+        say(true)
+        apart("with a sound")
+        say(true)
+        apart("as an update")
+        swipe()
+        idle(10)
+        say(true)
+        apart("without a sound")
+        idle(120)
+        apart("when the pause is over")
+    }
+
+    /** A trial can lie there when somebody begins to wait, and the word that alerts have ended as well. */
+    @Test fun noTwoOfOurNoticesStandInOneGroup() {
+        listens()
+        Notices(app).trial()
+        Notices(app).last()
+        fun apart(name: String) {
+            val groups = listOf(Notices.STANDING, Notices.ALERT, Notices.TRIAL, Notices.LAST).map { shadowOf(notices).getNotification(it)!!.group }
+            assertEquals("$name: $groups", 4, groups.filterNotNull().distinct().size)
+        }
+        say(true)
+        apart("with a sound")
+        say(true)
+        apart("as an update")
+        swipe()
+        idle(10)
+        say(true)
+        apart("without a sound")
+        idle(120)
+        apart("when the pause is over")
+    }
+
     @Test fun whatWasPutAwayStandsUpAgain() {
         listens()
         say(true)

@@ -106,16 +106,17 @@ struct WorkLine: View {
 }
 
 private extension TalkWork {
-    /// "12 files read · 2 edited"
+    /// "1 failed · 12 files read · 2 edited"
     var summary: String {
         let work = self
         var parts: [String] = []
+        // What went wrong is what somebody looks for who has ten of them.
+        if work.failed > 0 { parts.append(String(localized: "\(work.failed) failed", comment: "Steps. What an agent did, in one line")) }
+        if work.refused > 0 { parts.append(String(localized: "\(work.refused) denied, not run", comment: "Steps that somebody said No to, in one line")) }
         if work.read > 0 { parts.append(String(localized: "\(work.read) files read", comment: "What an agent did, in one line")) }
         if work.edited > 0 { parts.append(String(localized: "\(work.edited) edited", comment: "Files. What an agent did, in one line")) }
         if work.ran > 0 { parts.append(String(localized: "\(work.ran) commands run", comment: "What an agent did, in one line")) }
         if work.other > 0 { parts.append(String(localized: "\(work.other) other steps", comment: "What an agent did, in one line")) }
-        if work.failed > 0 { parts.append(String(localized: "\(work.failed) failed", comment: "Steps. What an agent did, in one line")) }
-        if work.refused > 0 { parts.append(String(localized: "\(work.refused) denied, not run", comment: "Steps that somebody said No to, in one line")) }
         return parts.isEmpty ? String(localized: "At work", comment: "An agent's work without numbers yet") : parts.joined(separator: " · ")
     }
 }
@@ -136,17 +137,23 @@ struct NowLine: View {
                 Text("Stopped. She goes on with \(count) messages that waited in her terminal.")
                     .font(.footnote).foregroundStyle(Theme.textSecondary).fixedSize(horizontal: false, vertical: true).padding(.leading, 49)
             }
-            switch stopping.phase {
-            case .unsure: word(Text("It is not certain that she stopped. Look at the terminal."))
-            case .failed(.clock): word(Text("The clocks of the phone and the computer are too far apart. Nothing was sent."), toTerminal: false)
-            case .failed(.unsigned): word(Text("The phone could not use its key, so nothing was sent. That happens when it was locked at that moment. Try again. If it stays so, copy what you still need, then unpair in Settings and pair again."), toTerminal: false)
-            case .failed(.late): word(Text("Too late to be sure, so nothing was pressed. Try again."), toTerminal: false)
-            case .goesOn: word(Text("She works on, so nothing was stopped. Try again."))
-            case .failed(.notPossible): word(Text("She can only be stopped in the terminal now."))
-            default: EmptyView() // over, or a question: the talk itself shows it
-            }
+            if let outcome { word(Text(verbatim: outcome), toTerminal: ![.failed(.clock), .failed(.unsigned), .failed(.late)].contains(stopping.phase)) }
         }
         .sensoryFeedback(trigger: stopping.phase) { _, now in now == .stopped ? .success : [.unsure, .goesOn, .failed(.late)].contains(now) ? .warning : nil }
+        .onChange(of: stopping.phase) { _, _ in if let outcome { Aloud.say(outcome) } }
+    }
+
+    /// Nil: over, or a question. The talk itself shows it.
+    private var outcome: String? {
+        switch stopping.phase {
+        case .unsure: String(localized: "It is not certain that she stopped. Look at the terminal.")
+        case .failed(.clock): String(localized: "The clocks of the phone and the computer are too far apart. Nothing was sent.")
+        case .failed(.unsigned): String(localized: "The phone could not use its key, so nothing was sent. That happens when it was locked at that moment. Try again. If it stays so, copy what you still need, then unpair in Settings and pair again.")
+        case .failed(.late): String(localized: "Too late to be sure, so nothing was pressed. Try again.")
+        case .goesOn: String(localized: "She works on, so nothing was stopped. Try again.")
+        case .failed(.notPossible): String(localized: "She can only be stopped in the terminal now.")
+        default: nil
+        }
     }
 
     private func word(_ text: Text, toTerminal: Bool = true) -> some View {
@@ -162,7 +169,7 @@ struct NowLine: View {
     /// Only for the turn that stands here, and only once.
     @ViewBuilder private var button: some View {
         if stopping.phase == .sending {
-            ProgressView().tint(Theme.accent).frame(width: 44, height: 44).accessibilityLabel(Text("Stopping…"))
+            ProgressView().tint(Theme.color(.honey)).frame(width: 44, height: 44).accessibilityLabel(Text("Stopping…"))
         } else if stopping.isPossible {
             Button(action: stop) {
                 Label("Stop", systemImage: "stop.fill")
@@ -192,7 +199,8 @@ struct NowLine: View {
                         Text(verbatim: "\(clean(step.tool))  \(clean(step.title))")
                             .font(.system(.footnote, design: .monospaced).weight(.medium))
                             .foregroundStyle(Theme.textPrimary)
-                            .lineLimit(2)
+                            // Two lines of the largest letters are the name of a program and nothing of what it does.
+                            .lineLimit(textSize.isAccessibilitySize ? 6 : 2)
                     }
                     // One step alone is still running: "1 command run" would be too early.
                     if work.steps.count != 1 {
@@ -264,6 +272,8 @@ struct WaitingCard: View {
     let question: Question?
     /// The last lines of her screen, for a question that nobody could name.
     let screen: [String]
+    /// The talk is read for the first time, and then the question can be answered here.
+    var isReading = false
     let openTerminal: () -> Void
 
     var body: some View {
@@ -277,12 +287,16 @@ struct WaitingCard: View {
                 Text(verbatim: TalkText.clean(detail)).font(.subheadline).foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let command = question?.command, !command.isEmpty {
+            if let command = question?.command(saying: Words.own), !command.isEmpty {
                 CodeCard(text: TalkText.clean(command), command: question?.runs ?? true)
             } else if question == nil, !screen.isEmpty {
                 CodeCard(text: screen.map(clean).joined(separator: "\n"))
             }
-            Button(action: openTerminal) { Text("Answer in the terminal") }.buttonStyle(HoneyButtonStyle())
+            if isReading {
+                ProgressView { Text("Reading the talk") }.frame(maxWidth: .infinity, minHeight: 48).foregroundStyle(Theme.textSecondary)
+            } else {
+                Button(action: openTerminal) { Text("Answer in the terminal") }.buttonStyle(HoneyButtonStyle())
+            }
         }
         .padding(16)
         .background(Theme.color(.coral).opacity(0.16), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -308,7 +322,7 @@ struct OutgoingWords: View {
         VStack(alignment: .trailing, spacing: 6) {
             MyWords(text: text).opacity(fate == .sending ? 0.75 : 1)
             if !files.isEmpty { SentFiles(files: files.map { .init(name: $0.name, kind: $0.kind) }) }
-            Label { Text(verbatim: words).multilineTextAlignment(.trailing) } icon: { Image(systemName: symbol) }
+            Label { Text(verbatim: fate.words).multilineTextAlignment(.trailing) } icon: { Image(systemName: symbol) }
                 .font(.footnote)
                 .foregroundStyle(failed ? Theme.danger : Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -360,26 +374,6 @@ struct OutgoingWords: View {
         case .failed: return "exclamationmark.triangle.fill"
         }
     }
-
-    private var words: String {
-        switch fate {
-        case .waiting(.question): return String(localized: "Goes when her question is answered")
-        case .waiting(.draft): return String(localized: "Waits: somebody is writing at the computer")
-        case .waiting(.scrolled): return String(localized: "Waits: somebody is looking back at the computer")
-        case .waiting: return String(localized: "Goes when she is ready")
-        case .sending: return String(localized: "On its way", comment: "My message is being handed over")
-        case .sent: return String(localized: "Sent")
-        case .unsure: return String(localized: "Not sure yet whether it arrived")
-        case .uncertain: return String(localized: "It may have arrived. Look at the terminal before you send it again.")
-        case .failed(.ended): return String(localized: "Nothing was sent. This agent has ended.")
-        case .failed(.changed): return String(localized: "Nothing was sent. Something else runs there now.")
-        case .failed(.badText): return String(localized: "Nothing was sent. The text is too long or holds signs that cannot be typed.")
-        case .failed(.noFile): return String(localized: "Nothing was sent. The file is not on the computer any more. Add it again.")
-        case .failed(.notKept): return String(localized: "Nothing was sent. The phone could not save the message first.")
-        case .failed(.unsigned): return String(localized: "The phone could not use its key, so nothing was sent. That happens when it was locked at that moment. Try again. If it stays so, copy what you still need, then unpair in Settings and pair again.")
-        case .failed(.clock): return String(localized: "Nothing was sent. The clocks of the phone and the computer are too far apart.")
-        }
-    }
 }
 
 /// My message at the computer. It needs the phone no more, and the page says so only when the computer has said that it lies there.
@@ -410,9 +404,9 @@ struct HeldWords: View {
                 .font(.footnote)
                 .foregroundStyle(isBack ? Theme.danger : Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if let until, !isLater, words != lies(until) { small(Text(verbatim: lies(until))) }
+            if let until, !isLater, !message.isWantedBack, words != lies(until) { small(Text(verbatim: lies(until))) }
             if message.isWantedBack, !isAsking, message.fate == .asking || until != nil {
-                small(Text("You asked for it back. The computer has not answered, so she may still get it. Keep this talk open: the phone asks again."))
+                small(Text("You asked for it back. The computer has not answered, so she may still get it. The phone asks again by itself."))
             }
             if noWord { small(Text("No answer came. She may have this message already, or it is still waiting.")) }
             if hasActions {
@@ -447,7 +441,7 @@ struct HeldWords: View {
 
     private var until: Date? { if case .known(.waits(_, let until)) = message.fate { return until } else { return nil } }
     private func lies(_ until: Date) -> String {
-        String(localized: "Your message is on your computer. She gets it when she is ready, until \(until.momentText(.shortened)) at the latest. You can lock the phone.")
+        String(localized: "Your message is on your computer. She gets it when she is ready. It waits until \(until.momentText(.shortened)). If she has not got it by then, it comes back. You can lock the phone.")
     }
     private var isBack: Bool { if case .known(.back) = message.fate { return true } else { return false } }
     private var hasActions: Bool { message.fate != .known(.sent) }
@@ -467,8 +461,10 @@ struct HeldWords: View {
         case .asking: return String(localized: "Not sure yet whether it arrived")
         case .known(.sent): return String(localized: "Sent")
         case .known(.uncertain): return String(localized: "It may have arrived. Look at the terminal before you send it again.")
+        // The others say when she gets it, and the person has just taken it back.
+        case .known(.waits) where message.isWantedBack: return String(localized: "Still on your computer")
         case .known(.waits) where isBehind: return String(localized: "Waits until it is certain what became of the message before it.")
-        case .known(.waits(_, let until)) where isLater: return String(localized: "It goes after that one, until \(until.momentText(.shortened)).", comment: "Under the second and third of my messages that wait at the computer")
+        case .known(.waits(_, let until)) where isLater: return String(localized: "It goes after that one and waits until \(until.momentText(.shortened)).", comment: "Under the second and third of my messages that wait at the computer")
         case .known(.waits(.question, _)): return String(localized: "Goes when her question is answered")
         case .known(.waits(.draft, _)): return String(localized: "Waits: somebody is writing at the computer")
         case .known(.waits(.scrolled, _)): return String(localized: "Waits: somebody is looking back at the computer")
@@ -502,7 +498,7 @@ private struct WhyNotNow: View {
 
     private var words: Text {
         switch why {
-        case .untried: Text("Send now is off: kovan-app does not know this version of Claude Code yet. A newer kovan-app can bring it back.")
+        case .untried: Text("Send now is off: kovan-app does not know this version of Claude Code yet. At the computer, 'kovan-app check --try' tries it. If that command is not there, update kovan-app.")
         case .fails: Text("Send now is off: it does not work with this version of Claude Code.")
         case .ownKeys: Text("Send now is off: you have set Ctrl+X or Ctrl+S yourself in Claude Code.")
         }
@@ -577,7 +573,8 @@ struct TalkField: View {
                         .accessibilityLabel(Text("Your message to her"))
                         .padding(.leading, takesFiles ? 0 : 18)
                         .padding(.vertical, 13)
-                    EarButton(phase: ear, tap: speak).dynamicTypeSize(...DynamicTypeSize.xxxLarge) // the places of these pictures do not grow
+                    // Whoever means to send does not begin to speak, and the other way round.
+                    EarButton(phase: ear, tap: speak).padding(.trailing, takesFiles ? 8 : 0).dynamicTypeSize(...DynamicTypeSize.xxxLarge) // the places of these pictures do not grow
                     // Nothing can be sent yet, so its place is free.
                     if let openCommands, draft.isEmpty, !hasFiles {
                         Button(action: openCommands) {
@@ -639,6 +636,28 @@ struct TalkField: View {
         case .readOnly(.managed): return String(localized: "Reading only: this computer lets nobody type from outside.")
         case .readOnly(.oldCore): return String(localized: "Reading only: KOVAN on the computer is too old.")
         case .readOnly: return String(localized: "Reading only: it is not certain which program runs there.")
+        }
+    }
+}
+
+extension TalkRoom.Fate {
+    var words: String {
+        switch self {
+        case .waiting(.question): return String(localized: "Goes when her question is answered")
+        case .waiting(.draft): return String(localized: "Waits: somebody is writing at the computer")
+        case .waiting(.scrolled): return String(localized: "Waits: somebody is looking back at the computer")
+        case .waiting: return String(localized: "Goes when she is ready")
+        case .sending: return String(localized: "On its way", comment: "My message is being handed over")
+        case .sent: return String(localized: "Sent")
+        case .unsure: return String(localized: "Not sure yet whether it arrived")
+        case .uncertain: return String(localized: "It may have arrived. Look at the terminal before you send it again.")
+        case .failed(.ended): return String(localized: "Nothing was sent. This agent has ended.")
+        case .failed(.changed): return String(localized: "Nothing was sent. Something else runs there now.")
+        case .failed(.badText): return String(localized: "Nothing was sent. The text is too long or holds signs that cannot be typed.")
+        case .failed(.noFile): return String(localized: "Nothing was sent. The file is not on the computer any more. Add it again.")
+        case .failed(.notKept): return String(localized: "Nothing was sent. The phone could not save the message first.")
+        case .failed(.unsigned): return String(localized: "The phone could not use its key, so nothing was sent. That happens when it was locked at that moment. Try again. If it stays so, copy what you still need, then unpair in Settings and pair again.")
+        case .failed(.clock): return String(localized: "Nothing was sent. The clocks of the phone and the computer are too far apart.")
         }
     }
 }

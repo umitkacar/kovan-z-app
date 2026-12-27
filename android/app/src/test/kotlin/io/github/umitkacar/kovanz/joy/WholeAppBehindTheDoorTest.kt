@@ -31,6 +31,7 @@ import io.github.umitkacar.kovanz.contract.Keys
 import io.github.umitkacar.kovanz.contract.Pane
 import io.github.umitkacar.kovanz.contract.Reach
 import io.github.umitkacar.kovanz.contract.Session
+import io.github.umitkacar.kovanz.endsWithItsTest
 import io.github.umitkacar.kovanz.key
 import io.github.umitkacar.kovanz.link.Address
 import io.github.umitkacar.kovanz.link.AppModel
@@ -72,7 +73,7 @@ class WholeAppBehindTheDoorTest {
 
     @Before fun aPersonWhoWantsTheDoor() {
         SettingsStore(app).chosen = Chosen(hasDoor = true)
-        MainActivity.models = viewModelFactory { initializer { AppModel(app, keys) } }
+        MainActivity.models = viewModelFactory { initializer { AppModel(app, keys).endsWithItsTest() } }
         MainActivity.owner = { object : Owner {
             override val asksOnAPageOfItsOwn = false
             override fun ask(answer: (Boolean) -> Unit) { asked += answer }
@@ -140,7 +141,7 @@ class WholeAppBehindTheDoorTest {
         screen.onNodeWithText("The hive is closed").assertDoesNotExist()
     }
 
-    /** From the button in the Inbox to what is kept for this computer. */
+    /** From the button in the Inbox to what is kept for this computer, also for the next run of the app. */
     @Test fun whatWasSeenInTheInboxIsKept() {
         SettingsStore(app).chosen = Chosen()
         paired()
@@ -148,15 +149,36 @@ class WholeAppBehindTheDoorTest {
         waitsFor("home")
         val her = Pane("%0", "garden", "claude", Pane.State.DONE, null, true, Reach(AgentId("4242.1", "7.1"), false, null, false, null, emptyList(), doneMs = 100))
         val done = Inbox(listOf(Inbox.Item("pane", "done", "demo", "%0", null, null, null, false, null, null)), emptyList(), true)
-        shown.onActivity { ViewModelProvider(it)[AppModel::class.java].hears(listOf(Session("1", "demo", listOf(her))), 1_000, inbox = done) }
+        fun hears() = shown.onActivity { ViewModelProvider(it)[AppModel::class.java].hears(listOf(Session("1", "demo", listOf(her))), 1_000, inbox = done) }
+        fun isNews(): Boolean {
+            var isIt = false
+            shown.onActivity { page ->
+                val reading = ViewModelProvider(page)[AppModel::class.java].reading
+                assertEquals("she stands in the Inbox", 1, reading.inbox?.items?.size)
+                isIt = reading.news.isNotEmpty()
+            }
+            return isIt
+        }
+        hears()
+        assertTrue(isNews())
         screen.onNodeWithText("Inbox").performClick()
         // It stands below the edge of this small glass, and a list draws only what is on it.
         screen.onNodeWithTag("inbox").performScrollToNode(hasText("All seen"))
         assertFalse(Computers(app).ends("ab".repeat(32)).holds(her))
         screen.onNodeWithText("All seen").performClick()
         screen.waitForIdle()
-        screen.onNodeWithText("News").assertDoesNotExist()
+        // The head stays for the way back, and has nobody under it.
+        screen.onNodeWithText("All seen").assertDoesNotExist()
+        screen.onNodeWithText("Undo").assertExists()
         assertTrue(Computers(app).ends("ab".repeat(32)).holds(her))
+        shown.close()
+        open()
+        waitsFor("home")
+        hears()
+        assertFalse("the app has begun anew", isNews())
+        screen.onNodeWithText("Inbox").performClick()
+        screen.waitForIdle()
+        screen.onNodeWithText("News").assertDoesNotExist()
     }
 
     /** Before Android 13 the app lays its own language over the page, and the person stays where the choice was made. */
@@ -170,7 +192,7 @@ class WholeAppBehindTheDoorTest {
         screen.onNodeWithText("Türkçe").performScrollTo().performClick()
         waitsFor("Bağlantı ayrıntıları")
         val icon = app.getSystemService(ShortcutManager::class.java)
-        screen.waitUntil(20_000) { screen.waitForIdle(); icon.dynamicShortcuts.sortedBy { it.rank }.map { it.shortLabel } == listOf("Yeni iş", "Kim bekliyor", "Ajan ara") }
+        screen.waitUntil(20_000) { screen.waitForIdle(); icon.dynamicShortcuts.sortedBy { it.rank }.map { it.shortLabel } == listOf("Yeni iş", "Kim bekliyor", "Ajan ara", "Hepsini durdur") }
         shown.recreate()
         waitsFor("Bağlantı ayrıntıları")
         screen.onNodeWithText("Connection details").assertDoesNotExist()
@@ -182,7 +204,7 @@ class WholeAppBehindTheDoorTest {
         paired()
         open()
         waitsFor("The hive is closed")
-        repeat(200) { shown.onActivity { AppModel(app, keys) } }
+        repeat(200) { shown.onActivity { AppModel(app, keys).endsWithItsTest() } }
         screen.waitForIdle()
         screen.onNodeWithText("The hive is closed").assertExists()
     }

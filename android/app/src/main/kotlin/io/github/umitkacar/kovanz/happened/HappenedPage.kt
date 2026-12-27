@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,7 +31,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -46,6 +44,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import io.github.umitkacar.kovanz.BeforeWords
 import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.Waiting
 import io.github.umitkacar.kovanz.Worker
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.Happened
@@ -87,7 +86,7 @@ internal fun HappenedPage(room: HappenedRoom, reading: HiveReading, /** Whose pa
                 item { Bar(stringResource(R.string.what_happened), close) }
                 if (shown.isOld) item { OldReading(shown) }
                 when (room.phase) {
-                    HappenedRoom.Phase.STARTING -> item { Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp).clearAndSetSemantics {}, colors.accent, 2.dp) } }
+                    HappenedRoom.Phase.STARTING -> item { Waiting(stringResource(R.string.reading_what_happened), Modifier.padding(vertical = 24.dp)) }
                     HappenedRoom.Phase.OLD_HOST -> item { Said(R.string.what_happened, R.string.the_kovan_app_on_the_computer, R.drawable.queen_asleep) }
                     HappenedRoom.Phase.LIVE, HappenedRoom.Phase.OLD -> room.told?.let { content(it, room.span, reading, beside, open) }
                 }

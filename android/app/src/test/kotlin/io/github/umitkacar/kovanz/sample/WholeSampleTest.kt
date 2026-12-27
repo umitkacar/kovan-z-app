@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import io.github.umitkacar.kovanz.MainActivity
+import io.github.umitkacar.kovanz.endsWithItsTest
 import io.github.umitkacar.kovanz.filesThatHold
 import io.github.umitkacar.kovanz.joy.Joy
 import io.github.umitkacar.kovanz.joy.OpeningRun
@@ -204,6 +205,13 @@ class WholeSampleTest {
         phone.onNodeWithText("All seen").performClick()
         phone.waitForIdle()
         assertEquals(emptyList<String>(), news())
+        phone.mainClock.advanceTimeBy(5_000)
+        phone.onNodeWithText("Undo").performClick()
+        phone.waitForIdle()
+        assertEquals(before, news())
+        phone.onNodeWithText("All seen").performClick()
+        phone.waitForIdle()
+        assertEquals(emptyList<String>(), news())
         phone.onNodeWithText("All seen").assertDoesNotExist()
         pass(1)
         assertEquals("the next reading brings none of them back", emptyList<String>(), news().filter { it in before })
@@ -270,7 +278,7 @@ class WholeSampleTest {
         phone.waitUntil(20_000) { phone.waitForIdle(); model.isKnown }
         val left = File(SampleVisit.place(app), "of-before/note.json").apply { parentFile!!.mkdirs(); writeText("{}") }
         var next: AppModel? = null
-        phone.runOnUiThread { next = AppModel(app) }
+        phone.runOnUiThread { next = AppModel(app).endsWithItsTest() }
         phone.waitUntil(20_000) { phone.waitForIdle(); next!!.isKnown }
         assertFalse(left.exists())
     }

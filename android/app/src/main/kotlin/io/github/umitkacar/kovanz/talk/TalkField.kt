@@ -57,12 +57,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.umitkacar.kovanz.BESIDE_THE_PAGE
 import io.github.umitkacar.kovanz.LettersUpTo
 import io.github.umitkacar.kovanz.LocalPalette
+import io.github.umitkacar.kovanz.NameOfAFile
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.contract.FileKind
 import io.github.umitkacar.kovanz.contract.Kept
@@ -92,16 +92,16 @@ import io.github.umitkacar.kovanz.writesOnWhenTurned
  * [list] is null where there is nothing to choose from. [mine] are the words in the field, [draft] those of the room. [focus] leads into the field.
  */
 @Composable
-internal fun TalkField(draft: () -> String, mine: FieldWords, gate: Gate, canSend: Boolean, hasFiles: Boolean, places: Int, choice: FileChoice?, speaking: Speaking? = null, list: ListToChooseFrom? = null, focus: FocusRequester = remember { FocusRequester() }, /** What is pasted or dropped. Null: nothing is taken, for nobody sees the field. */ takes: Takes? = null, send: () -> Unit) {
+internal fun TalkField(draft: () -> String, mine: FieldWords, gate: Gate, canSend: Boolean, hasFiles: Boolean, places: Int, choice: FileChoice?, speaking: Speaking? = null, list: ListToChooseFrom? = null, focus: FocusRequester = remember { FocusRequester() }, /** What is pasted or dropped. Null: nothing is taken, for nobody sees the field. */ takes: Takes? = null, /** The words of another agent lie over it, and the person says what shall be done with them. */ hasCard: Boolean = false, send: () -> Unit) {
     if (gate != Gate.Open) return Closed(wordsOf(gate), if (gate == Gate.Question) R.drawable.ic_hand else R.drawable.ic_eye)
-    LettersUpTo(BESIDE_THE_PAGE) { Open(draft(), mine, canSend, hasFiles, places, choice, speaking, list, focus, takes, send) }
+    LettersUpTo(BESIDE_THE_PAGE) { Open(draft(), mine, canSend, hasFiles, places, choice, speaking, list, focus, takes, hasCard, send) }
 }
 
 /** Her commands and the sentences of the person. */
 internal class ListToChooseFrom(@param:StringRes val name: Int, /** There is one of them, so a button stands in the empty field. */ val hasButton: Boolean, /** Whoever stays in the field finds the list too, also when something stands there. */ val isInTheMenu: Boolean, val open: () -> Unit)
 
 @Composable
-private fun Open(draft: String, mine: FieldWords, canSend: Boolean, hasFiles: Boolean, places: Int, choice: FileChoice?, speaking: Speaking?, list: ListToChooseFrom?, focus: FocusRequester, takes: Takes?, send: () -> Unit) {
+private fun Open(draft: String, mine: FieldWords, canSend: Boolean, hasFiles: Boolean, places: Int, choice: FileChoice?, speaking: Speaking?, list: ListToChooseFrom?, focus: FocusRequester, takes: Takes?, hasCard: Boolean, send: () -> Unit) {
     val colors = LocalPalette.current
     val field = mine.field
     val landing = rememberLanding(draft)
@@ -119,13 +119,13 @@ private fun Open(draft: String, mine: FieldWords, canSend: Boolean, hasFiles: Bo
         val name = stringResource(R.string.your_message_to_her)
         val sentences = stringResource(R.string.your_sentences)
         val opens = list?.open?.takeIf { list.isInTheMenu }
-        val hint = stringResource(if (hasFiles) R.string.write_with_the_file else R.string.write_to_her)
+        val hint = stringResource(if (hasCard) R.string.write_a_line_of_yours else if (hasFiles) R.string.write_with_the_file else R.string.write_to_her)
         BasicTextField(
             field, Modifier.testTag("field").weight(1f).writesOnWhenTurned(field, focus).padding(start = if (choice == null) 18.dp else 0.dp).offers(sentences, opens)
                 .semantics { contentDescription = name; if (opens != null) customActions = listOf(CustomAccessibilityAction(sentences) { opens(); true }) }
                 // Whether it can go is asked behind the last key, by the room.
                 .pressesWithEnter(keys) { if (field.text.isNotBlank()) sends() },
-            textStyle = TextStyle(colors.textPrimary, 17.sp), lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6), cursorBrush = SolidColor(colors.accent), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
+            textStyle = TextStyle(colors.textPrimary, 17.sp), lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6), cursorBrush = SolidColor(colors.honey), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
             decorator = { letters ->
                 Box(Modifier.heightIn(52.dp).padding(vertical = 14.dp), contentAlignment = Alignment.CenterStart) {
                     if (draft.isEmpty()) Text(hint, color = colors.textSecondary, fontSize = 17.sp)
@@ -135,7 +135,7 @@ private fun Open(draft: String, mine: FieldWords, canSend: Boolean, hasFiles: Bo
         )
         speaking?.speak?.let { EarButton(speaking.ear.phase, it) }
         // Nothing can be sent yet, so its place is free.
-        if (list?.hasButton == true && draft.isEmpty() && !hasFiles) CommandsButton(list) else SendButton(canSend, ::sends)
+        if (list?.hasButton == true && draft.isEmpty() && !hasFiles && !hasCard) CommandsButton(list) else SendButton(canSend, ::sends)
     }
 }
 
@@ -236,12 +236,13 @@ internal fun Outgoing(message: TalkMemory.Outgoing, fate: Fate, /** [TalkRoom.is
     /** The first of those that wait there says it whole. */ isFirst: Boolean = true, /** It has been the first for a moment, so a tap on [sendNow] is meant for it. */ isSettled: Boolean = true,
     /** [TalkRoom.hasNoLine] */ hasNoLine: Boolean = false, /** [TalkRoom.noSignature] */ noSignature: NoSignature.Why? = null, /** [TalkRoom.isWantedBack] */ isWanted: Boolean = false,
     /** [TalkRoom.didNotGo] */ didNotGo: Boolean = false, /** The app has begun anew since. */ isOfAnEarlierRun: Boolean = false, /** One of an earlier run is still to go before it. */ isBehind: Boolean = false,
+    /** [TalkRoom.removalOf] */ removal: TalkMemory.Removal? = null, /** Whoever removed it has read that she may have it. */ putsAway: () -> Unit = {},
 ) {
     val colors = LocalPalette.current
     val failed = fate is Fate.Failed
     // A thumb that taps twice has not read that she may have it, and the way back stands where the button before it stood.
     val isDoubt = fate == Fate.Uncertain
-    val isRead = hasStoodAMoment(isDoubt) || !isDoubt
+    val isRead = hasStoodAMoment(isDoubt to removal) || !isDoubt && removal == null
     // Behind a locked phone nothing was asked, so nobody knows whether the line is there.
     val waitsForTheLine = hasNoLine && noSignature != NoSignature.Why.AWAY && (fate is Fate.Waiting || fate == Fate.Unsure)
     val unsigned = noSignature?.sentenceMeanwhile
@@ -254,6 +255,8 @@ internal fun Outgoing(message: TalkMemory.Outgoing, fate: Fate, /** [TalkRoom.is
         val (words, sign) = when {
             isHeld -> stringResource(R.string.goes_when_her_program_ends) to R.drawable.ic_clock
             asked != null -> stringResource(if (asked.isNow) R.string.on_its_way else R.string.asking_the_computer) to R.drawable.ic_up
+            // Removed in the Inbox. Its words are no more than this, whatever else is known of it.
+            removal != null -> stringResource(wordsOf(removal)) to R.drawable.ic_info
             // No answer makes no doubt smaller, so both are said.
             isWanted -> listOfNotNull(R.string.look_before_sending_again.takeIf { isDoubt }, R.string.you_asked_for_it_back).map { stringResource(it) }.joinToString("\n") to R.drawable.ic_info
             missed != null && (fate is Fate.AtTheComputer || isDoubt) -> listOfNotNull(R.string.look_before_sending_again.takeIf { isDoubt }, if (missed.isNow) R.string.no_word_whether_it_went else R.string.not_taken_back).map { stringResource(it) }.joinToString("\n") to R.drawable.ic_info
@@ -284,11 +287,14 @@ internal fun Outgoing(message: TalkMemory.Outgoing, fate: Fate, /** [TalkRoom.is
         // Opening her talk was the word for it.
         else if (isOfAnEarlierRun && fate == Fate.Unsure && !isWanted) Beside(R.string.goes_while_this_talk_is_open)
         // Her work is no news: what else it waits for is.
-        if (fate is Fate.AtTheComputer && isFirst) wordsOf(fate.why).let { if (fate.isBehind) Beside(R.string.waits_for_the_one_before) else if (it != R.string.goes_when_ready) Beside(it) }
+        if (fate is Fate.AtTheComputer && isFirst && removal == null) wordsOf(fate.why).let { if (fate.isBehind) Beside(R.string.waits_for_the_one_before) else if (it != R.string.goes_when_ready) Beside(it) }
         // They keep their place while the computer is asked: under a finger that taps twice would lie those of the next one.
         FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.End)) {
-            if (isDoubt && openTerminal != null) Act(R.string.open_the_terminal, openTerminal, isRead)
-            when (fate) {
+            if (isDoubt && removal == null && openTerminal != null) Act(R.string.open_the_terminal, openTerminal, isRead)
+            if (removal != null) {
+                Act(R.string.back_to_the_field, takeBack, !isAsked && isRead, wordsOf(removal))
+                if (removal == TalkMemory.Removal.TOO_LATE) Act(R.string.ok, putsAway, !isAsked && isRead, wordsOf(removal))
+            } else when (fate) {
                 is Fate.Waiting, is Fate.AtTheComputer -> {
                     Act(R.string.take_back, takeBack, !isAsked)
                     if (sendNow != null) Act(R.string.send_now, sendNow, !isAsked && isSettled)
@@ -314,7 +320,7 @@ private fun Beside(@StringRes words: Int) = Text(stringResource(words), Modifier
 
 /** [first]: what the ear hears with the button, for a finger that comes to it without the line above. */
 @Composable
-internal fun Act(@StringRes words: Int, act: () -> Unit, isOn: Boolean = true, @StringRes first: Int? = null) = Box(Modifier.clickable(isOn, role = Role.Button, onClick = act).saying(first).heightIn(48.dp).alpha(if (isOn) 1f else 0.45f), contentAlignment = Alignment.Center) {
+internal fun Act(@StringRes words: Int, act: () -> Unit, isOn: Boolean = true, @StringRes first: Int? = null, modifier: Modifier = Modifier) = Box(modifier.clickable(isOn, role = Role.Button, onClick = act).saying(first).heightIn(48.dp).alpha(if (isOn) 1f else 0.45f), contentAlignment = Alignment.Center) {
     Text(stringResource(words), color = LocalPalette.current.honey, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
 }
 
@@ -370,16 +376,18 @@ internal fun FilesOf(files: List<TalkFile>, isInACard: Boolean = false) {
     Column(Modifier.fillMaxWidth().padding(start = if (isInACard) 0.dp else 56.dp), Arrangement.spacedBy(4.dp), if (isInACard) Alignment.Start else Alignment.End) {
         for (file in files) Row(Modifier.testTag("went").semantics(mergeDescendants = true) {}, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             Icon(painterResource(if (file.kind == FileKind.JPEG || file.kind == FileKind.PNG) R.drawable.ic_photo else R.drawable.ic_file), null, Modifier.size(16.dp), color)
-            Text(seen(file.name), Modifier.weight(1f, fill = false), color, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-            if (file.kind == FileKind.GONE) Text(stringResource(R.string.file_is_gone), color = color, fontSize = 13.sp)
+            val gone: @Composable () -> Unit = { if (file.kind == FileKind.GONE) Text(stringResource(R.string.file_is_gone), color = color, fontSize = 13.sp) }
+            // Beside the name there is no room for the word in large letters.
+            Column(Modifier.weight(1f, fill = false)) { NameOfAFile(seen(file.name), color = color, fontSize = 13.sp); if (hasLargeLetters()) gone() }
+            if (!hasLargeLetters()) gone()
         }
     }
 }
 
-/** The text on the screen is the only copy. */
+/** What stands on the screen is the only copy: the text, or [files] alone. */
 @Composable
-internal fun NotSaved() = Row(Modifier.testTag("unsaved").fillMaxWidth().background(LocalPalette.current.accent.copy(alpha = 0.18f)).padding(18.dp, 9.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+internal fun NotSaved(files: Boolean = false) = Row(Modifier.testTag("unsaved").fillMaxWidth().background(LocalPalette.current.accent.copy(alpha = 0.18f)).padding(18.dp, 9.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
     Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
     Icon(painterResource(R.drawable.ic_failed), null, Modifier.size(16.dp), LocalPalette.current.textPrimary)
-    Text(stringResource(R.string.text_not_saved), color = LocalPalette.current.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    Text(stringResource(if (files) R.string.files_not_saved else R.string.text_not_saved), color = LocalPalette.current.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
 }

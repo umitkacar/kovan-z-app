@@ -82,6 +82,7 @@ import kotlin.math.sqrt
 fun AgentList(reading: HiveReading, modifier: Modifier = Modifier, space: PaddingValues = PaddingValues(16.dp), title: String? = null,
     /** The session whose other panes the person asked for in the hive. */ unfolds: String? = null,
     /** Whose page stands beside the list: her session and her pane. */ beside: Pair<String, String>? = null,
+    /** Under all agents. */ foot: (@Composable () -> Unit)? = null,
     /** Null: a row leads nowhere yet, so it shows no arrow and takes no touch. */
     open: ((Session, Pane, String) -> Unit)?) {
     val colors = LocalPalette.current
@@ -91,7 +92,7 @@ fun AgentList(reading: HiveReading, modifier: Modifier = Modifier, space: Paddin
     LazyColumn(modifier.fillMaxSize().background(colors.background), rememberReadersPlace(), space) {
         title?.let { item { Text(it, Modifier.semantics { heading() }, color = colors.textPrimary, fontSize = 34.sp, fontWeight = FontWeight.Bold) } }
         if (reading.isOld) item { OldReading(reading) }
-        if (reading.link == HiveReading.Link.LIVE && reading.sessions.isEmpty()) item { Text(stringResource(R.string.no_sessions), color = colors.textSecondary, fontSize = 17.sp) }
+        if (reading.link == HiveReading.Link.LIVE && reading.sessions.isEmpty()) item { NoSessions() }
         reading.sessions.forEachIndexed { i, session ->
             val place = names[i]
             item("head\n$place") {
@@ -108,6 +109,7 @@ fun AgentList(reading: HiveReading, modifier: Modifier = Modifier, space: Paddin
                 if (isOpen) rows(others, { it.id == beside.of(session) }, key = { "shell\n$place\n${it.id}" }) { pane -> labels.getValue(pane.id).let { name -> ShellRow(name, pane.id == beside.of(session), open = way?.leads(session.id, pane, name)) } }
             }
         }
+        if (foot != null) item("foot") { Box(Modifier.padding(top = 20.dp)) { foot() } }
     }
 }
 
@@ -164,7 +166,7 @@ internal fun Modifier.standsBeside(isOpen: Boolean): Modifier {
 private fun Modifier.opens(open: (() -> Unit)?) = if (open == null) this else clickable(role = Role.Button, onClick = open)
 
 @Composable
-private fun Arrow() = Icon(painterResource(R.drawable.ic_arrow), null, Modifier.size(16.dp), LocalPalette.current.textSecondary.copy(alpha = 0.5f))
+internal fun Arrow() = Icon(painterResource(R.drawable.ic_arrow), null, Modifier.size(16.dp), LocalPalette.current.textSecondary.copy(alpha = 0.5f))
 
 /** One agent: her bee, her name, how she is, and what she works on. */
 @Composable
@@ -172,7 +174,7 @@ internal fun AgentRow(pane: Pane, name: String, isUnseen: Boolean, /** Her page 
     AgentRow(pane.look, pane.worker, name, stringResource(pane.look.word), cleanLine(pane.task), isUnseen, isOpen = isOpen, open = open)
 
 @Composable
-internal fun AgentRow(look: PaneLook, worker: Worker, name: String, word: String, task: String, isUnseen: Boolean = false, /** Beside her word: since when, for example. */ note: String = "", isOpen: Boolean = false, modifier: Modifier = Modifier, /** What a search has looked for. */ marks: Wanted? = null, open: (() -> Unit)?) {
+internal fun AgentRow(look: PaneLook, worker: Worker, name: String, word: String, task: String, isUnseen: Boolean = false, /** Beside her word: since when, for example. */ note: String = "", isOpen: Boolean = false, modifier: Modifier = Modifier, /** What a search has looked for. */ marks: Wanted? = null, /** The person has seen that she is done. */ seen: (() -> Unit)? = null, open: (() -> Unit)?) {
     val colors = LocalPalette.current
     Row(
         modifier.testTag("agent").fillMaxWidth().opens(open).padding(16.dp, 20.dp).semantics(mergeDescendants = true) { if (isOpen) selected = true },
@@ -183,13 +185,15 @@ internal fun AgentRow(look: PaneLook, worker: Worker, name: String, word: String
                 HerName(name, Modifier.weight(1f, fill = false), marks?.anywhere(name))
                 if (isUnseen) {
                     val words = stringResource(R.string.not_seen_yet)
-                    Box(Modifier.size(7.dp).background(colors.accent, CircleShape).semantics { contentDescription = words })
+                    Box(Modifier.size(9.dp).background(colors.honey, CircleShape).semantics { contentDescription = words })
                 }
             }
             Marked(word, marks?.fromTheStart(word, ' '), Modifier, colors.of(look.tone), 15.sp, FontWeight.SemiBold)
             if (task.isNotBlank()) Marked(task, marks?.anywhere(task), Modifier, colors.textSecondary, 15.sp, lines = if (hasLargeLetters()) 6 else 2)
             if (note.isNotEmpty()) Marked(note, marks?.fromTheStart(note, '/'), Modifier, colors.textSecondary, 13.sp)
         } }
+        // The ear has it as an action of the row.
+        if (seen != null) Box(Modifier.testTag("seen").clearAndSetSemantics {}.clip(CircleShape).clickable(onClick = seen).size(48.dp), Alignment.Center) { Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp), colors.honey) }
         if (open != null) Arrow()
     }
 }
@@ -271,6 +275,13 @@ private fun Fold(count: Int, isOpen: Boolean, turn: () -> Unit) {
 internal fun Unreadable(why: String) {
     val words = if (why.isBlank()) stringResource(R.string.session_unreadable) else stringResource(R.string.session_unreadable_why, why)
     Text(words, Modifier.padding(bottom = 8.dp), color = LocalPalette.current.of(PaneLook.Tone.HONEY), fontSize = 15.sp)
+}
+
+/** The first page of somebody who has just paired can be this one. */
+@Composable
+internal fun NoSessions() = Column {
+    Text(stringResource(R.string.no_sessions), color = LocalPalette.current.textSecondary, fontSize = 17.sp)
+    HelpButton(HelpTopic.EMPTY)
 }
 
 /** Says plainly that nothing below is of now, and of when it is. */

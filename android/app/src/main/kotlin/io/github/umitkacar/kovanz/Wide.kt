@@ -4,10 +4,10 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -49,5 +49,8 @@ internal fun isShortOfRoom(): Boolean {
 /** With the clock, a head and two tabs a field still has two lines in so much. */
 private const val SHORT = 240
 
-/** Her page stands beside the hive and does not lie over it, so there is no way back to show. */
-internal val LocalIsBesideTheHive = staticCompositionLocalOf { false }
+/** The hive at the left of her page. While it [isThere] her page does not lie over it, and there is no way back to show. Else her page has the glass alone, and the way back brings the hive. */
+internal class HiveBeside(val isThere: Boolean, val turns: () -> Unit)
+
+/** Null: a glass without room for two. */
+internal val LocalHiveBeside = compositionLocalOf<HiveBeside?> { null }

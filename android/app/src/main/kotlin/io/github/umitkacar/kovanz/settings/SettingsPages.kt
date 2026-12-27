@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import io.github.umitkacar.kovanz.AskingWindow
 import io.github.umitkacar.kovanz.BeforeWords
 import io.github.umitkacar.kovanz.BuildConfig
 import io.github.umitkacar.kovanz.LateYes
@@ -58,6 +58,7 @@ import io.github.umitkacar.kovanz.WhenLeft
 import io.github.umitkacar.kovanz.alerts.AlertSwitch
 import io.github.umitkacar.kovanz.alerts.AlertsPage
 import io.github.umitkacar.kovanz.alerts.HeldUp
+import io.github.umitkacar.kovanz.contract.Refusal
 import io.github.umitkacar.kovanz.contract.TalkText.cleanLine
 import io.github.umitkacar.kovanz.hasLargeLetters
 import io.github.umitkacar.kovanz.hive.HiveReading
@@ -186,9 +187,9 @@ private fun SentencesHere(sentences: OwnSentences) {
     }
     SentenceNote(sentences)
     WhenLeft { asks = false }
-    if (asks) AlertDialog(
+    if (asks) AskingWindow(
         onDismissRequest = { asks = false }, title = { Text(stringResource(R.string.remove_all_your_sentences), fontSize = 20.sp) },
-        confirmButton = { LateYes({ asks = false; sentences.removeAll() }) { Text(stringResource(R.string.remove_all), color = colors.danger) } }, dismissButton = { TextButton({ asks = false }) { Text(stringResource(R.string.cancel), color = colors.textSecondary) } },
+        yes = { LateYes({ asks = false; sentences.removeAll() }) { Text(stringResource(R.string.remove_all), color = colors.danger) } }, no = { TextButton({ asks = false }) { Text(stringResource(R.string.cancel), color = colors.textSecondary) } },
         containerColor = colors.background, titleContentColor = colors.textPrimary, textContentColor = colors.textSecondary,
     )
 }
@@ -206,11 +207,11 @@ private fun wordOf(reading: HiveReading): String = reading.fault?.said()?.text ?
 @Composable
 internal fun DoorOffer(answer: (Boolean) -> Unit) {
     val colors = LocalPalette.current
-    AlertDialog(
+    AskingWindow(
         // A touch beside it is no answer: the question comes once.
         onDismissRequest = {},
-        confirmButton = { TextButton({ answer(true) }) { Text(stringResource(R.string.yes_ask_each_time), color = colors.honey) } },
-        dismissButton = { TextButton({ answer(false) }) { Text(stringResource(R.string.not_now), color = colors.textSecondary) } },
+        yes = { TextButton({ answer(true) }) { Text(stringResource(R.string.yes_ask_each_time), color = colors.honey) } },
+        no = { TextButton({ answer(false) }) { Text(stringResource(R.string.not_now), color = colors.textSecondary) } },
         title = { Text(stringResource(R.string.open_only_for_you), fontSize = 20.sp) }, text = { QuestionText { Text(stringResource(R.string.this_phone_can_write_now), fontSize = 15.sp) } },
         containerColor = colors.background, titleContentColor = colors.textPrimary, textContentColor = colors.textSecondary,
     )
@@ -233,7 +234,10 @@ private fun ComputerCard(computer: PairedComputer, name: String?, reading: HiveR
                 Text(listOfNotNull(wordOf(reading), reading.readAtMs?.let { timeText(it) }).joinToString(" · "), color = tone, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
             // A version that only reads says so where it is said for the whole app.
-            if (mayType) Text(stringResource(R.string.reads_and_types), color = colors.textSecondary, fontSize = 13.sp)
+            // The pairing allows it, and the owner of the computer may not.
+            val reaches = reading.sessions.flatMap { it.panes }.mapNotNull { it.reach }
+            val onlyLooks = reaches.isNotEmpty() && reaches.all { it.refusal == Refusal.Why.MANAGED }
+            if (mayType) Text(stringResource(if (onlyLooks) R.string.this_computer_only_lets_you_look else R.string.reads_and_types), color = colors.textSecondary, fontSize = 13.sp)
         }
     }
     // Beside the queen the largest letters break a word in the middle.
@@ -284,7 +288,7 @@ private fun One(words: String, isChosen: Boolean, choose: () -> Unit) {
     val colors = LocalPalette.current
     Row(Modifier.fillMaxWidth().selectable(isChosen, role = Role.RadioButton, onClick = if (isChosen) choose else touched(choose)).heightIn(52.dp).padding(16.dp, 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Text(words, Modifier.weight(1f), colors.textPrimary, fontSize = 17.sp, fontWeight = if (isChosen) FontWeight.SemiBold else FontWeight.Normal)
-        Box(Modifier.size(20.dp)) { if (isChosen) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp), colors.accent) }
+        Box(Modifier.size(20.dp)) { if (isChosen) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp), colors.honey) }
     }
 }
 
@@ -295,7 +299,7 @@ internal enum class HelpTopic(@param:StringRes val title: Int, /** Before the qu
     EMPTY(R.string.i_see_no_agents, R.drawable.ic_hexagon, listOf(R.string.is_an_agent_running, R.string.start_with_the_name)),
     TYPING(R.string.i_cannot_type, R.drawable.ic_keyboard, listOf(R.string.paired_with_an_older_version, R.string.only_one_pane, R.string.answer_there_the_field_waits, R.string.one_setting_for_claude)),
     SPEAKING(R.string.how_do_i_speak, R.drawable.ic_microphone, listOf(R.string.tap_the_microphone, R.string.only_the_one_called_on_device, R.string.where_no_microphone_stands)),
-    LETTERS(R.string.letters_too_small, R.drawable.ic_letters, listOf(R.string.spread_two_fingers, R.string.turn_the_phone)),
+    LETTERS(R.string.letters_too_small, R.drawable.ic_letters, listOf(R.string.spread_two_fingers_in_the_terminal, R.string.letters_of_the_other_pages, R.string.turn_the_phone)),
     KEYBOARD(R.string.does_my_keyboard_learn, R.drawable.ic_hidden, listOf(R.string.keyboard_is_asked)),
     /** Only where Android has no word for the recent apps alone (CoverRule). */
     SCREENSHOT(R.string.i_cannot_take_a_screenshot, R.drawable.ic_photo, listOf(R.string.no_screenshots_while_paired)),

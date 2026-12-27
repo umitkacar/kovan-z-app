@@ -109,7 +109,7 @@ struct TalkScreen: View {
                     }
                     // Somebody writes on a low glass: the field and the talk have it alone.
                     if let round = model.round, round.here.agent == agent, !(height == .compact && writing) {
-                        RoundRow(round: round, isInDoubt: isInDoubt, isAnswered: isAnswered, hasWritten: room.hasWritten, hasWords: !room.draft.isEmpty || !room.files.isEmpty)
+                        RoundRow(round: round, isInDoubt: isInDoubt, isAnswered: isAnswered, hasWritten: room.hasWritten, hasWords: !room.notSaved && (!room.draft.isEmpty || !room.files.isEmpty))
                     }
                     let hints = room.gate == .open ? HerCommands.beginning(with: room.draft, in: commands) : []
                     if !hints.isEmpty { CommandHints(commands: hints, choose: write) }
@@ -132,11 +132,27 @@ struct TalkScreen: View {
         .sensoryFeedback(.success, trigger: room.fate) { $0 != .sent && $1 == .sent }
         .sensoryFeedback(.error, trigger: room.fate) { _, now in if case .failed = now { return true } else { return false } }
         .sounds(room.fate)
+        .sounds(room.arrival)
+        .onChange(of: room.arrival) { _, now in
+            switch now?.what {
+            case .atHer: Aloud.say(TalkRoom.Fate.sent.words)
+            case .atTheComputer: Aloud.say(String(localized: "On your computer. Not sent to the agent yet."))
+            case nil: break
+            }
+        }
         .sounds(stopping.phase)
+        // Where it makes a sound, it says what as well.
+        .onChange(of: room.fate) { _, now in
+            switch now {
+            case .failed, .uncertain: if let now { Aloud.say(now.words) }
+            default: break
+            }
+        }
+        .onChange(of: stopping.phase) { _, now in if now == .stopped { Aloud.say(String(localized: "Stopped.")) } }
         .onChange(of: Seen(turn: reach?.turn, asked: left), initial: true) { _, now in stopping.show(now.turn, asked: now.asked) }
         .onChange(of: Her(reach: reach, state: pane?.state), initial: true) { _, her in room.update(reach: her.reach, state: her.state) }
         .onChange(of: Asked(question: asked, isCertain: room.phase == .ready, left: left), initial: true) { _, now in
-            answering.show(now.question, of: agent, isCertain: now.isCertain, asked: now.left)
+            answering.show(now.question, of: agent, isCertain: now.isCertain, stillWaits: room.gate == .question, asked: now.left)
         }
         .onChange(of: front) { _, now in
             markSeen()
@@ -230,8 +246,8 @@ struct TalkScreen: View {
             // Whoever comes for her question lands at its card.
             if atQuestion, asked != nil {
                 passedOver = room.firstUnread != nil
-                // In such letters the card is higher than the glass, and its end is no beginning.
-                if textSize.isAccessibilitySize { proxy.scrollTo(Place.card, anchor: .top) }
+                // A long command is higher than the glass in any letters, and its end is no beginning.
+                proxy.scrollTo(Place.card, anchor: .top)
             } else if room.firstUnread != nil { proxy.scrollTo(Place.unread, anchor: .top) }
             try? await Task.sleep(for: .milliseconds(350))
             placed = true
@@ -308,7 +324,7 @@ struct TalkScreen: View {
             NowLine(activity: activity, stopping: stopping, stop: { Task { await stopping.stop(agent, from: source) } }, openTerminal: openTerminal)
                 .transition(.opacity)
         }
-        ForEach(room.held) { message in
+        ForEach(room.held.filter { $0.removed == nil }) { message in
             HeldWords(message: message, isBehind: room.isBehindUncertain(message), isLater: room.isLater(message), isAsking: room.isAsking(message), goesLater: isCutOff && room.goesByItself(message),
                       noWord: room.noWord == message.id,
                       sendNow: room.canSendNow(message) ? { Lasting.run { await room.sendNow(message) } } : nil, whyNotNow: room.whyNotNow(message), couldNotGo: room.notNow == message.id,
@@ -320,12 +336,13 @@ struct TalkScreen: View {
         }
         if room.gate == .question {
             if let question = onCard {
-                QuestionCard(question: question, isFront: front && !isUnderWindow && !showsCommands && !choosesPhotos && !choosesFiles, answering: answering, answer: { choice in
-                    Task { await answering.answer(choice.n, to: question.hash, from: source) }
+                QuestionCard(agent: agent, question: question, isFront: front && !isUnderWindow && !showsCommands && !choosesPhotos && !choosesFiles, answering: answering, answer: { choice in
+                    Task { await answering.answer(choice.n, to: question.hash, of: agent, from: source) }
                 }, openTerminal: openTerminal, toHead: { word in if let word { proxy.scrollTo(word, anchor: .bottom) } else { proxy.scrollTo(Place.card, anchor: .top) } })
                 .id(Place.card)
             } else {
-                WaitingCard(question: reach?.question, screen: reach?.screen ?? [], openTerminal: openTerminal)
+                // For a moment only: then her own card stands here, and a quick finger would have been led to the terminal.
+                WaitingCard(question: reach?.question, screen: reach?.screen ?? [], isReading: room.phase == .loading && reach?.question?.isAnswerable == true, openTerminal: openTerminal)
             }
         }
         Color.clear.frame(height: 1).id(Place.end)
@@ -388,6 +405,7 @@ struct TalkScreen: View {
         }
         if room.outgoing != nil, room.fate != .sent { return true }
         return room.held.contains { message in
+            guard message.removed == nil else { return false }
             switch message.fate {
             case .asking, .known(.uncertain), .known(.back): return true
             case .known(.waits), .known(.sent): return false
@@ -425,7 +443,7 @@ struct TalkScreen: View {
         case .ready:
             ContentUnavailableView("Nothing said yet", systemImage: "text.bubble", description: Text("Write the first words."))
         case .noTalk:
-            notice(Text("No record of this talk"), Text("Her terminal shows everything."), symbol: "text.bubble")
+            notice(Text("No record of this talk"), Text("In her terminal you see what is on its screen now."), symbol: "text.bubble")
         case .broken:
             notice(Text("The computer does not answer"), Text("The app keeps trying."), symbol: "wifi.exclamationmark")
         }
@@ -474,7 +492,7 @@ private struct StaleNote: View {
 
     var body: some View {
         Label {
-            if let time { Text("The computer does not answer. As of \(time.momentText(.shortened)).") } else { Text("The computer does not answer") }
+            if let time { Text("The computer does not answer. Last read: \(time.momentText(.shortened)).") } else { Text("The computer does not answer") }
         } icon: { Image(systemName: "wifi.exclamationmark") }
             .modifier(SmallNote())
     }
@@ -502,10 +520,9 @@ private struct SmallNote: ViewModifier {
 private extension View {
     /// Tells whether any part of it stands on the glass now. That it is drawn says nothing: all rows of a short talk are.
     func inSight(_ tell: @escaping (Bool) -> Void) -> some View {
-        onGeometryChange(for: Bool.self) { place in
+        modifier(OnTheGlass(tell: tell) { place in
             guard let glass = place.bounds(of: .scrollView(axis: .vertical)) else { return false }
             return glass.intersects(CGRect(origin: .zero, size: place.size))
-        } action: { tell($0) }
-        .onDisappear { tell(false) }
+        })
     }
 }

@@ -3,9 +3,16 @@ import SwiftUI
 
 struct InboxView: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.dynamicTypeSize) private var textSize
+    /// Handoffs whose task is shown whole.
+    @State private var unfolded: Set<String> = []
     /// The ends without which the list was drawn. It changes only while the list is before the person: a row that goes away
     /// under an open page could take that page with it, and the file that is being read on top of it.
     @State private var seen = SeenEnds()
+    /// Marked a moment ago, and still to be taken back.
+    @State private var justSeen: [Pane] = []
+    /// Each tap has its own ten seconds, also when it is the same agent once more.
+    @State private var marked = UUID()
     @State private var pulls = 0
 
     var body: some View {
@@ -31,9 +38,10 @@ struct InboxView: View {
                     if !news.isEmpty {
                         let ends = news.compactMap { $0.pane(in: model.sessions) }.filter(SeenEnds.canMark)
                         Section { rows(news) } header: {
-                            HStack(alignment: .firstTextBaseline) {
+                            // Beside each other the largest letters break their words.
+                            (textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))) {
                                 head(Text("News", comment: "Head over the agents that are done, have ended or hold a draft: good to know, and nobody waits"), .leaf)
-                                Spacer()
+                                if !textSize.isAccessibilitySize { Spacer() }
                                 if !ends.isEmpty {
                                     Button { see(ends) } label: {
                                         Text("All seen", comment: "Button beside the head News: all agents of this list that are done go away from it")
@@ -45,6 +53,22 @@ struct InboxView: View {
                                     .foregroundStyle(Theme.color(.honey)) // the accent has 3:1 as letters by day
                                 }
                             }
+                        }
+                    }
+                    if !justSeen.isEmpty {
+                        Section {
+                            HStack {
+                                Label(justSeen.count == 1 ? seenWord : String(localized: "All seen", comment: "Button beside the head News: all agents of this list that are done go away from it"), systemImage: "checkmark")
+                                    .foregroundStyle(Theme.textSecondary)
+                                Spacer()
+                                Button { takeBack() } label: {
+                                    Text("Undo", comment: "Button: what was just marked as seen is news again").fontWeight(.semibold).foregroundStyle(Theme.color(.honey))
+                                        .frame(minWidth: 64, minHeight: 44).contentShape(Rectangle())
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel(justSeen.count == 1 ? Text("Undo: seen") : Text("Undo: all seen"))
+                            }
+                            .font(.subheadline)
                         }
                     }
                     Section {
@@ -76,20 +100,43 @@ struct InboxView: View {
             await model.lookAtWhatCameBack(now: true)
         }
         .onAppear { seen = model.seenEnds }
-        .onChange(of: model.computer) { seen = model.seenEnds }
+        .onDisappear { justSeen = [] }
+        .alert(Text(verbatim: model.removalIssue?.words ?? ""), isPresented: Binding(
+            get: { model.removalIssue != nil }, set: { if !$0 { model.removalIssue = nil } }
+        )) { Button("OK") {} }
+        .onChange(of: model.computer) {
+            seen = model.seenEnds
+            justSeen = []
+        }
+        // Long enough to notice a tap too many, and then the page is as it was.
+        .task(id: marked) {
+            guard !justSeen.isEmpty else { return }
+            try? await Task.sleep(for: .seconds(10))
+            if !Task.isCancelled { withAnimation { justSeen = [] } }
+        }
     }
 
     @ViewBuilder private var cameBack: some View {
         if !model.cameBack.isEmpty {
             Section { ForEach(model.cameBack) { CameBackRow(row: $0) } } header: {
-                head(Text("Came back", comment: "Head over my messages that did not reach an agent"), .coral)
+                head(Text("Not delivered yet", comment: "Head over my messages that did not reach an agent"), .coral)
             }
         }
     }
 
     private func see(_ panes: [Pane]) {
         model.hasSeen(panes)
-        withAnimation { seen = model.seenEnds }
+        marked = UUID()
+        withAnimation { (seen, justSeen) = (model.seenEnds, panes) }
+    }
+
+    private func takeBack() {
+        model.hasNotSeen(justSeen)
+        withAnimation { (seen, justSeen) = (model.seenEnds, []) }
+    }
+
+    private var seenWord: String {
+        String(localized: "Seen", comment: "On a row of the news: the person has seen that this agent is done, and the row goes away")
     }
 
     /// Good news with a face: nobody stands still because of the person.
@@ -104,6 +151,13 @@ struct InboxView: View {
             Text("When an agent has a question, the queen brings her here.")
                 .font(.subheadline)
                 .foregroundStyle(Theme.textSecondary)
+            // All of this is said of the open computer alone.
+            if model.others.somebodyWaits {
+                NavigationLink { ComputersPage(others: model.others) } label: {
+                    Label("An agent waits on another computer.", systemImage: "desktopcomputer").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.color(.coral)).fingertip()
+                }
+                .buttonStyle(.plain)
+            }
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
@@ -121,11 +175,23 @@ struct InboxView: View {
                 NavigationLink {
                     AgentPage(target: HiveTarget(computer: model.computer, session: item.session, pane: item.id, title: paneName(item),
                                                  atQuestion: item.pane(in: model.sessions)?.asksOnCard == true))
-                } label: { row(item) }
+                } label: {
+                    HStack {
+                        row(item).frame(maxWidth: .infinity, alignment: .leading)
+                        // In sight as well: nobody guesses a swipe.
+                        if let pane = item.pane(in: model.sessions), !item.isWaiting, SeenEnds.canMark(pane) {
+                            Button { see([pane]) } label: {
+                                Image(systemName: "checkmark.circle").font(.title3).foregroundStyle(Theme.color(.honey)).frame(width: 44, height: 44).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel(Text(verbatim: seenWord))
+                        }
+                    }
+                }
                 .swipeActions(edge: .trailing) {
                     if let pane = item.pane(in: model.sessions), !item.isWaiting, SeenEnds.canMark(pane) {
                         Button { see([pane]) } label: {
-                            Label(String(localized: "Seen", comment: "On a row of the news: the person has seen that this agent is done, and the row goes away"), systemImage: "checkmark")
+                            Label(seenWord, systemImage: "checkmark")
                         }
                         .tint(Theme.accent)
                     }
@@ -152,11 +218,14 @@ struct InboxView: View {
                     StateBadge(text: item.state)
                 }
                 if let task = item.task, !task.isEmpty {
-                    Text(clean(task)).font(.subheadline).foregroundStyle(Theme.textSecondary).lineLimit(2)
+                    // No other page has the rest of it.
+                    Text(clean(task)).font(.subheadline).foregroundStyle(Theme.textSecondary).lineLimit(unfolded.contains(item.id) ? nil : 2)
                 }
                 if let since { Text(verbatim: since).font(.caption).foregroundStyle(Theme.textSecondary) }
             }
             .padding(.vertical, 4)
+            .contentShape(Rectangle())
+            .onTapGesture { unfolded.formSymmetricDifference([item.id]) }
         }
     }
 

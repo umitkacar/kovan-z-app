@@ -197,6 +197,10 @@ public struct Question: Equatable, Sendable, Decodable, Identifiable {
     public let detail: String?
     /// The command she wants to run, whole. An allowed command is one the person could read.
     public let command: String?
+    /// What in the command is the computer's own and not hers.
+    let ownWords: [OwnWord]
+    /// The name of a session alone is why nobody can allow it here. Another name for that session helps.
+    public let isStoppedByASessionsName: Bool
     /// The computer sent only the beginning of the command.
     public let isCut: Bool
     /// The computer put something else in the place of signs that cannot be shown.
@@ -230,7 +234,8 @@ public struct Question: Equatable, Sendable, Decodable, Identifiable {
     public var open: [Choice] { !isAnswerable ? [] : canBeAllowed ? choices : choices.filter { $0.role == .deny } }
 
     public init(hash: String, title: String, detail: String? = nil, command: String? = nil, isCut: Bool = false, isAltered: Bool = false, isAnswerable: Bool = true,
-                kind: String? = nil, lookAlikes: LookAlikes = .none, choices: [Choice]) {
+                kind: String? = nil, lookAlikes: LookAlikes = .none, ownWords: [OwnWord] = [], choices: [Choice]) {
+        (self.ownWords, isStoppedByASessionsName) = (ownWords, false)
         self.kind = kind
         (self.isCut, self.isAltered, self.isAnswerable, self.lookAlikes) = (isCut, isAltered, isAnswerable, lookAlikes)
         self.hash = hash
@@ -240,7 +245,7 @@ public struct Question: Equatable, Sendable, Decodable, Identifiable {
         self.choices = choices
     }
 
-    enum CodingKeys: String, CodingKey { case hash, title, kind, detail, command, choices, answerable, isAltered = "command_altered", isCut = "command_cut", lookAlikes = "look_alikes" }
+    enum CodingKeys: String, CodingKey { case hash, title, kind, detail, command, choices, answerable, isAltered = "command_altered", isCut = "command_cut", lookAlikes = "look_alikes", ownWords = "own_words", alteredBy = "altered_by" }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -256,5 +261,8 @@ public struct Question: Equatable, Sendable, Decodable, Identifiable {
         // Only a computer that says so takes an answer.
         isAnswerable = (try? c.decodeIfPresent(Bool.self, forKey: .answerable)) == true
         lookAlikes = c.lookAlikes(.lookAlikes)
+        // One that this app does not understand stays as it is written, and the others count all the same.
+        ownWords = ((try? c.decodeIfPresent([OwnWord.Read].self, forKey: .ownWords)) ?? nil)?.compactMap(\.word) ?? []
+        isStoppedByASessionsName = ((try? c.decodeIfPresent(String.self, forKey: .alteredBy)) ?? nil) == "session_name"
     }
 }

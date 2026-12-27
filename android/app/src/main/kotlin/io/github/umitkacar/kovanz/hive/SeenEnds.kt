@@ -13,14 +13,22 @@ import org.json.JSONException
 data class SeenEnds(/** The agent, and when she had her last word. The next end has another time, an earlier one too when the clock was set back. */ private val ends: Map<AgentId, Long> = emptyMap()) {
     fun holds(pane: Pane): Boolean = end(pane)?.let { (agent, atMs) -> ends[agent] == atMs } == true
 
+    /** She has finished, and the person has not seen it. */
+    fun isNews(pane: Pane): Boolean = pane.state == Pane.State.DONE && pane.isAgent && pane.isUnseen && !holds(pane)
+
     /** With the ends of [panes]. Those who are not there any more leave the book: it never grows beyond the hive. */
-    fun with(panes: List<Pane>, among: List<Session>): SeenEnds {
-        val new = panes.mapNotNull(::end).filter { (agent, atMs) -> ends[agent] != atMs }
-        if (new.isEmpty()) return this
-        // Who stands in no reading, or in one with a hole, may be there all the same.
-        val isWhole = among.isNotEmpty() && among.none { it.isUnavailable }
-        val there = among.flatMap { it.panes }.mapNotNull { end(it)?.first }.toSet()
-        return SeenEnds(ends.filterKeys { !isWhole || it in there } + new)
+    fun with(panes: List<Pane>, among: List<Session>): SeenEnds = with(panes.mapNotNull(::end).toMap(), SeenEnds.among(among))
+
+    /** The same for a computer of which only this is known: when each of them finished, and who has finished there at all ([among]). */
+    fun with(new: Map<AgentId, Long>, there: Set<AgentId>?): SeenEnds {
+        val more = new.filter { (agent, atMs) -> ends[agent] != atMs }
+        return if (more.isEmpty()) this else SeenEnds(ends.filterKeys { there == null || it in there } + more)
+    }
+
+    /** The person takes it back: the ends of [panes] are news again. Another end of the same agent stays as it is. */
+    fun without(panes: List<Pane>): SeenEnds {
+        val gone = panes.mapNotNull(::end)
+        return if (gone.none { (agent, atMs) -> ends[agent] == atMs }) this else SeenEnds(ends.filterNot { (agent, atMs) -> agent to atMs in gone })
     }
 
     /** As it is kept. */
@@ -38,6 +46,9 @@ data class SeenEnds(/** The agent, and when she had her last word. The next end 
             if (pane.state != Pane.State.DONE) return null
             return (pane.reach?.agent ?: return null) to (pane.reach.doneMs ?: return null)
         }
+        /** Whoever has finished there. Null: whoever stands in no reading, or in one with a hole, may be there all the same. */
+        fun among(sessions: List<Session>): Set<AgentId>? =
+            if (sessions.isEmpty() || sessions.any { it.isUnavailable }) null else sessions.flatMap { it.panes }.mapNotNull { end(it)?.first }.toSet()
         fun canMark(pane: Pane): Boolean = end(pane) != null
     }
 }

@@ -90,12 +90,12 @@
     <string name="could_not_unpair">The pairing could not be taken off this phone. Try again.</string>
     <string name="phone_not_known_now">The computer does not know this phone at the moment. It is asked again.</string>
     <string name="what_you_wrote_is_kept">What you have written here is kept. Scan a new code with the camera of this phone, or unpair it.</string>
-    <string name="unsent_messages_go_too">Your unsent messages to its agents go with it.</string>
+    <string name="unsent_messages_go_too">Your unsent messages to its agents are deleted as well.</string>
     <string name="off_its_list">off its list</string>
-    <string name="key_lost">This phone has lost its key and is no longer paired. Pair it again. On the computer, `kovan-app revoke` removes its old entry and what still waits there.</string>
-    <string name="key_lost_with_messages">This phone has lost its key and is no longer paired. Messages that waited here are gone. Pair it again. On the computer, `kovan-app revoke` removes its old entry and what still waits there.</string>
-    <string name="key_lost_perhaps_with_messages">This phone has lost its key and is no longer paired. Messages that may have waited here are gone. Pair it again. On the computer, `kovan-app revoke` removes its old entry and what still waits there.</string>
-    <string name="may_still_reach_them">Messages that your computer already has can still reach your agents, for two hours at most.</string>
+    <string name="key_lost">This phone has lost its key and is no longer paired. Pair it again. On the computer, run `kovan-app devices`, then `kovan-app revoke` with the ID of this phone: that removes its old entry and what still waits there.</string>
+    <string name="key_lost_with_messages">This phone has lost its key and is no longer paired. Messages that waited here are gone. Pair it again. On the computer, run `kovan-app devices`, then `kovan-app revoke` with the ID of this phone: that removes its old entry and what still waits there.</string>
+    <string name="key_lost_perhaps_with_messages">This phone has lost its key and is no longer paired. Messages that may have waited here are gone. Pair it again. On the computer, run `kovan-app devices`, then `kovan-app revoke` with the ID of this phone: that removes its old entry and what still waits there.</string>
+    <string name="may_still_reach_them">Messages that your computer already has can still reach your agents, for two hours at most after you sent them.</string>
     <string name="needs_screen_lock">First set a screen lock on this phone: a PIN, a pattern or a password. Then pair it.</string>
     <string name="unlock_once">Unlock the phone once with your PIN, pattern or password. Then try again.</string>
     <string name="could_not_sign">The phone could not use its key, so nothing was sent. Lock the phone, unlock it with your PIN, pattern or password, and try again.</string>
@@ -106,10 +106,10 @@
     <string name="reading_the_talk">Reading the talk</string>
     <string name="nothing_said_yet">Nothing said yet</string>
     <string name="no_record_of_this_talk">No record of this talk</string>
-    <string name="her_terminal_shows_everything">Her terminal shows everything.</string>
+    <string name="her_terminal_shows_what_is_there_now">In her terminal you see what is on its screen now.</string>
     <string name="computer_does_not_answer">The computer does not answer</string>
     <string name="the_app_keeps_trying">The app keeps trying.</string>
-    <string name="computer_silent_as_of">The computer does not answer. As of %s.</string>
+    <string name="computer_silent_as_of">The computer does not answer. Last read: %s.</string>
     <string name="earlier_in_this_talk">Earlier in this talk</string>
     <string name="latest">Latest</string>
     <string name="rest_is_too_long">The rest is too long for the phone. It is on the computer.</string>
@@ -142,6 +142,8 @@
     <string name="page_is_on_the_computer">This page is on the computer, not on the phone.</string>
     <string name="page_is_not_encrypted">The way to this page is not encrypted.</string>
     <string name="back">Back</string>
+    <string name="hide_the_hive">Hide the hive</string>
+    <string name="show_the_hive">Show the hive</string>
     <string name="answer_the_question_first">Answer the question first</string>
 
     <!-- The card of a question. -->
@@ -155,8 +157,11 @@
     <string name="deny">Deny</string>
     <string name="answer_in_the_terminal">Answer in the terminal</string>
     <string name="open_the_terminal">Open the terminal</string>
-    <string name="command_is_longer">This command is longer than what came here. It can be allowed only at the computer.</string>
-    <string name="question_hides_something">This question has characters that cannot be shown safely here. It can be allowed only at the computer.</string>
+    <string name="command_is_longer">This command is longer than what came here. You can allow it only in her terminal.</string>
+    <string name="question_hides_something">This question has characters that cannot be shown safely here. You can allow it only in her terminal.</string>
+    <string name="a_name_blocks_the_yes">A session on this computer has characters in its name that cannot be shown safely. Give it another name there, then you can allow this here.</string>
+    <string name="everywhere_in_the_file">(everywhere in the file)</string>
+    <string name="more_than_one_can_be_chosen">(more than one can be chosen)</string>
     <string name="only_to_this_question">Your answer goes only to this question.</string>
     <string name="another_app_draws_over">Another app draws over this one. Close it, then allow.</string>
     <string name="new_line">New line</string>
@@ -186,7 +191,7 @@
     <string name="one_moment">One moment</string>
     <string name="pairing_not_given_yet">The phone does not give out its pairing yet. Hive-Z asks again each second.</string>
     <string name="pairing_not_readable">The phone cannot read its pairing at the moment. The pairing has not been removed. Try again; if it stays so, restart the phone.</string>
-    <string name="opens_only_for_you">Hive-Z opens only for you.</string>
+    <string name="opens_only_for_you">To open Hive-Z.</string>
     <string name="your_agents_one_hive">Your agents, one hive</string>
     <string name="has_finished">%s has finished</string>
     <string name="agents_have_finished">%d agents have finished</string>
@@ -221,7 +226,7 @@
     <string name="voice_down">Her program has ended: the wings run down.</string>
     <string name="voice_unknown">Her state cannot be read: an unsure buzz.</string>
     <string name="every_set_says_the_same">Every set says the same with another instrument. When the phone is silent, the hive is silent, too.</string>
-    <string name="open_only_for_you">Open Hive-Z only for you?</string>
+    <string name="open_only_for_you">Shall Hive-Z ask before it opens?</string>
     <string name="this_phone_can_write_now">This phone can now write to your agents. Hive-Z can ask for your fingerprint, your face or the screen lock when it opens. You can change it in Settings.</string>
     <string name="yes_ask_each_time">Yes, ask each time</string>
     <string name="settings">Settings</string>
@@ -241,6 +246,7 @@
     <string name="open_source_licences">Open source licences</string>
     <string name="the_work_of_others">Hive-Z carries the work of others. These are their names and their terms, in their own words.</string>
     <string name="reads_and_types">This phone reads and types. What you type goes to the agent on your computer.</string>
+    <string name="this_computer_only_lets_you_look">This computer only lets you look. Its owner decides that.</string>
     <string name="address">Address</string>
     <string name="way">Way</string>
     <string name="certificate">Certificate</string>
@@ -271,7 +277,8 @@
     <string name="paired_with_an_older_version">A phone that was paired with an older version can only watch. Pair it once more.</string>
     <string name="only_one_pane">A window with more than one pane can only be watched, so that no key reaches the wrong agent.</string>
     <string name="one_setting_for_claude">Allow and Deny need one setting for Claude Code on the computer. `kovan-app hook --print claude` shows it.</string>
-    <string name="spread_two_fingers">Spread two fingers to make the letters larger, and drag to see the rest of a line.</string>
+    <string name="spread_two_fingers_in_the_terminal">In the terminal, spread two fingers to make the letters larger, and drag to see the rest of a line.</string>
+    <string name="letters_of_the_other_pages">Everywhere else the letters are as large as the settings of the phone say.</string>
     <string name="turn_the_phone">Turn the phone on its side: a wide window then fits.</string>
     <string name="revoke_with_the_id">On the computer, `kovan-app devices` lists your phones, and `kovan-app revoke` with the ID cuts one off.</string>
     <string name="agents_keep_running">Your agents keep running. What they write is not stored on the phone.</string>

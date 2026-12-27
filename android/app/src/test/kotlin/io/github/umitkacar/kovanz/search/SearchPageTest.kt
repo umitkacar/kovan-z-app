@@ -20,13 +20,17 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
@@ -42,6 +46,7 @@ import io.github.umitkacar.kovanz.contract.TalkItem
 import io.github.umitkacar.kovanz.contract.TalkPage
 import io.github.umitkacar.kovanz.isFocused
 import io.github.umitkacar.kovanz.key
+import io.github.umitkacar.kovanz.keyboard
 import io.github.umitkacar.kovanz.search.SearchRoom.Side
 import io.github.umitkacar.kovanz.settings.AppLanguage
 import io.github.umitkacar.kovanz.settings.LanguageStore
@@ -52,6 +57,7 @@ import java.util.Calendar
 import java.util.Locale
 import java.util.UUID
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -72,6 +78,8 @@ class SearchPageTest {
     /** Two hundred lines, and the word stands in two of them. */
     private val long = List(200) { if (it == 20 || it == 150) "npm run login" else "line $it" }
     private var terminal: LinesRead = LinesRead.There(Lines(long, true, false, 0))
+    /** Null: the computer has nothing to say about what was before. */
+    private var earlier: CompletableDeferred<TalkRead>? = null
     private var asked = 0
     private var closed = 0
 
@@ -81,7 +89,7 @@ class SearchPageTest {
     private val computer = object : TalkWay {
         override suspend fun latest(agent: AgentId): TalkRead { asked += 1; return talk }
         override suspend fun newer(agent: AgentId, cursor: String): TalkRead = TalkRead.Lost
-        override suspend fun older(agent: AgentId, item: String): TalkRead = TalkRead.Lost
+        override suspend fun older(agent: AgentId, item: String): TalkRead = earlier?.await() ?: TalkRead.Lost
         override suspend fun say(text: String, agent: AgentId, id: UUID, files: List<UUID>): SayResult = SayResult.NoAnswer
     }
 
@@ -141,6 +149,8 @@ class SearchPageTest {
         assertEquals(listOf(20), room.opened?.found)
         phone.onNodeWithText("npm run login").assertIsDisplayed()
         phone.onNodeWithText("line 24").assertIsDisplayed()
+        fun says(tag: String) = phone.onAllNodesWithTag(tag).fetchSemanticsNodes().map { it.config.getOrNull(SemanticsProperties.StateDescription) }.distinct()
+        assertEquals("said, and not by the colour alone", listOf("match") to listOf(null), says("found") to says("line"))
         phone.onNodeWithTag("back").performClick()
         settle()
         assertNull(room.opened)
@@ -207,6 +217,37 @@ class SearchPageTest {
         phone.onNodeWithTag("TERMINAL").performClick()
         settle()
         assertEquals(listOf("This program keeps its older lines to itself. Look in the talk."), texts("note"))
+    }
+
+    /** "1 line found" looks finished. While it reads on it says so beside the number, and whoever stands there with a screen reader stays there. */
+    @Test @Config(qualifiers = "en-rUS-w320dp-h1200dp", fontScale = 2f) fun inTheLargestLettersItSaysThatItStillReads() {
+        talk = page("fix the login", "It is done", hasMore = true)
+        earlier = CompletableDeferred()
+        draw()
+        type("login")
+        assertEquals(listOf("1 line found", "Reading earlier messages…"), texts("note").take(2))
+        fun top(tag: String) = phone.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().maxOf { it.positionInRoot.y }
+        assertTrue("both stand before the first place", top("note") < phone.onAllNodesWithTag("place").onFirst().fetchSemanticsNode().positionInRoot.y)
+        fun number() = phone.onAllNodesWithTag("note", useUnmergedTree = true).onFirst().fetchSemanticsNode()
+        val before = number().id
+        earlier!!.complete(TalkRead.Page(TalkPage("r", "c", listOf(TalkItem("i-1", 0, TalkItem.Who.ME, "Where is the login?", false, null, null)), false, null)))
+        settle()
+        assertEquals("2 lines found" to false, texts("note").first() to texts("note").any { it.startsWith("Reading") })
+        assertEquals("the same place with another number", before, number().id)
+    }
+
+    /** Over the keyboard two long notes would take all the room, and nobody would see what was found. */
+    @Test @Config(qualifiers = "en-rUS-w320dp-h640dp", fontScale = 2f) fun inTheLargestLettersWhatWasFoundHasRoomOverTheKeyboard() {
+        draw(Side.TERMINAL)
+        type("login")
+        phone.keyboard(300)
+        settle()
+        assertEquals("both are said", listOf("2 lines found"), texts("note").take(1))
+        phone.onNodeWithTag("places").performScrollToNode(hasTestTag("place"))
+        phone.waitForIdle()
+        val place = phone.onAllNodesWithTag("place").onFirst().fetchSemanticsNode()
+        assertTrue("${place.boundsInRoot}", place.boundsInRoot.height >= 48 * phone.density.density)
+        phone.onNodeWithTag("places").performScrollToNode(hasText("Only the newest part is searched. The rest is on the computer."))
     }
 
     @Test fun aFingerFindsEachControl() {

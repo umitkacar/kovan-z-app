@@ -127,6 +127,16 @@ class HivePageTest {
         assertEquals("she is still in her cell", 1, count("cell"))
     }
 
+    @Test fun whereNobodyIsTheHelpIsNear() {
+        tell { reading = reading.read(emptyList(), now) }
+        show()
+        fun said() = listOf("No KOVAN sessions on this computer.", "What can I do?").map { screen.onAllNodesWithText(it).fetchSemanticsNodes().size }
+        assertEquals(listOf(1, 1), said())
+        reads(Pane.State.WORKING)
+        frame()
+        assertEquals(listOf(0, 0), said())
+    }
+
     private fun top(tag: String) = screen.onNodeWithTag(tag).getUnclippedBoundsInRoot().top.value
     private fun asks(isSo: Boolean) { tell { question = if (isSo) ({ Box(Modifier.testTag("asked").fillMaxWidth().height(200.dp)) }) else null }; screen.mainClock.advanceTimeByFrame() }
 
@@ -171,6 +181,33 @@ class HivePageTest {
         screen.onNodeWithTag("allow").assertIsEnabled().performClick()
         screen.mainClock.advanceTimeByFrame()
         assertEquals(listOf(1), given)
+    }
+
+    /** The names below her question are drawn after it, and marks reach far above their line. */
+    @Test @Config(qualifiers = "en-rUS-w400dp-h2400dp", fontScale = 2f) fun noNameLiesOnHerQuestion() {
+        val asked = Question("a", "Run this command?", null, "swift test", isCut = false, isAltered = false, isAnswerable = true, listOf(Choice(1, "Yes", Role.ALLOW), Choice(2, "No", Role.DENY)))
+        val answering = Answering({ screen.mainClock.currentTime }).also { it.show(asked, AgentId("1.2.3", "70.99")) }
+        val sessions = listOf(Session("$1", "main", listOf(pane("%0", Pane.State.IDLE, "bee"))))
+        fun named(name: String) { now += 3_000; tell { reading = reading.read(sessions.map { it.copy(name = name) }, now) } }
+        /** The card, and the space between it and the name. */
+        fun dots(): Pair<List<Int>, List<Int>> {
+            screen.mainClock.advanceTimeBy(3_000)
+            val card = screen.onNodeWithTag("asked").getUnclippedBoundsInRoot()
+            val map = screen.onNodeWithTag("hive").captureToImage().toPixelMap()
+            fun rows(from: Int, until: Int) = (from until until).flatMap { y -> List(map.width) { map[it, y].hashCode() } }
+            val end = card.bottom.value.toInt()
+            return rows(card.top.value.toInt() + 1, end) to rows(end + 1, end + 6)
+        }
+        story = story.read(sessions, now)
+        named("main")
+        question = { Box(Modifier.testTag("asked")) { QuestionCard(asked, answering) {} } }
+        show(isStill = true)
+        val (card, space) = dots()
+        // One letter of Khmer, and six times a sign that people write above it once.
+        named("main " + "\u1791\u17CF\u17CF\u17CF\u17CF\u17CF\u17CF".repeat(4))
+        val (named, under) = dots()
+        assertTrue("the name reaches as far as the card, or this shows nothing", difference(space, under) > 0)
+        assertEquals("dots of her question that are not its own", 0, difference(card, named))
     }
 
     @Test fun aQuestionThatIsThereAlreadyDoesNotMove() {

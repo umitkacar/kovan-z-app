@@ -12,6 +12,7 @@
     <string name="file_no_room">Bilgisayarda bunun için yer yok.</string>
     <string name="file_clocks">Telefonun ve bilgisayarın saatleri birbirinden çok farklı.</string>
     <string name="file_busy">Başka bir dosya gidiyor. Biraz sonra yeniden deneyin.</string>
+    <string name="file_not_certain">Dosyanın ulaşıp ulaşmadığı belli değil. Yeniden deneyin.</string>
     <string name="file_not_whole">Dosya eksik ulaştı. Yeniden deneyin.</string>
     <string name="file_has_place">Fotoğrafta çekildiği yer kalmış; bu yüzden gönderilmedi.</string>
     <string name="file_not_taken">Bilgisayar kabul etmedi.</string>
@@ -36,8 +37,8 @@
         <item quantity="other">%d dosya sonraki mesajınızı bekliyor.</item>
     </plurals>
     <plurals name="files_not_arrived">
-        <item quantity="one">Uygulama kapandığında %d dosya henüz ulaşmamıştı. Yeniden ekleyin.</item>
-        <item quantity="other">Uygulama kapandığında %d dosya henüz ulaşmamıştı. Yeniden ekleyin.</item>
+        <item quantity="one">%d dosya ulaşmadı. Yeniden ekleyin.</item>
+        <item quantity="other">%d dosya ulaşmadı. Yeniden ekleyin.</item>
     </plurals>
     <string name="given_take_out">Sohbetten kaldır</string>
     <string name="given_take_out_asks">Bu dosya sohbetten kaldırılsın mı?</string>

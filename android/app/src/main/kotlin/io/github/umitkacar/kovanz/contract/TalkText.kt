@@ -313,11 +313,11 @@ object TalkText {
         }
     }
 
-    /** [cleanLine] for text of many lines: line breaks stay, a tab becomes spaces, and the two joiners that belong to an emoji stay with it. */
+    /** [cleanLine] for text of many lines: line breaks stay, a tab becomes spaces, and a picture stays as it came. Whether a yes may be given is asked of the same words. */
     fun clean(text: String): String = clean(text, "    ")
 
     /** Every kind of line break as one: what is left of another kind would be a blank at the end of the line. */
-    private fun plainEnds(text: String) = text.replace("\r\n", "\n").replace('\r', '\n')
+    internal fun plainEnds(text: String) = text.replace("\r\n", "\n").replace('\r', '\n')
 
     /** [clean] for the clipboard. In a box of code a tab stays the tab that it was: a Makefile does not run with blanks. */
     fun toCopy(text: String): String {
@@ -335,21 +335,59 @@ object TalkText {
     /** The whole of a file for the clipboard. No box stands around it, so every tab counts. */
     fun fileToCopy(text: String): String = clean(text, "\t")
 
-    private fun clean(text: String, tab: String): String = withoutPiles(buildString(text.length) {
-        var before = 0
+    private fun clean(text: String, tab: String): String {
+        // Only a picture that holds one of the two has to be told from the words around it.
+        if (text.none { it == AS_PICTURE || it == JOINER }) return words(text, tab)
+        val out = StringBuilder(text.length)
+        var from = 0
+        var at = 0
+        while (at < text.length) {
+            val end = endOfPicture(text, at)
+            if (end == null) { at += Character.charCount(text.codePointAt(at)); continue }
+            out.append(words(text.substring(from, at), tab)).append(text, at, end)
+            from = end
+            at = end
+        }
+        return out.append(words(text.substring(from), tab)).toString()
+    }
+
+    private fun words(text: String, tab: String) = withoutPiles(buildString(text.length) {
         text.codePoints().forEach { sign ->
             when {
                 sign == '\n'.code -> append('\n')
                 sign == '\t'.code -> append(tab)
-                (sign == 0xFE0F || sign == 0x200D) && belongsToAnEmoji(before) -> appendCodePoint(sign)
                 isUnsafe(sign) -> append(' ')
                 else -> appendCodePoint(sign)
             }
-            before = sign
         }
     })
 
-    private fun belongsToAnEmoji(before: Int) = before == 0xFE0F || (before > 0xFF && UCharacter.hasBinaryProperty(before, UProperty.EMOJI))
+    /** Behind the picture that begins at [at] and holds a sign which nobody sees: two or more joined to one, a key, or one that could be a letter as well. */
+    private fun endOfPicture(text: String, at: Int): Int? {
+        val sign = text.codePointAt(at)
+        val next = at + Character.charCount(sign)
+        if (sign < 0x80) return (next + 2).takeIf { (sign in '0'.code..'9'.code || sign == '#'.code || sign == '*'.code) && text.startsWith("$AS_PICTURE\u20E3", next) }
+        if (isUnsafe(sign)) return null
+        var end: Int? = null
+        if (BEFORE[sign]) {
+            var here = behindItsLook(text, next)
+            while (text.getOrNull(here) == JOINER && here + 1 < text.length) {
+                val joined = text.codePointAt(here + 1)
+                // One that this phone does not know yet it would draw as something else.
+                if (!BEHIND[joined] || isUnsafe(joined)) break
+                here = behindItsLook(text, here + 1 + Character.charCount(joined))
+                end = here
+            }
+        }
+        return end ?: (next + 1).takeIf { PICTURES[sign] && text.getOrNull(next) == AS_PICTURE }
+    }
+
+    /** That it is a picture, or the colour of a skin. */
+    private fun behindItsLook(text: String, at: Int) = when {
+        text.getOrNull(at) == AS_PICTURE -> at + 1
+        at < text.length && text.codePointAt(at) in 0x1F3FB..0x1F3FF -> at + 2
+        else -> at
+    }
 
     /** One line for the screen, such as a name: every sign that is not seen, or that turns the order of the letters, becomes a space. */
     fun cleanLine(text: String?): String = withoutPiles(buildString {
@@ -388,7 +426,7 @@ object TalkText {
             while (at < text.length && isMark(text.codePointAt(at))) at += Character.charCount(text.codePointAt(at))
             if (at == marks) { out.append(text, start, at); continue }
             val letter = text.substring(start, at)
-            if (isAPile(letter)) letter.codePoints().forEach { if (isMark(it) && it != 0xFE0F) out.append(' ') else out.appendCodePoint(it) } else out.append(letter)
+            if (isAPile(letter)) letter.codePoints().forEach { if (isMark(it)) out.append(' ') else out.appendCodePoint(it) } else out.append(letter)
         }
         return out.toString()
     }
@@ -421,11 +459,11 @@ object TalkText {
 
     /** It is counted on the letter as Unicode puts it together: whoever types the same word in pieces has written the same. */
     private fun isAPile(letter: String): Boolean {
-        val written = letter.codePoints().filter { isMark(it) && it != 0xFE0F }.count()
+        val written = letter.codePoints().filter(::isMark).count()
         // Unicode is not asked about a heap: to sort it can take very long.
         if (written > A_HEAP) return true
         val signs = Normalizer2.getNFCInstance().normalize(letter).codePoints().toArray()
-        val marks = signs.filter { isMark(it) && it != 0xFE0F }
+        val marks = signs.filter(::isMark)
         val forAny = marks.count(::isForAnyScript)
         val isALetter = UCharacter.isLetter(signs[0])
         return forAny > (if (isALetter || UCharacter.isDigit(signs[0])) MARKS_FOR_ANY else 0) || marks.count { UCharacter.getCombiningClass(it) > 0 } > MARKS_PILED || marks.size > MARKS_IN_ALL ||
@@ -457,7 +495,39 @@ object TalkText {
         "2DE8-2DE9 2DEB 2DEF-2DFF 302A-302D A8E0-A8FF A983 A988 A98A-A98B A98E A999 A9B8-A9BB A9BD-A9BE A9C0 A9C3-A9C5 " +
         "A9D2-A9D3 AA31 11180 111BD-111BE 114BF-114C0 115B2-115B5 115DC-115DD 11C92-11CA7 11CA9-11CB0 11CB2 12031 " +
         "1D100-1D1FF 1E8D0-1E8D6"
-    private val HIGH = BitSet().apply { for (its in HIGH_RANGES.split(' ')) its.split('-').map { it.toInt(16) }.let { set(it.first(), it.last() + 1) } }
+    private val HIGH = signs(HIGH_RANGES)
+
+    private const val AS_PICTURE = '\uFE0F'
+    private const val JOINER = '\u200D'
+    /**
+     * The pictures of Unicode 15 that hold a sign which nobody sees: the first says that the one before it is a picture and no letter, the
+     * second joins two to one. There they hide nothing. The computer has the same three lists, word for word (server/kovan_app/ask.py).
+     */
+    private const val AS_A_PICTURE =
+        "203C 2049 2122 2139 2194-2199 21A9-21AA 231A-231B 2328 23CF 23E9-23F3 23F8-23FA 24C2 25AA-25AB 25B6 25C0 25FB-25FE 2600-2604 260E 2611 " +
+        "2614-2615 2618 261D 2620 2622-2623 2626 262A 262E-262F 2638-263A 2640 2642 2648-2653 265F-2660 2663 2665-2666 2668 267B 267E-267F " +
+        "2692-2697 2699 269B-269C 26A0-26A1 26A7 26AA-26AB 26B0-26B1 26BD-26BE 26C4-26C5 26C8 26CE-26CF 26D1 26D3-26D4 26E9-26EA 26F0-26F5 " +
+        "26F7-26FA 26FD 2702 2705 2708-270D 270F 2712 2714 2716 271D 2721 2728 2733-2734 2744 2747 274C 274E 2753-2755 2757 2763-2764 2795-2797 " +
+        "27A1 27B0 27BF 2934-2935 2B05-2B07 2B1B-2B1C 2B50 2B55 3030 303D 3297 3299 1F004 1F170-1F171 1F17E-1F17F 1F202 1F21A 1F22F 1F237 " +
+        "1F30D-1F30F 1F315 1F31C 1F321 1F324-1F32C 1F336 1F378 1F37D 1F393 1F396-1F397 1F399-1F39B 1F39E-1F39F 1F3A7 1F3AC-1F3AE 1F3C2 1F3C4 " +
+        "1F3C6 1F3CA-1F3CE 1F3D4-1F3E0 1F3ED 1F3F3 1F3F5 1F3F7 1F408 1F415 1F41F 1F426 1F43F 1F441-1F442 1F446-1F449 1F44D-1F44E 1F453 1F46A " +
+        "1F47D 1F4A3 1F4B0 1F4B3 1F4BB 1F4BF 1F4CB 1F4DA 1F4DF 1F4E4-1F4E6 1F4EA-1F4ED 1F4F7 1F4F9-1F4FB 1F4FD 1F508 1F50D 1F512-1F513 " +
+        "1F549-1F54A 1F550-1F567 1F56F-1F570 1F573-1F579 1F587 1F58A-1F58D 1F590 1F5A5 1F5A8 1F5B1-1F5B2 1F5BC 1F5C2-1F5C4 1F5D1-1F5D3 " +
+        "1F5DC-1F5DE 1F5E1 1F5E3 1F5E8 1F5EF 1F5F3 1F5FA 1F610 1F687 1F68D 1F691 1F694 1F698 1F6AD 1F6B2 1F6B9-1F6BA 1F6BC 1F6CB 1F6CD-1F6CF " +
+        "1F6E0-1F6E5 1F6E9 1F6F0 1F6F3"
+    private const val BEFORE_A_JOINER =
+        "2640 2642 26D3 26F9 2764 1F344 1F34B 1F3C3-1F3C4 1F3CA-1F3CC 1F3F3-1F3F4 1F408 1F415 1F426 1F43B 1F441 1F466-1F469 1F46E-1F471 1F473 " +
+        "1F477 1F481-1F482 1F486-1F487 1F48B 1F575 1F62E 1F635-1F636 1F642 1F645-1F647 1F64B 1F64D-1F64E 1F6A3 1F6B4-1F6B6 1F91D 1F926 1F935 " +
+        "1F937-1F939 1F93C-1F93E 1F9AF 1F9B8-1F9B9 1F9BC-1F9BD 1F9CD-1F9CF 1F9D1-1F9D2 1F9D4 1F9D6-1F9DF 1FAF1"
+    private const val BEHIND_A_JOINER =
+        "2194-2195 2620 2640 2642 2695-2696 26A7 2708 2744 2764 27A1 2B1B 1F308 1F32B 1F33E 1F373 1F37C 1F384 1F393 1F3A4 1F3A8 1F3EB 1F3ED " +
+        "1F466-1F469 1F48B 1F4A5 1F4A8 1F4AB 1F4BB-1F4BC 1F525 1F527 1F52C 1F5E8 1F680 1F692 1F7E9 1F7EB 1F91D 1F9AF-1F9B3 1F9BA 1F9BC-1F9BD " +
+        "1F9D1-1F9D2 1FA79 1FAF2"
+    private val PICTURES = signs(AS_A_PICTURE)
+    private val BEFORE = signs(BEFORE_A_JOINER)
+    private val BEHIND = signs(BEHIND_A_JOINER)
+
+    private fun signs(ranges: String) = BitSet().apply { for (its in ranges.split(' ')) its.split('-').map { it.toInt(16) }.let { set(it.first(), it.last() + 1) } }
 
     /**
      * Unicode is asked, so no list of numbers grows old here. What it has not given out counts too: nobody knows how that looks.

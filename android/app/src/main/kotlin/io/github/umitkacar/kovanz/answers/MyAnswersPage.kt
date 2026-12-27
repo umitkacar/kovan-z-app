@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,6 +39,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.umitkacar.kovanz.AskingWindow
 import io.github.umitkacar.kovanz.BeforeWords
 import io.github.umitkacar.kovanz.LateYes
 import io.github.umitkacar.kovanz.LocalPalette
@@ -94,11 +94,11 @@ internal fun MyAnswersPage(answers: MyAnswers, reading: HiveReading, /** Whose p
         }
     }
     WhenLeft { asks = false }
-    if (asks) AlertDialog(
+    if (asks) AskingWindow(
         onDismissRequest = { asks = false }, title = { Text(stringResource(R.string.forget_all_your_answers), fontSize = 20.sp) },
         text = { QuestionText { Text(stringResource(R.string.the_list_goes_the_yes_stays), fontSize = 15.sp) } },
-        confirmButton = { LateYes({ /* What the phone could not remove stands there still, and so does the question. */ if (answers.forgetAll()) asks = false }) { Text(stringResource(R.string.forget_all), color = colors.danger) } },
-        dismissButton = { TextButton({ asks = false }) { Text(stringResource(R.string.cancel), color = colors.textSecondary) } },
+        yes = { LateYes({ /* What the phone could not remove stands there still, and so does the question. */ if (answers.forgetAll()) asks = false }) { Text(stringResource(R.string.forget_all), color = colors.danger) } },
+        no = { TextButton({ asks = false }) { Text(stringResource(R.string.cancel), color = colors.textSecondary) } },
         containerColor = colors.background, titleContentColor = colors.textPrimary, textContentColor = colors.textSecondary,
     )
 }

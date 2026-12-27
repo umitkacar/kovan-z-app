@@ -1,10 +1,13 @@
 package io.github.umitkacar.kovanz.link
 
+import io.github.umitkacar.kovanz.contract.AgentId
+import io.github.umitkacar.kovanz.contract.Inbox
 import io.github.umitkacar.kovanz.contract.NoSignature
 import io.github.umitkacar.kovanz.contract.Pane
 import io.github.umitkacar.kovanz.contract.ProjectWord
 import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.contract.Session
+import io.github.umitkacar.kovanz.talk.TalkRead
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
@@ -29,11 +32,16 @@ class OtherComputersTest {
     private inner class Line(val key: String) : OtherComputers.Line {
         var asked = 0
         var isClosed = false
-        override suspend fun agents(): List<Session> { asked++; return answers.getValue(key)() }
+        var hasForgotten = false
+        override fun forgets() { hasForgotten = true }
+        override suspend fun look(): Computer.Look { asked++; return Computer.Look(answers.getValue(key)(), inboxes.getOrDefault(key, Inbox(emptyList(), emptyList(), true))) }
+        override suspend fun talk(agent: AgentId) = TalkRead.NoTalk
         override fun close() { isClosed = true }
     }
     private val lines = mutableListOf<Line>()
     private val answers = mutableMapOf<String, suspend () -> List<Session>>()
+    /** What waits there for the person. Where nothing else is said: nothing, and that is certain. */
+    private val inboxes = mutableMapOf<String, Inbox?>()
     private var now = 1_000_000L
     private val others = OtherComputers({ now }) { one -> Line(one.key).also { lines += it } }
 
@@ -53,13 +61,43 @@ class OtherComputersTest {
         assertEquals("one line for each, and it stays", 6, lines.size)
     }
 
+    /** The page of what they said needs to know whether an answer is older than itself. Nothing of it stays here. */
+    @Test fun eachAnswerIsPassedOnWithTheMomentInWhichItWasAskedFor() = runTest {
+        val told = mutableListOf<Triple<String, Pair<Glance, Int?>, Long>>()
+        others.told = { pairing, glance, sessions, beganMs -> told += Triple(pairing, glance to sessions?.size, beganMs) }
+        val answer = CompletableDeferred<Unit>()
+        answers["key-1"] = { answer.await(); hive(Pane.State.DONE) }
+        answers["key-2"] = { throw NoAnswer(NoAnswer.Why.LINE) }
+        answers["key-3"] = { throw NoAnswer(NoAnswer.Why.WRONG_COMPUTER) }
+        answers["key-4"] = { throw NoSignature(NoSignature.Why.AWAY) }
+        launch { others.look((1..4).map(::one)) }
+        runCurrent()
+        now += 5_000
+        answer.complete(Unit)
+        runCurrent()
+        assertEquals("nobody was asked behind a dark glass", setOf(Triple("key-1", Glance.Answers(0) to all.size, 1_000_000L), Triple("key-2", Glance.Silent to null, 1_000_000L), Triple("key-3", Glance.Unclear to null, 1_000_000L)), told.toSet())
+        val her = AgentId("p", "1.1")
+        assertEquals(listOf<TalkRead?>(TalkRead.NoTalk, null), listOf("key-1", "key-9").map { others.talk(it, her) })
+    }
+
+    /** A silent one takes its time, and the page of what they said asks the others again meanwhile. */
+    @Test fun oneCanBeAskedAloneAndAllForgetTogether() = runTest {
+        for (n in 1..2) answers["key-$n"] = { hive(Pane.State.WORKING) }
+        others.look((1..2).map(::one))
+        others.look((1..2).map(::one), only = "key-2")
+        assertEquals(mapOf("key-1" to 1, "key-2" to 2), lines.associate { it.key to it.asked })
+        assertTrue(lines.none { it.hasForgotten })
+        others.forgets()
+        assertTrue(lines.all { it.hasForgotten })
+    }
+
     /** Else an alert that was touched is called over while she still waits there. */
     @Test fun aSessionThatCouldNotBeReadIsNotNobody() = runTest {
         answers["key-1"] = { listOf(Session("s", "s", emptyList(), isUnavailable = true)) }
         answers["key-2"] = { hive(Pane.State.UNKNOWN) }
         answers["key-3"] = { hive(Pane.State.BLOCKED) + Session("s", "s", emptyList(), isUnavailable = true) }
         others.look((1..3).map(::one))
-        assertEquals(mapOf(1 to Glance.Answers(0, isWhole = false), 2 to Glance.Answers(0, isWhole = false), 3 to Glance.Answers(1, isWhole = false)).mapKeys { one(it.key).id }, others.glances)
+        assertEquals(mapOf(1 to Glance.Answers(0, isWhole = false, isOnPages = false), 2 to Glance.Answers(0, isWhole = false, isOnPages = false), 3 to Glance.Answers(1, isWhole = false, isOnPages = false)).mapKeys { one(it.key).id }, others.glances)
     }
 
     /** Unknown, and read all the same: one waits, and the other one rests. */
@@ -68,7 +106,7 @@ class OtherComputersTest {
         answers["key-1"] = { says("last_turn_failed") }
         answers["key-2"] = { says("composer_has_text") }
         others.look((1..2).map(::one))
-        assertEquals(mapOf(one(1).id to Glance.Answers(1), one(2).id to Glance.Answers(0)), others.glances)
+        assertEquals(mapOf(one(1).id to Glance.Answers(1, failed = 1), one(2).id to Glance.Answers(0)), others.glances)
         assertTrue(others.somebodyWaits)
     }
 
@@ -121,6 +159,92 @@ class OtherComputersTest {
         runCurrent()
         assertEquals("an answer to the old pairing says nothing about the new one", emptyMap<String, Glance>(), others.glances)
         assertEquals("nor about its projects", emptyList<SameProject>(), others.same(hers))
+    }
+
+    private fun there(vararg numbers: Int) = numbers.map { others.there(one(it).id) }
+
+    /** Whoever has only finished there waits for nothing, and the round does not go there for her. */
+    @Test fun whoHasOnlyFinishedThereDoesNotWait() = runTest {
+        answers["key-1"] = { hive(Pane.State.DONE) }
+        inboxes["key-1"] = Inbox(listOf(Inbox.Item("pane", "done", "demo", "%0", null, null, null, false, null, null)), emptyList(), true)
+        others.look(listOf(one(1)))
+        assertEquals(listOf(There.Nobody), there(1))
+    }
+
+    /** Silence, and a session that cannot be read, are never called nobody. */
+    @Test fun whoWaitsThereAsFarAsItIsKnown() = runTest {
+        val unread = Session("s", "s", emptyList(), isUnavailable = true)
+        answers["key-1"] = { hive(Pane.State.BLOCKED) }
+        answers["key-2"] = { hive(Pane.State.BLOCKED) + unread }
+        answers["key-3"] = { hive(Pane.State.WORKING) }
+        answers["key-4"] = { hive(Pane.State.WORKING) + unread }
+        answers["key-5"] = { throw NoAnswer(NoAnswer.Why.LINE) }
+        answers["key-6"] = { throw NoAnswer(NoAnswer.Why.WRONG_COMPUTER) }
+        answers["key-7"] = { throw NoSignature(NoSignature.Why.AWAY) }
+        assertEquals("nobody was asked yet", listOf(There.Unknown), there(1))
+        others.look((1..7).map(::one))
+        assertEquals(listOf(There.Some(1, true), There.Some(1, false), There.Nobody, There.Perhaps, There.Silent, There.Unclear, There.Unknown), there(1, 2, 3, 4, 5, 6, 7))
+        others.are((2..7).map(::one))
+        assertEquals("it is open now", listOf(There.Unknown), there(1))
+    }
+
+    /** They stand in the Inbox alone. Whoever goes through all computers is told so, and the page of the computers counts agents as before. */
+    @Test fun aHandoffThatWaitsThereIsNotNobody() = runTest {
+        fun waits(kind: String, id: String = "%0", needsReview: Boolean = false) = Inbox(listOf(Inbox.Item(kind, "blocked", all.first().name, id, null, null, 1, needsReview, null, null)), emptyList(), true)
+        for (n in 1..6) answers["key-$n"] = { hive(if (n == 6) Pane.State.BLOCKED else Pane.State.WORKING) }
+        inboxes["key-2"] = waits("handoff")
+        inboxes["key-3"] = waits("pane", needsReview = true)
+        inboxes["key-4"] = null
+        inboxes["key-5"] = Inbox(emptyList(), emptyList(), false)
+        inboxes["key-6"] = waits("pane")
+        others.look((1..6).map(::one))
+        assertEquals(listOf(There.Nobody, There.Perhaps, There.Perhaps, There.Perhaps, There.Perhaps, There.Some(1, true)), there(1, 2, 3, 4, 5, 6))
+        assertEquals("her own call is on her page", Glance.Answers(1), others.glances[one(6).id])
+        assertEquals("a handoff is no agent", Glance.Answers(0, isOnPages = false), others.glances[one(2).id])
+        inboxes["key-2"] = Inbox(emptyList(), emptyList(), true)
+        others.look((1..6).map(::one))
+        assertEquals("somebody has taken it", listOf(There.Nobody), there(2))
+    }
+
+    /** An error that the person has looked at stands there for hours, and a question is something else. */
+    @Test fun howManyHaveFailedIsKnownToo() = runTest {
+        answers["key-1"] = { hive(Pane.State.BLOCKED) + hive(Pane.State.UNKNOWN).map { one -> one.copy(panes = one.panes.map { it.copy(detail = "last_turn_failed") }) } }
+        others.look(listOf(one(1)))
+        assertEquals(listOf(There.Some(2, true, failed = 1)), there(1))
+    }
+
+    /** The phone comes out of a pocket with the number of an hour ago. That nobody waits, or that a computer is silent, was an hour ago as well. */
+    @Test fun anOldNumberIsNone() = runTest {
+        answers["key-1"] = { hive(Pane.State.BLOCKED) }
+        answers["key-2"] = { hive(Pane.State.WORKING) }
+        answers["key-3"] = { throw NoAnswer(NoAnswer.Why.LINE) }
+        val all = (1..3).map(::one)
+        others.look(all)
+        now += OtherComputers.FRESH_MS
+        assertEquals(listOf(There.Some(1, true), There.Nobody, There.Silent), there(1, 2, 3))
+        now += 1
+        assertEquals(List(3) { There.Unknown }, there(1, 2, 3))
+        assertEquals("the list says it as before", Glance.Answers(1), others.glances[one(1).id])
+        // Behind a lock nothing is asked, so what is there grows no younger.
+        answers["key-1"] = { throw NoSignature(NoSignature.Why.AWAY) }
+        others.look(all)
+        assertEquals(listOf(There.Unknown, There.Nobody, There.Silent), there(1, 2, 3))
+    }
+
+    /** She begins to wait while the answer is on its way. Whoever wants to know how it stands now needs an answer that was asked for from now on. */
+    @Test fun anAnswerIsOfTheMomentInWhichItWasAskedFor() = runTest {
+        val slow = CompletableDeferred<Unit>()
+        answers["key-1"] = { slow.await(); hive(Pane.State.WORKING) }
+        launch { others.look(listOf(one(1))) }
+        runCurrent()
+        now += 5_000
+        val since = now
+        slow.complete(Unit)
+        runCurrent()
+        assertEquals("it has answered", There.Nobody, others.there(one(1).id))
+        assertEquals("but to what was asked before", There.Unknown, others.there(one(1).id, since))
+        others.look(listOf(one(1)))
+        assertEquals(There.Nobody, others.there(one(1).id, since))
     }
 
     private val garden = "g".repeat(22)

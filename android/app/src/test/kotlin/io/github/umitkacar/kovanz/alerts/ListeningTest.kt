@@ -18,9 +18,13 @@ import android.provider.Settings
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -47,6 +51,8 @@ import io.github.umitkacar.kovanz.link.Touch
 import io.github.umitkacar.kovanz.link.id
 import java.io.File
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -178,6 +184,30 @@ class ListeningTest {
         assertEquals(false to 0, listening.isLost("acts-anew") to keys.pairs.size)
     }
 
+    /** The key store can be busy for a moment. Whoever has switched it off has switched it off, and no key is forgotten. */
+    @Test fun aKeyThatDoesNotGoNowListensNoMoreAndGoesLater() {
+        var isStuck = false
+        val stuck = object : Keys by keys { override fun forget(name: String) { if (isStuck) throw IllegalStateException("busy"); keys.forget(name) } }
+        val listening = Listening(kept, stuck, computers)
+        val one = paired(1)
+        fun on() { listening.prepare(one.key); assertTrue(listening.begin(one.key)) }
+        val ways = listOf<Pair<Listening.State, () -> Unit>>(Listening.State.OFF to { listening.forget(one.key) }, Listening.State.ENDED to { listening.end(one.key) }, Listening.State.ON to ::on)
+        for ((then, way) in ways) {
+            on()
+            val before = keys.pairs.keys.toSet()
+            isStuck = true
+            way()
+            assertEquals(then to (then == Listening.State.ON), listening.state(one.key) to listening.isAny)
+            assertTrue("$then: it is there still", keys.pairs.keys.containsAll(before))
+            listening.sweep()
+            assertTrue("$then: and still", keys.pairs.keys.containsAll(before))
+            isStuck = false
+            listening.sweep()
+            assertTrue("$then: the next look takes it", keys.pairs.keys.none { it in before })
+            assertEquals(then, listening.state(one.key))
+        }
+    }
+
     /** An entry of 1.1.0 does not say of which computer it is. */
     @Test fun anEntryOfAnOlderVersionLearnsItsComputer() {
         val one = paired(1)
@@ -302,6 +332,30 @@ class ListeningTest {
         service.destroy()
         assertEquals("the person has switched it off and knows it", 0, lastWords().size)
         assertEquals("a newer start on its way is not ended with it", 2, shadowOf(service.get()).stopSelfId)
+    }
+
+    /** Switched off, and on again before the service has read that it was off. */
+    @Test fun aLateLookDoesNotEndWhatWasSwitchedOnMeanwhile() {
+        val one = paired(1)
+        val main = shadowOf(Looper.getMainLooper())
+        val heard = mutableListOf<String>()
+        ListeningService.listen = { _, ear, _, _ -> heard += ear.paired.key; awaitCancellation() }
+        // Robolectric lets the main thread run behind each start, and a quick answer would count in there. So the files are read when the start is over.
+        val isStarted = CountDownLatch(1)
+        Listening.makeKeys = { isStarted.await(20, TimeUnit.SECONDS); keys }
+        val service = Robolectric.buildService(ListeningService::class.java).create().startCommand(0, 1)
+        main.idle()
+        isStarted.countDown()
+        // What it has read lies there until the main thread is free.
+        val end = System.nanoTime() + 20_000_000_000
+        while (main.isIdle && System.nanoTime() < end) Thread.sleep(5)
+        assertFalse("nothing was read, or this shows nothing", main.isIdle)
+        listensTo(one)
+        service.startCommand(0, 2)
+        until { heard.isNotEmpty() }
+        assertEquals(listOf(one.key), heard)
+        assertEquals("the first look ends the first start alone", 1, shadowOf(service.get()).stopSelfId)
+        service.destroy()
     }
 
     private fun hearsOfTheStart() = app.packageManager.getComponentEnabledSetting(ComponentName(app, ListensAgain::class.java)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
@@ -559,7 +613,7 @@ class ListeningTest {
         val one = paired(1)
         val switch = switch(one)
         screen.setContent { HiveTheme { AlertsPage(switch) {} } }
-        screen.onNodeWithText("Send a trial").assertDoesNotExist()
+        screen.onNodeWithText("Send a test alert").assertDoesNotExist()
         switch.turned(true)
         asked.clear()
         fun has(text: String) = screen.onAllNodes(androidx.compose.ui.test.hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
@@ -568,10 +622,10 @@ class ListeningTest {
         until { has("This phone heard the computer 2 minutes ago.") }
         Listening.heardMs[one.key] = SystemClock.elapsedRealtime()
         until { has("less than a minute ago") }
-        screen.onNodeWithText("Send a trial").performScrollTo().performClick()
+        screen.onNodeWithText("Send a test alert").performScrollTo().performClick()
         until { has("This phone shows it now.") }
         val trial = shadowOf(notices).getNotification(Notices.TRIAL)
-        assertEquals(setOf("A trial of this phone", "An alert comes like this. This phone made it by itself; your computer has sent nothing."), words(trial))
+        assertEquals(setOf("A test alert from this phone", "An alert comes like this. This phone made it by itself; your computer has sent nothing."), words(trial))
         assertEquals("by the way of a real one", Notices.WAITS, trial.channelId)
         assertEquals("and it leads to nobody", null to null, Touch.of(shadowOf(trial.contentIntent).savedIntent) to alert())
         assertEquals("nobody asked the computer", 0, asked.size)
@@ -579,8 +633,8 @@ class ListeningTest {
         assertFalse(has("Quiet until"))
         val hour = QuietHour(app)
         hour.begin()
-        until { has("No alert comes before that. A trial still does.") }
-        screen.onNodeWithText("Send a trial").performScrollTo().performClick()
+        until { has("No alert comes before that. A test alert still does.") }
+        screen.onNodeWithText("Send a test alert").performScrollTo().performClick()
         until { shadowOf(notices).getNotification(Notices.TRIAL) != null }
         assertNull("a trial brings no alert", shadowOf(notices).getNotification(Notices.ALERT))
         hour.end()
@@ -588,6 +642,24 @@ class ListeningTest {
         notices.cancelAll()
         shadowOf(notices).setNotificationsEnabled(false)
         Listening.heardMs.clear()
+    }
+
+    /** The person has switched them off in the settings of the phone: a trial that does not come must not be called one that did. */
+    @Test fun aTrialThatDoesNotComeSaysWhatToDo() {
+        val switch = switch(paired(1))
+        screen.setContent { HiveTheme { AlertsPage(switch) {} } }
+        switch.turned(true)
+        // Robolectric shows what is posted also where nothing is allowed, but not one more than Android takes.
+        shadowOf(notices).setEnforceMaxNotificationLimit(true)
+        repeat(25) { notices.notify(5_000 + it, Notification.Builder(app, Notices.WAITS).setSmallIcon(R.drawable.ic_hand).build()) }
+        try {
+            until { there("Send a test alert") }
+            screen.onNodeWithText("Send a test alert").performScrollTo().performClick()
+            fun word() = screen.onAllNodes(hasTestTag("trial-word")).fetchSemanticsNodes().singleOrNull()?.config?.get(SemanticsProperties.Text)?.single()?.text
+            until { word() != null }
+            assertNull("or this shows nothing", shadowOf(notices).getNotification(Notices.TRIAL))
+            assertEquals("nothing came", "This phone does not show it. Allow the alerts of this app in the settings of the phone.", word())
+        } finally { shadowOf(notices).setEnforceMaxNotificationLimit(false); notices.cancelAll() }
     }
 
     // ---- the switch
@@ -639,6 +711,24 @@ class ListeningTest {
         assertEquals("the next try is as every other", true to null, switch.isOn to switch.word)
     }
 
+    /** A second tap was taken, and nothing came of it. */
+    @Test fun whileItsCallIsOnTheWayTheSwitchTakesNoTouch() {
+        val one = paired(1)
+        val comes = CompletableDeferred<Unit>()
+        val switch = AlertSwitch(one.key, listening, MainScope(), { if (it.path.startsWith("/v2/pass")) passes(it) else { asked += it; comes.await(); answer() } }) { woken += it }
+        screen.setContent { HiveTheme { AlertsPage(switch) {} } }
+        fun toggle() = screen.onNodeWithText("Tell me when an agent needs me")
+        toggle().assertIsEnabled().performClick()
+        until { asked.size == 1 }
+        toggle().assertIsOn().assertIsNotEnabled().performClick()
+        screen.waitForIdle()
+        toggle().assertIsOn()
+        comes.complete(Unit)
+        until { !switch.isBusy }
+        toggle().assertIsOn().assertIsEnabled()
+        assertEquals(listOf("/v2/listen/on"), asked.map { it.path })
+    }
+
     @Test fun offIsOffWithTheComputerOutOfReach() {
         val one = paired(1)
         val switch = switch(one)
@@ -675,22 +765,22 @@ class ListeningTest {
         val told = mutableListOf<String>()
         passes = { if (it.method == "GET") list(rows) else { told += String(it.body); rows = rows.drop(1); ended } }
         val switch = switch(paired(1))
-        val question = "End the alerts of garden-pc?"
+        val question = "Stop passing on the alerts of garden-pc?"
         screen.setContent { HiveTheme { AlertsPage(switch) {} } }
-        until { there("Sends alerts on for") }
+        until { there("Passes on alerts for") }
         assertEquals("only what goes to another phone names one", listOf(true, false), listOf("Bee's iPhone", "My iPhone").map { there("For another phone: $it") })
-        fun taps(name: String) = screen.onNodeWithContentDescription("End the alerts of $name").performScrollTo().performClick()
+        fun taps(name: String) = screen.onNodeWithContentDescription("Stop passing on the alerts of $name").performScrollTo().performClick()
         taps("garden-pc")
         until { there(question) }
-        screen.onNodeWithText("They go to another phone: Bee's iPhone. That phone shows it only when its Alerts page is opened.").assertExists()
+        screen.onNodeWithText("They go to another phone: Bee's iPhone. That phone shows that they were ended only when its Alerts page is opened.").assertExists()
         screen.onNodeWithText("Cancel").performClick()
         until { !there(question) }
         assertEquals("the first tap only asks", 0, told.size)
         taps("shelf")
-        until { there("End the alerts of shelf?") }
+        until { there("Stop passing on the alerts of shelf?") }
         screen.onNodeWithText("They go to another phone", substring = true).assertDoesNotExist()
         screen.onNodeWithText("Cancel").performClick()
-        until { !there("End the alerts of shelf?") }
+        until { !there("Stop passing on the alerts of shelf?") }
         taps("garden-pc")
         until { there(question) }
         screen.activityRule.scenario.goesAndComesBack()
@@ -712,11 +802,11 @@ class ListeningTest {
     @Test fun twoOfOneNameCanBeToldApart() {
         passes = { list(listOf(row(1, "garden-pc", "My iPhone", isMine = true), row(2, "Garden-PC", "My iPhone", isMine = true, of = "c"), row(3, "shelf", "My iPhone", isMine = true), row(4, "shelf", "Bee's iPhone"))) }
         screen.setContent { HiveTheme { AlertsPage(switch(paired(1))) {} } }
-        until { there("Sends alerts on for") }
+        until { there("Passes on alerts for") }
         assertEquals(listOf(true, true, false), listOf("garden-pc · bbbbbbbb", "Garden-PC · cccccccc", "garden-pc").map(::there))
         assertEquals("one computer for two phones is one", 2, screen.onAllNodes(hasText("shelf")).fetchSemanticsNodes().size)
-        screen.onNodeWithContentDescription("End the alerts of Garden-PC · cccccccc").performScrollTo().performClick()
-        until { there("End the alerts of Garden-PC · cccccccc?") }
+        screen.onNodeWithContentDescription("Stop passing on the alerts of Garden-PC · cccccccc").performScrollTo().performClick()
+        until { there("Stop passing on the alerts of Garden-PC · cccccccc?") }
     }
 
     @Test fun whereNothingIsSentOnThePageSaysNothingOfIt() {
@@ -732,7 +822,7 @@ class ListeningTest {
         }
         screen.setContent { HiveTheme { AlertsPage(switch) {} } }
         screen.waitForIdle()
-        assertFalse(there("Sends alerts on for"))
+        assertFalse(there("Passes on alerts for"))
     }
 
     /** A silent computer has neither ended anything nor taken anything off its list. */
@@ -770,6 +860,46 @@ class ListeningTest {
         until { !there(isNotAllowed) }
         assertFalse(there(settings))
         assertEquals("nothing goes on by itself", false to 0, switch.isOn to asked.size)
+    }
+
+    /** The person allows the alerts in the settings and comes back. What a trial has found before that is no longer so. */
+    @Test fun aTrialThatWasNotShownIsForgottenAtTheReturn() {
+        val switch = switch(paired(1))
+        val notShown = "This phone does not show it. Allow the alerts of this app in the settings of the phone."
+        /** Robolectric shows what is posted also where nothing is allowed, but not one more than Android takes. */
+        fun allows(isSo: Boolean) {
+            notices.cancelAll()
+            shadowOf(notices).setNotificationsEnabled(isSo)
+            shadowOf(notices).setEnforceMaxNotificationLimit(!isSo)
+            if (!isSo) repeat(25) { notices.notify(5_000 + it, Notification.Builder(app, Notices.WAITS).setSmallIcon(R.drawable.ic_hand).build()) }
+        }
+        fun tries() = screen.onNodeWithText("Send a test alert").performScrollTo().performClick()
+        fun returns(meanwhile: () -> Unit) {
+            screen.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+            meanwhile()
+            screen.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+            screen.waitForIdle()
+        }
+        screen.setContent { HiveTheme { AlertsPage(switch) {} } }
+        switch.turned(true)
+        allows(false)
+        until { there("Send a test alert") }
+        tries()
+        until { there(notShown) }
+        returns { allows(true) }
+        assertFalse("they are allowed now", there(notShown))
+        allows(false)
+        tries()
+        screen.mainClock.advanceTimeBy(500)
+        returns { allows(true) }
+        screen.mainClock.advanceTimeBy(5_000)
+        assertFalse("one that was still under way", there(notShown))
+        tries()
+        val shown = "This phone shows it now."
+        fun has(text: String) = screen.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+        until { has(shown) }
+        returns {}
+        assertTrue("what was shown was shown", has(shown))
     }
 
     @Test fun thePageAsksForNothingBeforeThePersonWantsIt() {
@@ -811,7 +941,7 @@ class ListeningTest {
         Listening.heardMs[switch.pairing] = SystemClock.elapsedRealtime()
         until { there(restricted) }
         // While the page is open all of this works, and it would sound as if all were well.
-        assertFalse("a trial would come", there("Send a trial"))
+        assertFalse("a trial would come", there("Send a test alert"))
         screen.onNodeWithTag("heard").assertDoesNotExist()
         screen.onNodeWithText("Open the settings of the phone").performScrollTo().performClick()
         val settings = shadowOf(screen.activity).nextStartedActivity
@@ -822,7 +952,7 @@ class ListeningTest {
         screen.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
         until { !there(restricted) }
         screen.onNodeWithText("Open the settings of the phone").assertDoesNotExist()
-        assertTrue(there("Send a trial"))
+        assertTrue(there("Send a test alert"))
         Listening.heardMs.clear()
     }
 
@@ -834,7 +964,7 @@ class ListeningTest {
         screen.setContent { HiveTheme { AlertsPage(switch) {} } }
         screen.waitForIdle()
         assertTrue(there("While this app listens and the phone reaches your computer, you hear that an agent waits."))
-        assertEquals(isSo, there("You can wipe the notice away. This app listens on."))
+        assertEquals(isSo, there("You can wipe the quiet notice away. This app listens on."))
     }
 
     /** Some phones have no page for one app. */

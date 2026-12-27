@@ -114,6 +114,7 @@ final class AppModel: ObservableObject {
         client = pairing.flatMap { $0.canType ? nil : KovanClient(pairing: $0) }
         source = pairing.flatMap(Self.source(of:))
         seenEnds = pairing.map { SeenEnds.load(of: $0.computer) } ?? SeenEnds()
+        removalIssue = nil
         (cameBackRoom, cameBack) = (pairing?.canType == true ? source.map { CameBack($0) } : nil, [])
         alerts = pairing.flatMap { pairing in source.flatMap { alertSwitch(of: pairing, by: $0) } }
         if let pairing { switches[pairing.computer] = alerts }
@@ -181,6 +182,11 @@ final class AppModel: ObservableObject {
         return nil
     }
 
+    func hasNotSeen(_ panes: [Pane]) {
+        guard seenEnds.unmark(panes), let pairing, !isSample else { return }
+        seenEnds.save(for: pairing.computer)
+    }
+
     /// The person has seen that they are done: by the page of one, or by a word in the list. The sample hive forgets it.
     func hasSeen(_ panes: [Pane]) {
         guard !DoorWindow.shared.isClosed, seenEnds.mark(panes, among: sessions), let pairing, !isSample else { return }
@@ -238,6 +244,7 @@ final class AppModel: ObservableObject {
     /// They stand in the Inbox until the person puts them away.
     @Published private(set) var cameBack: [CameBack.Row] = []
     private var cameBackRoom: CameBack?
+    @Published var removalIssue: CameBack.Removal?
 
     func lookAtWhatCameBack(now: Bool = false) async {
         guard let room = cameBackRoom else { return }
@@ -245,10 +252,16 @@ final class AppModel: ObservableObject {
         if room === cameBackRoom, cameBack != room.rows { cameBack = room.rows }
     }
 
-    func putAway(_ row: CameBack.Row) async -> Bool {
-        guard let room = cameBackRoom, await room.putAway(row) else { return false }
-        if room === cameBackRoom { cameBack = room.rows }
-        return true
+    /// Capture the room at the tap, before scheduling work. An old outcome stays in its own note.
+    func putAway(_ row: CameBack.Row, completion: ((CameBack.Removal?) -> Void)? = nil) {
+        guard let room = cameBackRoom else { completion?(nil); return }
+        Lasting.run {
+            let outcome = await room.putAway(row)
+            guard room === self.cameBackRoom else { completion?(nil); return }
+            self.cameBack = room.rows
+            if let completion { completion(outcome) }
+            else if outcome == .notWritten || outcome == .changed { self.removalIssue = outcome }
+        }
     }
 
     // MARK: the sample hive
@@ -442,7 +455,12 @@ final class AppModel: ObservableObject {
     }
 
     /// The Keychain did not let go of these. Until the next start they stay away, whatever else is written meanwhile.
-    private var unremoved: Set<String> = []
+    @Published private(set) var unremoved: Set<String> = []
+    /// They stand in no list any more, so "Unpair" has no row.
+    func removeAgain() {
+        for one in unremoved where computers.remove(one).0 { unremoved.remove(one) }
+        if unremoved.isEmpty { notice = nil }
+    }
     private var known: [Pairing] { computers.all.filter { !unremoved.contains($0.computer) } }
 
     /// Forgets the computer that is open, and no other; the next one opens. Revoking the phone there is `kovan-app revoke`.
@@ -540,7 +558,8 @@ final class AppModel: ObservableObject {
                 (sessions, readingAsked) = ($0, left)
                 if !hasSessions { hasSessions = true }
                 story.read($0, at: Date())
-                call = HiveCall.next(after: call, in: $0)
+                let next = HiveCall.next(after: call, in: $0)
+                if !answering.isSettling(next) { call = next }
                 answering.show(call?.question, of: call?.agent, asked: left)
             },
             inboxOrder.applied(iTicket, i) { toldInbox = $0 },

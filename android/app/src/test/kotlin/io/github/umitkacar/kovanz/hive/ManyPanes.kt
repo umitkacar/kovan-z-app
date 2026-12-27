@@ -18,7 +18,9 @@ internal fun sessionsOf(vararg sessions: Pair<String, List<Written>>, unreadable
         JSONObject().put("session", name).put("id", "$$i").put("panes", JSONArray(panes.map { one ->
             JSONObject(sample).put("id", "%${one.id}").put("name", one.name).put("state", one.state).put("detail", one.detail).put("task", one.task).put("attention", false).apply {
                 if (!one.agent) put("agent", JSONObject.NULL)
-                getJSONObject("reach").put("pin", "1.2.3.4.${one.id}").put("process", one.program).put("folder", one.folder)
+                val reach = getJSONObject("reach").put("pin", "1.2.3.4.${one.id}").put("process", one.program).put("folder", one.folder)
+                // The one of the contract is at work. Whoever is not has no turn.
+                if (one.state != "working") reach.put("turn", JSONObject.NULL)
             }
         }))
     }))

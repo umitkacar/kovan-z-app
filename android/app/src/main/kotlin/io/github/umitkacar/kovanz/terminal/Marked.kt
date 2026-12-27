@@ -21,10 +21,11 @@ class Marked private constructor(val first: TextPlace, val last: TextPlace) {
         return of(fixed, to) to if (to < fixed) End.FIRST else End.LAST
     }
 
-    /** The marked text, a line for each row. Signs that are not seen do not go into the clipboard. */
-    fun text(rows: List<List<Cell>>): String = (first.row..last.row).joinToString("\n") { row ->
+    /** The marked text, a line for each row. Signs that are not seen do not go into the clipboard. [goOn]: as [Glass.goOn] says it. */
+    fun text(rows: List<List<Cell>>, goOn: Map<Int, String> = emptyMap()): String = (first.row..last.row).joinToString("") { row ->
         var column = 0
-        rows.getOrElse(row) { emptyList() }.filter { cell ->
+        val before = if (row == first.row) "" else goOn[row - 1] ?: "\n"
+        before + rows.getOrElse(row) { emptyList() }.filter { cell ->
             val place = TextPlace(row, column)
             column += cell.width
             // A wide letter belongs to it with either half.

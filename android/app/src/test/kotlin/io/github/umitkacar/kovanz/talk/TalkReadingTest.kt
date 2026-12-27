@@ -55,6 +55,7 @@ class TalkReadingTest {
         assertEquals("b", seen.lastRead)
         assertEquals("b", seen.seen("a").lastRead)
         assertEquals("b", seen.seen("unknown").lastRead)
+        assertEquals("and it goes on", "b", open.seen("a").seen("b").lastRead)
     }
 
     @Test fun aLostLineKeepsWhatWasReadAndMovesNothing() {

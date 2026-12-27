@@ -183,7 +183,7 @@ class ChoosingBehindTheDoorTest {
 
     /** The page for documents knows no limit. So many go as have a place, the first ones, and the person hears of the others. */
     @Test fun moreFilesThanPlacesAreCounted() {
-        val asks = chooses("PDF or text")
+        val asks = chooses("Photo, PDF or text")
         shown.onActivity { activity ->
             val files = List(6) { Uri.parse("content://documents/$it.txt") }
             files.forEachIndexed { i, file -> shadowOf(activity.contentResolver).registerInputStream(file, ByteArrayInputStream("text $i".toByteArray())) }
@@ -212,7 +212,7 @@ class ChoosingBehindTheDoorTest {
 
     /** They go one after the other: the first one is there while the second one is still being read. */
     @Test fun theTaskWaitsForEveryFileThatWasChosen() {
-        val asks = choosesForATask("PDF or text")
+        val asks = choosesForATask("Photo, PDF or text")
         val second = CountDownLatch(1)
         shown.onActivity { activity ->
             val files = List(2) { Uri.parse("content://documents/$it.txt") }

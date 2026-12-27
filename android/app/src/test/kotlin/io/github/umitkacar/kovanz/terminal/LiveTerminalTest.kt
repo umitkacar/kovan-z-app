@@ -78,6 +78,7 @@ private class Line(private val answersLooks: Boolean = true) : TerminalLink {
 @RunWith(RobolectricTestRunner::class)
 class LiveTerminalTest {
     private var now = 100_000L
+    private var onTheWall = 1_000_000L
     private val times = LiveTerminal.Times(patience = 2_000, pauses = listOf(20, 30, 40), quiet = 10, hidden = 40, fit = 120, trust = 150)
 
     private inner class Desk(scope: CoroutineScope, times: LiveTerminal.Times) {
@@ -86,7 +87,7 @@ class LiveTerminalTest {
         /** What the next opening brings: a line, or null for no way to the computer. */
         var next: () -> Line? = { Line() }
         var wait: CompletableDeferred<Unit>? = null
-        val live = LiveTerminal(scope, { now }, times = times) { asShell ->
+        val live = LiveTerminal(scope, { now }, times = times, time = { onTheWall }) { asShell ->
             asked += asShell
             val line = next()
             withContext(NonCancellable) { wait?.await() } // a computer that answers although nobody waits any more
@@ -481,6 +482,34 @@ class LiveTerminalTest {
         until("live") { live.phase == Phase.Live }
         settle()
         assertEquals("no key of before", emptyList<String>(), line.typed)
+    }
+
+    @Test fun anOldPictureIsOfWhenTheComputerLastSentSomething() = desk {
+        assertNull(live.readAtMs)
+        open()
+        assertEquals(1_000_000L, live.readAtMs)
+        onTheWall = 2_000_000
+        // A whole row, as the computer sends it: a letter outside of one is no picture that the app may trust.
+        line.row(2, "x")
+        until("it is painted") { live.readAtMs == 2_000_000L }
+        onTheWall = 3_000_000
+        next = { null }
+        line.end(TerminalEnd.Lost)
+        until("nobody comes any more") { live.phase is Phase.Ended && asked.size == 4 && !live.isTryingAgain }
+        assertEquals("nobody knows until when it was the one of now", 2_000_000L, live.readAtMs)
+        next = { Line() }
+        live.again()
+        until("a new line") { lines.size == 2 }
+        settle()
+        assertEquals("the old picture stands there still", 2_000_000L, live.readAtMs)
+        line.open("again")
+        until("live") { live.phase == Phase.Live }
+        assertEquals(3_000_000L, live.readAtMs)
+        settle()
+        onTheWall = 4_000_000
+        line.end(TerminalEnd.Closed)
+        until("it is over") { live.phase is Phase.Ended }
+        assertEquals("it was the one of now when the computer closed it", 4_000_000L, live.readAtMs)
     }
 
     @Test fun aPictureGivesTheTriesBack() = desk {

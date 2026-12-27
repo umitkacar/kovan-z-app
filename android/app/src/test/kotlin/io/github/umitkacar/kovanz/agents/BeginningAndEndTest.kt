@@ -408,6 +408,29 @@ class BeginningAndEndTest {
         assertEquals(Phase.Ready, again.phase)
     }
 
+    /** The phone is full. After the end of the app nobody would know of the start, and the page would offer a second one. */
+    @Test fun aStartWhoseNumberCannotBeSavedIsNotAskedFor() = runBlocking {
+        var isFull = true
+        val full = object : StartsNote() { override suspend fun isKept() = !isFull }
+        val desk = Desk()
+        val page = Beginning(desk, Beginnings(full) { moment }, pauseMs = 0)
+        page.look(null)
+        page.start()
+        assertEquals(Phase.Failed(BeginResult.NotKept) to emptyList<Any>(), page.phase to desk.began)
+        page.look(page.chosen)
+        assertEquals("nothing has left the phone, so nothing is in doubt", Phase.Ready to null, page.phase to full.written)
+        isFull = false
+        page.start()
+        assertEquals("now it is asked for, and no answer comes", Phase.Unsure to Beginning.TRIES, page.phase to desk.began.size)
+        isFull = true
+        page.start()
+        assertEquals("the doubt about the first one stays, and nobody is asked", Phase.Unsure to Beginning.TRIES, page.phase to desk.began.size)
+        isFull = false
+        desk.starts += began
+        page.start()
+        assertEquals("one wish, one agent", Phase.Began(her) to 1, page.phase to desk.began.map { it.second }.toSet().size)
+    }
+
     @Test fun aNoteThatCannotBeReadIsAnEmptyOne() {
         for (damaged in listOf("", "{", "[1]", """[["garden","no id",true,true,1,2,3]]""", """[["garden"]]""")) {
             note.written = damaged

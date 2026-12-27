@@ -44,6 +44,13 @@ public struct SeenEnds: Codable, Equatable, Sendable {
         for end in new { ends[end.name] = end.at }
         return true
     }
+
+    /// A tap too many is taken back. Whoever has ended once more meanwhile is news anyhow.
+    public mutating func unmark(_ panes: [Pane]) -> Bool {
+        let old = panes.compactMap(Self.end).filter { ends[$0.name] == $0.at }
+        for end in old { ends[end.name] = nil }
+        return !old.isEmpty
+    }
 }
 
 extension InboxReport {

@@ -17,13 +17,16 @@ import android.view.accessibility.AccessibilityManager
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.node.RootForTest
@@ -40,8 +43,12 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -56,14 +63,20 @@ import io.github.umitkacar.kovanz.InTheLanguageOfTheTexts
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.beginsWithKeys
 import io.github.umitkacar.kovanz.contract.AgentId
+import io.github.umitkacar.kovanz.contract.Lines
 import io.github.umitkacar.kovanz.contract.Reach
 import io.github.umitkacar.kovanz.contract.Refusal
 import io.github.umitkacar.kovanz.contract.TerminalWord
 import io.github.umitkacar.kovanz.goesAndComesBack
 import io.github.umitkacar.kovanz.isFocused
 import io.github.umitkacar.kovanz.isReadAloud
+import io.github.umitkacar.kovanz.isThereForAReader
 import io.github.umitkacar.kovanz.key
+import io.github.umitkacar.kovanz.keyboard
 import io.github.umitkacar.kovanz.readsToTheEnd
+import java.time.Duration
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -86,6 +99,7 @@ class TerminalPageTest {
         val log = mutableListOf<String>()
         override var phase by mutableStateOf<OpenTerminal.Phase>(OpenTerminal.Phase.Live)
         override var glass by mutableStateOf<Glass?>(glass(picture))
+        override var readAtMs: Long? = null
         override var isShell by mutableStateOf(false)
         override var isTryingAgain by mutableStateOf(false)
         override var canOpenAgain by mutableStateOf(true)
@@ -99,6 +113,10 @@ class TerminalPageTest {
         override fun paste(text: String) { log += "paste $text" }
         override fun turn(steps: Int, column: Int, row: Int) { log += if (steps > 0) "older" else "newer" }
         override fun hasRoomFor(columns: Int, rows: Int) { room = columns to rows }
+        /** What the computer reads back, and how often it was asked for it. */
+        var reads: suspend () -> Lines? = { null }
+        var asked = 0
+        override suspend fun wholeLines(): Lines? { asked += 1; return reads() }
         override fun fitToPhone(wanted: Boolean) { log += "fit $wanted" }
         override fun show(isSeen: Boolean) { log += if (isSeen) "seen" else "hidden" }
         override fun again() { log += "again" }
@@ -122,8 +140,9 @@ class TerminalPageTest {
     private val clicks = mutableListOf<Boolean>()
     private var another by mutableStateOf<(() -> Unit)?>(null)
 
-    private fun draw(habits: Habits = Habits(), isAgent: Boolean = true, make: () -> Kept = { Kept() }): Kept {
-        phone.setContent { focus = LocalFocusManager.current; InTheLanguageOfTheTexts { HiveTheme { TerminalPage(now, isAgent, habits, { make().also { made += it } }, { asks }, tooOld = { older += 1 }, another = another) { clicks += it } } } }
+    private fun draw(habits: Habits = Habits(), isAgent: Boolean = true, show: (@Composable () -> Unit) -> Unit = { phone.setContent(it) }, make: () -> Kept = { Kept() }): Kept {
+        val page: @Composable () -> Unit = { focus = LocalFocusManager.current; InTheLanguageOfTheTexts { HiveTheme { TerminalPage(now, isAgent, habits, { make().also { made += it } }, { asks }, tooOld = { older += 1 }, another = another) { clicks += it } } } }
+        show(page)
         phone.waitForIdle()
         return made.last()
     }
@@ -189,7 +208,7 @@ class TerminalPageTest {
         live.phase = OpenTerminal.Phase.Opening
         says("Opening her terminal…")
         for ((end, text) in listOf(
-            TerminalEnd.Lost to "The line is broken.", TerminalEnd.AgentEnded to "She has ended. This is her last picture.",
+            TerminalEnd.Lost to "The line is broken. This is the last picture.", TerminalEnd.AgentEnded to "She has ended. This is her last picture.",
             TerminalEnd.Changed to "Her window on the computer has changed. Open her again from the hive.", TerminalEnd.Late to "Your key came too late and was not typed.",
             TerminalEnd.NotCertain("CSI ?99h") to "The app cannot show this screen correctly. Open it again, or look at the computer.", TerminalEnd.Closed to "The computer has closed this terminal.",
         )) { live.phase = OpenTerminal.Phase.Ended(end); says(text); phone.onNodeWithText("Open again").assertIsDisplayed() }
@@ -205,7 +224,39 @@ class TerminalPageTest {
         assertEquals(1, older)
     }
 
+    /** A line that is over leaves its picture on the glass, and nobody shall take it for now. */
+    @Test fun anOldPictureSaysOfWhenItIsAndIsPaler() {
+        val live = draw()
+        live.glass = Glass(40, List(60) { "one two three".map { Cell(it.toString(), 1, Pen()) } }, null)
+        live.readAtMs = 1_797_801_049_282
+        fun readAt() = phone.onAllNodesWithTag("read-at").fetchSemanticsNodes().map { node -> node.config[SemanticsProperties.Text].joinToString { it.text } }
+        /** The brightest place of her lines, below the notice. */
+        fun light(): Float { phone.waitForIdle(); return phone.onNodeWithTag("terminal").captureToImage().toPixelMap().run { (0 until width).maxOf { x -> (height / 4 until height).maxOf { y -> this[x, y].luminance() } } } }
+        val full = light()
+        assertEquals("a picture of now", emptyList<String>(), readAt())
+        for (end in listOf(TerminalEnd.Lost, TerminalEnd.Changed, TerminalEnd.Late, TerminalEnd.Closed, TerminalEnd.TakenOff)) {
+            live.phase = OpenTerminal.Phase.Ended(end)
+            assertTrue("$end is paler", light() < full * 0.8f)
+            assertTrue("$end: ${readAt()}", readAt().single().startsWith("Showing the last reading from "))
+        }
+        live.isTryingAgain = true; phone.waitForIdle()
+        assertEquals("the next picture is on its way", emptyList<String>(), readAt())
+        live.isTryingAgain = false; live.phase = OpenTerminal.Phase.Ended(TerminalEnd.AgentEnded)
+        assertEquals("this one stays true", full, light(), 0.01f)
+        assertEquals(emptyList<String>(), readAt())
+        live.phase = OpenTerminal.Phase.Ended(TerminalEnd.Lost); live.glass = null; phone.waitForIdle()
+        assertEquals("no picture, no hour", emptyList<String>(), readAt())
+    }
+
     /** Somebody else is in her place: the same button leads there, also when she herself cannot be opened any more. */
+    /** The computer could not be reached at all, so there is no picture that could be the last one. */
+    @Test fun aLineThatNeverOpenedPromisesNoPicture() {
+        val live = draw(make = { Kept().also { it.glass = null } })
+        live.phase = OpenTerminal.Phase.Ended(TerminalEnd.Lost); phone.waitForIdle()
+        phone.onNodeWithText("The line is broken.").assertIsDisplayed()
+        phone.onNodeWithText("Open again").assertIsDisplayed()
+    }
+
     @Test fun openAgainLeadsToWhoeverIsThereNow() {
         val live = draw()
         var turned = 0
@@ -289,6 +340,96 @@ class TerminalPageTest {
         assertEquals(listOf("paste ls\nrm x"), live.keys)
     }
 
+    private fun copied() = (phone.activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.getItemAt(0)?.text.toString()
+    /** What stands in the clipboard when the menu has gone. */
+    private fun copiesTwoRows(live: Kept): String {
+        choosesTwoRows(live)
+        phone.waitUntil(5_000) { phone.onAllNodesWithText("Copy").fetchSemanticsNodes().isEmpty() }
+        return copied()
+    }
+    /** From the first letter to the second row, and the touch on Copy. */
+    private fun choosesTwoRows(live: Kept) {
+        val clipboard = phone.activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText(null, "nothing yet"))
+        val cell = TerminalPainter(12f * phone.density.density, phone.density.density).cell
+        live.asked = 0
+        phone.onNodeWithTag("terminal").performTouchInput { down(Offset(cell.x / 2, cell.y / 2)); advanceEventTime(800); moveTo(Offset(3.5f * cell.x, 1.5f * cell.y)); up() }
+        phone.waitForIdle()
+        phone.onNodeWithText("Copy").performClick()
+    }
+
+    private fun marksTheFirstWord() {
+        val cell = TerminalPainter(12f * phone.density.density, phone.density.density).cell
+        phone.onNodeWithTag("terminal").performTouchInput { longClick(Offset(1.5f * cell.x, cell.y / 2)) }
+        phone.waitForIdle()
+    }
+
+    /** Pasted into a shell the two rows would be two commands. */
+    @Test fun aLineThatTheEdgeHasBrokenIsCopiedWhole() {
+        val row = "tar -czf the-whole-garden-of-yesterday.t"
+        val live = draw(make = { Kept("$row\ngz garden") })
+        fun reads(vararg lines: String, isScreenOnly: Boolean = false) { live.reads = { Lines(lines.toList(), hasMore = false, isScreenOnly, atMs = 0) } }
+        reads("${row}gz garden")
+        assertEquals("${row}gz g" to 1, copiesTwoRows(live) to live.asked)
+        reads("${row}gz garden", isScreenOnly = true)
+        assertEquals("her program draws the whole screen, and there nobody can trust it", "$row\ngz g", copiesTwoRows(live))
+        live.reads = { null }
+        assertEquals("no answer", "$row\ngz g", copiesTwoRows(live))
+        live.reads = { awaitCancellation() }
+        assertEquals("none within a second", "$row\ngz g" to 1, copiesTwoRows(live) to live.asked)
+        live.glass = glass("one two three\nfour")
+        phone.waitForIdle()
+        assertEquals("no row reaches the edge, so nobody is asked", "one two three\nfour" to 0, copiesTwoRows(live) to live.asked)
+        assertEquals("and nothing is typed", emptyList<String>(), live.keys)
+    }
+
+    /** The touch on Copy counts all the same. */
+    @Test fun whoLeavesThePageWhileTheComputerIsAskedGetsTheRows() {
+        val row = "tar -czf the-whole-garden-of-yesterday.t"
+        val live = draw(make = { Kept("$row\ngz garden") })
+        live.reads = { awaitCancellation() }
+        choosesTwoRows(live)
+        assertEquals("the computer has not answered", "nothing yet" to 1, copied() to live.asked)
+        phone.activity.runOnUiThread { phone.activity.setContent { } }; phone.waitForIdle()
+        assertEquals("row by row", "$row\ngz g", copied())
+    }
+
+    /** What stood in the clipboard before would run in the shell. */
+    @Test fun whileTheComputerIsAskedNothingOldIsPasted() {
+        val row = "tar -czf the-whole-garden-of-yesterday.t"
+        val live = draw(make = { Kept("$row\ngz garden") })
+        val answer = CompletableDeferred<Lines>()
+        live.reads = { answer.await() }
+        choosesTwoRows(live)
+        phone.onNodeWithText("Copy").assertExists()
+        phone.onNodeWithText("Paste").assertDoesNotExist()
+        answer.complete(Lines(listOf("${row}gz garden"), hasMore = false, isScreenOnly = false, atMs = 0))
+        phone.waitUntil(5_000) { phone.onAllNodesWithText("Copy").fetchSemanticsNodes().isEmpty() }
+        marksTheFirstWord()
+        phone.onNodeWithText("Paste").performClick(); phone.waitForIdle()
+        assertEquals(listOf("paste ${row}gz g"), live.keys)
+    }
+
+    @Test fun theLastTouchOnCopyIsTheOneInTheClipboard() {
+        val row = "tar -czf the-whole-garden-of-yesterday.t"
+        val live = draw(make = { Kept("$row\ngz garden") })
+        val answer = CompletableDeferred<Lines?>()
+        live.reads = { answer.await() }
+        choosesTwoRows(live)
+        val cell = TerminalPainter(12f * phone.density.density, phone.density.density).cell
+        phone.onNodeWithTag("handle-LAST").performTouchInput { down(center); moveBy(Offset(0f, -viewConfiguration.touchSlop - cell.y)); moveBy(Offset(cell.x / 2, 0f)) }
+        phone.waitForIdle()
+        phone.onNodeWithText("Copy").assertDoesNotExist()
+        phone.onNodeWithTag("handle-LAST").performTouchInput { up() }
+        phone.waitForIdle()
+        assertEquals("the first one is still on its way", "nothing yet", copied())
+        phone.onNodeWithText("Copy").performClick(); phone.waitForIdle()
+        assertEquals("tar -", copied())
+        answer.complete(null)
+        phone.waitForIdle()
+        assertEquals("the answer for the first one came later", "tar -", copied())
+    }
+
     @Test fun aFingerThatGoesOnLooksBackAndTypesNothing() {
         val live = draw()
         val cell = TerminalPainter(12f * phone.density.density, phone.density.density).cell
@@ -325,6 +466,62 @@ class TerminalPageTest {
         assertEquals(null, shadowOf(phone.activity).nextStartedActivity)
         assertEquals("no key goes to her", emptyList<String>(), live.keys)
     }
+    /** They hear it row by row, and would paste one half of a command. */
+    @Test fun whoHearsTheScreenCopiesTheWholeLine() {
+        val manager = phone.activity.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+        shadowOf(manager).setEnabled(true); shadowOf(manager).setTouchExplorationEnabled(true)
+        val before = "ls -lhat the-whole-garden-of-yesterday.t"
+        val row = "tar -czf the-whole-garden-of-yesterday.t"
+        val live = draw(make = { Kept("$before\n$row\ngz garden\nls") })
+        live.reads = { Lines(listOf(before, "${row}gz garden", "ls"), hasMore = false, isScreenOnly = false, atMs = 0) }
+        fun copies(heard: String): String {
+            live.asked = 0
+            (phone.activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(null, "nothing yet"))
+            val copy = phone.onNodeWithText(heard).fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == "Copy this line" }
+            phone.runOnUiThread { assertTrue(copy.action()) }
+            phone.waitUntil(5_000) { copied() != "nothing yet" }
+            return copied()
+        }
+        /** Once, and then the ear finds nothing on its way through the picture. */
+        fun isTold(): Boolean {
+            phone.mainClock.advanceTimeBy(300); phone.waitForIdle()
+            val isThere = phone.onAllNodesWithContentDescription("Copied the whole line.").fetchSemanticsNodes().isNotEmpty()
+            phone.mainClock.advanceTimeBy(6_000); phone.waitForIdle()
+            phone.onNodeWithContentDescription("Copied the whole line.").assertDoesNotExist()
+            return isThere
+        }
+        assertEquals("from its first row", "${row}gz garden" to 1, copies(row) to live.asked)
+        assertTrue("more than the row that was heard", isTold())
+        assertEquals("a line of just this width stays alone", before to 1, copies(before) to live.asked)
+        assertFalse("it is what was heard", isTold())
+        assertEquals("from its last one", "${row}gz garden" to 1, copies("gz garden") to live.asked)
+        assertTrue("a second time too", isTold())
+        assertEquals("nobody is asked for a short one", "ls" to 0, copies("ls") to live.asked)
+        live.reads = { null }
+        assertEquals("no answer", "gz garden", copies("gz garden"))
+    }
+
+    /** The same word on top of itself is no change, and then the ear gets nothing the second time. */
+    @Test fun aSecondLineWithinAFewSecondsIsToldAnew() {
+        val manager = phone.activity.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
+        shadowOf(manager).setEnabled(true); shadowOf(manager).setTouchExplorationEnabled(true)
+        val row = "tar -czf the-whole-garden-of-yesterday.t"
+        val live = draw(make = { Kept("$row\ngz garden") })
+        live.reads = { Lines(listOf("${row}gz garden"), hasMore = false, isScreenOnly = false, atMs = 0) }
+        val told = phone.onNodeWithContentDescription("Copied the whole line.")
+        for (time in listOf("first", "second")) {
+            (phone.activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(null, "nothing yet"))
+            val copy = phone.onNodeWithText(row).fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == "Copy this line" }
+            phone.runOnUiThread { assertTrue(copy.action()) }
+            phone.waitUntil(5_000) { copied() != "nothing yet" }
+            phone.waitForIdle()
+            assertTrue("$time time: not yet", phone.onAllNodesWithContentDescription("Copied the whole line.").fetchSemanticsNodes().isEmpty())
+            phone.mainClock.advanceTimeBy(300); phone.waitForIdle()
+            told.assertExists("$time time")
+            assertEquals("a line lies over it", true, told.fetchSemanticsNode().let { word -> phone.runOnUiThread<Boolean> { word.isThereForAReader() } })
+        }
+    }
+
     @Test fun twoPagesOfOneHostAreToldApart() {
         val manager = phone.activity.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
         shadowOf(manager).setEnabled(true); shadowOf(manager).setTouchExplorationEnabled(true)
@@ -425,6 +622,21 @@ class TerminalPageTest {
     }
     private fun all(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::all)
 
+    private val allKeys = listOf(R.string.key_escape, R.string.key_one, R.string.key_two, R.string.key_three, R.string.key_up, R.string.key_enter, R.string.key_tab, R.string.key_back_tab,
+        R.string.key_control, R.string.key_left, R.string.key_down, R.string.key_right, R.string.open_the_keyboard)
+    /** Four letters of eleven have room in 36: "ctrl" and "tab" with its arrow. In so many rows the keys stand. */
+    private fun rowsOfReadableKeys(): Int {
+        draw()
+        return allKeys.map { name ->
+            phone.onNodeWithContentDescription(phone.activity.getString(name)).assertIsDisplayed().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(35.9.dp).fetchSemanticsNode().boundsInRoot.top
+        }.distinct().size
+    }
+    @Test @Config(qualifiers = "en-rUS-w320dp-h534dp") fun aSmallPhoneHasItsKeysInTwoRows() = assertEquals(2, rowsOfReadableKeys())
+    @Test @Config(qualifiers = "en-rUS-w800dp-h400dp-land") fun onItsSideTheyAreOneRow() = assertEquals(1, rowsOfReadableKeys())
+    /** Beside another app the glass is lower than it is wide, and still narrow. */
+    @Test @Config(qualifiers = "en-rUS-w411dp-h400dp-land") fun aLowPartOfTheGlassIsNoPhoneOnItsSide() = assertEquals(2, rowsOfReadableKeys())
+    @Test @Config(qualifiers = "en-rUS-w240dp-h640dp") fun aNarrowPartOfTheGlassHasThreeRows() = assertEquals(3, rowsOfReadableKeys())
+
     @Test @Config(qualifiers = "tr-rTR-w320dp-h534dp", fontScale = 2f) fun aSmallPhoneWithVeryLargeLettersHasAllKeys() {
         val live = draw()
         live.canFit = true; live.droppedKeys = true; phone.waitForIdle()
@@ -476,11 +688,95 @@ class TerminalPageTest {
         }
     }
 
+    /** Whether the page has the phone's keyboard open. */
+    private fun isOpen(): Boolean {
+        phone.waitForIdle()
+        shadowOf(Looper.getMainLooper()).idle()
+        return shadowOf(phone.activity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).isSoftInputVisible
+    }
+
+    /** A phone that is turned makes the page and her line anew. */
+    @Test fun whoeverWasTypingTypesOnWhenThePhoneIsTurned() {
+        val turns = StateRestorationTester(phone)
+        draw(show = { turns.setContent(it) }) { Kept().apply { if (made.isNotEmpty()) phase = OpenTerminal.Phase.Opening } }
+        touch(phone.onNodeWithTag("terminal"), 0)
+        for (way in listOf("on its side", "and back")) {
+            assertTrue("$way: it was open", isOpen())
+            phone.keyboard()
+            val before = made.last()
+            turns.emulateSavedInstanceStateRestore()
+            assertFalse("$way: the new line takes no key yet", isOpen())
+            assertTrue("$way: it is another line", made.last() !== before)
+            made.last().phase = OpenTerminal.Phase.Live
+            assertTrue("$way: it is open again", isOpen())
+            phone.key(phone.activity.window, KeyEvent.KEYCODE_A)
+            assertEquals(way, listOf("a"), made.last().keys)
+        }
+    }
+
+    @Test fun whatWasClosedStaysClosedWhenThePhoneIsTurned() {
+        val turns = StateRestorationTester(phone)
+        var next: OpenTerminal.Phase = OpenTerminal.Phase.Live
+        draw(show = { turns.setContent(it) }) { Kept().apply { phase = next } }
+        fun opens() { touch(phone.onNodeWithTag("terminal"), 0); assertTrue("in sight", isOpen()); phone.keyboard() }
+        fun turn() { turns.emulateSavedInstanceStateRestore(); phone.waitForIdle() }
+        opens(); phone.keyboard(0); turn()
+        assertFalse("the person had closed it", isOpen())
+        opens(); touch(phone.onNodeWithTag("terminal"), MotionEvent.FLAG_WINDOW_IS_OBSCURED); turn()
+        assertFalse("a covered touch had closed it", isOpen())
+        opens(); next = OpenTerminal.Phase.Ended(TerminalEnd.Closed); turn()
+        made.last().phase = OpenTerminal.Phase.Live
+        assertFalse("the new line had ended, and the person opened another one", isOpen())
+        opens(); next = OpenTerminal.Phase.Opening; turn()
+        now = reach(Refusal.Why.SPLIT); made.last().phase = OpenTerminal.Phase.Live
+        assertFalse("meanwhile this phone may only look", isOpen())
+        now = reach()
+        assertFalse("and that was long ago", isOpen())
+        opens(); turn()
+        touch(phone.onNodeWithTag("terminal"), MotionEvent.FLAG_WINDOW_IS_OBSCURED)
+        made.last().phase = OpenTerminal.Phase.Live
+        assertFalse("a covered touch came before the new line", isOpen())
+    }
+
+    /** She may have begun to ask while the phone was turned, and the next letter was meant for something else. */
+    @Test fun noKeyboardOpensByItselfWhereSheMayAsk() {
+        val turns = StateRestorationTester(phone)
+        draw(show = { turns.setContent(it) }) { Kept().apply { if (made.isNotEmpty()) phase = OpenTerminal.Phase.Opening } }
+        touch(phone.onNodeWithTag("terminal"), 0)
+        assertTrue(isOpen())
+        phone.keyboard()
+        turns.emulateSavedInstanceStateRestore()
+        asks = true
+        made.last().phase = OpenTerminal.Phase.Live
+        assertFalse("she may ask something", isOpen())
+        phone.keyboard(0)
+        asks = false
+        turns.emulateSavedInstanceStateRestore()
+        made.last().phase = OpenTerminal.Phase.Live
+        assertFalse("it was closed when the phone was turned again", isOpen())
+        touch(phone.onNodeWithTag("terminal"), 0)
+        assertTrue("a touch opens it", isOpen())
+    }
+
+    /** The door puts the page away and brings it back, as a turn does, but somebody else may have had the phone meanwhile. */
+    @Test fun whoeverComesBackLaterOpensTheKeyboardThemselves() {
+        var isThere by mutableStateOf(true)
+        draw(show = { page -> phone.setContent { val kept = rememberSaveableStateHolder(); if (isThere) kept.SaveableStateProvider("hive", page) } })
+        for ((gone, opens) in listOf(1L to true, 6L to false)) {
+            if (!isOpen()) touch(phone.onNodeWithTag("terminal"), 0)
+            assertTrue("$gone: open", isOpen())
+            phone.keyboard()
+            isThere = false
+            assertFalse("$gone: no page, no keyboard", isOpen())
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(gone))
+            isThere = true
+            assertEquals("after $gone seconds", opens, isOpen())
+        }
+    }
+
     /** The phone's keyboard cannot look for other windows. So it opens only by a touch in sight, and a covered one closes it. */
     @Test fun theKeyboardOpensOnlyInSightAndACoveredTouchClosesIt() {
         draw()
-        val phoneKeyboard = shadowOf(phone.activity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
-        fun isOpen(): Boolean { phone.waitForIdle(); shadowOf(Looper.getMainLooper()).idle(); return phoneKeyboard.isSoftInputVisible }
         val picture = phone.onNodeWithTag("terminal")
         val key = phone.onNodeWithContentDescription("Open the keyboard")
         assertFalse("closed at first", isOpen())
@@ -569,6 +865,47 @@ class TerminalPageTest {
         assertEquals("half a line is worse than none", emptyList<String>(), live.keys)
         touch(phone.onNodeWithTag("terminal"), 0)
         goThrough(live, "and she asks no more")
+    }
+
+    /** The new page has the focus only when somebody gives it, here as Tab would. */
+    private fun turned(turns: StateRestorationTester): Kept {
+        turns.emulateSavedInstanceStateRestore()
+        phone.onNodeWithContentDescription("The picture of the terminal").performSemanticsAction(SemanticsActions.RequestFocus)
+        phone.waitForIdle()
+        return made.last()
+    }
+
+    /** To turn the phone is no touch in sight. */
+    @Test fun whatTheLastTouchToldIsKnownWhenThePhoneIsTurned() {
+        val turns = StateRestorationTester(phone)
+        val before = draw(show = { turns.setContent(it) })
+        touch(phone.onNodeWithTag("terminal"), MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED)
+        val live = turned(turns)
+        assertTrue("it is another line", live !== before)
+        phone.onNodeWithText(COVERED).assertIsDisplayed()
+        for (code in listOf(KeyEvent.KEYCODE_Y, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_ESCAPE)) phone.key(phone.activity.window, code)
+        assertEquals("only the way out", listOf("ESCAPE"), live.keys)
+        touch(phone.onNodeWithTag("terminal"), 0)
+        goThrough(live, "a touch in sight")
+        phone.onNodeWithText(COVERED).assertDoesNotExist()
+        goThrough(turned(turns), "and that is known behind the next turn")
+    }
+
+    /** The first half of the line stands with her, and not on the page that has gone. */
+    @Test fun theRestOfALineIsHeldAlsoWhenThePhoneIsTurned() {
+        val turns = StateRestorationTester(phone)
+        draw(show = { turns.setContent(it) })
+        touch(phone.onNodeWithTag("terminal"), 0)
+        asks = true
+        phone.key(phone.activity.window, KeyEvent.KEYCODE_Y)
+        phone.onNodeWithText(BY_TOUCH).assertIsDisplayed()
+        asks = false
+        val live = turned(turns)
+        phone.key(phone.activity.window, KeyEvent.KEYCODE_ENTER)
+        assertEquals("she asks no more, and it is still half a line", emptyList<String>(), live.keys)
+        phone.onNodeWithText(BY_TOUCH).assertIsDisplayed()
+        touch(phone.onNodeWithTag("terminal"), 0)
+        goThrough(live, "a touch frees them")
     }
 
     /** A keyboard app gets a real key before the page does, and may send it on as a text. So the key is taken before that. */

@@ -160,7 +160,7 @@ struct HiveCellLabel: View {
                     .modifier(plate)
                     .padding(.horizontal, geo.size.width * 0.03)
                 HStack(spacing: 4) {
-                    if look.unseen { Circle().fill(Theme.accent).frame(width: 6, height: 6) }
+                    if look.unseen { Circle().fill(Theme.color(.honey)).frame(width: 6, height: 6) }
                     Text(verbatim: Words.stateInCell(look.word))
                         .font(.caption2.weight(.semibold).monospaced())
                         .foregroundStyle(Theme.color(look.tone))

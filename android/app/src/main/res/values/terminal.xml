@@ -13,7 +13,8 @@
     <string name="fit_changed">Her window was given another size on the computer. That one stays.</string>
     <string name="fit_split">Her window has more than one pane and keeps its size.</string>
     <string name="fit_refused">The computer did not change the size of her window.</string>
-    <string name="line_is_broken">The line is broken.</string>
+    <string name="line_broke_before_a_picture">The line is broken.</string>
+    <string name="line_is_broken">The line is broken. This is the last picture.</string>
     <string name="her_last_picture">She has ended. This is her last picture.</string>
     <string name="its_last_picture">This terminal has ended. This is its last picture.</string>
     <string name="window_has_changed">Her window on the computer has changed. Open her again from the hive.</string>
@@ -46,6 +47,7 @@
     <string name="screen_not_certain">The app cannot show this screen correctly. Open it again, or look at the computer.</string>
     <string name="picture_of_the_terminal">The picture of the terminal</string>
     <string name="copy_this_line">Copy this line</string>
+    <string name="copied_the_whole_line">Copied the whole line.</string>
     <string name="older_lines">Older lines</string>
     <string name="newer_lines">Newer lines</string>
 </resources>

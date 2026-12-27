@@ -128,6 +128,96 @@ final class AnsweringTests: XCTestCase {
         XCTAssertEqual(answering.phase, .unsure, "it is said about the second try, and the first may have been given")
     }
 
+    private func call(_ question: Question?, of agent: AgentID?, hasFailed: Bool = false) -> HiveCall {
+        HiveCall(session: "work", pane: "%1", name: "her", asks: question?.title, question: question, agent: agent, others: 0, hasFailed: hasFailed)
+    }
+
+    /// A session got another name, and what stood against the yes is gone. It is the same question under the same hash.
+    func testAYesThatComesLaterWaitsAMomentToo() async {
+        func question(_ isAltered: Bool) -> Question {
+            Question(hash: "a", title: "May I run this?", command: "swift test", isAltered: isAltered,
+                     choices: [.init(n: 1, label: "Yes", role: .allow), .init(n: 2, label: "No", role: .deny)])
+        }
+        let answering = Answering(now: { [watch] in watch.now }, pause: .milliseconds(1)), computer = Computer([.sent, .sent])
+        answering.show(question(true), of: her)
+        watch.pass(60)
+        answering.show(question(false), of: her)
+        var went = await answering.answer(1, to: "a", from: computer)
+        XCTAssertFalse(went, "the finger was on its way to the no")
+        answering.show(question(false), of: her)
+        watch.pass(Answering.settling)
+        went = await answering.answer(1, to: "a", from: computer)
+        XCTAssertTrue(went)
+    }
+
+    func testAnAnswerBelongsToTheAgentOfItsCard() async {
+        let answering = answering(), computer = Computer([.sent, .sent])
+        var went = await answering.answer(1, to: "a", of: AgentID(pin: "4.5.6", process: "1.1"), from: computer)
+        XCTAssertFalse(went)
+        went = await answering.answer(1, to: "a", of: her, from: computer)
+        XCTAssertTrue(went)
+        let asked = await computer.asked
+        XCTAssertEqual(asked.count, 1)
+    }
+
+    /// Her screen still shows what was answered a moment ago, and the computer names no question any more.
+    func testAnAnswerGivesNoSecondCard() async {
+        let answering = answering(), wordless = call(nil, of: her)
+        XCTAssertFalse(answering.isSettling(wordless), "nothing was answered")
+        _ = await answering.answer(1, to: "a", from: Computer([.sent]))
+        XCTAssertTrue(answering.isSettling(wordless))
+        XCTAssertFalse(answering.isSettling(nil), "she waits no longer")
+        XCTAssertFalse(answering.isSettling(call(question("b"), of: her)), "a question that can be read is a new one")
+        XCTAssertFalse(answering.isSettling(call(nil, of: AgentID(pin: "4.5.6", process: "1.1"))), "somebody else")
+        XCTAssertFalse(answering.isSettling(call(nil, of: her, hasFailed: true)), "an error has ended her turn")
+        watch.pass(Answering.lets - 0.1)
+        XCTAssertTrue(answering.isSettling(wordless))
+        watch.pass(0.2)
+        XCTAssertFalse(answering.isSettling(wordless), "she does wait for something else")
+    }
+
+    func testAReadingThatIsFasterThanTheWordOfTheComputerTakesNothingAway() async {
+        let answering = answering(), wordless = call(nil, of: her), computer = Computer([.sent])
+        var during = false
+        await computer.before { during = answering.isSettling(wordless) }
+        _ = await answering.answer(1, to: "a", from: computer)
+        XCTAssertTrue(during)
+        XCTAssertEqual(answering.phase, .sent(1))
+    }
+
+    /// The same in her talk, which hears of the question alone and whether her screen waits.
+    func testInHerTalkTheAnswerStandsUntilHerScreenHasMovedOn() async {
+        func answered() async -> Answering {
+            let answering = answering()
+            _ = await answering.answer(1, to: "a", from: Computer([.sent]))
+            return answering
+        }
+        var one = await answered()
+        one.show(nil, of: her, stillWaits: true)
+        XCTAssertEqual(one.phase, .sent(1))
+        XCTAssertEqual(one.underway?.hash, "a")
+        watch.pass(Answering.lets + 0.1)
+        one.show(nil, of: her, stillWaits: true)
+        XCTAssertNil(one.underway, "she does wait for something else")
+        one = await answered()
+        one.show(nil, of: her)
+        XCTAssertNil(one.underway, "she works again")
+        one = await answered()
+        one.show(question("b"), of: her, stillWaits: true)
+        XCTAssertEqual(one.phase, .ready, "a new question comes at once")
+        one = await answered()
+        one.show(nil, of: AgentID(pin: "4.5.6", process: "1.1"), stillWaits: true)
+        XCTAssertNil(one.underway, "somebody else")
+    }
+
+    func testAnAnswerThatDidNotGoHidesNothing() async {
+        for result in [AnswerResult.uncertain, .late, .notPossible, .questionChanged] {
+            let answering = answering()
+            _ = await answering.answer(1, to: "a", from: Computer([result]))
+            XCTAssertFalse(answering.isSettling(call(nil, of: her)), "\(result)")
+        }
+    }
+
     func testAThumbOnItsWayDoesNotMeetTheNextQuestion() async {
         let computer = Computer([.sent]), answering = answering()
         answering.show(question("b"), of: her)

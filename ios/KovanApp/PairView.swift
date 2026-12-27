@@ -24,10 +24,7 @@ struct PairView: View {
                 VStack(spacing: 20) {
                     header
                     if busy { progress }
-                    if let notice = model.notice {
-                        Label(notice, systemImage: "exclamationmark.triangle")
-                            .font(.callout).foregroundStyle(Theme.warning).waxCard()
-                    }
+                    if model.notice != nil { PairingNotice().waxCard() }
                     if let error {
                         VStack(alignment: .leading, spacing: 4) {
                             Label(error, systemImage: "xmark.octagon").font(.callout).foregroundStyle(Theme.danger)
@@ -380,6 +377,20 @@ struct ScannerView: UIViewControllerRepresentable {
                     found(text)
                     return
                 }
+            }
+        }
+    }
+}
+
+/// What did not go well when a computer was taken off this phone, and the way to try it once more.
+struct PairingNotice: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        if let notice = model.notice {
+            VStack(alignment: .leading, spacing: 4) {
+                Label(notice, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(Theme.warning)
+                if !model.unremoved.isEmpty { Button { model.removeAgain() } label: { Text("Try again").fingertip() }.foregroundStyle(Theme.color(.honey)) }
             }
         }
     }

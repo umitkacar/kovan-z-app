@@ -19,4 +19,5 @@
     <string name="there_is_no_record_of_this">Bu sohbetin kaydı yok.</string>
     <string name="this_agent_has_ended">Bu ajan kapandı.</string>
     <string name="try_again">Yeniden dene</string>
+    <string name="line_found">eşleşme</string>
 </resources>

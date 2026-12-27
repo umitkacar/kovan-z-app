@@ -34,14 +34,15 @@ struct HoneyButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline)
-            .foregroundStyle(Color(red: 0.16, green: 0.10, blue: 0.03))
+            // What cannot be pressed now can still be read: its words do not fade with it.
+            .foregroundStyle(enabled ? Color(red: 0.16, green: 0.10, blue: 0.03) : Theme.textSecondary)
             .frame(maxWidth: .infinity, minHeight: 30)
             .padding(.vertical, 12)
             .padding(.horizontal, 18)
-            .background(Theme.accent.gradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(enabled ? AnyShapeStyle(Theme.accent.gradient) : AnyShapeStyle(Theme.cellFill), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.cellStroke, lineWidth: enabled ? 0 : 1))
             .shadow(color: Theme.accent.opacity(enabled ? 0.35 : 0), radius: configuration.isPressed ? 4 : 14, y: 4)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
-            .opacity(enabled ? 1 : 0.45)
             .animation(reduceMotion ? nil : .spring(duration: 0.25), value: configuration.isPressed)
             .onChange(of: configuration.isPressed) { _, isDown in if isDown { Sounds.shared.touch() } }
     }
@@ -198,25 +199,16 @@ struct CopyCommand: View {
 /// The number both screens must show, one wax cell per digit.
 struct ConfirmCode: View {
     let code: String
+    @Environment(\.dynamicTypeSize) private var textSize
+    private var isLarge: Bool { textSize.isAccessibilitySize }
+    /// In a row of six the largest digits have no room, so each half has one of its own.
+    private var rows: [String] { isLarge ? code.split(separator: " ").map(String.init) : [code] }
 
     var body: some View {
         VStack(spacing: 14) {
             Text("Confirm on your computer").font(.headline).foregroundStyle(Theme.textPrimary)
-            HStack(spacing: 6) {
-                ForEach(Array(code.enumerated()), id: \.offset) { _, digit in
-                    // The blank between the two halves is a gap and no cell: an empty one would look like a digit that is missing.
-                    if digit == " " {
-                        Color.clear.frame(width: 8, height: 1)
-                    } else {
-                        Text(verbatim: String(digit))
-                            .font(.system(size: 30, weight: .bold, design: .rounded).monospacedDigit())
-                            .foregroundStyle(Theme.textPrimary)
-                            .minimumScaleFactor(0.6)
-                            .frame(maxWidth: 48, minHeight: 54)
-                            .background { Hexagon().fill(Theme.background) }
-                            .overlay { Hexagon().stroke(Theme.accent, lineWidth: 2) }
-                    }
-                }
+            VStack(spacing: 6) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in digits(row) }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("Confirmation code \(code.filter { $0 != " " }.map { String($0) }.joined(separator: " "))"))
@@ -224,5 +216,24 @@ struct ConfirmCode: View {
                 .font(.footnote).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private func digits(_ row: String) -> some View {
+        HStack(spacing: 6) {
+            ForEach(Array(row.enumerated()), id: \.offset) { _, digit in
+                // The blank between the two halves is a gap and no cell: an empty one would look like a digit that is missing.
+                if digit == " " {
+                    Color.clear.frame(width: 8, height: 1)
+                } else {
+                    Text(verbatim: String(digit))
+                        .font(.system(size: isLarge ? 58 : 30, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(Theme.textPrimary)
+                        .minimumScaleFactor(0.6)
+                        .frame(maxWidth: isLarge ? 96 : 48, minHeight: isLarge ? 100 : 54)
+                        .background { Hexagon().fill(Theme.background) }
+                        .overlay { Hexagon().stroke(Theme.accent, lineWidth: 2) }
+                }
+            }
+        }
     }
 }

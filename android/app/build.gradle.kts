@@ -18,10 +18,10 @@ val commit = runCatching {
 }.getOrDefault("")
 
 // The version of the newest iPhone release whose features this app has whole, as the parity list shows.
-val appVersion = "1.1.0"
+val appVersion = "1.2.0"
 
 // A repair of Android alone keeps the version and raises this by one. With a new version it is 0 again.
-val appRepair = 1
+val appRepair = 0
 
 // What Android compares: a repair is above its version and below the next one. Android takes no code above 2100000000.
 val appCode = appVersion.split(".").map(String::toInt).let { (major, minor, patch) ->
@@ -74,6 +74,7 @@ android {
             applicationIdSuffix = ".trial"
             matchingFallbacks += "release"
             proguardFile("trial.pro")
+            testProguardFile("trial-tests.pro")
             // The key that the Android tools make on each computer for its own trials: an emulator takes nothing without one. With -Punsigned
             // it comes out without a signature, for a computer on which no key is made. The release above has none in either case.
             signingConfig = if (providers.gradleProperty("unsigned").isPresent) null else signingConfigs.getByName("debug")

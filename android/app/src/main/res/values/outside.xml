@@ -8,7 +8,7 @@
     <!-- Instead of "Nobody needs you": a computer is silent, or does not know of everybody what they do. -->
     <string name="not_all_could_be_read">Not all could be read</string>
     <!-- No computer answers, or not with a reading: true for both. -->
-    <string name="no_reading_comes_now">No reading comes now</string>
+    <string name="no_reading_comes_now">No computer answers now</string>
     <string name="waited_and_worked_before">Before that: %1$d waiting, %2$d working</string>
     <string name="open_to_read_anew">Open the app to read anew</string>
     <string name="last_read">Last read: %s</string>

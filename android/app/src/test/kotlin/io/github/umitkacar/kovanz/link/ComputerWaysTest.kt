@@ -25,6 +25,7 @@ import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.contract.Session
 import io.github.umitkacar.kovanz.contract.Tap
 import io.github.umitkacar.kovanz.contract.TooLate
+import io.github.umitkacar.kovanz.endsWithItsTest
 import io.github.umitkacar.kovanz.happened.HappenedRead
 import io.github.umitkacar.kovanz.hive.HiveReading
 import io.github.umitkacar.kovanz.search.LinesRead
@@ -353,7 +354,7 @@ class ComputerWaysTest {
         val pairing = MainScope().launch { Pairer(keys, store, every = 100.milliseconds).pair(offer, "p") { computer.ask("y") } }
         waitsUntil { pairing.isCompleted }
         SettingsStore(app).chosen = Chosen(hasDoor = false)
-        val model = AppModel(app, slow)
+        val model = AppModel(app, slow).endsWithItsTest()
         waitsUntil { model.isKnown }
         assertNull(model.reading.beganMs)
         val readings = MainScope().launch { model.follow(model.computer!!) }

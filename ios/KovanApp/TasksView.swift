@@ -60,7 +60,14 @@ struct TasksView: View {
     }
 
     @ViewBuilder private var content: some View {
-        if room.tasks.isEmpty {
+        if room.tasks.isEmpty, room.phase != .live {
+            // Nobody has read the list, or not lately: that there is nothing to do is not known.
+            Section {
+                Said(title: Text("The computer does not answer"), text: Text("The app keeps trying."), character: .queen)
+                Button("Try again") { Task { await room.refresh() } }.buttonStyle(WaxButtonStyle()).listRowSeparator(.hidden)
+            }
+            .waxRows()
+        } else if room.tasks.isEmpty {
             Section {
                 // Without a project there is no button either: then the page does not ask for a sentence, and says what comes first.
                 Said(title: Text("Nothing to do"), text: room.phase == .live && room.projects.isEmpty
@@ -140,7 +147,8 @@ enum TaskWords {
         case .needsYou: Text("Waiting for you")
         case .working: Text("At work", comment: "Head over the tasks an agent works on")
         case .waiting: Text("Next in line", comment: "Head over the tasks that no agent has begun")
-        case .done, .unknown: Text("Finished", comment: "Head over the tasks that are over")
+        case .done: Text("Finished", comment: "Head over the tasks that are over")
+        case .unknown: Text("Status unknown", comment: "Head over the tasks of which nobody knows how they ended")
         }
     }
 
@@ -223,6 +231,8 @@ struct TaskPage: View {
     @State private var asks = false
 
     private var task: HiveTask? { room.tasks.first { $0.id == id } ?? last }
+    /// Another phone, or the computer itself, has taken it off the list.
+    private var isGone: Bool { room.phase == .live && last != nil && !room.tasks.contains { $0.id == id } }
 
     /// Her pane, while the same program still runs in it.
     private var target: HiveTarget? {
@@ -244,6 +254,7 @@ struct TaskPage: View {
                         }
                     }
                     .accessibilityElement(children: .combine)
+                    if isGone { Text("This task is not in the list any more.").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning) }
                     if let reason = TaskWords.reason(task) { Text(verbatim: reason).font(.subheadline).foregroundStyle(Theme.textSecondary) }
                     card(Text("The task"), task.text, task.files)
                     if let result = task.result, !result.isEmpty {
@@ -256,7 +267,7 @@ struct TaskPage: View {
                         }
                         .buttonStyle(HoneyButtonStyle())
                     }
-                    if model.pairing?.canType == true, task.canBeDropped || task.canBeForgotten {
+                    if model.pairing?.canType == true, !isGone, task.canBeDropped || task.canBeForgotten {
                         Button(role: .destructive) { if task.canBeDropped { remove(task) } else { asks = true } } label: { TaskWords.removal(task).frame(maxWidth: .infinity, minHeight: 44) }
                             .foregroundStyle(Theme.danger)
                             .disabled(room.leaving.contains(id))
@@ -325,6 +336,8 @@ struct NewTaskView: View {
                         .lineLimit(3...10)
                         .focused($isWriting)
                         .accessibilityLabel(Text("What shall be done?"))
+                        // What came now would go with the page when the task has arrived.
+                        .disabled(room.giving == .sending)
                     if !room.files.isEmpty {
                         FileTray(files: room.files, limits: room.limits, canRetry: room.canRetry, retry: { id in Task { await room.retry(id) } },
                                  remove: { id in Task { await room.detach(id) } })
@@ -356,9 +369,10 @@ struct NewTaskView: View {
             .navigationTitle(String(localized: "New task"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { if isEmpty { dismiss() } else { asks = true } } } }
-            .confirmationDialog("Delete what you wrote?", isPresented: $asks, titleVisibility: .visible) {
-                Button("Delete", role: .destructive) { dismiss() }
+            // Both doors in sight: a sheet leaves the way back to a tap beside it, and nobody says so.
+            .alert("Delete what you wrote?", isPresented: $asks) {
                 Button("Keep writing", role: .cancel) {}
+                Button("Delete", role: .destructive) { dismiss() }
             } message: {
                 if room.giving == .sending || room.giving == .unsure { Text("It may have been given already. Look in the list.") }
             }

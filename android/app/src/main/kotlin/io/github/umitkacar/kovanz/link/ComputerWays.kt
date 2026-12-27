@@ -46,6 +46,7 @@ import io.github.umitkacar.kovanz.talk.KeptRead
 import io.github.umitkacar.kovanz.talk.LimitsRead
 import io.github.umitkacar.kovanz.talk.PutResult
 import io.github.umitkacar.kovanz.talk.SayResult
+import io.github.umitkacar.kovanz.talk.StopAnswer
 import io.github.umitkacar.kovanz.talk.StopResult
 import io.github.umitkacar.kovanz.talk.StopWay
 import io.github.umitkacar.kovanz.talk.TalkRead
@@ -160,7 +161,7 @@ class ComputerWays(private val ask: suspend (Call) -> Reply) : TalkWay, FileWay,
 
     override suspend fun forgetGiven(id: String): Boolean = said(Call.forgetGiven(id), false, false) { it.isRemoved }
 
-    override suspend fun stop(turn: String, agent: AgentId, id: UUID): StopResult =
+    override suspend fun stop(turn: String, agent: AgentId, id: UUID): StopAnswer =
         said(Call.stop(agent, id.toString(), turn), StopResult.NOT_SENT, StopResult.NO_ANSWER, read = StopResult::of)
 
     override suspend fun lines(agent: AgentId): LinesRead = said(Call.lines(agent), LinesRead.Lost, LinesRead.Lost, read = LinesRead::of)

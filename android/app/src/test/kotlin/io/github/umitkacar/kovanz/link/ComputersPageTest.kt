@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
@@ -128,6 +130,17 @@ class ComputersPageTest {
         screen.onNode(hasSetTextAction()).assertDoesNotExist()
     }
 
+    /** The person came to write: the next key goes into the field, behind the name that stands there. */
+    @Test fun theNextKeyGoesIntoTheName() {
+        show(2)
+        more("computer 2", "Name on this phone")
+        screen.waitForIdle()
+        screen.onNode(hasSetTextAction()).assertIsFocused()
+        screen.onNode(hasSetTextAction()).performTextInput(" upstairs")
+        screen.onNodeWithText("OK").performClick()
+        assertEquals(listOf("name 2 computer 2 upstairs"), done)
+    }
+
     /** An empty name takes the own one back, and the field says which one that is. */
     @Test fun theEmptyFieldShowsTheNameThatComesBack() {
         show(2)
@@ -149,7 +162,9 @@ class ComputersPageTest {
         show(2)
         more("computer 2", "Unpair")
         screen.onNodeWithText("Unpair from computer 2?").assertExists()
-        screen.onNodeWithText("Your unsent messages for it go as well. The others stay paired.").assertExists()
+        screen.onNodeWithText("Your unsent messages for it are deleted as well. The others stay paired.").assertExists()
+        screen.onNodeWithText("Messages that your computer already has can still reach your agents, for two hours at most after you sent them.").assertExists()
+        screen.onNodeWithText("kovan-app revoke on the computer stops them.").assertExists()
         screen.onNodeWithText("Cancel").performClick()
         assertEquals(emptyList<String>(), done)
         more("computer 2", "Unpair")
@@ -179,7 +194,9 @@ class ComputersPageTest {
         more("computer 1", "Unpair")
         screen.onNodeWithText("Unpair from computer 1?").assertExists()
         assertTrue(screen.onAllNodesWithText("The others stay paired.", substring = true).fetchSemanticsNodes().isEmpty())
-        screen.onNodeWithText("Your unsent messages to its agents go with it.").assertExists()
+        screen.onNodeWithText("Your unsent messages to its agents are deleted as well.").assertExists()
+        screen.onNodeWithText("Messages that your computer already has can still reach your agents, for two hours at most after you sent them.").assertExists()
+        screen.onNodeWithText("kovan-app revoke on the computer stops them.").assertExists()
     }
 
     @Test fun eightAreTheMost() {

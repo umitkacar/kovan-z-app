@@ -4,16 +4,25 @@ import android.app.Application
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import io.github.umitkacar.kovanz.contract.AgentId
+import io.github.umitkacar.kovanz.contract.Keep
+import io.github.umitkacar.kovanz.contract.Kept
 import io.github.umitkacar.kovanz.contract.Pane
 import io.github.umitkacar.kovanz.contract.Reach
+import io.github.umitkacar.kovanz.contract.Refusal
+import io.github.umitkacar.kovanz.endsWithItsTest
 import io.github.umitkacar.kovanz.filesThatHold
 import io.github.umitkacar.kovanz.joy.Joy
 import io.github.umitkacar.kovanz.joy.OpeningRun
+import io.github.umitkacar.kovanz.talk.CameBack
+import io.github.umitkacar.kovanz.talk.OneBack
 import io.github.umitkacar.kovanz.talk.TalkMemory
 import io.github.umitkacar.kovanz.talk.TalkRoom
+import java.io.File
 import java.time.Duration
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
@@ -34,7 +43,7 @@ class WaitsElsewhereTest {
     private fun one(n: Int) = PairedComputer(listOf(Address("127.0.0.1", 1)), "a$n".repeat(32), "0123456789abcdef", "home $n", keys.make()).also { Computers(app).write(it) }
     private val first = one(1)
     private val second = one(2)
-    private val model = AppModel(app, keys).also { model -> waitsUntil { model.isKnown }; assertEquals(second.id, model.computer!!.id) }
+    private val model = AppModel(app, keys).endsWithItsTest().also { model -> waitsUntil { model.isKnown }; assertEquals(second.id, model.computer!!.id) }
 
     private fun waitsUntil(isTrue: () -> Boolean) {
         val end = System.nanoTime() + 20_000_000_000
@@ -88,6 +97,41 @@ class WaitsElsewhereTest {
         goes(second)
         assertEquals("and her talk brings it nowhere", null to emptyList<Any>(), model.room(her).talk.run { outgoing to kept })
         assertEquals(emptyList<String>(), app.filesThatHold(id.toString()))
+    }
+
+    /** The disk refuses while another computer is open. The Inbox says it all the same, and a later look writes it. */
+    @Test fun aRemovalThatIsNotWrittenIsSaidOfThatComputerToo() {
+        val id = waits("one").outgoing!!.id
+        goes(first)
+        assertFalse(model.isRemovalNotWritten)
+        // A folder in the place of the file that is written first.
+        val inTheWay = app.filesThatHold(id.toString()).map { File(app.dataDir, "$it.next") }.onEach { assertTrue(it.mkdir()) }
+        assertEquals(1, inTheWay.size)
+        val back = model.allBack.single()
+        does { back.of.remove(id) }
+        assertEquals(emptyList<Any>() to true, model.allBack to model.isRemovalNotWritten)
+        inTheWay.forEach { it.delete() }
+        does { model.lookAtOthers() }
+        assertEquals(false to emptyList<String>(), model.isRemovalNotWritten to app.filesThatHold(id.toString()))
+    }
+
+    /** It left while the person was asked, for a computer that keeps none and so knows no wish. Only who had read that it was not sent yet is told so: whoever had read of a doubt knows it. */
+    @Test fun whatThePersonHadReadGoesAlongWithTheirYes() {
+        val memory = Computers(app).memory(second)
+        val message = TalkMemory.Outgoing("one", tried = true)
+        assertTrue(memory.save(TalkMemory.Note(source = "r", outgoing = message), TalkMemory.keyOf(her)))
+        val ways = ComputerWays { throw NoAnswer(NoAnswer.Why.NOT_SENT) }
+        val room = TalkRoom(her, ways, memory).also { it.update(reach, Pane.State.WORKING) }
+        does { room.look() }
+        assertEquals("nobody knows what became of it, or this shows nothing", message.id to TalkRoom.Fate.Uncertain, room.outgoing?.id to room.fate)
+        val back = CameBack(ways, memory, { listOf(room) })
+        fun saysYesTo(why: Kept.Why?) { model.removes(OneBack(CameBack.One(message, why, her), null, back)); does { yield() } }
+        saysYesTo(null)
+        assertTrue(back.hadGone)
+        assertEquals("her talk still has it, with the way back", message.id, room.outgoing?.id)
+        saysYesTo(Kept.Why.UNCERTAIN)
+        assertFalse(back.hadGone)
+        assertEquals(null, room.outgoing)
     }
 
     /** Nobody is there all the time, and the person stays with the other one. */

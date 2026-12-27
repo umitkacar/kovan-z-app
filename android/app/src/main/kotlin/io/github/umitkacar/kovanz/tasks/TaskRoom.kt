@@ -25,6 +25,7 @@ import io.github.umitkacar.kovanz.talk.TalkRoom.Companion.joined
 import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
@@ -48,6 +49,8 @@ sealed interface GiveResult {
     data object Unsigned : GiveResult
     /** Nobody was started: the tap was too old, by the clock of the phone or by the word of the computer. */
     data object Late : GiveResult
+    /** Nothing was sent: the phone could not write its number down first. */
+    data object NotKept : GiveResult
     /** The line broke before the word came. The same id may be sent again: it makes one task only. */
     data object NoAnswer : GiveResult
 
@@ -104,6 +107,13 @@ interface TaskWay {
     suspend fun drop(task: String): RemoveResult
     suspend fun forget(task: String): RemoveResult
 }
+
+/** The new task while its call is out and all agents are stopped. */
+internal class TaskOnItsWay(
+    /** As the computer writes it. */ val id: String, val text: String, val project: String, val files: Int,
+    /** Returns when no call of it is out any more. True: the computer has said that it has it, and its words have left the field. */ val ends: suspend () -> Boolean,
+    /** It was taken back, and its words stand elsewhere. */ val isTaken: () -> Unit,
+)
 
 /**
  * The page of the tasks, without a picture and without words: what is there, and the one new task that is being given
@@ -169,6 +179,10 @@ class TaskRoom(
     }
     /** The task that is being given keeps its id until the computer has spoken, also when the person asks again. */
     private var draft: Draft? = null
+    /** Done when no call of the last one is out any more. */
+    private var call = CompletableDeferred(Unit)
+    /** The person has stopped all, so the call that is out is the last one. */
+    private var isLastTry = false
 
     private var written by mutableStateOf("")
     /** The words of the new task. They stay when the person goes back to the list to look something up, and when the app ends. */
@@ -192,10 +206,10 @@ class TaskRoom(
     /** Android has ended the app while so many were on their way, and the person has not been told yet. */
     var notArrived by mutableStateOf(0)
 
-    /** In the order in which a person needs them; empty groups are left out. What nobody knows stands with what is over. */
+    /** In the order in which a person needs them; empty groups are left out. What nobody knows is worth a look, so it stands above what is over. */
     val groups: List<Pair<Task.State, List<Task>>> get() {
-        val shown = tasks.groupBy { if (it.state == Task.State.UNKNOWN || it.state == Task.State.OTHER) Task.State.DONE else it.state }
-        return listOf(Task.State.NEEDS_YOU, Task.State.WORKING, Task.State.WAITING, Task.State.DONE).mapNotNull { state ->
+        val shown = tasks.groupBy { if (it.state == Task.State.OTHER) Task.State.UNKNOWN else it.state }
+        return listOf(Task.State.NEEDS_YOU, Task.State.WORKING, Task.State.WAITING, Task.State.UNKNOWN, Task.State.DONE).mapNotNull { state ->
             shown[state]?.let { some -> state to some.sortedWith(compareByDescending<Task> { it.sinceMs }.thenByDescending { it.id }) }
         }
     }
@@ -261,6 +275,18 @@ class TaskRoom(
 
     /** False while nobody knows what became of the last one. What another app brings would take that from the glass, and it could be made twice. */
     private val isSettled: Boolean get() = giving != Giving.Sending && giving != Giving.Unsure
+    /** Nothing is being written, nothing is in doubt, and nothing of another app waits. */
+    val isFree: Boolean get() = isSettled && text.isBlank() && files.isEmpty() && brought.isEmpty() && waiting == 0
+    /** The words of a task that was taken back, for the folder for which it was. Nothing is given by it. False: they do not stand here. */
+    fun getsBack(words: String, project: String): Boolean {
+        if (!isFree) return false
+        text = words
+        choose(project)
+        save()
+        if (!isWritten) { text = ""; save(); return false }
+        wants()
+        return true
+    }
     /** Words or files from another app wait for that. */
     val holdsMore: Boolean get() = (brought.isNotEmpty() || waiting > 0) && !isSettled
     /** Until the task has arrived, or the person has turned to other words. */
@@ -291,9 +317,11 @@ class TaskRoom(
 
     /** What the note on the disk says. Null: it could not be read, and it is not written over. */
     private var saved: TalkMemory.Note? = null
-    /** The text on the screen is the only copy. */
+    /** What stands on the screen is the only copy. */
     var isNotSaved by mutableStateOf(false)
         private set
+    /** No text stands there, and none from another app waits behind it. */
+    val hasFilesAlone: Boolean get() = text.isBlank() && brought.isEmpty() && files.isNotEmpty()
     /** All that the person wrote here outlives the app. Without a place to write nothing does. */
     val isWritten: Boolean get() = memory != null && !isNotSaved
 
@@ -324,8 +352,9 @@ class TaskRoom(
         val doubt = old.outgoing ?: return
         if (draft != null) return
         draft = Draft(doubt.text, doubt.project.orEmpty(), doubt.files, doubt.id).also(::doubt)
-        // Other words are another task.
-        if (doubt.text == Pasted.leaving(text, pasted)) giving = Giving.Unsure
+        // Other words are another task, and so is another folder and another file, as in [give].
+        val isTheSame = doubt.text == Pasted.leaving(text, pasted) && (chosen == null || chosen == doubt.project) && doubt.files.map { it.id } == files.map { it.id }
+        if (isTheSame) giving = Giving.Unsure
     }
 
     /** Also when the page goes away and when the app leaves the front. */
@@ -354,6 +383,9 @@ class TaskRoom(
         }
     }
 
+    /** A list that was asked for before this moment knows nothing of what the computer has just answered to a tap. */
+    private fun outlivesOlderLists() { applied = ++issued }
+
     /**
      * True when the task is at the computer. The same text for the same project with the same files keeps its id until then, so a
      * second try after a broken line never makes a second task.
@@ -364,8 +396,16 @@ class TaskRoom(
         val ids = files.map { it.id }
         val task = draft?.takeIf { it.text == text && it.project == project && it.files.map(KeptFile::id) == ids } ?: Draft(text, project, basket.arrived).also { draft = it }
         giving = Giving.Sending
-        // Before it leaves: whoever ends the app now must not make it twice.
+        val out = CompletableDeferred<Unit>()
+        call = out
+        isLastTry = false
+        // Before it leaves: whoever ends the app now must not make it twice. Without its number on the disk it does not leave.
         save()
+        if (memory != null && isNotSaved && saved?.outgoing?.id != task.id) {
+            giving = if (task.isDoubtful) Giving.Unsure else Giving.Failed(GiveResult.NotKept)
+            out.complete(Unit)
+            return false
+        }
         var result: GiveResult = GiveResult.NoAnswer
         try {
             for (attempt in 1..TRIES) {
@@ -373,12 +413,14 @@ class TaskRoom(
                 // These are said before the computer looks the task up. About a try whose answer was lost they say nothing.
                 if (task.isDoubtful && (result == GiveResult.Clock || result == GiveResult.NotAllowed || result == GiveResult.Unsigned || result == GiveResult.Late)) result = GiveResult.NoAnswer
                 if (result == GiveResult.NoAnswer) doubt(task)
-                if (result != GiveResult.NoAnswer || attempt == TRIES) break
+                if (result != GiveResult.NoAnswer || attempt == TRIES || isLastTry) break
                 delay(pauseMs)
+                if (isLastTry) break
             }
             when (result) {
                 is GiveResult.Given -> {
                     isGiven()
+                    outlivesOlderLists()
                     if (tasks.none { it.id.equals(result.task.id, ignoreCase = true) }) tasks = listOf(result.task) + tasks
                     return true // whoever shows the page reads the list then
                 }
@@ -397,8 +439,19 @@ class TaskRoom(
             // The page went away while the word was on its way. The draft keeps its id, so sending it again makes no second one.
             if (giving == Giving.Sending) { doubt(task); giving = Giving.Unsure }
             throw e
-        } finally { save() }
+        } finally { save(); out.complete(Unit) }
         return false
+    }
+
+    /** The person stops all agents: no further try goes out. Null: nothing is on its way. */
+    internal fun holdsBack(): TaskOnItsWay? {
+        val task = draft?.takeIf { giving == Giving.Sending } ?: return null
+        val out = call
+        isLastTry = true
+        return TaskOnItsWay(task.id.toString().uppercase(Locale.ROOT), task.text, task.project, task.files.size, { out.await(); draft !== task }) {
+            // Other words may stand there by now.
+            if (draft === task) { if (giving == Giving.Unsure) isGiven() else draft = null; save() }
+        }
     }
 
     /** It may have been made. */
@@ -423,7 +476,7 @@ class TaskRoom(
         leaving = leaving + task.id
         try {
             val result = if (task.canBeDropped) way.drop(task.id) else way.forget(task.id)
-            if (result == RemoveResult.REMOVED) tasks = tasks.filter { it.id != task.id }
+            if (result == RemoveResult.REMOVED) { outlivesOlderLists(); tasks = tasks.filter { it.id != task.id } }
             refresh()
             return result.takeIf { it != RemoveResult.REMOVED }
         } finally { leaving = leaving - task.id }

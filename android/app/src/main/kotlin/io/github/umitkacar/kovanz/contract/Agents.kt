@@ -151,8 +151,20 @@ data class Question(
     val lookAlikes: LookAlikes = LookAlikes.NONE,
     /** What she wants to use, as she calls it. Null: the computer does not say it. */
     val tool: String? = null,
+    /** The computer says that it is no wish to run something: a plan, or a question of her own. One that says nothing of the kind means a command. */
+    private val isSaidToBeWords: Boolean = false,
+    /** What the computer itself says among her words. An older one names nothing. */
+    val ownWords: List<OwnWord> = emptyList(),
+    /** The name of a session is all that keeps the computer from offering a yes: with another name it does. */
+    val isBlockedByAName: Boolean = false,
 ) {
+    /** Nothing of [command] runs, it is there to be read. What can be allowed is never words: the letters of a command warn a person before a yes. */
+    val isWords: Boolean get() = isSaidToBeWords && choices.all { it.role == Role.DENY }
+
     data class Choice(val n: Int, val label: String, val role: Role)
+
+    /** [text] stands at the end of this [line] of the command, counted from 0. */
+    data class OwnWord(val code: String, val line: Int, val text: String)
 
     /** A kind that this app does not know is [OTHER]: it could be a yes. */
     enum class Role { ALLOW, ALWAYS, DENY, OTHER }
@@ -166,5 +178,12 @@ data class Question(
         question.needList("choices").map { Choice(it.needNumber("n").also { n -> if (n !in 1..99) throw NotTheContract("n") }.toInt(), it.needText("label"), word<Role>(it.needText("role")) ?: Role.OTHER) },
         LookAlikes.of(question),
         question.text("tool")?.let(TalkText::cleanLine)?.takeIf { it.isNotBlank() },
+        question.text("kind").let { !it.isNullOrEmpty() && it != "permission" },
+        // They only say something in another language. One that cannot be read takes no question away.
+        question.optJSONArray("own_words")?.let { all -> (0 until all.length()).mapNotNull { all.optJSONObject(it) } }.orEmpty().mapNotNull { one ->
+            val line = one.number("line")?.takeIf { it in 0..Int.MAX_VALUE } ?: return@mapNotNull null
+            OwnWord(one.text("code") ?: return@mapNotNull null, line.toInt(), one.text("text") ?: return@mapNotNull null)
+        },
+        question.text("altered_by") == "session_name",
     )
 }

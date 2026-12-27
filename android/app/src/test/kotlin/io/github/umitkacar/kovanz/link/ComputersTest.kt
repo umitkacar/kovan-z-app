@@ -16,6 +16,7 @@ import java.net.URLEncoder
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -368,6 +369,26 @@ class ComputersTest {
         assertEquals("its word comes after the computer was taken off", emptyList<String>(), kept.all.keys.filter { id(2) in it })
         computers.starts(id(1)).written = null
         assertNull(computers.starts(id(1)).written)
+    }
+
+    /** A start is asked for only when this says yes. */
+    @Test fun aStartThatIsNotOnTheDiskIsNotKept() = runBlocking {
+        computers.write(one(1))
+        val starts = computers.starts(id(1))
+        starts.written = "first"
+        assertTrue(starts.isKept())
+        // Nothing can take their place, as on a full disk.
+        val inTheWay = listOf("computers.xml", "computers.xml.bak").map { File(app.dataDir, "shared_prefs/$it") }
+        assertTrue("or this shows nothing", inTheWay.first().isFile)
+        for (file in inTheWay) { file.delete(); assertTrue(File(file, "x").mkdirs()) }
+        starts.written = "second"
+        assertFalse(starts.isKept())
+        assertFalse("nor when it is asked once more", starts.isKept())
+        for (file in inTheWay) assertTrue(file.deleteRecursively())
+        assertTrue("there is room again", starts.isKept())
+        assertTrue(computers.forget(one(1)))
+        starts.written = "third"
+        assertFalse("its computer was taken off, so nothing was written", starts.isKept())
     }
 
     /** The fingerprint of its certificate is what the phone knows a computer by. */

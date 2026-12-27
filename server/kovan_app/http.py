@@ -779,6 +779,9 @@ class Handler(BaseHTTPRequestHandler):
                 pin, process = str(agent.get("pin", "")), str(agent.get("process", ""))
                 if not PIN_RE.fullmatch(pin) or not PROCESS_RE.fullmatch(process):
                     return self._error2(400, "bad_request")
+                # A removed task stays over even when the named agent has gone.
+                if receipt := self.tasks.forgotten(signed[0]["id"], id.upper(), project, text):
+                    return self._send(200, {"version": 2, "task": receipt})
                 row = next((row for row in self.kovan.panes() if (row["pin_text"], row["process_text"]) == (pin, process)), None)
                 if row is None:
                     return self._error2(409, "agent_ended")

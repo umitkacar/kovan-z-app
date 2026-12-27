@@ -20,7 +20,9 @@ import io.github.umitkacar.kovanz.contract.SignedWay
 import io.github.umitkacar.kovanz.contract.TalkItem
 import io.github.umitkacar.kovanz.contract.TalkPage
 import io.github.umitkacar.kovanz.contract.Tap
+import io.github.umitkacar.kovanz.outside.Moment
 import io.github.umitkacar.kovanz.share.Pasted
+import io.github.umitkacar.kovanz.share.Shared
 import java.util.UUID
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
@@ -121,6 +123,7 @@ class TalkRoom(
     fileWay: FileWay? = null, press: PhotoPress = PhotoPress { null }, pauseMs: Long = 700,
     /** A clock that only goes on. */ private val steadyMs: () -> Long = SystemClock::elapsedRealtime,
     /** How often the phone was started: [steadyMs] begins anew with each. Null: nobody can say it. */ private val start: () -> Int? = { null },
+    /** What the app says before the words of another agent, in each of its languages. */ private val heads: Collection<String> = emptyList(),
 ) {
     /** Whether a message can be written now, and why not. */
     sealed interface Gate {
@@ -210,13 +213,47 @@ class TalkRoom(
     private var text by mutableStateOf("")
     var draft: String
         get() = text
-        set(value) { if (value != text) { text = value; isUnsaved = true; if (value.isBlank()) { pasted = emptyList(); mayBeRead = false } } }
-    /** Words stand in the draft again of which nobody knows whether she has read them. Until they are sent, or the field is empty. */
+        set(value) { if (value != text) { text = value; isUnsaved = true; if (value.isBlank()) { pasted = emptyList(); endsTheDoubt() } } }
+    /** Words stand in the draft again, or in a card over it, of which nobody knows whether she has read them. Until they are sent, or nothing is left. */
     var mayBeRead by mutableStateOf(false)
         private set
+    private fun endsTheDoubt() { if (text.isBlank() && card == null) mayBeRead = false }
     /** The commands in the draft that came from outside. The person did not type them, so they leave as none. */
     private var pasted = emptyList<String>()
     fun hasPasted(commands: List<String>) { if (commands.isNotEmpty()) { pasted = pasted + commands; isUnsaved = true } }
+    /** What another agent wrote. It lies over the field and goes with my next words, never without them. */
+    internal var card by mutableStateOf<WordsOfAnother?>(null)
+        private set
+    /** She works in the same project and another session: the sentence that says so. It is for the choice of now, and no note has it. */
+    var cardFrom by mutableStateOf<String?>(null)
+        private set
+    /** Behind the head of a card a command would be none. The name of a file does its work there too. */
+    val hasCommandBesideCard: Boolean get() = card != null && own.let { Shared.isCommand(it) && !Shared.namesAFile(it) }
+    /** So many letters of mine have no room beside the card. */
+    val lettersTooMany: Int get() = card?.tooMany(own) ?: 0
+    private val own: String get() = Pasted.leaving(draft.trim(), pasted)
+    /** What would go now. Null: it cannot go so. */
+    private val ready: String? get() = own.let { mine -> card.let { hers -> if (hers == null) mine else if (hasCommandBesideCard || hers.over(mine) > 0) null else hers.message(mine) } }
+
+    /** Whose words have the place over the field: those that lie there, or those that her page would bring back into it. Null: it is free. */
+    internal val whoLiesThere: String? get() = (card ?: (listOfNotNull(neverLeft) + dropped.map { it.message }).firstNotNullOfOrNull { asACard(it)?.words })?.who
+
+    /** In the place of the one that lies there: the person was asked. False: only the memory has it. */
+    internal fun lays(words: WordsOfAnother, from: String? = null): Boolean {
+        // Else the old one would come behind this one, as letters.
+        bringsTheDropped()
+        // Nothing is left of the old one.
+        if (text.isBlank()) mayBeRead = false
+        card = words
+        cardFrom = from
+        keep()
+        return isWritten
+    }
+    /** Something of the person lies here that is not sent, in the field or until her page brings it there. */
+    internal val hasWords: Boolean get() = draft.isNotEmpty() || card != null || files.isNotEmpty() || neverLeft != null || kept.any { it.back == Kept.Why.DROPPED }
+    /** My own line stays. */
+    fun takesOut() { card = null; cardFrom = null; endsTheDoubt(); keep() }
+
     private var isWorking by mutableStateOf(false)
     /** She rests, and a program that she has started runs on. */
     private var isBackground = false
@@ -231,7 +268,7 @@ class TalkRoom(
     /** Which message the last press was for, under the id that it bears by now. */
     private var pressed: UUID? = null
     private var keeps = false
-    /** So many files had not arrived when Android ended the app. The person is told once. */
+    /** So many files had not arrived when Android ended the app, or when another computer was opened. The person is told once. */
     var notArrived by mutableStateOf(0)
 
     private val key = TalkMemory.keyOf(agent)
@@ -246,6 +283,12 @@ class TalkRoom(
     private var retries = 0
     /** From an earlier run of the app, and it has not stood on the page yet: nothing goes that the person has not seen there. */
     private var unseen = emptySet<UUID>()
+
+    /** It never left in the run before. It lies in the note alone until her page opens, and nowhere else: in the field of somebody who ends nobody would look for it. */
+    internal var neverLeft by mutableStateOf<TalkMemory.Outgoing?>(null)
+        private set
+    /** The words of one that failed and still says here why are wanted for another agent. In the next run only its note knows of it. */
+    private var failedIsWanted: UUID? = null
 
     // What the note is read into stands above, or it would not be there yet.
     init { remember() }
@@ -284,11 +327,13 @@ class TalkRoom(
         busily {
             if (!isRemembered) remember()
             letGoOfTheOld()
+            bringsTheDropped()
             read()
             reached(reading.phase != TalkReading.Phase.LOST)
             askForLimits()
             val wasInSight = isInSight()
             val hasList = askForKept(isInSight)
+            bringsTheDropped()
             deliver(hasList)
             if (wasInSight && isInSight()) unseen = emptySet()
         }
@@ -302,6 +347,8 @@ class TalkRoom(
     /** Looks again and again, for as long as the page is there. */
     internal suspend fun looks(pauseMs: Long, isInSight: () -> Boolean = { true }) {
         pages += 1
+        // Not only with the first look: another one may be under way, and until its end the page would call these uncertain.
+        if (isRemembered) { bringsTheDropped(); save() }
         try { while (true) { look(isInSight); delay(pauseMs) } } finally { pages -= 1 }
     }
 
@@ -342,8 +389,8 @@ class TalkRoom(
         if (now.source != reading.source || now.lastRead != reading.lastRead) isUnsaved = true
         reading = now
         if (isInTheTalk(outgoing?.id)) finish()
-        // She has it since the look before this one, so the talk has it as well, on this page or further up.
-        change(kept.filterNot { it.isSent || isInTheTalk(it.message.id) })
+        // She has it since the look before this one, so the talk has it as well, on this page or further up. Whoever had removed it reads that first.
+        change(kept.mapNotNull { if (!it.isSent && !isInTheTalk(it.message.id)) it else if (it.isRemoved) it.tooLate() else null })
     }
 
     /** The talk that the person has before them, or had last. Null: none that is hers for certain. */
@@ -395,7 +442,7 @@ class TalkRoom(
     val tooMany: Int get() = if (mostFiles > 0) maxOf(0, files.size - mostFiles) else 0
 
     /** Never without a file that the person still sees there, and a file never without words. */
-    val canSend: Boolean get() = gate == Gate.Open && isRemembered && outgoing == null && draft.isNotBlank() && basket.isWhole && tooMany == 0
+    val canSend: Boolean get() = gate == Gate.Open && isRemembered && outgoing == null && neverLeft == null && draft.isNotBlank() && ready != null && basket.isWhole && tooMany == 0
 
     /**
      * Takes the draft as my message. It leaves with this call, or waits until she is ready: at the computer, if that keeps messages for
@@ -403,18 +450,43 @@ class TalkRoom(
      */
     suspend fun send(line: String = "", late: String = line) {
         if (!canSend) return
-        val keep = if (keeps && line.isNotEmpty()) Keep(line, seenMs(), talk = source ?: talkWithWords) else null
-        val message = TalkMemory.Outgoing(Pasted.leaving(draft.trim(), pasted), files = basket.take(), pasted = pasted, keep = keep, sentMs = nowMs(), pairing = keep?.let { memory.pairing }, steadyMs = steadyMs(), talk = talkWithWords, late = late, start = start())
+        sends(if (keeps && line.isNotEmpty()) Keep(line, seenMs(), talk = source ?: talkWithWords) else null, late, nowMs())
+    }
+
+    private suspend fun sends(keep: Keep?, late: String, writtenMs: Long) {
+        val message = TalkMemory.Outgoing(ready ?: return, files = basket.take(), pasted = pasted, keep = keep, sentMs = nowMs(), pairing = keep?.let { memory.pairing }, steadyMs = steadyMs(), talk = talkWithWords, late = late, start = start(), writtenMs = writtenMs)
         outgoing = message
         newest = message.id
         fate = Fate.Waiting(if (isWorking) Refusal.Why.WORKING else Refusal.Why.UNKNOWN)
         draft = ""
+        // In the same writing as the message: the words are never in two places and never in none.
+        card = null
+        cardFrom = null
+        endsTheDoubt()
         retries = 0
         isUnsaved = true
         save()
         if (isWorking && keep == null) return
         while (isBusy) delay(20)
         busily { deliver() }
+    }
+
+    /**
+     * The person has read it in the Inbox and sends it from there. It is as old as it is: [line] and [late] say when it was written, and she
+     * hears of all that she has said since the words that stood before the person then. False: something is not as it was when they wrote it,
+     * or it could not go without her page. Then nothing was sent, and the person has to see her talk first, which brings it into the field.
+     */
+    internal suspend fun sendWhatNeverLeft(id: UUID, line: String, late: String = line): Boolean {
+        val old = neverLeft?.takeIf { it.id == id && it.isWhole } ?: return false
+        val was = old.keep ?: return false
+        if (draft.isNotBlank() || card != null || files.isNotEmpty() || was.talk != source || !keeps || gate != Gate.Open || outgoing != null || old.text.startsWith("/")) return false
+        // Nobody else comes between this and the writing of the note in [sends].
+        draft = ""
+        bringsTheNeverLeft()
+        if (!canSend || ready != old.text.trim()) { save(); return false }
+        val isLate = nowMs() - old.writtenMs !in 0..LATE_MS
+        sends(was.copy(line = if (isLate) late else line, always = was.always || isLate), late, old.writtenMs)
+        return true
     }
 
     /** Her last words that I had on the screen, and not those that were only loaded: she may ask something there. */
@@ -471,8 +543,7 @@ class TalkRoom(
 
     /** Of a message whose files are gone only the words come back. */
     private fun bringBack(message: TalkMemory.Outgoing, isWhole: Boolean) {
-        draft = joined(message.text, draft)
-        hasPasted(message.pasted)
+        comesBack(message)
         if (isWhole) basket.bring(message.files)
     }
 
@@ -481,6 +552,11 @@ class TalkRoom(
         var message = outgoing ?: return
         // The phone may have lain there over night with this talk open, and nobody remembers the words of yesterday.
         if (fate is Fate.Waiting && isOld(message)) { fate = Fate.Failed(Failure.LATE); isUnsaved = true; return }
+        if (message.id == lastTry && message.keep == null && (fate is Fate.Waiting || fate == Fate.Unsure)) {
+            lastTry = null
+            if (fate is Fate.Waiting) takeBack() else fate = Fate.Uncertain
+            return
+        }
         when (fate) {
             // From outside [gate] is what stood there when her page was closed. A computer that keeps messages knows her, and never types into a question.
             is Fate.Waiting -> when (if (isOutside && keeps) Gate.Open else gate) {
@@ -544,7 +620,12 @@ class TalkRoom(
         val atMs = steadyMs()
         // One that keeps messages types to whoever rests. It says this word when it has no room for one more.
         held = if (keep != null || result != SayResult.NotReady(Refusal.Why.WORKING) || !isBackground) null else (held?.takeIf { atMs - it.last <= GAP_MS }?.first ?: atMs)..atMs
-        fun failed(why: Failure) { fate = Fate.Failed(why); isUnsaved = true }
+        /** The person reads now that nothing was sent. So it is after a restart too: its words are only words again. One that may lie at the computer is asked for there. */
+        fun failed(why: Failure) {
+            if (!wasTried && message.keep == null) outgoing = message.copy(tried = false)
+            fate = Fate.Failed(why)
+            isUnsaved = true
+        }
         /** It waits like a new one. [isNew]: nothing of it can be on its way, so it is a draft behind a restart, and nobody is asked before it comes back. */
         fun waits(why: Refusal.Why, isNew: Boolean) { fate = Fate.Waiting(why); note(message.copy(tried = !isNew)) }
         when (result) {
@@ -616,8 +697,12 @@ class TalkRoom(
     /** After two hours the person decides. */
     private fun letGoOfTheOld() = change(kept.map { if (it.isGoing && !isInTime(it.message)) it.copy(isGoing = false) else it })
 
+    /** As it goes out now. The two hours of the computer count from the writing, however long the message was on this phone. */
+    private fun aged(message: TalkMemory.Outgoing): Keep? =
+        message.keep?.copy(oldMs = Moment(message.sentMs, message.steadyMs, message.start ?: -1).ageMs(Moment(nowMs(), steadyMs(), start() ?: -1)))
+
     /** One that comes late says so to her in any case. Whether she has said something since the phone does not know. A command can bear no line. */
-    private fun keepOf(message: TalkMemory.Outgoing): Keep? = message.keep?.let { if (steadyMs() - message.steadyMs > LATE_MS && !message.text.startsWith("/")) it.copy(line = message.late ?: it.line, always = true) else it }
+    private fun keepOf(message: TalkMemory.Outgoing): Keep? = aged(message)?.let { if (steadyMs() - message.steadyMs > LATE_MS && !message.text.startsWith("/")) it.copy(line = message.late ?: it.line, always = true) else it }
 
     /**
      * The one that the phone still brings to the computer by itself, also while the page is closed. Never one from an earlier run of the app.
@@ -628,11 +713,28 @@ class TalkRoom(
     /** It was [going] at the end of a call. */
     private var promised: UUID? = null
 
-    /** Whether anything is left to do for it. */
-    internal val goes: Boolean get() = going.let { it != null && it.second !is Fate.Failed && it.second != Fate.Uncertain }
+    /** Whether anything is left to do for it. A command goes only with her page open, for it means the moment in which it was written. */
+    internal val goes: Boolean get() = going.let { it != null && !it.first.isCommand && it.second !is Fate.Failed && it.second != Fate.Uncertain }
+    private val TalkMemory.Outgoing.isCommand: Boolean get() = text.startsWith("/")
+
+    /** The person opens her page anew, and does not mean a command of the last visit any more: none goes by itself now. */
+    internal fun isVisitedAnew() {
+        val mine = outgoing?.takeIf { it.isCommand } ?: return
+        when {
+            fate is Fate.Waiting && !mine.mayBeOnItsWay -> takeBack()
+            // The computer had no room for it. The words come when it has let go of the id.
+            fate is Fate.Waiting -> { lay(unknown(mine)); wants(mine.id, true) }
+            // Only its answer was lost. A computer that keeps messages says what became of it.
+            fate == Fate.Unsure -> { if (mine.keep != null) lay(unknown(mine)) else fate = Fate.Uncertain; save() }
+        }
+    }
 
     /** The phone brings it there also while her page is closed. A computer that keeps none any more waits for the page, and so does one from an earlier run, with all behind it. */
-    internal val goesAlone: Boolean get() = going != null && (fate !is Fate.Waiting || keeps && kept.none { it.isGoing })
+    internal val goesAlone: Boolean get() = when (fate) {
+        is Fate.Waiting -> goes && keeps && kept.none { it.isGoing }
+        Fate.Unsure -> goes
+        else -> going != null
+    }
 
     /** Another computer is open. */
     private var isLeft by mutableStateOf(false)
@@ -644,39 +746,96 @@ class TalkRoom(
     }
     internal fun isOpenedAgain() { isLeft = false }
 
-    /** The computer is silent, so nobody asks it. After two hours the person decides all the same. True: that was now. */
-    internal fun endsTheOld(): Boolean {
-        val mine = outgoing?.takeIf { going != null && !isBusy && isOld(it) } ?: return false
+    /** The computer is silent, so nobody asks it. After two hours the person decides all the same. */
+    internal fun endsTheOld() {
+        val mine = outgoing?.takeIf { going != null && !isBusy && isOld(it) } ?: return
         when (fate) {
             is Fate.Waiting -> { fate = Fate.Failed(Failure.LATE); isUnsaved = true }
             Fate.Unsure -> lay(unknown(mine))
-            else -> return false
+            else -> return
         }
         save()
-        return true
     }
 
     /**
      * The person wants something else with it, so it does not go by itself any more, whatever the computer answers to that. One that failed
-     * goes no more as it is, and it keeps its reason until the computer [hasAnswered].
+     * goes no more as it is, and it keeps its reason until the computer [hasAnswered]. Whoever removed it does not need the reason.
      */
-    internal fun halts(id: UUID, hasAnswered: Boolean = false) {
-        outgoing?.takeIf { it.id == id && it.keep != null && (hasAnswered || fate !is Fate.Failed) }?.let { lay(unknown(it)) }
-        change(kept.map { if (it.message.id == id) it.copy(isGoing = false) else it })
+    internal fun halts(id: UUID, hasAnswered: Boolean = false, isRemoved: Boolean = false) {
+        // The Inbox says it to every room, also of a message that is not hers.
+        if (outgoing?.id == id) failedIsWanted = id.takeIf { !hasAnswered }
+        // Its words may have been meant for another agent before. From now on each look asks for it.
+        if (!hasAnswered) left -= id
+        outgoing?.takeIf { it.id == id && it.keep != null && (hasAnswered || isRemoved || fate !is Fate.Failed) }?.let { lay(unknown(it)) }
+        change(kept.map { if (it.message.id == id) it.copy(isGoing = false, isWanted = !hasAnswered && isOpen(it), isRemoved = !hasAnswered && isRemoved) else it })
+        isUnsaved = true
         save()
+    }
+    /** What the computer has answered to the wish of the Inbox. */
+    internal fun hears(id: UUID, answer: DropResult) {
+        change(kept.map { if (it.message.id == id) it.behind(answer) else it })
+        save()
+    }
+    /** The Inbox asks the computer for this one now, and says itself what came of it. */
+    internal var askedInTheInbox: UUID? = null
+
+    /** As [takeBack] with an id, for whoever does not wait for the answer. The wish stands in the note, and the next look asks for it. [those]: what the computer has named, beside all that wait there as far as this phone knows. */
+    internal fun wantsBack(those: Collection<UUID>) {
+        // One that failed can bear a wish already, and one that was removed stays so.
+        outgoing?.takeIf { it.id in those && it.mayBeOnItsWay }?.let { lay(noted(it)) }
+        for (one in kept) if (!one.isSent && !one.isWanted && !one.isRemoved && (one.back == null || one.isGoing || one.message.id in those)) wants(one.message.id, true)
+    }
+
+    /** The words of another agent become a card again, and mine the draft. Where one lies already they come as the letters that they are, and stay words from outside. */
+    private fun comesBack(message: TalkMemory.Outgoing) {
+        val lay = asACard(message)
+        if (lay != null && card == null) {
+            card = lay.words
+            cardFrom = null
+            draft = joined(lay.own, draft)
+        } else {
+            draft = joined(message.text, draft)
+            val read = WordsOfAnother.read(message.text, heads)
+            if (read != null) hasPasted(Pasted.commandsIn(read.words.plain))
+        }
+        hasPasted(message.pasted)
+    }
+
+    /** Null: it comes back as letters, or without such words. */
+    private fun asACard(message: TalkMemory.Outgoing): WordsOfAnother.Read? = WordsOfAnother.read(message.text, heads)?.takeIf { it.isAllThere }
+
+    /** This one was out when all were held. A computer that does not keep it cannot be asked to let go of it, so no other try follows. */
+    private var lastTry: UUID? = null
+
+    /**
+     * Nothing goes from here by itself any more. What never left lies in the field again, or without her page where [bringsTheDropped] finds it.
+     * The rest may be there by now, so the computer has to let go of it.
+     */
+    internal fun holdsBack() {
+        if (fate is Fate.Waiting && isWatched) takeBack()
+        outgoing?.takeIf { fate is Fate.Waiting && !it.mayBeOnItsWay }?.let { lay(unknown(it).behind(DropResult.DROPPED)); save() }
+        outgoing?.takeIf { fate is Fate.Waiting || fate == Fate.Unsure || fate == Fate.Sending }?.let { lastTry = it.id; wantsBack(listOf(it.id)) }
+        // Those of the run before would go as soon as her talk stands there.
+        for (one in kept) if (one.isGoing) wants(one.message.id, true)
     }
 
     /** It stands on the disk before the computer is asked: in the next run nobody else knows of it. */
     private fun wants(id: UUID, isBack: Boolean) {
         didNotGo = null
-        change(kept.map { if (it.message.id == id) it.copy(isGoing = false, isWanted = isBack && isOpen(it)) else it })
+        if (isBack) left -= id
+        change(kept.map { if (it.message.id == id) it.copy(isGoing = false, isWanted = isBack && isOpen(it), isRemoved = false) else it })
         save()
     }
 
     /** The person wants it back, and the phone asks for that until the computer has answered. */
     fun isWantedBack(one: TalkMemory.AtTheComputer) = one.isWanted && isOpen(one)
+    /** And of one that they have removed: what came of that. Null: they did not. */
+    fun removalOf(one: TalkMemory.AtTheComputer): TalkMemory.Removal? = memory.removalOf(one, nowMs())
+    /** The person has read that she may have it. */
+    fun putsAway(id: UUID) { change(kept.filterNot { it.message.id == id && removalOf(it) == TalkMemory.Removal.TOO_LATE }); save() }
 
     private fun unknown(message: TalkMemory.Outgoing) = TalkMemory.AtTheComputer.unknown(message)
+    private fun noted(failed: TalkMemory.Outgoing) = unknown(failed).copy(isWanted = failedIsWanted == failed.id)
 
     /** Out of the hands of the phone, and the field is free for the next words. */
     private fun lay(one: TalkMemory.AtTheComputer) {
@@ -684,15 +843,35 @@ class TalkRoom(
         finish()
     }
 
-    private fun change(now: List<TalkMemory.AtTheComputer>) {
+    private fun change(all: List<TalkMemory.AtTheComputer>) {
+        // The list can have said that she has it while the person removed it.
+        val now = all.map { if (it.isRemoved && (it.isSent || !it.isWanted && it.back == null)) it.tooLate() else it }.filterNot { it.isOver }
         if (now == kept) return
-        val (dropped, others) = now.partition { it.back == Kept.Why.DROPPED }
-        // The person wanted them back, and only now it is certain.
-        for (one in dropped.asReversed()) bringBack(one.message, isWhole = true)
-        kept = others
+        kept = now
         // What was asked about one that is gone is over.
-        if (others.none { it.message.id == missed?.id }) missed = null
+        if (now.none { it.message.id == missed?.id }) missed = null
         isUnsaved = true
+    }
+
+    /**
+     * The person wanted these back, and only now it is certain. With her page before them the words come into the field. Without it they stay in
+     * the note, where the Inbox finds them: in the field of somebody who ends nobody would.
+     */
+    private fun bringsTheDropped() {
+        bringsTheNeverLeft()
+        val all = dropped
+        for (one in all) bringBack(one.message, isWhole = true)
+        change(kept - all.toSet())
+    }
+    /** The last one first, for each comes to stand before what is there. */
+    private val dropped: List<TalkMemory.AtTheComputer> get() = kept.filter { it.back == Kept.Why.DROPPED }.asReversed()
+
+    /** From its place in the note into the field. The next [save] writes both in one piece, so the note has it once whenever the app ends. */
+    private fun bringsTheNeverLeft() {
+        val old = neverLeft ?: return
+        neverLeft = null
+        isUnsaved = true
+        bringBack(old, isWhole = true)
     }
 
     private fun isOpen(one: TalkMemory.AtTheComputer) = !memory.isOfAnother(one.message) && one.isOpen(nowMs())
@@ -717,7 +896,7 @@ class TalkRoom(
                 // And behind it as well.
                 change(kept.map { one ->
                     val (then, said) = heard[one.message.id] ?: return@map one
-                    if (one == then) said else said.copy(isGoing = false, isWanted = one.isWanted)
+                    if (one == then) said else said.copy(isGoing = false, isWanted = one.isWanted, isRemoved = one.isRemoved)
                 })
                 missed = missed?.takeIf { wish -> kept.any { it.message.id == wish.id && it.isWanted } }
                 if (lost != null && outgoing?.id == lost.id) rows[lost.id]?.let { lay(unknown(lost).after(it.kept).named(it.name)) }
@@ -735,11 +914,12 @@ class TalkRoom(
 
     /** One that the person wants back is asked for back once more: the list may still name it as one that waits, and she would get it. */
     private suspend fun lookedUp(one: TalkMemory.AtTheComputer, row: Kept?, isBeforeThem: () -> Boolean): TalkMemory.AtTheComputer {
-        if (!isOpen(one) || one.message.id in left) return one
-        if (!one.isWanted || row != null && row !is Kept.Waits) return row?.let(one::after) ?: missing(one, isBeforeThem)
+        if (!isOpen(one) || one.message.id in left || one.message.id == askedInTheInbox) return one
+        if (!one.isAskedFor(row)) return row?.let(one::after) ?: missing(one, isBeforeThem)
         // The tap waits for this look, and says it itself right behind it.
         if (asked?.id == one.message.id) return row?.let(one::after) ?: one
         val said = one.behind(way.dropSaid(one.message.id))
+        if (one.isRemoved) return said
         if (said.back == Kept.Why.DROPPED) return said
         return row?.let(said::after) ?: if (said.isWanted) said else missing(said, isBeforeThem)
     }
@@ -751,7 +931,7 @@ class TalkRoom(
         val uncertain = one.copy(back = Kept.Why.UNCERTAIN, isKnown = false, isGoing = false)
         // The list may have been a long time on its way.
         if (one.isGoing && !isInTime(one.message)) return uncertain
-        val keep = if (one.isGoing) keepOf(one.message) else one.message.keep
+        val keep = if (one.isGoing) keepOf(one.message) else aged(one.message)
         // One that the computer never spoke of may be new to it, and ids of long ago are forgotten: there it would send. Without the name of her talk that could be into the next one.
         if (!one.isKnown && !one.isGoing || keep?.talk == null || nowMs() - one.message.sentMs > KEPT_MS + TalkMemory.TOLD_MS) return uncertain
         return when (val answer = way.sayKept(one.message.text, agent, one.message.id, one.message.files.map { it.id }, keep, now = null)) {
@@ -779,6 +959,7 @@ class TalkRoom(
             // Without the name of her talk nothing goes from outside of it.
             val wasGoing = goes
             val hasList = askForKept()
+            if (isWatched) bringsTheDropped()
             if (wasGoing) deliver(hasList, isOutside = true)
         }
     }
@@ -801,11 +982,22 @@ class TalkRoom(
     }
     private val left = mutableSetOf<UUID>()
 
+    /** She has it, or may get it still: it went from here, and has not come back. */
+    internal fun mayHaveLeft(id: UUID): Boolean = outgoing?.takeIf { it.id == id }?.let { it.tried && fate !is Fate.Failed }
+        ?: (kept.any { it.message.id == id && (it.back == null || it.isSent || it.back == Kept.Why.UNCERTAIN) } || isInTheTalk(id))
+    /** She has it for certain, so nobody has to be asked. */
+    internal fun hasArrived(id: UUID): Boolean = outgoing?.id == id && fate == Fate.Sent || kept.any { it.message.id == id && it.isSent } || isInTheTalk(id)
+
     /** The person needs it no longer. */
     internal suspend fun forgets(id: UUID) {
+        // Before anything else can bring it into the field.
+        if (neverLeft?.id == id) { neverLeft = null; return keep() }
         while (isBusy) delay(20)
+        if (isTakenBack(id)) return
         busily { if (outgoing?.id == id) finish() else change(kept.filterNot { it.message.id == id }) }
     }
+    /** Its words are wanted here since they removed it in the Inbox. That was the last word. */
+    internal fun isTakenBack(id: UUID): Boolean = kept.any { it.message.id == id && !it.isRemoved && (isWantedBack(it) || asked == Asked(id, isNow = false)) }
 
     fun fateOf(one: TalkMemory.AtTheComputer): Fate = when {
         one.isSent -> Fate.Sent
@@ -822,7 +1014,7 @@ class TalkRoom(
     /** As [whyNotNow]. That the computer keeps it is true all the same: it goes when she is ready, and the phone is not needed for that. */
     fun whyNotNow(one: TalkMemory.AtTheComputer): Reach.NotNow? = notNow.takeIf { couldGoNow(one) && !takesNow }
     private fun couldGoNow(one: TalkMemory.AtTheComputer) =
-        isWorking && one.why == Refusal.Why.WORKING && gate == Gate.Open && one == kept.firstOrNull(::isOpen) && one.back == null && nowMs() < one.untilMs && !one.message.text.startsWith("/")
+        isWorking && one.why == Refusal.Why.WORKING && gate == Gate.Open && one == kept.firstOrNull(::isOpen) && one.back == null && !one.isRemoved && nowMs() < one.untilMs && !one.message.text.startsWith("/")
             // All wait equally long, so whoever ends first was given first.
             && !isBehindAnother && beside.none { it is Kept.Waits && it.untilMs <= one.untilMs }
 
@@ -841,7 +1033,7 @@ class TalkRoom(
             while (isBusy) delay(20)
             busily {
                 val one = kept.firstOrNull { it.message.id == id && canGoNow(it) } ?: return@busily
-                val keep = one.message.keep ?: return@busily
+                val keep = aged(one.message) ?: return@busily
                 val result = way.sayKept(one.message.text, agent, id, one.message.files.map { it.id }, keep, now = tap)
                 if (result == SayResult.NoAnswer || result == SayResult.NotSent) missed = asked
                 change(kept.map {
@@ -862,6 +1054,8 @@ class TalkRoom(
     suspend fun takeBack(id: UUID) {
         // The page has said that she may have read it, so the person decides.
         val isDoubt = kept.any { it.message.id == id && it.back == Kept.Why.UNCERTAIN && !it.isGoing }
+        // To the first wish the computer has answered already.
+        val isTooLate = kept.any { it.message.id == id && removalOf(it) == TalkMemory.Removal.TOO_LATE }
         val mine = outgoing?.takeIf { it.id == id }
         if (mine != null) {
             if (asked != null || !canTakeBack) return
@@ -873,6 +1067,7 @@ class TalkRoom(
         wants(id, true)
         asked = Asked(id, isNow = false)
         missed = null
+        val wasWatched = isWatched
         try {
             while (isBusy) delay(20)
             busily {
@@ -886,12 +1081,13 @@ class TalkRoom(
                 val isUncertain = one.back == Kept.Why.UNCERTAIN
                 if (one.back != null && !isUncertain) { here(); way.dropSaid(id); return@busily }
                 // This computer has no word about it for the pairing of now, and would call it dropped all the same.
-                if (memory.isOfAnother(one.message)) return@busily here()
+                if (isTooLate || memory.isOfAnother(one.message)) return@busily here()
                 val answer = way.dropSaid(id)
                 val rest = one.copy(isWanted = one.isWanted && answer == DropResult.NO_ANSWER)
                 change(kept.map { if (it.message.id == id) rest else it })
                 when (answer) {
-                    DropResult.DROPPED -> here(isFree = true)
+                    // Whoever has left her page meanwhile finds it in the Inbox.
+                    DropResult.DROPPED -> if (wasWatched && !isWatched) change(kept.map { if (it.message.id == id) rest.behind(answer) else it }) else here(isFree = true)
                     // Nobody holds it there any more. That she may have it is said now, and the next tap is for a person who knows it.
                     DropResult.UNKNOWN -> if (isDoubt) here() else change(kept.map { if (it.message.id == id) it.copy(back = Kept.Why.UNCERTAIN, isKnown = false) else it })
                     DropResult.NOT_THERE -> if (isDoubt) here()
@@ -918,19 +1114,21 @@ class TalkRoom(
         isRemembered = true
         if (reading.source == null || reading.source == note.source) reading = reading.copy(source = note.source, lastRead = note.lastRead)
         val written = draft // before the note could be read
-        text = joined(note.draft, written)
+        val lay = WordsOfAnother.read(note.draft, heads, isDraft = true)?.takeIf { it.isAllThere }
+        val isFree = card == null
+        if (lay != null && isFree) card = lay.words
+        text = joined(if (lay != null && isFree) lay.own else note.draft, written)
         mayBeRead = mayBeRead || note.mayBeRead
-        pasted = note.pasted + pasted
+        pasted = note.pasted + pasted + (if (lay != null && !isFree) Pasted.commandsIn(lay.words.plain) else emptyList())
         basket.bring(note.files)
         missing = note.missing
         notArrived = missing
         // An earlier pairing gave these, so nobody tells this one what becomes of them.
         fun ofNow(one: TalkMemory.AtTheComputer) = if (memory.isOfAnother(one.message) && (one.back == null || one.back == Kept.Why.UNCERTAIN)) one.copy(back = Kept.Why.UNCERTAIN, isKnown = false, isGoing = false, isWanted = false) else one
-        val (dropped, others) = (note.kept.map(::ofNow) + kept).partition { it.back == Kept.Why.DROPPED }
-        kept = others
-        // The Inbox got these back while her talk was closed.
-        for (one in dropped.asReversed()) bringBack(one.message, isWhole = true)
-        if (dropped.isNotEmpty()) isUnsaved = true
+        val (over, known) = (note.kept.map(::ofNow) + kept).partition { it.isOver }
+        // What the Inbox got back is among them until her page is there: this talk can live for a question of hers alone.
+        kept = known
+        if (over.isNotEmpty()) isUnsaved = true
         unseen = unseen + kept.map { it.message.id } + listOfNotNull(note.outgoing?.id)
         val old = note.outgoing ?: return
         if (outgoing != null) return
@@ -944,11 +1142,8 @@ class TalkRoom(
             newest = old.id
             fate = Fate.Uncertain
         } else {
-            // It never left. A message of yesterday does not go by itself today.
-            draft = joined(old.text, draft)
-            hasPasted(old.pasted)
-            basket.bring(old.files)
-            isUnsaved = true
+            // It never left. A message of yesterday does not go by itself today, and this talk can live without her page: until that is there the Inbox names it.
+            neverLeft = old
         }
     }
 
@@ -978,11 +1173,13 @@ class TalkRoom(
         if (!isUnsaved && missing == this.missing) return
         // Loaded when the note could not be read, saved after it can: first bring back what is there, or its message would be lost.
         if (!isRemembered) remember()
-        if (!isRemembered) return
+        // It is never written over, so the words stand on the screen alone.
+        if (!isRemembered) { isNotSaved = true; return }
         // The person has read that it did not go, so the next run of the app does not bring it there.
         val failed = outgoing?.takeIf { fate is Fate.Failed && it.mayBeOnItsWay }
-        val leaving = outgoing.takeIf { fate != Fate.Sent && failed == null }
-        val isDone = memory.save(TalkMemory.Note(reading.source, reading.lastRead, draft, leaving, basket.arrived, missing, pasted, kept = kept.filterNot { it.isSent } + listOfNotNull(failed?.let(::unknown)), mayBeRead = mayBeRead), key)
+        // Of a message whose files are gone only the words come back, as in [takeBack].
+        val leaving = outgoing.takeIf { fate != Fate.Sent && failed == null }?.let { if (fate == Fate.Failed(Failure.NO_FILE) && !it.tried) it.copy(files = emptyList()) else it } ?: neverLeft
+        val isDone = memory.save(TalkMemory.Note(reading.source, reading.lastRead, card?.noted(draft) ?: draft, leaving, basket.arrived, missing, pasted, kept = kept.filterNot { it.isSent } + listOfNotNull(failed?.let(::noted)), mayBeRead = mayBeRead), key)
         if (isDone) this.missing = missing
         isUnsaved = !isDone
         isNotSaved = !isDone
@@ -995,8 +1192,9 @@ class TalkRoom(
 
     companion object {
         /** Whether it is not certain what became of a message to her. What cannot be read may hold one. */
-        internal fun isInDoubt(agent: AgentId, memory: TalkMemory): Boolean = try {
-            memory.load(TalkMemory.keyOf(agent)).run { outgoing?.tried == true || kept.any { !it.isSent && (it.back == Kept.Why.UNCERTAIN || it.back == null && memory.isOfAnother(it.message)) } }
+        internal fun isInDoubt(agent: AgentId, memory: TalkMemory, nowMs: Long = System.currentTimeMillis()): Boolean = try {
+            // One that was removed too late holds back nothing there: the computer has answered.
+            memory.load(TalkMemory.keyOf(agent)).run { outgoing?.tried == true || kept.any { !it.isSent && memory.removalOf(it, nowMs) != TalkMemory.Removal.TOO_LATE && (it.back == Kept.Why.UNCERTAIN || it.back == null && memory.isOfAnother(it.message)) } }
         } catch (_: TalkMemory.Unreadable) { true }
 
         internal fun fateOf(back: Kept.Why): Fate = when (back) {

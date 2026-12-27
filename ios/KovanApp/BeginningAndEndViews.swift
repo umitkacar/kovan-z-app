@@ -28,7 +28,7 @@ struct ProjectRow: View {
     }
 
     @ViewBuilder private var signs: some View {
-        if project.asks == false { Image(systemName: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.warning).accessibilityHidden(true) }
+        if project.asks == false { Image(systemName: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.warning).accessibilityLabel(Text("In this project agents work without asking you first.")) }
         if isChosen { Image(systemName: "checkmark").foregroundStyle(Theme.color(.honey)).fontWeight(.bold) }
     }
 }
@@ -248,6 +248,12 @@ struct EndCard: View {
         }
     }
 
+    /// The computer lets nobody but Claude Code be closed from here, so there is no other agent whose question could stand over the field.
+    private var hasUnsentWords: Bool {
+        guard let pane, pane.state == .unknown, !pane.hasFailed, !pane.isAsking else { return false }
+        return model.inbox?.hasUnsentWords(in: pane.id, of: place) == true
+    }
+
     /// What she does at this moment, and what that means for a closing.
     @ViewBuilder private var now: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -255,6 +261,7 @@ struct EndCard: View {
             case .working: Text("She is at work. It ends in the middle.").foregroundStyle(Theme.warning)
             case .blocked: Text("She waits for your answer. Her question goes with her.").foregroundStyle(Theme.warning)
             case nil: Text("not there now", comment: "In place of the state: the agent is not in the last reading").foregroundStyle(Theme.textSecondary)
+            case .unknown where hasUnsentWords: Text("She rests now. Words that nobody has sent stand in the field of her terminal. Send them or delete them first, then you can close her.").foregroundStyle(Theme.warning)
             case .unknown where pane?.hasFailed != true: Text("It is not known whether she works right now.").foregroundStyle(Theme.warning)
             default: Text("She rests now.").foregroundStyle(Theme.textPrimary)
             }
@@ -275,7 +282,8 @@ struct EndCard: View {
                 .background(Theme.dangerFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)
-        .disabled(pane == nil)
+        .disabled(pane == nil || hasUnsentWords)
+        .opacity(hasUnsentWords ? 0.5 : 1)
         keep
     }
 

@@ -43,13 +43,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hive-Z opens only for you, because this phone may type on your computer."
+            "value" : "To open Hive-Z, since this phone may type on your computer."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kovan-Z yalnız size açılır, çünkü bu telefon bilgisayarınıza yazabilir."
+            "value" : "Kovan-Z'yi açmak için: bu telefon bilgisayarınıza yazabiliyor."
           }
         }
       }

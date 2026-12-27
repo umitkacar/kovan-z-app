@@ -15,5 +15,32 @@
     <string name="round_last_one">She is the last one.</string>
     <string name="round_is_over">You have seen them all.</string>
     <string name="round_may_go_on">Somebody may still be waiting.</string>
+    <string name="round_asks_others">Asking your other computers…</string>
     <string name="round_your_words_stay">What you wrote stays here</string>
+    <!-- The same way over several computers. The second number is that of the computers. -->
+    <plurals name="go_through_on">
+        <item quantity="one">Go through %1$d on another computer</item>
+        <item quantity="other">Go through %1$d on %2$d computers</item>
+    </plurals>
+    <plurals name="at_least_wait">
+        <item quantity="one">At least %d agent waits</item>
+        <item quantity="other">At least %d agents wait</item>
+    </plurals>
+    <string name="round_next_computer">Next computer: %s</string>
+    <string name="round_computer_of">Computer %1$d of %2$d</string>
+    <string name="round_looks_there">Looking who needs you there…</string>
+    <string name="round_nobody_on">Nobody on %s is waiting for your answer.</string>
+    <string name="round_perhaps_on">Somebody may still be waiting on %s.</string>
+    <string name="round_doubt_there">It is not certain whether your answer or message arrived.</string>
+    <string name="round_silent">%s does not answer.</string>
+    <string name="round_unclear">%s answers, but not with its agents.</string>
+    <string name="round_without_it">Continue without it</string>
+    <string name="round_to_its_hive">To its hive</string>
+    <!-- Whoever has only finished on another computer was not shown, so nobody says here that all were seen. -->
+    <string name="round_nobody_waits">Nobody is waiting for your answer any more.</string>
+    <string name="round_seen_on">Seen on %1$d of %2$d computers.</string>
+    <string name="round_answer_on_its_way">Your answer is on its way</string>
+    <string name="round_files_on_their_way">Your files are on their way</string>
+    <string name="round_others_on_their_way">Something is still on its way</string>
+    <string name="round_words_go">Your words will be lost: not saved</string>
 </resources>

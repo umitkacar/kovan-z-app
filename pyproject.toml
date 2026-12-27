@@ -1,7 +1,7 @@
 [project]
 name = "kovan-app"
-version = "0.2.0"
-description = "Mac server for the KOVAN iPhone app: serves KOVAN's own JSON to paired phones over pinned HTTPS (read-only)."
+dynamic = ["version"]
+description = "Kovan-Z host for paired phones on macOS and Linux."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "Apache-2.0" }
@@ -20,3 +20,6 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools]
 package-dir = { "" = "server" }
 packages = ["kovan_app"]
+
+[tool.setuptools.dynamic]
+version = {attr = "kovan_app.VERSION"}

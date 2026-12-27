@@ -153,8 +153,14 @@ internal class PageCheck(private val screen: ComposeTestRule) {
             if (a.isEmpty || b.isEmpty || one in next || next in one || one.floatsOver(next) || next.floatsOver(one)) continue
             val isUp = b.bottom <= a.top + 1 && b.left < a.right && a.left < b.right
             val isBack = b.right <= a.left + 1 && minOf(a.bottom, b.bottom) - maxOf(a.top, b.top) > minOf(a.height, b.height) / 2
-            if (isUp || isBack) says(page, Kind.ORDER, "${if (isUp) "upwards" else "backwards"}: \"${one.name()}\", then \"${next.name()}\"")
+            if (isUp || isBack) says(page, Kind.ORDER, "${if (isUp) "upwards" else "backwards"}: \"${one.name()}\", then \"${next.name()}\"${between(one, next)}")
         }
+    }
+
+    /** From which part of the page to which, when both have a name: the words on a glass change with the language and the letters, and these do not. */
+    private fun between(one: SemanticsNode, next: SemanticsNode): String {
+        val (from, to) = listOf(one, next).map { node -> generateSequence(node) { it.parent }.firstOrNull { it.config.getOrNull(SemanticsProperties.IsTraversalGroup) == true }?.config?.getOrNull(SemanticsProperties.TestTag) }
+        return if (from == null || to == null) "" else " ($from to $to)"
     }
 
     /**

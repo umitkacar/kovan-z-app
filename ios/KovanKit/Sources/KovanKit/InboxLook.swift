@@ -21,6 +21,11 @@ extension InboxItem {
 }
 
 extension InboxReport {
+    /// Somebody has written to her at the computer and not sent it. She rests, and the computer closes nobody over such words.
+    public func hasUnsentWords(in pane: String, of session: String) -> Bool {
+        items.contains { $0.id == pane && $0.session == session && $0.kind == "pane" && $0.state == InboxItem.unsentInput }
+    }
+
     /// How many things stand still until the person does something: the number on the tab. An agent that has
     /// finished is good news and not a call, so she is in the list and not in the number.
     public var waiting: Int {

@@ -58,6 +58,23 @@ class AnsweringTest {
         assertEquals(listOf(1), computer.asked.map { it.n })
     }
 
+    /** Her screen shows for a moment more what was answered. */
+    @Test fun behindAnAnswerHerOldScreenIsNoNewWait() = runBlocking {
+        val answering = answering()
+        assertEquals("nothing was answered", 0L, answering.settlesForMs)
+        val computer = Computer(AnswerResult.SENT).apply { meanwhile = { now += 3_000; assertEquals("from the tap on", 1_000L, answering.settlesForMs) } }
+        answering.answer(1, "a", computer)
+        assertEquals("and anew when the computer has it", 4_000L, answering.settlesForMs)
+        now += 3_999
+        assertEquals(1L, answering.settlesForMs)
+        now += 60_000
+        assertEquals("it ends by itself", 0L, answering.settlesForMs)
+        for (result in listOf(AnswerResult.UNCERTAIN, AnswerResult.LATE, AnswerResult.QUESTION_CHANGED))
+            assertEquals("$result", 0L, answering().also { it.answer(1, "a", Computer(result)) }.settlesForMs)
+        val next = answering().also { it.answer(1, "a", Computer(AnswerResult.SENT)); it.show(question("b"), her) }
+        assertEquals("another question", 0L, next.settlesForMs)
+    }
+
     @Test fun twoTapsAtOnceAreOneAnswer() = runBlocking {
         val word = CompletableDeferred<AnswerResult>()
         val asked = mutableListOf<Int>()
@@ -86,6 +103,25 @@ class AnsweringTest {
         assertEquals(listOf("b"), computer.asked.map { it.hash })
     }
 
+    @Test fun aYesThatComesToTheSameQuestionWaitsAMomentToo() = runBlocking {
+        val computer = Computer(AnswerResult.SENT)
+        val answering = answering(question(isAltered = true))
+        answering.show(question(), her)
+        assertFalse("the thumb is on its way to the no", answering.answer(1, "a", computer))
+        now += Answering.SETTLING_MS - 1
+        assertFalse("too soon", answering.answer(1, "a", computer))
+        now += 1
+        assertTrue(answering.answer(1, "a", computer))
+        assertEquals(listOf(1), computer.asked.map { it.n })
+    }
+
+    /** Else a question that is read anew each few seconds would lose touches. */
+    @Test fun otherWordsAboveTheSameChoicesBeginNoMoment() = runBlocking {
+        val answering = answering()
+        answering.show(question(title = "?!"), her)
+        assertTrue(answering.answer(1, "a", Computer(AnswerResult.SENT)))
+    }
+
     @Test fun theSameQuestionAgainKeepsWhatWasDone() = runBlocking {
         val answering = answering()
         answering.answer(1, "a", Computer(AnswerResult.SENT))
@@ -94,6 +130,33 @@ class AnsweringTest {
         answering.show(null, her)
         assertEquals(Phase.Ready, answering.phase)
         assertNull(answering.question)
+    }
+
+    /** The reading is often faster than the word, and whoever hears the page still has to know. */
+    @Test fun whatBecameOfAnAnswerOutlivesItsQuestion() = runBlocking {
+        for ((result, phase) in listOf(AnswerResult.SENT to Phase.Sent(1), AnswerResult.UNCERTAIN to Phase.Unsure, AnswerResult.ANSWERED_THERE to Phase.Failed(AnswerResult.ANSWERED_THERE))) {
+            val answering = answering()
+            assertNull(answering.end)
+            answering.answer(1, "a") { _, _, _, _, _ -> answering.show(null, her); result }
+            assertEquals(Phase.Ready to null, answering.phase to answering.question)
+            val end = answering.end!!
+            assertEquals("a" to phase, end.question.hash to end.phase)
+            assertEquals("one voice says it", listOf(true, false), List(2) { answering.isFirstToSay(end) })
+        }
+    }
+
+    @Test fun aWordThatComesBehindTheNextAnswerIsAnOlderOne() = runBlocking {
+        val word = CompletableDeferred<AnswerResult>()
+        val answering = answering()
+        val first = launch { answering.answer(1, "a") { _, _, _, _, _ -> word.await() } }
+        yield()
+        answering.show(question("b"), her)
+        now += Answering.SETTLING_MS
+        answering.answer(1, "b", Computer(AnswerResult.SENT))
+        assertEquals("b" to false, answering.end!!.run { question.hash to isOlder })
+        word.complete(AnswerResult.SENT)
+        first.join()
+        assertEquals("a" to true, answering.end!!.run { question.hash to isOlder })
     }
 
     @Test fun theSameWordsOfAnotherAgentAreAnotherQuestion() = runBlocking {
@@ -191,6 +254,7 @@ class AnsweringTest {
         assertEquals("an old reading, or one of a broken line, knows nothing", Phase.Failed(AnswerResult.QUESTION_CHANGED), answering.phase)
         answering.show(question(), her, beganMs = now)
         assertEquals(Phase.Failed(AnswerResult.LATE), answering.phase)
+        assertEquals("and the page can say it", Phase.Failed(AnswerResult.LATE), answering.end!!.phase)
         assertFalse("the choices came back under the thumb", answering.answer(1, "a", computer))
         now += Answering.SETTLING_MS
         assertTrue(answering.answer(1, "a", computer))

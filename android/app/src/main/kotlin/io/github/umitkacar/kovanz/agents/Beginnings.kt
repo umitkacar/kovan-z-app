@@ -8,7 +8,11 @@ import org.json.JSONException
 import org.json.JSONObject
 
 /** Where the starts of one computer are written down. This one forgets with the app. */
-open class StartsNote { open var written: String? = null }
+open class StartsNote {
+    open var written: String? = null
+    /** Whether what was written is on the disk. */
+    open suspend fun isKept(): Boolean = true
+}
 
 /**
  * The starts on one computer whose fate is not known, by folder (Beginnings of the iPhone app). They outlive the page, and with a [note]
@@ -29,6 +33,9 @@ class Beginnings(
     operator fun get(project: String): Draft? = read()[project]?.draft
     /** Null: the computer has spoken. */
     operator fun set(project: String, draft: Draft?) = write(if (draft == null) read() - project else read() + (project to Kept(draft, now())))
+
+    /** Whether all of them are on the disk, and not only in this run of the app. */
+    suspend fun areKept(): Boolean = note.isKept()
 
     /** Only when a page opens: under an open page nothing changes its id. A start whose age nobody can say is an old one. */
     fun pageOpens() {

@@ -18,6 +18,9 @@ class GlassState(letters: Float = TerminalLayout.LETTER) {
     /** The finger moved the picture: it stays there until the person types or comes back to the beginning of the last lines. */
     var isHeld by mutableStateOf(false)
         private set
+    /** The newest touch on Copy, as long as its text is not in the clipboard. */
+    private var copy by mutableStateOf<Any?>(null)
+    val isCopying get() = copy != null
     private var layout: TerminalLayout? = null
     private val wheel = Wheel()
 
@@ -31,6 +34,11 @@ class GlassState(letters: Float = TerminalLayout.LETTER) {
             (offset.x + old.visible.x / 2) * new.cell.x / old.cell.x - new.visible.x / 2, (offset.y + old.visible.y / 2) * new.cell.y / old.cell.y - new.visible.y / 2)
         offset = new.within(if (isHeld || marked != null || cursor == null) here else new.showing(cursor, here))
     }
+
+    fun beginCopy(): Any = Any().also { copy = it }
+
+    /** Whether [one] is still the newest. An older one, whose answer comes behind it, leaves the clipboard alone. */
+    fun endCopy(one: Any): Boolean = (copy === one).also { if (it) copy = null }
 
     fun beginDrag() { wheel.begin(); isHeld = true }
 

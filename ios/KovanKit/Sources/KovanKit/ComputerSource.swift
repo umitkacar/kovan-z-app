@@ -78,15 +78,22 @@ public struct ComputerSource: AgentSource {
     private final class Last: @unchecked Sendable {
         struct Whole { let state: String, reading: AgentReading }
         private let lock = NSLock()
-        private var whole: Whole?
+        private var whole: Whole?, times = 0
         var now: Whole? { get { lock.withLock { whole } } set { lock.withLock { whole = newValue } } }
+        /// How often it was forgotten. An answer that was under way then is not kept either.
+        var forgotten: Int { lock.withLock { times } }
+        func forget() { lock.withLock { (whole, times) = (nil, times + 1) } }
+        func keep(_ new: Whole?, since: Int) { lock.withLock { if times == since { whole = new } } }
     }
     private struct Word: Decodable {
         let version: Int, state: String?, same: Bool?, capturedMS: Int64?
         enum CodingKeys: String, CodingKey { case version, state, same, capturedMS = "captured_ms" }
     }
 
+    public func forgetReading() { last.forget() }
+
     public func read() async throws -> AgentReading {
+        let since = last.forgotten
         // Held here and not looked up behind the answer: another reading may have come in between, and 'same' is said of this one.
         let before = last.now
         var answer = try await call("v2/agents", query: before.map { [URLQueryItem(name: "state", value: $0.state)] } ?? [])
@@ -104,7 +111,7 @@ public struct ComputerSource: AgentSource {
         if let addresses = envelope.addresses { await ways.learn(addresses) }
         let reading = AgentReading(sessions: envelope.data.sessions, inbox: envelope.data.inbox)
         // Nil from an older computer. It is never asked with a word then.
-        last.now = word?.state.map { Last.Whole(state: $0, reading: reading) }
+        last.keep(word?.state.map { Last.Whole(state: $0, reading: reading) }, since: since)
         return reading
     }
 

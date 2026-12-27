@@ -13,6 +13,9 @@ final class OtherComputersTests: XCTestCase {
         init(_ computer: String, _ parts: ReadingParts) { (self.computer, self.parts) = (computer, parts) }
         func set(_ parts: ReadingParts) { lock.withLock { self.parts = parts } }
         var asked: Int { lock.withLock { calls } }
+        private var forgets = 0
+        var forgotten: Int { lock.withLock { forgets } }
+        func forgetReading() { lock.withLock { forgets += 1 } }
         /// Its answers wait until the returned one is finished.
         func hold() -> AsyncStream<Void>.Continuation {
             let (stream, out) = AsyncStream<Void>.makeStream()
@@ -125,6 +128,17 @@ final class OtherComputersTests: XCTestCase {
         await others.look(at: [a])
         XCTAssertEqual(others.glances, [a.computer: .answers(waiting: 0)])
         XCTAssertFalse(others.somebodyWaits)
+    }
+
+    /// In the pocket nobody needs the names, and the count is still true for a while.
+    func testInThePocketTheNamesGoAndTheCountStays() async throws {
+        let one = Desk("a", try inbox(waiting: 2)), two = Desk("b", try inbox(waiting: 0))
+        let others = OtherComputers { $0.computer == self.a.computer ? one : two }
+        await others.look(at: [a, b])
+        XCTAssertEqual([one.forgotten, two.forgotten], [0, 0], "in front it stays, or every look would cost a whole list")
+        others.leave()
+        XCTAssertEqual([one.forgotten, two.forgotten], [1, 1])
+        XCTAssertEqual(others.glances[a.computer], .answers(waiting: 2))
     }
 
     func testEachAnswerKeepsItsMeaning() throws {

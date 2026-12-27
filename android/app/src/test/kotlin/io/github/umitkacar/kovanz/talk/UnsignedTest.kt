@@ -98,6 +98,8 @@ class UnsignedTest {
     private fun words(tag: String) = phone.onAllNodesWithTag(tag).fetchSemanticsNodes().map { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString("|") { it.text } }
     private fun count(tag: String) = phone.onAllNodesWithTag(tag).fetchSemanticsNodes().size
     private fun without(why: NoSignature.Why) { trouble = NoSignature(why) }
+    /** After an answer that did not go the choices wait anew, for the finger may still be on its way. The readings go on meanwhile. */
+    private fun settles() { trouble = null; pass(700) }
 
     @Test fun aMessageThatWaitsSaysWhatIsMissingAndGoesByItself() {
         draw()
@@ -156,10 +158,11 @@ class UnsignedTest {
         assertEquals(listOf("Unlock the phone once with your PIN, pattern or password. Then try again."), words("word"))
         assertEquals("not said twice", emptyList<NoSignature.Why>(), elsewhere)
         assertEquals("the same buttons", 1 to 1, count("allow") to count("deny"))
+        settles()
         without(NoSignature.Why.AWAY)
         tap("deny")
         assertEquals("nobody looks at a locked phone, so nothing is said", emptyList<String>() to 1, words("word") to count("deny"))
-        trouble = null
+        settles()
         tap("allow")
         assertEquals(listOf("The question has changed. Nothing was sent."), words("word"))
         assertEquals(1, heard.count { it == "/v2/answer" })
@@ -173,7 +176,7 @@ class UnsignedTest {
         draw(pane(open.copy(asks = true, question = question.copy(isCut = true)), State.BLOCKED))
         pass(700)
         assertEquals(colors.coral, colorOf("Asks you", "Asks for permission"))
-        assertEquals(colors.honey, colorOf("This command is longer than what came here. It can be allowed only at the computer."))
+        assertEquals(colors.honey, colorOf("This command is longer than what came here. You can allow it only in her terminal."))
     }
 
     private fun colorOf(vararg any: String): Color {

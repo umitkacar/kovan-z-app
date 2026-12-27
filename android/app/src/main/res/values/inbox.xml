@@ -5,6 +5,7 @@
     <string name="news">News</string>
     <string name="all_seen">All seen</string>
     <string name="seen">Seen</string>
+    <string name="undo">Undo</string>
     <string name="needs_review">needs review</string>
     <string name="nothing_needs_you">Nothing needs you.</string>
     <string name="the_queen_brings_her">When an agent has a question, the queen brings her here.</string>
@@ -25,7 +26,7 @@
     <string name="state_partial">partial</string>
     <string name="state_failed">failed</string>
     <string name="state_needs_input">needs an answer</string>
-    <string name="came_back">Came back</string>
+    <string name="not_delivered_yet">Not delivered yet</string>
     <string name="a_message_came_back">A message of yours came back</string>
     <string name="not_certain_it_arrived">It is not certain whether your message arrived</string>
     <string name="not_sent_yet">Not sent yet</string>
@@ -33,13 +34,19 @@
     <string name="it_goes_when_her_talk_opens">It has not reached your computer yet. Open her talk and stay there until it has gone.</string>
     <string name="she_has_ended_it_did_not_reach_her">She has ended, so it did not reach her.</string>
     <string name="it_waits_on_this_phone">It waits on this phone. Open the talk with this agent to send it.</string>
+    <string name="open_her_talk">Open her talk</string>
     <string name="to_whom">To %s</string>
-    <string name="give_it_to_another_agent">Give it to another agent</string>
+    <string name="give_it_to_another_agent">Write it to another agent</string>
     <string name="remove_it">Remove</string>
     <string name="its_files_stay_behind">Its files do not go along. Add them again.</string>
     <string name="it_was_not_removed">It was not removed: the computer did not answer. Try again.</string>
     <string name="remove_this_message">Remove this message?</string>
+    <string name="it_will_not_be_sent">If it has not reached her yet, it will not be sent.</string>
     <string name="it_stands_only_here">There is no other copy on this phone.</string>
+    <string name="removal_not_written">This phone cannot save that it was removed. If the app ends before it can, the message is back here.</string>
+    <string name="removed_no_answer_yet">You removed it. The computer has not answered yet, so it may still reach her.</string>
+    <string name="removed_too_late">You removed it, but it was on its way already, so she may have it. Look into her talk before you write it again.</string>
+    <string name="it_was_on_its_way_already">It was on its way already, so she may have it.</string>
     <string name="she_may_have_it">The agent has this message, or may have it. If you still want to send it again, copy its words.</string>
     <string name="you_took_it_back">You took it back. Nothing was sent to her.</string>
     <string name="she_has_ended_and_may_have_read_it">The agent has ended, and it is not certain whether she read this. If you send it to another agent, the work may be done twice.</string>

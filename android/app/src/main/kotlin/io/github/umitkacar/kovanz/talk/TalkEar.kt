@@ -29,6 +29,8 @@ interface Ear {
     fun finish()
     /** At once. Nothing that was heard is kept. */
     fun close()
+    /** The page goes: a question that is still open ends with it, and nobody is told anything any more. */
+    fun leave() = close()
 }
 
 sealed interface Heard {

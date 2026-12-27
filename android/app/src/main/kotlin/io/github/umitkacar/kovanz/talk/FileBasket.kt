@@ -46,6 +46,8 @@ class FileBasket(
         private set
     /** The bytes of those that are not there yet. */
     private val bytes = mutableMapOf<UUID, ByteArray>()
+    /** They have left the phone, and no answer came to one of the tries: the computer may have them. */
+    private val perhapsThere = mutableSetOf<UUID>()
     /** One file after the other: the computer takes one at a time from a phone, and calls the next one busy. */
     private var isCarrying = false
 
@@ -68,14 +70,29 @@ class FileBasket(
      * say so. Whether the computer takes it is asked later: Android may have ended the app since the person began to choose.
      */
     fun expect(chosen: List<About>): List<UUID> {
-        val new = chosen.map { Attachment(UUID.randomUUID(), it.name, if (it.isPhoto) FileKind.JPEG else FileKind.OTHER, Attachment.State.Coming) }
-        files = files + new
-        return new.map { it.id }
+        return chosen.map { about ->
+            val new = Attachment(UUID.randomUUID(), calledHere(about), if (about.isPhoto) FileKind.JPEG else FileKind.OTHER, Attachment.State.Coming)
+            files = files + new
+            new.id
+        }
     }
     /** Nobody has read it yet, and the person has not taken it away. */
     fun isComing(id: UUID): Boolean = files.any { it.id == id && it.state == Attachment.State.Coming }
     /** What it is called. A document says that only when it is asked. */
-    fun call(id: UUID, about: About) { files = files.map { if (it.id == id && it.state == Attachment.State.Coming) it.copy(name = about.name, kind = if (about.isPhoto) FileKind.JPEG else FileKind.OTHER) else it } }
+    fun call(id: UUID, about: About) { val name = calledHere(about); files = files.map { if (it.id == id && it.state == Attachment.State.Coming) it.copy(name = name, kind = if (about.isPhoto) FileKind.JPEG else FileKind.OTHER) else it } }
+    /**
+     * Every photo has the same name, so that nobody is told its own one. Here each gets the next number, and the person takes away the right one. It
+     * is for the person alone: the computer lays each file down under a name of its own making. One that went away before the last leaves a gap.
+     */
+    private fun calledHere(about: About): String {
+        if (!about.isPhoto) return about.name
+        return nextOf(about.name.substringBeforeLast('.'), about.name.substringAfterLast('.', ""))
+    }
+    private fun nextOf(stem: String, end: String): String {
+        fun named(number: Int) = "$stem $number" + if (end.isEmpty()) "" else ".$end"
+        val last = files.maxOfOrNull { file -> file.name.removePrefix("$stem ").substringBefore('.').toIntOrNull()?.takeIf { file.name == named(it) } ?: 0 } ?: 0
+        return named(last + 1)
+    }
     /** No more than [most] go at once: those of these [ids] that stand behind give their places back. The answer: how many. */
     fun settle(ids: List<UUID>, most: Int): Int {
         val gone = files.drop(most).map { it.id }.filter { it in ids && isComing(it) }
@@ -84,6 +101,9 @@ class FileBasket(
     }
     /** Nobody reads these any more. What has been read stays. */
     fun leave(ids: List<UUID>) { files = files.filterNot { it.id in ids && it.state == Attachment.State.Coming } }
+    /** The same, but nobody has taken them away: whoever read them was broken off, when another computer is opened for example. */
+    fun breakOff(ids: List<UUID>) { unread += files.count { it.id in ids && it.state == Attachment.State.Coming }; leave(ids) }
+    private var unread = 0
 
     /** What was chosen has been read, or, without [chosen], cannot be. A picture is drawn anew first, any other file goes as it is. */
     suspend fun attach(chosen: ByteArray?, id: UUID, isPhoto: Boolean) {
@@ -121,12 +141,15 @@ class FileBasket(
         var isMine = false
         try {
             while (isCarrying) delay(20)
-            val name = files.firstOrNull { it.id == id }?.name ?: return // taken away before it left
+            val name = files.firstOrNull { it.id == id }?.name ?: return forgetsTheLost(id) // taken away before it left, or before it left once more
             isCarrying = true
             isMine = true
             for (attempt in 1..TRIES) {
                 val data = bytes[id] ?: break // taken away meanwhile; it may have arrived all the same
+                val isNew = perhapsThere.add(id)
                 result = way.put(data, name, id)
+                // A no speaks of this try alone.
+                if (result == PutResult.There || isNew && result != PutResult.NoAnswer) perhapsThere -= id
                 if (result != PutResult.NoAnswer && result != PutResult.Busy || attempt == TRIES) break
                 delay(pauseMs * attempt)
             }
@@ -136,7 +159,7 @@ class FileBasket(
             mark(id, Attachment.State.Failed(PutResult.NoAnswer))
             throw e
         } finally { if (isMine) isCarrying = false }
-        if (files.none { it.id == id }) return way.forget(id) // the person changed their mind while it was on its way
+        if (files.none { it.id == id }) { perhapsThere -= id; return way.forget(id) } // the person changed their mind while it was on its way
         if (result == PutResult.There) {
             bytes.remove(id)
             mark(id, Attachment.State.There)
@@ -153,8 +176,11 @@ class FileBasket(
         files = files - was
         bytes.remove(id)
         changed()
-        if (forgets && was.hasArrived) way?.forget(id)
+        // One that is on its way is forgotten when its call has ended ([carry]).
+        if (forgets && was.hasArrived) way?.forget(id) else if (forgets && was.state is Attachment.State.Failed) forgetsTheLost(id)
     }
+    /** Asked for once. Does no answer come to that either, the computer throws the file away by itself after some days. */
+    private suspend fun forgetsTheLost(id: UUID) { if (perhapsThere.remove(id)) way?.forget(id) }
 
     /** What is known of a file before it is read. */
     data class About(val name: String, val isPhoto: Boolean)
@@ -163,15 +189,25 @@ class FileBasket(
     val arrived: List<TalkMemory.KeptFile> get() = files.filter { it.state == Attachment.State.There }.map { TalkMemory.KeptFile(it.id, it.name, it.kind) }
 
     /** So many are not at the computer and can still get there. They would be lost with the app, and choosing them again would help. */
-    val missing: Int get() = files.count { it.state == Attachment.State.Coming || it.state == Attachment.State.Lost || canRetry(it.id) }
+    val missing: Int get() = unread + files.count { it.state == Attachment.State.Coming || it.state == Attachment.State.Lost || canRetry(it.id) }
 
     /** They go with the words now. One that was chosen meanwhile stays for the next ones. */
-    fun take(): List<TalkMemory.KeptFile> = arrived.also { files = files.filter { it.state != Attachment.State.There } }
+    fun take(): List<TalkMemory.KeptFile> = arrived.also { unread = 0; files = files.filter { it.state != Attachment.State.There } }
 
-    fun bring(back: List<TalkMemory.KeptFile>) { files = back.map { Attachment(it.id, it.name, it.kind, Attachment.State.There) } + files }
+    /** They stand before those that were chosen meanwhile. A photo that is called like one of these gets the next number: what stands there keeps its name. */
+    fun bring(back: List<TalkMemory.KeptFile>) {
+        for (file in back.asReversed()) {
+            val photo = if (file.kind == FileKind.JPEG && files.any { it.name == file.name }) NUMBERED.matchEntire(file.name) else null
+            files = listOf(Attachment(file.id, photo?.destructured?.let { (stem, end) -> nextOf(stem, end) } ?: file.name, file.kind, Attachment.State.There)) + files
+        }
+    }
 
     /** The computer has not got them all. It does not say which, so the person chooses each again. */
     fun lose() { files = files.map { if (it.state == Attachment.State.There) it.copy(state = Attachment.State.Lost) else it } }
 
-    internal companion object { const val TRIES = 4 }
+    internal companion object {
+        const val TRIES = 4
+        /** A photo as [calledHere] names it. */
+        private val NUMBERED = Regex("""(.+) \d+\.([^.]+)""")
+    }
 }

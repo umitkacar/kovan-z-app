@@ -43,7 +43,11 @@ import androidx.compose.ui.unit.dp
 import io.github.umitkacar.kovanz.HiveTheme
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.beginsWithKeys
-import io.github.umitkacar.kovanz.contract.Tap
+import io.github.umitkacar.kovanz.brake.BrakeMemory
+import io.github.umitkacar.kovanz.brake.BrakePlace
+import io.github.umitkacar.kovanz.brake.BrakeRoom
+import io.github.umitkacar.kovanz.brake.Braked
+import io.github.umitkacar.kovanz.brake.toWriteTo
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.Inbox
 import io.github.umitkacar.kovanz.contract.Keep
@@ -53,6 +57,7 @@ import io.github.umitkacar.kovanz.contract.Refusal
 import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.contract.TalkItem
 import io.github.umitkacar.kovanz.contract.TalkPage
+import io.github.umitkacar.kovanz.contract.Tap
 import io.github.umitkacar.kovanz.goesTo
 import io.github.umitkacar.kovanz.hive.ComputerHive
 import io.github.umitkacar.kovanz.hive.HiveReading
@@ -72,6 +77,7 @@ import io.github.umitkacar.kovanz.talk.TalkMemory
 import io.github.umitkacar.kovanz.talk.TalkRead
 import io.github.umitkacar.kovanz.talk.TalkRoom
 import io.github.umitkacar.kovanz.talk.TalkWay
+import io.github.umitkacar.kovanz.tasks.TaskRoom
 import io.github.umitkacar.kovanz.touch
 import java.io.File
 import java.util.UUID
@@ -112,11 +118,17 @@ class SeveralPageTest {
         val refuses = mutableSetOf<Int>()
         /** Of these no answer comes. */
         val silent = mutableSetOf<Int>()
+        /** For these the two clocks are too far apart. */
+        val late = mutableSetOf<Int>()
+        /** Behind each that it has taken. */
+        var onTaken: () -> Unit = {}
         var hold: CompletableDeferred<Unit>? = null
         private fun number(agent: AgentId) = agent.pin.substringAfterLast('.').toInt()
 
         /** What she says to the message, [NEXT] between two words of hers. Empty: she has only got it. */
         val replies = mutableMapOf<Int, String>()
+        /** Which word of hers the computer has cut. */
+        val cut = mutableMapOf<Int, Int>()
         /** Between the message and their words somebody typed another one. */
         val shared = mutableSetOf<Int>()
         /** The page sorts them once, by what they had said when it looked first. */
@@ -128,7 +140,7 @@ class SeveralPageTest {
             val mine = listOf(TalkItem("me", 6, TalkItem.Who.ME, said.first { it.first == number }.second, false, null, id))
             if (words.isEmpty() || !speaks) return mine
             val typed = if (number in shared) listOf(TalkItem("typed", 6, TalkItem.Who.ME, "And the doors?", false, null, null)) else emptyList()
-            return mine + typed + words.split(NEXT).mapIndexed { i, it -> TalkItem("reply-$i", 7L + i, TalkItem.Who.AGENT, it, false, null, null) }
+            return mine + typed + words.split(NEXT).mapIndexed { i, it -> TalkItem("reply-$i", 7L + i, TalkItem.Who.AGENT, it, isCut = cut[number] == i, null, null) }
         }
         override suspend fun newer(agent: AgentId, cursor: String) = latest(agent)
         override suspend fun older(agent: AgentId, item: String) = latest(agent)
@@ -141,11 +153,17 @@ class SeveralPageTest {
             hold?.await()
             if (number(agent) in refuses) return SayResult.Changed
             if (number(agent) in silent) return SayResult.NoAnswer
+            if (number(agent) in late) return SayResult.Clock
+            onTaken()
             book[id] = if (number(agent) in works) Kept.Waits(Refusal.Why.WORKING, 1_797_808_249_282) else Kept.Sent
             return book.getValue(id).let { if (it == Kept.Sent) SayResult.Sent else SayResult.Taken(it) }
         }
         override suspend fun kept(): KeptRead = KeptRead.Rows(book.map { (id, kept) -> Kept.Row(id, AgentId("", ""), kept) })
-        override suspend fun dropSaid(id: UUID): DropResult { if (isTyped) { book[id] = Kept.Sent; return DropResult.BEGUN }; book -= id; return DropResult.DROPPED }
+        /** Its answer to a wish to have one back comes only then. */
+        var letsGo: CompletableDeferred<Unit>? = null
+        /** And no answer comes to it. */
+        var letsNobodyGo = false
+        override suspend fun dropSaid(id: UUID): DropResult { letsGo?.await(); if (letsNobodyGo) return DropResult.NO_ANSWER; if (isTyped) { book[id] = Kept.Sent; return DropResult.BEGUN }; book -= id; return DropResult.DROPPED }
     }
 
     @get:Rule(order = 0) val folder = TemporaryFolder()
@@ -161,12 +179,25 @@ class SeveralPageTest {
     private fun hive(panes: List<Written> = this.panes, change: (Pane) -> Pane = { it }) = HiveReading().read(sessionsOf("garden" to panes).map { it.copy(panes = it.panes.map(change)) }, 1)
     private var reading by mutableStateOf(HiveReading())
     private var owner by mutableStateOf<(((Boolean) -> Unit) -> Unit)?>(null)
+    private var brake: BrakePlace? = null
+    /** The report on a stop of all that is over: how each of them ended, and null for whom nobody knows it. */
+    private fun report(ends: Map<String, Braked.End?>) = Braked(77, ends.map { (name, end) ->
+        val (session, pane) = hive().sessions.flatMap { session -> session.panes.map { session to it } }.single { (_, pane) -> pane.name == name }
+        Braked.One(pane.reach?.agent, session.id, pane.id, name, end)
+    }, isOver = true, isSeen = true)
+    private fun showsReport(ends: Map<String, Braked.End?>) {
+        val memory = BrakeMemory(TalkMemory(File(folder.root, "brake")))
+        assertTrue(memory.save(report(ends)))
+        brake = BrakePlace(BrakeRoom(ways, ways, ways, { reading.sessions }, memory), TaskRoom(ways, pauseMs = 1), MainScope())
+        show()
+        press("braked")
+    }
 
     private fun show(first: HiveReading = hive()) {
         computer.works += 2
         reading = first
         LookStore(phone.activity).look = Look.LIST
-        phone.setContent { HiveTheme { ComputerHive(reading, HiveStory().read(reading.sessions, 0), null, "test-host", ::room, {}, {}, several = several, asksOwner = owner) } }
+        phone.setContent { HiveTheme { ComputerHive(reading, HiveStory().read(reading.sessions, 0), null, "test-host", ::room, {}, {}, several = several, asksOwner = owner, brake = brake) } }
         phone.waitForIdle()
     }
     private fun press(tag: String) { phone.onNodeWithTag(tag).performClick(); phone.waitForIdle() }
@@ -196,8 +227,9 @@ class SeveralPageTest {
         assertEquals("whoever was found, and no other", 4, count("person"))
         listOf("web-shop", "web-api", "web-docs").forEach { line(it).assertIsOn() }
         line("web-tests").assertIsOff().assertIsNotEnabled().assertTextContains("Waits for your answer, so she cannot get it")
-        line("web-api").assertTextContains("Gets it when she is ready, within two hours")
+        line("web-api").assertTextContains("Gets it if she is ready within two hours")
         line("web-shop").assertTextContains("All is done.")
+        line("web-shop").assertTextContains("Can take it now")
         writes()
         press("once-more")
         assertEquals("nothing goes from the page for writing", 0, computer.said.size)
@@ -211,6 +243,64 @@ class SeveralPageTest {
         assertTrue(computer.lines.single(), Regex("\\[Written at .+ to several agents at once]").matches(computer.lines.single()))
         assertEquals("for the talk whose words stood there", setOf<String?>("r"), computer.talks)
         assertEquals("the words of the last one do not stand in the next", "", several.draft)
+    }
+
+    /** Only whom the computer called stopped has a tick. Whoever is not known or works again stands there, and whoever rested does not. */
+    @Test fun theReportOfTheBrakeLeadsToThoseWhoWereStopped() {
+        computer.works += 3
+        showsReport(mapOf("web-shop" to Braked.End.STOPPED, "web-docs" to Braked.End.STOPPED, "web-api" to Braked.End.STOPPED, "courier" to null, "web-tests" to Braked.End.RESTS))
+        phone.onNodeWithTag("to-the-stopped").assertTextContains("Write to those who were stopped").assertIsNotEnabled()
+        waits()
+        press("to-the-stopped")
+        assertEquals(4, count("person"))
+        line("web-shop").assertIsOn()
+        line("web-docs").assertIsOn()
+        line("courier").assertIsOff().assertIsEnabled()
+        line("web-api").assertIsOff().assertIsEnabled()
+        writes()
+        press("once-more")
+        assertEquals("their words stand there before anything goes", 2, count("name"))
+        waits()
+        assertEquals("nothing goes by itself", 0, computer.said.size)
+        press("send-to-all")
+        phone.waitForIdle()
+        assertEquals(setOf(1 to TEXT, 3 to TEXT), computer.said.toSet())
+        back()
+        assertEquals("one of them still waits, so no second one begins", 1 to 0, count("brake-page") to count("to-the-stopped"))
+    }
+
+    @Test fun backLeadsToTheReportAgain() {
+        showsReport(mapOf("web-shop" to Braked.End.STOPPED, "web-api" to Braked.End.STOPPED))
+        waits()
+        press("to-the-stopped")
+        assertEquals(0, count("brake-page"))
+        back()
+        assertEquals(1 to 0, count("brake-page") to count("several"))
+        back()
+        assertEquals(0, count("brake-page"))
+    }
+
+    /** To one alone her own page leads. Whoever cannot get it does not count, and nobody is taken for stopped whom the computer did not call so. */
+    @Test fun withFewerThanTwoThereIsNoWay() {
+        val stopped = Braked.End.STOPPED
+        val now = hive().sessions
+        fun ticked(vararg ends: Pair<String, Braked.End?>) = report(mapOf(*ends)).toWriteTo(now)?.second?.size
+        assertEquals(2, ticked("web-shop" to stopped, "web-docs" to stopped))
+        assertEquals("one works again", 1, ticked("web-shop" to stopped, "web-api" to stopped))
+        assertEquals(null, ticked("web-shop" to stopped))
+        assertEquals("one waits for an answer", null, ticked("web-shop" to stopped, "web-tests" to stopped))
+        assertEquals("nobody knows it of two", null, ticked("web-shop" to stopped, "web-api" to null, "web-docs" to null))
+        for (end in Braked.End.entries - stopped) assertEquals("$end", null, ticked("web-shop" to stopped, "web-api" to end))
+        assertEquals("they have ended", null, report(mapOf("web-shop" to stopped, "web-api" to stopped)).toWriteTo(emptyList()))
+    }
+
+    /** The line is gone: the report stands there without the button. */
+    @Test fun withoutALineTheReportHasNoWay() {
+        showsReport(mapOf("web-shop" to Braked.End.STOPPED, "web-api" to Braked.End.STOPPED))
+        assertEquals(1, count("to-the-stopped"))
+        phone.runOnUiThread { reading = reading.lost() }
+        phone.waitForIdle()
+        assertEquals(1 to 0, count("brake-page") to count("to-the-stopped"))
     }
 
     /** Fewer than six panes have no search, and most people have two to five agents. */
@@ -272,7 +362,7 @@ class SeveralPageTest {
         computer.last[1] = "Two ways are left. Which one do you want?\n\n- the first\n- the second"
         show()
         chooses()
-        line("web-shop").assertIsOff().assertIsEnabled().assertTextContains("She ended with a question").assertTextContains("Two ways are left. Which one do you want?")
+        line("web-shop").assertIsOff().assertIsEnabled().assertTextContains("Her last message may have a question in it").assertTextContains("Two ways are left. Which one do you want?")
         phone.onNodeWithTag("write").assertTextContains("Write to 2 agents")
         line("web-shop").performClick()
         phone.waitForIdle()
@@ -403,7 +493,7 @@ class SeveralPageTest {
         phone.onNode(hasTestTag("name") and hasText("web-shop")).assertTextContains("Her last words are being read…")
         phone.runOnIdle { hold.complete(Unit) }
         waits()
-        phone.onNode(hasTestTag("name") and hasText("web-shop")).assertTextContains("She ended with a question")
+        phone.onNode(hasTestTag("name") and hasText("web-shop")).assertTextContains("Her last message may have a question in it")
         waits()
         phone.onNodeWithTag("send-to-all").assertTextContains("Send to 2 agents").assertIsEnabled()
     }
@@ -604,6 +694,78 @@ class SeveralPageTest {
         press("put-away")
         assertEquals(0 to 0, count("to-several") to count("several"))
     }
+
+    /** The computer is asked for one after the other, and each call needs the app in front. */
+    @Test fun whileItTakesBackTheAppHasToStayOpen() {
+        val answer = CompletableDeferred<Unit>()
+        computer.letsGo = answer
+        show()
+        chooses()
+        writes()
+        press("once-more")
+        waits()
+        press("send-to-all")
+        repeat(2) { waits() }
+        fun says(words: String) = phone.onAllNodesWithText(words, useUnmergedTree = true).fetchSemanticsNodes().size
+        fun leaves() = says("You can leave the app now.") to says("Keep the app open.")
+        assertEquals("what waits there needs no phone", 1 to 0, leaves())
+        press("take-back")
+        assertTrue("or this shows nothing", several.room.isTakingBack)
+        assertEquals("whoever is not asked for would get it", 0 to 1, leaves())
+        assertTrue("many phones go dark after half a minute", isLit(phone.activity.window.decorView))
+        phone.runOnIdle { answer.complete(Unit) }
+        phone.waitForIdle()
+        assertFalse(several.room.isTakingBack)
+        assertEquals(1 to 0, leaves())
+        assertFalse(isLit(phone.activity.window.decorView))
+    }
+
+    /** The phone asks again by itself with each look, and only while the app is open. */
+    @Test fun asLongAsAWishHasNoAnswerTheAppHasToStayOpen() {
+        computer.letsNobodyGo = true
+        show()
+        chooses()
+        writes()
+        press("once-more")
+        waits()
+        press("send-to-all")
+        repeat(2) { waits() }
+        press("take-back")
+        fun says(words: String) = phone.onAllNodesWithText(words, useUnmergedTree = true).fetchSemanticsNodes().size
+        fun leaves() = says("You can leave the app now.") to says("Keep the app open.")
+        assertFalse(several.room.isTakingBack)
+        assertEquals("or this shows nothing", 1, count("not-back"))
+        assertEquals("whoever leaves now leaves the wish", 0 to 1, leaves())
+        assertFalse("that can take long", isLit(phone.activity.window.decorView))
+        phone.runOnIdle { computer.letsNobodyGo = false }
+        // The next look comes within some seconds.
+        phone.mainClock.advanceTimeBy(6_000)
+        phone.waitForIdle()
+        assertEquals(1 to 0, leaves())
+    }
+
+    /** Whoever ends the app now ends the wish with it. */
+    @Test fun aWishThatThePhoneCannotSaveIsSaid() {
+        computer.letsNobodyGo = true
+        show()
+        chooses()
+        writes()
+        press("once-more")
+        waits()
+        press("send-to-all")
+        repeat(2) { waits() }
+        val inTheWay = File(folder.root, "talk/several.beside.next").also { assertTrue(it.mkdir()) }
+        assertEquals("nothing is wanted yet", 0, count("not-written"))
+        press("take-back")
+        val words = "This phone cannot save that it is to be taken back. If the app ends before it can, the message may still arrive."
+        phone.onNodeWithTag("not-written").assertTextContains(words)
+        assertTrue(heard("heard"), heard("heard").endsWith(words))
+        assertTrue(inTheWay.delete())
+        // The next look comes within some seconds.
+        phone.mainClock.advanceTimeBy(6_000)
+        phone.waitForIdle()
+        assertEquals("it is written, and the computer is still silent", 0 to 1, count("not-written") to phone.onAllNodesWithText("Keep the app open.", useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
     private fun isLit(view: View): Boolean = view.keepScreenOn || view is ViewGroup && (0 until view.childCount).any { isLit(view.getChildAt(it)) }
 
     @Test fun oneStepBackIsOnePageBack() {
@@ -647,8 +809,8 @@ class SeveralPageTest {
     }
     private fun names() = phone.onAllNodesWithTag("one").fetchSemanticsNodes().sortedBy { it.positionInRoot.y }.map { it.config[SemanticsProperties.Text].first().text }
 
-    /** A look at the hive behind all words. Whoever does not work has no turn. */
-    private fun after(vararg states: Pair<Int, String>) = hive(panes.map { one -> Written(one.id, one.name, states.toMap()[one.id] ?: one.state, agent = one.agent) }) { if (it.state == Pane.State.WORKING) it else it.copy(reach = it.reach?.copy(turn = null)) }
+    /** A look at the hive behind all words. Whoever rests now has worked in between, and the computer names a new end. */
+    private fun after(vararg states: Pair<Int, String>) = hive(panes.map { one -> Written(one.id, one.name, (states.toMap()[one.id] ?: one.state).let { if (it == "idle") "done" else it }, agent = one.agent) }) { if (it.state == Pane.State.DONE) it.copy(reach = it.reach?.copy(doneMs = 1_000)) else it }
         .let { HiveReading().read(it.sessions, 1, inbox = Inbox(emptyList(), emptyList(), true, 1_000)) }
     private fun sends(after: HiveReading, words: String = TEXT, /** Else web-api works, and it waits for her. */ allGetIt: Boolean = false) {
         show()
@@ -768,6 +930,16 @@ class SeveralPageTest {
         press("all-of-it")
         assertEquals(1, count("more-in-her-talk"))
         assertEquals(listOf(0, 1, 1), listOf(2, 3, 12).map { phone.onAllNodesWithText("Part $it.").fetchSemanticsNodes().size })
+    }
+
+    /** "Show all of it" would be untrue without it. It stands below the words that go on at the computer, and below no others. */
+    @Test fun wordsThatTheComputerHasCutSayThatTheyGoOnThere() {
+        computer.replies[1] = "Part one.${NEXT}Part two."
+        computer.cut[1] = 0
+        sends(after())
+        press("all-of-it")
+        val lines = phone.onAllNodesWithText("Part ", substring = true).fetchSemanticsNodes() + phone.onAllNodesWithText("The rest is too long for the phone. It is on the computer.").fetchSemanticsNodes()
+        assertEquals("below the first one alone", listOf("Part one.", "The rest is too long for the phone. It is on the computer.", "Part two."), lines.sortedBy { it.positionInRoot.y }.map { it.config[SemanticsProperties.Text].single().text })
     }
 
     @Test fun anAddressIsNoQuestion() {
@@ -896,6 +1068,116 @@ class SeveralPageTest {
         assertEquals(1 to 0, count("put-away") to count("change"))
         phone.onNodeWithTag("became").performScrollToNode(hasTestTag("all-words"))
         phone.onNodeWithTag("all-words").assertTextContains(TEXT)
+    }
+
+    /** Hides the page of a message to these, [there] stands in the field meanwhile. What stands there afterwards, and on the disk. */
+    private fun hides(there: String, vararg ones: ToSeveral.One): Pair<String, String> {
+        val memory = SeveralMemory(notes)
+        for (one in ones) (one.end as? ToSeveral.End.Waits)?.let { computer.book[one.id] = Kept.Waits(it.why, it.untilMs) }
+        memory.save(ToSeveral(TEXT, "[Written at 14:38]", System.currentTimeMillis(), ones.asList()))
+        // Before the place is there: into an empty field it brings the words by itself.
+        assertTrue(memory.saveDraft(there))
+        show()
+        assertEquals("or this shows nothing", there to TEXT, several.draft to memory.load()?.text)
+        press("to-several")
+        waits()
+        press("put-away")
+        assertEquals("the page is gone", 0 to null, count("several") to memory.load())
+        waits()
+        return several.draft to memory.loadDraft()
+    }
+    private fun one(number: Int, end: ToSeveral.End?) = ToSeveral.One(AgentId("1.2.$number", "70.$number"), tried = end != null, end = end)
+
+    /** The line was gone behind the first one. The field was emptied with the press, so the words stand nowhere else. */
+    @Test fun wordsThatDidNotReachEverybodyAreNotHidden() =
+        assertEquals(TEXT to TEXT, hides("", one(1, ToSeveral.End.Has), one(2, null), one(3, null)))
+
+    @Test fun norWhereSomethingElseIsWrittenByNow() =
+        assertEquals("Something else.\n$TEXT" to "Something else.\n$TEXT", hides("Something else.", one(1, ToSeveral.End.Not(ToSeveral.Why.CHANGED))))
+
+    /** Else they would go out a second time with the next message. */
+    @Test fun wordsThatEverybodyGetsDoNotComeIntoTheField() =
+        assertEquals("" to "", hides("", one(1, ToSeveral.End.Has), one(2, ToSeveral.End.Waits(Refusal.Why.WORKING, System.currentTimeMillis() + 3_600_000))))
+
+    /** Whoever reads that nothing was sent sends all of it once more. */
+    @Test fun whereOneHasItTheClocksSpeakOfTheRest() {
+        computer.late += 1
+        sends(hive())
+        phone.onNodeWithText("The rest was not sent. The clocks of the phone and the computer are too far apart.").assertExists()
+    }
+
+    @Test fun norDoesTheDiskSayThatNothingWasSent() {
+        computer.onTaken = ::breaksTheDisk
+        sends(hive())
+        phone.onNodeWithText("The rest was not sent. The phone could not save the message first.").assertExists()
+    }
+
+    @Test fun whereNobodyHasItNothingWasSent() {
+        computer.late += 2
+        sends(hive())
+        phone.onNodeWithText("Nothing was sent. The clocks of the phone and the computer are too far apart.").assertExists()
+    }
+    /** The note of the message can be neither written nor taken away. */
+    private fun breaksTheDisk() { note.delete(); File(note, "x").mkdirs() }
+    private val note get() = File(folder.root, "talk/several.beside")
+
+    @Test fun aPageThatCannotGoSaysSo() {
+        SeveralMemory(notes).save(ToSeveral(TEXT, "[Written at 14:38]", System.currentTimeMillis(), listOf(one(1, ToSeveral.End.Has), one(2, null))))
+        show()
+        press("to-several")
+        waits()
+        breaksTheDisk()
+        press("put-away")
+        phone.onNodeWithTag("not-back").assertTextContains("It was not hidden. The phone could not delete it. Try again.")
+        assertEquals("the words stand here still, and in one place", "", several.draft)
+        assertTrue(note.deleteRecursively())
+        waits()
+        press("put-away")
+        assertEquals(0 to TEXT, count("several") to several.draft)
+    }
+
+    /** One session that is silent for a moment, or an app that has just begun, says nothing about her. */
+    @Test fun whoeverCannotBeReadHasNotEnded() {
+        sends(hive(), allGetIt = true)
+        fun called(words: String) = phone.onAllNodes(hasTestTag("one") and hasText(words)).fetchSemanticsNodes().size
+        for ((why, now) in listOf("her session is silent" to hive().let { it.copy(sessions = it.sessions.map { one -> one.copy(isUnavailable = true, panes = emptyList()) }) }, "nobody has read yet" to HiveReading())) {
+            phone.runOnIdle { reading = now }
+            waits()
+            assertEquals(why, 3 to 0, called("An agent that cannot be read right now") to called("An agent that has ended"))
+        }
+        phone.runOnIdle { reading = hive().let { it.copy(sessions = it.sessions.map { one -> one.copy(panes = emptyList()) }) } }
+        waits()
+        assertEquals("every session was read", 0 to 3, called("An agent that cannot be read right now") to called("An agent that has ended"))
+    }
+
+    @Test fun whoeverRefusedBeforeTheStopIsCountedToo() {
+        computer.refuses += 2
+        computer.late += 1
+        sends(hive())
+        phone.onNodeWithText("Sending has stopped. 2 did not get it yet. 1 will not get it.").assertExists()
+    }
+
+    /** The person has thrown the words away and written other ones. */
+    @Test fun otherWordsInTheFieldAreNotTheOnesThatCameBack() {
+        computer.refuses += listOf(1, 2, 3)
+        sends(hive())
+        assertEquals(TEXT to (1 to 1), several.draft to (count("kept") to count("change")))
+        phone.runOnIdle { several.draft = "$TEXT Twice." }
+        waits()
+        assertEquals("the same ones, written on", 1 to 1, count("kept") to count("change"))
+        phone.runOnIdle { several.draft = "" }
+        waits()
+        phone.runOnIdle { several.draft = "Quite another thing." }
+        waits()
+        assertEquals(0 to 0, count("kept") to count("change"))
+    }
+
+    @Test fun afterANewStartTheWordsAreStillTheOnesThatCameBack() {
+        SeveralMemory(notes).save(ToSeveral(TEXT, "[Written at 14:38]", System.currentTimeMillis(), listOf(ToSeveral.One(AgentId("1.2.3.4.1", "1.1"), end = ToSeveral.End.Not(ToSeveral.Why.CHANGED)))))
+        assertEquals("the run before has put them there", TEXT, place().draft)
+        show()
+        press("to-several")
+        assertEquals(1 to 1, count("kept") to count("change"))
     }
 
     /** The app ended between the message and the empty field. */

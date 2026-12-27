@@ -15,10 +15,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,7 +35,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -54,6 +57,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.umitkacar.kovanz.AskingWindow
+import io.github.umitkacar.kovanz.EarsPlace
 import io.github.umitkacar.kovanz.LateYes
 import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.OneLine
@@ -65,9 +70,24 @@ import io.github.umitkacar.kovanz.contract.TalkText
 import io.github.umitkacar.kovanz.hasLargeLetters
 import io.github.umitkacar.kovanz.joy.Page
 import io.github.umitkacar.kovanz.joy.Section
+import io.github.umitkacar.kovanz.leadsTheEar
+import io.github.umitkacar.kovanz.staysWholeAboveTheKeyboard
+import io.github.umitkacar.kovanz.writesOnWhenTurned
 
 /** The name of the open computer, where there are several. Null with one: then nobody has to be told. */
 val LocalComputerName = compositionLocalOf<String?> { null }
+
+/** Her page is too low for a row with that name: there the card of her question says it, and what stands beside her terminal. */
+internal val LocalHasNoComputerLine = compositionLocalOf { false }
+
+/** The name for a place that says it itself. Null where the row stands over it, and with one computer. */
+@Composable @ReadOnlyComposable
+internal fun computerWithoutALine(): String? = LocalComputerName.current?.takeIf { LocalHasNoComputerLine.current }
+
+/** On a card: an answer goes to this computer, so its name is whole, and the ear begins there. */
+@Composable
+internal fun ComputerOnTheCard(name: String, head: EarsPlace?) =
+    Text(stringResource(R.string.computer_named, name), Modifier.testTag("whose").leadsTheEar(head), LocalPalette.current.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
 
 /** Whose agent this is, on her page and on every card. Nothing with one computer. */
 @Composable
@@ -179,7 +199,7 @@ private fun OneComputer(title: String, one: PairedComputer, isOpen: Boolean, gla
 }
 
 @Composable
-private fun OpenSign(isOpen: Boolean) = Box(Modifier.size(20.dp)) { if (isOpen) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp), LocalPalette.current.accent) }
+private fun OpenSign(isOpen: Boolean) = Box(Modifier.size(20.dp)) { if (isOpen) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp), LocalPalette.current.honey) }
 
 @Composable
 private fun AboutComputer(title: String, one: PairedComputer, glance: Glance?, modifier: Modifier) = Column(modifier, Arrangement.spacedBy(2.dp)) {
@@ -215,23 +235,29 @@ private fun More(title: String, rename: () -> Unit, unpair: () -> Unit) = Box {
 @Composable
 private fun Naming(now: String, /** What the computer calls itself. */ own: String, close: () -> Unit, name: (String) -> Unit) = Column(Modifier.testTag("naming").fillMaxWidth().padding(16.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
     val colors = LocalPalette.current
-    var text by rememberSaveable { mutableStateOf(now) }
+    val text = rememberTextFieldState(now)
     val words = stringResource(R.string.name_on_this_phone)
+    val focus = remember { FocusRequester() }
+    val isInFront = LocalWindowInfo.current.isWindowFocused
+    var hasBegun by rememberSaveable { mutableStateOf(false) }
+    // The menu that leads here has a window of its own, and the keyboard comes to none before that is gone.
+    LaunchedEffect(isInFront) { if (isInFront && !hasBegun) { hasBegun = true; focus.requestFocus() } }
     BackHandler(onBack = close)
     Text(words, Modifier.clearAndSetSemantics {}, colors.textSecondary, fontSize = 15.sp)
     BasicTextField(
-        text, { text = it }, Modifier.testTag("name").fillMaxWidth().background(colors.cellFill, RoundedCornerShape(12.dp)).heightIn(48.dp).padding(12.dp).semantics { contentDescription = words },
-        textStyle = TextStyle(colors.textPrimary, 17.sp), singleLine = true, cursorBrush = SolidColor(colors.accent),
-        keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { name(text) }),
-    ) { letters ->
-        Box {
-            if (text.isEmpty()) OneLine(own, color = colors.textSecondary, fontSize = 17.sp)
-            letters()
-        }
-    }
+        text, Modifier.testTag("name").fillMaxWidth().writesOnWhenTurned(text, focus).staysWholeAboveTheKeyboard().background(colors.cellFill, RoundedCornerShape(12.dp)).heightIn(48.dp).padding(12.dp).semantics { contentDescription = words },
+        textStyle = TextStyle(colors.textPrimary, 17.sp), lineLimits = TextFieldLineLimits.SingleLine, cursorBrush = SolidColor(colors.honey),
+        keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), onKeyboardAction = { name(text.text.toString()) },
+        decorator = { letters ->
+            Box {
+                if (text.text.isEmpty()) OneLine(own, color = colors.textSecondary, fontSize = 17.sp)
+                letters()
+            }
+        },
+    )
     Row(Modifier.align(Alignment.End)) {
         TextButton(close) { Text(stringResource(R.string.cancel), color = colors.textSecondary) }
-        TextButton({ name(text) }) { Text(stringResource(R.string.ok), color = colors.honey) }
+        TextButton({ name(text.text.toString()) }) { Text(stringResource(R.string.ok), color = colors.honey) }
     }
 }
 
@@ -240,15 +266,17 @@ private fun Naming(now: String, /** What the computer calls itself. */ own: Stri
 internal fun Leaving(name: String, hasOthers: Boolean, close: () -> Unit, unpair: () -> Unit) {
     val colors = LocalPalette.current
     WhenLeft(close)
-    AlertDialog(
+    AskingWindow(
         onDismissRequest = close, title = { Text(stringResource(R.string.unpair_from, name), fontSize = 20.sp) },
         text = {
             QuestionText {
                 Text(stringResource(if (hasOthers) R.string.others_stay_paired else R.string.unsent_messages_go_too), fontSize = 15.sp)
+                Text(stringResource(R.string.may_still_reach_them), fontSize = 15.sp)
+                Text(withCode(stringResource(R.string.revoke_stops_them)), fontSize = 15.sp)
                 Text(withCode(stringResource(R.string.cut_off_there_too)), fontSize = 13.sp)
             }
         },
-        confirmButton = { LateYes(unpair, name) { Text(stringResource(R.string.unpair), color = colors.danger) } }, dismissButton = { TextButton(close) { Text(stringResource(R.string.cancel), color = colors.textSecondary) } },
+        yes = { LateYes(unpair, name) { Text(stringResource(R.string.unpair), color = colors.danger) } }, no = { TextButton(close) { Text(stringResource(R.string.cancel), color = colors.textSecondary) } },
         containerColor = colors.background, titleContentColor = colors.textPrimary, textContentColor = colors.textSecondary,
     )
 }

@@ -18,6 +18,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.umitkacar.kovanz.CombMap
+import io.github.umitkacar.kovanz.combColumns
 import io.github.umitkacar.kovanz.contract.Pane
 import io.github.umitkacar.kovanz.joy.BeePictures
 import io.github.umitkacar.kovanz.joy.drawCaller
@@ -35,7 +36,7 @@ import kotlinx.coroutines.delay
  * at the edge of hers. All is a function of the time, and nothing is drawn for nobody.
  */
 @Composable
-internal fun CombBees(agents: List<Pane>, /** By their pane: who has just changed. */ workers: Map<String, HiveStory.Worker>, pictures: BeePictures, columns: Int, modifier: Modifier, clock: () -> Long) {
+internal fun CombBees(agents: List<Pane>, /** By their pane: who has just changed. */ workers: Map<String, HiveStory.Worker>, pictures: BeePictures, modifier: Modifier, clock: () -> Long) {
     // Read only while drawing: a new time draws the picture anew and composes nothing.
     var nowMs by remember { mutableLongStateOf(clock()) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -50,7 +51,7 @@ internal fun CombBees(agents: List<Pane>, /** By their pane: who has just change
     }
     Canvas(modifier.testTag("bees")) {
         if (size.width < 1) return@Canvas
-        val comb = CombMap(columns, size.width)
+        val comb = CombMap(combColumns(size.width), size.width)
         agents.forEachIndexed { i, pane -> bee(pictures, pane, workers[pane.id], comb, i, nowMs) }
     }
 }

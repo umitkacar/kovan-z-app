@@ -10,6 +10,7 @@ struct FileTray: View {
     let canRetry: (UUID) -> Bool
     let retry: (UUID) -> Void
     let remove: (UUID) -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -17,7 +18,7 @@ struct FileTray: View {
                 HStack(spacing: 10) {
                     FileSign(kind: file.kind).foregroundStyle(Theme.color(.honey)).frame(width: 24)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(verbatim: file.name).font(.subheadline).foregroundStyle(Theme.textPrimary).lineLimit(1).truncationMode(.middle)
+                        Text(verbatim: file.name).font(.subheadline).foregroundStyle(Theme.textPrimary).lineLimit(textSize.isAccessibilitySize ? 3 : 1).truncationMode(.middle)
                         Text(verbatim: words(file)).font(.footnote)
                             .foregroundStyle(failed(file) ? Theme.danger : Theme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -61,7 +62,7 @@ struct FileTray: View {
         switch file.state {
         case .coming: return String(localized: "The phone is reading it", comment: "A photo or file was chosen and is not read yet")
         case .going: return String(localized: "On its way to the computer", comment: "A file is being sent")
-        case .there: return String(localized: "On the computer", comment: "The file has arrived")
+        case .there: return String(localized: "On your computer. Not sent to the agent yet.", comment: "The file has arrived")
         case .lost: return String(localized: "Remove it and add it again.")
         case .failed(.tooLong):
             guard let most = limits?.largest(file.kind) else { return String(localized: "This file is too large.") }
@@ -70,8 +71,9 @@ struct FileTray: View {
         case .failed(.noRoom): return String(localized: "The computer has no room for it.")
         case .failed(.clock): return String(localized: "The clocks of the phone and the computer are too far apart.")
         case .failed(.busy): return String(localized: "Another file is on its way. Try again in a moment.")
-        case .failed(.noAnswer), .failed(.there): return String(localized: "The file did not arrive whole. Try again.")
-        case .failed(.hasPlace): return String(localized: "The photo still held its place, so it was not sent.")
+        // Whether it broke off or only the answer was lost, nobody knows.
+        case .failed(.noAnswer), .failed(.there): return String(localized: "It is not certain that this file has arrived. Try again.")
+        case .failed(.hasPlace): return String(localized: "The photo still says where it was taken, so it was not sent.")
         case .failed(.notAllowed): return String(localized: "The computer did not take it.")
         }
     }
@@ -86,7 +88,7 @@ struct AddFile<Look: View>: View {
     var body: some View {
         Menu {
             Button(action: photos) { Label("Photos", systemImage: "photo.on.rectangle") }
-            Button(action: documents) { Label("PDF or text", systemImage: "doc") }
+            Button(action: documents) { Label("Photo, PDF or text", systemImage: "doc") }
         } label: { look }
     }
 }
@@ -110,13 +112,14 @@ struct SentFiles: View {
     let files: [One]
     /// At the right under my words; at the left in a card.
     var isMine = true
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         VStack(alignment: isMine ? .trailing : .leading, spacing: 4) {
             ForEach(Array(files.enumerated()), id: \.offset) { _, file in
                 HStack(spacing: 6) {
                     FileSign(kind: file.kind)
-                    Text(verbatim: file.name).lineLimit(1).truncationMode(.middle)
+                    Text(verbatim: file.name).lineLimit(textSize.isAccessibilitySize ? 3 : 1).truncationMode(.middle)
                     if file.kind == .gone { Text("Not there any more") }
                 }
                 .font(.footnote)
@@ -165,13 +168,15 @@ struct FilePicking: ViewModifier {
             .fileImporter(isPresented: $documents, allowedContentTypes: [.pdf, .text, .image], allowsMultipleSelection: true) { result in
                 guard case .success(let urls) = result else { return }
                 let ids = expect(urls.map(\.lastPathComponent), false)
-                if ids.count < urls.count { only = ids.count }
                 Task {
+                    var added = 0
                     for (url, id) in zip(urls, ids) {
                         let data = await Self.read(url)
-                        if data == nil { unread = true }
+                        if data != nil { added += 1 }
                         await take(data, id, false)
                     }
+                    // One alert has room for one of both, and the number is that of the files that were read.
+                    if ids.count < urls.count { only = added } else if added < ids.count { unread = true }
                 }
             }
             .alert(Text("Files added: \(only ?? 0). No more can go at once."), isPresented: .init(get: { only != nil }, set: { if !$0 { only = nil } })) { Button("OK") {} }

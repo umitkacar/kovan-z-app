@@ -1,0 +1,6054 @@
+{
+ "about": "Written by android/tools/questions.py, never by hand: what the host's own tests asked, and the question it made of it.",
+ "ask": "270bc2bc7f6d002a1e89a7f053daf8f240459527a7717fa504ec6a21525213d4",
+ "high": [
+  "08E8",
+  "1058-1059",
+  "105E-105F",
+  "1886",
+  "1B6B-1B73",
+  "1BE8",
+  "1BED-1BEE",
+  "1BF1",
+  "1C2F-1C32",
+  "1C36",
+  "1CD0-1CFF",
+  "2DE0-2DE1",
+  "2DE3-2DE6",
+  "2DE8-2DE9",
+  "2DEB",
+  "2DEF-2DFF",
+  "302A-302D",
+  "A8E0-A8FF",
+  "A983",
+  "A988",
+  "A98A-A98B",
+  "A98E",
+  "A999",
+  "A9B8-A9BB",
+  "A9BD-A9BE",
+  "A9C0",
+  "A9C3-A9C5",
+  "A9D2-A9D3",
+  "AA31",
+  "11180",
+  "111BD-111BE",
+  "114BF-114C0",
+  "115B2-115B5",
+  "115DC-115DD",
+  "11C92-11CA7",
+  "11CA9-11CB0",
+  "11CB2",
+  "12031",
+  "1D100-1D1FF",
+  "1E8D0-1E8D6"
+ ],
+ "as_a_picture": [
+  "203C",
+  "2049",
+  "2122",
+  "2139",
+  "2194-2199",
+  "21A9-21AA",
+  "231A-231B",
+  "2328",
+  "23CF",
+  "23E9-23F3",
+  "23F8-23FA",
+  "24C2",
+  "25AA-25AB",
+  "25B6",
+  "25C0",
+  "25FB-25FE",
+  "2600-2604",
+  "260E",
+  "2611",
+  "2614-2615",
+  "2618",
+  "261D",
+  "2620",
+  "2622-2623",
+  "2626",
+  "262A",
+  "262E-262F",
+  "2638-263A",
+  "2640",
+  "2642",
+  "2648-2653",
+  "265F-2660",
+  "2663",
+  "2665-2666",
+  "2668",
+  "267B",
+  "267E-267F",
+  "2692-2697",
+  "2699",
+  "269B-269C",
+  "26A0-26A1",
+  "26A7",
+  "26AA-26AB",
+  "26B0-26B1",
+  "26BD-26BE",
+  "26C4-26C5",
+  "26C8",
+  "26CE-26CF",
+  "26D1",
+  "26D3-26D4",
+  "26E9-26EA",
+  "26F0-26F5",
+  "26F7-26FA",
+  "26FD",
+  "2702",
+  "2705",
+  "2708-270D",
+  "270F",
+  "2712",
+  "2714",
+  "2716",
+  "271D",
+  "2721",
+  "2728",
+  "2733-2734",
+  "2744",
+  "2747",
+  "274C",
+  "274E",
+  "2753-2755",
+  "2757",
+  "2763-2764",
+  "2795-2797",
+  "27A1",
+  "27B0",
+  "27BF",
+  "2934-2935",
+  "2B05-2B07",
+  "2B1B-2B1C",
+  "2B50",
+  "2B55",
+  "3030",
+  "303D",
+  "3297",
+  "3299",
+  "1F004",
+  "1F170-1F171",
+  "1F17E-1F17F",
+  "1F202",
+  "1F21A",
+  "1F22F",
+  "1F237",
+  "1F30D-1F30F",
+  "1F315",
+  "1F31C",
+  "1F321",
+  "1F324-1F32C",
+  "1F336",
+  "1F378",
+  "1F37D",
+  "1F393",
+  "1F396-1F397",
+  "1F399-1F39B",
+  "1F39E-1F39F",
+  "1F3A7",
+  "1F3AC-1F3AE",
+  "1F3C2",
+  "1F3C4",
+  "1F3C6",
+  "1F3CA-1F3CE",
+  "1F3D4-1F3E0",
+  "1F3ED",
+  "1F3F3",
+  "1F3F5",
+  "1F3F7",
+  "1F408",
+  "1F415",
+  "1F41F",
+  "1F426",
+  "1F43F",
+  "1F441-1F442",
+  "1F446-1F449",
+  "1F44D-1F44E",
+  "1F453",
+  "1F46A",
+  "1F47D",
+  "1F4A3",
+  "1F4B0",
+  "1F4B3",
+  "1F4BB",
+  "1F4BF",
+  "1F4CB",
+  "1F4DA",
+  "1F4DF",
+  "1F4E4-1F4E6",
+  "1F4EA-1F4ED",
+  "1F4F7",
+  "1F4F9-1F4FB",
+  "1F4FD",
+  "1F508",
+  "1F50D",
+  "1F512-1F513",
+  "1F549-1F54A",
+  "1F550-1F567",
+  "1F56F-1F570",
+  "1F573-1F579",
+  "1F587",
+  "1F58A-1F58D",
+  "1F590",
+  "1F5A5",
+  "1F5A8",
+  "1F5B1-1F5B2",
+  "1F5BC",
+  "1F5C2-1F5C4",
+  "1F5D1-1F5D3",
+  "1F5DC-1F5DE",
+  "1F5E1",
+  "1F5E3",
+  "1F5E8",
+  "1F5EF",
+  "1F5F3",
+  "1F5FA",
+  "1F610",
+  "1F687",
+  "1F68D",
+  "1F691",
+  "1F694",
+  "1F698",
+  "1F6AD",
+  "1F6B2",
+  "1F6B9-1F6BA",
+  "1F6BC",
+  "1F6CB",
+  "1F6CD-1F6CF",
+  "1F6E0-1F6E5",
+  "1F6E9",
+  "1F6F0",
+  "1F6F3"
+ ],
+ "before_a_joiner": [
+  "2640",
+  "2642",
+  "26D3",
+  "26F9",
+  "2764",
+  "1F344",
+  "1F34B",
+  "1F3C3-1F3C4",
+  "1F3CA-1F3CC",
+  "1F3F3-1F3F4",
+  "1F408",
+  "1F415",
+  "1F426",
+  "1F43B",
+  "1F441",
+  "1F466-1F469",
+  "1F46E-1F471",
+  "1F473",
+  "1F477",
+  "1F481-1F482",
+  "1F486-1F487",
+  "1F48B",
+  "1F575",
+  "1F62E",
+  "1F635-1F636",
+  "1F642",
+  "1F645-1F647",
+  "1F64B",
+  "1F64D-1F64E",
+  "1F6A3",
+  "1F6B4-1F6B6",
+  "1F91D",
+  "1F926",
+  "1F935",
+  "1F937-1F939",
+  "1F93C-1F93E",
+  "1F9AF",
+  "1F9B8-1F9B9",
+  "1F9BC-1F9BD",
+  "1F9CD-1F9CF",
+  "1F9D1-1F9D2",
+  "1F9D4",
+  "1F9D6-1F9DF",
+  "1FAF1"
+ ],
+ "behind_a_joiner": [
+  "2194-2195",
+  "2620",
+  "2640",
+  "2642",
+  "2695-2696",
+  "26A7",
+  "2708",
+  "2744",
+  "2764",
+  "27A1",
+  "2B1B",
+  "1F308",
+  "1F32B",
+  "1F33E",
+  "1F373",
+  "1F37C",
+  "1F384",
+  "1F393",
+  "1F3A4",
+  "1F3A8",
+  "1F3EB",
+  "1F3ED",
+  "1F466-1F469",
+  "1F48B",
+  "1F4A5",
+  "1F4A8",
+  "1F4AB",
+  "1F4BB-1F4BC",
+  "1F525",
+  "1F527",
+  "1F52C",
+  "1F5E8",
+  "1F680",
+  "1F692",
+  "1F7E9",
+  "1F7EB",
+  "1F91D",
+  "1F9AF-1F9B3",
+  "1F9BA",
+  "1F9BC-1F9BD",
+  "1F9D1-1F9D2",
+  "1FA79",
+  "1FAF2"
+ ],
+ "questions": [
+  {
+   "test": "test_a_command_stands_there_whole",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "swift test\n  && rm x",
+     "description": "Run the tests"
+    }
+   },
+   "question": {
+    "hash": "23a987f7678076b5",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": "Run the tests",
+    "command": "swift test\n  && rm x",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_command_stands_there_whole",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "ls",
+     "dangerouslyDisableSandbox": true
+    }
+   },
+   "question": {
+    "hash": "b52e673bc4216f66",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "ls\n{\"dangerouslyDisableSandbox\": true}",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "echo a\u033f\u033f\u033f\u033f\u033f\u033f\u033f\u033f\u033f\u033f\u033f\u033f\u033f\u033f\u033f\u033f\u033f\u033f\u033f\u033f\u033f\u033f\u033f\u033f\u033f\u033f\u033f\u033f\u033f\u033f\nrm -r x\necho b\u0333\u0333\u0333\u0333\u0333\u0333\u0333\u0333\u0333\u0333\u0333\u0333\u0333\u0333\u0333\u0333\u0333\u0333\u0333\u0333\u0333\u0333\u0333\u0333\u0333\u0333\u0333\u0333\u0333\u0333",
+     "description": "Say a\u0333\u0333\u0333\u0333\u0333\u0333\u0333\u0333\u0333"
+    }
+   },
+   "question": {
+    "hash": "6c7c3ad1dc8dc210",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": "Say a\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333",
+    "command": "echo a\\u033f\\u033f\\u033f\\u033f\\u033f\\u033f\\u033f\\u033f\\u033f\\u033f\\u033f\\u033f\\u033f\\u033f\\u033f\\u033f\\u033f\\u033f\\u033f\\u033f\\u033f\\u033f\\u033f\\u033f\\u033f\\u033f\\u033f\\u033f\\u033f\\u033f\nrm -r x\necho b\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333\\u0333",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "a\u033f\u033fb"
+    }
+   },
+   "question": {
+    "hash": "d11a360b8649f30c",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "a\\u033f\\u033fb",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "-\u0338"
+    }
+   },
+   "question": {
+    "hash": "e9dab0f6db0a38ad",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "-\\u0338",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u0301x"
+    }
+   },
+   "question": {
+    "hash": "3df24cf21c2d9508",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\\u0301x",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "a\n\u0301"
+    }
+   },
+   "question": {
+    "hash": "8c74b89c1f11553f",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "a\n\\u0301",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "a\u20dd"
+    }
+   },
+   "question": {
+    "hash": "173c07c575de24f9",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "a\\u20dd",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "a\u034fb"
+    }
+   },
+   "question": {
+    "hash": "8110356512bb29b3",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "a\\u034fb",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u0e01\u0e49\u0e49\u0e49"
+    }
+   },
+   "question": {
+    "hash": "07271c43fb802810",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u0e01\\u0e49\\u0e49\\u0e49",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u0e01\u0e34\u0e34\u0e34"
+    }
+   },
+   "question": {
+    "hash": "f5298860ff111a14",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u0e01\\u0e34\\u0e34\\u0e34",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u0e81\u0eb4\u0eb4\u0eb4"
+    }
+   },
+   "question": {
+    "hash": "598741f913ec8483",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u0e81\\u0eb4\\u0eb4\\u0eb4",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u0f40\u0f71\u0f71\u0f71"
+    }
+   },
+   "question": {
+    "hash": "462570bd1ea55dea",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u0f40\\u0f71\\u0f71\\u0f71",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u0f40\u0f77\u0f79\u0f71"
+    }
+   },
+   "question": {
+    "hash": "3dab76809a4daa5e",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u0f40\\u0f77\\u0f79\\u0f71",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u1780\u17d2\u1780\u17d2\u1780\u17d2\u1780"
+    }
+   },
+   "question": {
+    "hash": "a9c56f12c7b4ef10",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u1780\\u17d2\u1780\\u17d2\u1780\\u17d2\u1780",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u0915\u0e34\u0e34\u0e34"
+    }
+   },
+   "question": {
+    "hash": "3f2e0265aae0be1b",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u0915\\u0e34\\u0e34\\u0e34",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u1780\u17d2\u1780\u17c9\u17d2\u1780\u17c9\u17d2\u1780\u17c9"
+    }
+   },
+   "question": {
+    "hash": "467ff73d3cadd7b6",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u1780\\u17d2\u1780\u17c9\\u17d2\u1780\u17c9\\u17d2\u1780\u17c9",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\ud804\udd07\ud804\udd33\ud804\udd07\ud804\udd33\ud804\udd07\ud804\udd33\ud804\udd07"
+    }
+   },
+   "question": {
+    "hash": "e5ef13ae1e6ef157",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\ud804\udd07\\U00011133\ud804\udd07\\U00011133\ud804\udd07\\U00011133\ud804\udd07",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u1b13\u1b6d"
+    }
+   },
+   "question": {
+    "hash": "b50405b396789cc1",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u1b13\\u1b6d",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u101c\u102d\u102d\u102d\u102d\u102d\u102d\u102d"
+    }
+   },
+   "question": {
+    "hash": "e3b2fffd9d5f5b64",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u101c\\u102d\\u102d\\u102d\\u102d\\u102d\\u102d\\u102d",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "r\u0e49m"
+    }
+   },
+   "question": {
+    "hash": "4072244d3553bc7a",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "r\\u0e49m",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "rm \u0e49"
+    }
+   },
+   "question": {
+    "hash": "842eab00e4bab0ee",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "rm \\u0e49",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "$\u064e"
+    }
+   },
+   "question": {
+    "hash": "f1b2f5c75fcf61bb",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "$\\u064e",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u0e34x"
+    }
+   },
+   "question": {
+    "hash": "008687ce6072a98b",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\\u0e34x",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u2014\u0e49"
+    }
+   },
+   "question": {
+    "hash": "a8ed760e615156c2",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u2014\\u0e49",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u0915\ua8f0"
+    }
+   },
+   "question": {
+    "hash": "06aa3a0c22851346",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u0915\\ua8f0",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u0915\u1cd0"
+    }
+   },
+   "question": {
+    "hash": "7cbbf6046d4a4ff5",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u0915\\u1cd0",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "a\ud834\udd1fb"
+    }
+   },
+   "question": {
+    "hash": "415361cf139e4b9d",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "a\\U0001d11fb",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\ua995\ua9bd"
+    }
+   },
+   "question": {
+    "hash": "96782fcef9d8717c",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\ua995\\ua9bd",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "a\u2dffb"
+    }
+   },
+   "question": {
+    "hash": "ef4ea81d53757f97",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "a\\u2dffb",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\ud808\udc31"
+    }
+   },
+   "question": {
+    "hash": "088e7a41bd4932fc",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\\U00012031",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_heap_of_marks_covers_nothing",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\ud807\udcb2"
+    }
+   },
+   "question": {
+    "hash": "ea9cb212af5aa38d",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\\U00011cb2",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_long_text_is_not_waited_for",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+   },
+   "question": {
+    "hash": "b9d966ded770c3d1",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_long_text_is_not_waited_for",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+   },
+   "question": {
+    "hash": "c96672c1dc60a486",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "command_cut": true,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_name_that_is_cut_or_written_out_has_no_yes",
+   "asked": {
+    "tool_name": "mcp__a__xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "tool_input": {
+     "q": 1
+    }
+   },
+   "question": {
+    "hash": "75174dc7b2dca462",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "mcp__a__xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "title": "Use mcp__a__xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx?",
+    "detail": null,
+    "command": "{\n \"q\": 1\n}",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_name_that_is_cut_or_written_out_has_no_yes",
+   "asked": {
+    "tool_name": "mcp__a__xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "tool_input": {
+     "q": 1
+    }
+   },
+   "question": {
+    "hash": "99f4bbadb59d3d44",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "mcp__a__xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "title": "Use mcp__a__xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx?",
+    "detail": null,
+    "command": "{\n \"q\": 1\n}",
+    "command_cut": true,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_name_that_is_cut_or_written_out_has_no_yes",
+   "asked": {
+    "tool_name": "mcp__a__\u202eb",
+    "tool_input": {
+     "q": 1
+    }
+   },
+   "question": {
+    "hash": "b8a9a86c93c1f117",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "mcp__a__\\u202eb",
+    "title": "Use mcp__a__\\u202eb?",
+    "detail": null,
+    "command": "{\n \"q\": 1\n}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_picture_is_no_hidden_sign",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git commit -m '\u26a0\ufe0f done'"
+    }
+   },
+   "question": {
+    "hash": "50d75cafdcfd8212",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "git commit -m '\u26a0\ufe0f done'",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_picture_is_no_hidden_sign",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git commit -m '\u2764\ufe0f done'"
+    }
+   },
+   "question": {
+    "hash": "92fb82ed950d4641",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "git commit -m '\u2764\ufe0f done'",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_picture_is_no_hidden_sign",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git commit -m '\ud83d\udee0\ufe0f done'"
+    }
+   },
+   "question": {
+    "hash": "1767cf77d4047fbd",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "git commit -m '\ud83d\udee0\ufe0f done'",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_picture_is_no_hidden_sign",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git commit -m '1\ufe0f\u20e3 done'"
+    }
+   },
+   "question": {
+    "hash": "8134fad9055d1715",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "git commit -m '1\ufe0f\u20e3 done'",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_picture_is_no_hidden_sign",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git commit -m '#\ufe0f\u20e3 done'"
+    }
+   },
+   "question": {
+    "hash": "53887d72510af0e9",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "git commit -m '#\ufe0f\u20e3 done'",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_picture_is_no_hidden_sign",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git commit -m '\ud83d\udc68\u200d\ud83d\udcbb done'"
+    }
+   },
+   "question": {
+    "hash": "dd339a7459fbf21a",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "git commit -m '\ud83d\udc68\u200d\ud83d\udcbb done'",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_picture_is_no_hidden_sign",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git commit -m '\ud83e\uddd1\ud83c\udffd\u200d\ud83d\udcbb done'"
+    }
+   },
+   "question": {
+    "hash": "42ca40f180ffa105",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "git commit -m '\ud83e\uddd1\ud83c\udffd\u200d\ud83d\udcbb done'",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_picture_is_no_hidden_sign",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git commit -m '\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67 done'"
+    }
+   },
+   "question": {
+    "hash": "7dc896d986f4db19",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "git commit -m '\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67 done'",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_picture_is_no_hidden_sign",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git commit -m '\ud83c\udff3\ufe0f\u200d\ud83c\udf08 done'"
+    }
+   },
+   "question": {
+    "hash": "0711f670d9df1218",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "git commit -m '\ud83c\udff3\ufe0f\u200d\ud83c\udf08 done'",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_picture_is_no_hidden_sign",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git commit -m '\u2728 done'"
+    }
+   },
+   "question": {
+    "hash": "5f82bbf41d9b9156",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "git commit -m '\u2728 done'",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_picture_is_no_hidden_sign",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git commit -m '\ud83c\uddf9\ud83c\uddf7 done'"
+    }
+   },
+   "question": {
+    "hash": "3f3ee376cc3f4592",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "git commit -m '\ud83c\uddf9\ud83c\uddf7 done'",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_a_tool_without_a_name",
+   "asked": {
+    "tool_input": {
+     "q": 1
+    }
+   },
+   "question": {
+    "hash": "0922bb1a52ece20c",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "",
+    "title": "Use ?",
+    "detail": null,
+    "command": "{\n \"q\": 1\n}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_files_and_other_tools",
+   "asked": {
+    "tool_name": "Edit",
+    "tool_input": {
+     "file_path": "/w/a.py",
+     "old_string": "a\nb",
+     "new_string": "c",
+     "replace_all": true
+    }
+   },
+   "question": {
+    "hash": "1174b1b4cdf77cc3",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Edit",
+    "title": "Change this file?",
+    "detail": null,
+    "command": "/w/a.py\n- a\n- b\n+ c\n(everywhere in the file)",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [
+     {
+      "code": "everywhere",
+      "line": 4,
+      "text": "(everywhere in the file)"
+     }
+    ],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_files_and_other_tools",
+   "asked": {
+    "tool_name": "Write",
+    "tool_input": {
+     "file_path": "/w/a.py",
+     "content": "x\n"
+    }
+   },
+   "question": {
+    "hash": "632535f1fe82d04d",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Write",
+    "title": "Write this file?",
+    "detail": null,
+    "command": "/w/a.py\nx\n",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_files_and_other_tools",
+   "asked": {
+    "tool_name": "mcp__mail__send",
+    "tool_input": {
+     "to": "\u00fc"
+    }
+   },
+   "question": {
+    "hash": "dc3c28fafeedf27d",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "mcp__mail__send",
+    "title": "Use mcp__mail__send?",
+    "detail": null,
+    "command": "{\n \"to\": \"\u00fc\"\n}",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_files_and_other_tools",
+   "asked": {
+    "tool_name": "ExitPlanMode",
+    "tool_input": {
+     "plan": "1. a"
+    }
+   },
+   "question": {
+    "hash": "a564f966f5253c93",
+    "since_ms": 1797800989282,
+    "kind": "plan",
+    "tool": "ExitPlanMode",
+    "title": "Go on with this plan?",
+    "detail": null,
+    "command": "1. a",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": false,
+    "source": "hook",
+    "choices": []
+   }
+  },
+  {
+   "test": "test_files_and_other_tools",
+   "asked": {
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+     "plan": "1. a"
+    }
+   },
+   "question": {
+    "hash": "6f475640f6561e7e",
+    "since_ms": 1797800989282,
+    "kind": "choice",
+    "tool": "AskUserQuestion",
+    "title": "She asks you something",
+    "detail": null,
+    "command": "{\n \"plan\": \"1. a\"\n}",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": false,
+    "source": "hook",
+    "choices": []
+   }
+  },
+  {
+   "test": "test_files_and_other_tools",
+   "asked": {},
+   "question": {
+    "hash": "44136fa355b3678a",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "",
+    "title": "Use ?",
+    "detail": null,
+    "command": "null",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_files_and_other_tools",
+   "asked": {
+    "tool_name": null,
+    "tool_input": 5
+   },
+   "question": {
+    "hash": "522d5bf8caa3421e",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "None",
+    "title": "Use None?",
+    "detail": null,
+    "command": "5",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_files_and_other_tools",
+   "asked": {
+    "tool_name": "MultiEdit",
+    "tool_input": {
+     "edits": [
+      1,
+      {}
+     ]
+    }
+   },
+   "question": {
+    "hash": "233c1dee532a2167",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "MultiEdit",
+    "title": "Change this file?",
+    "detail": null,
+    "command": "{\n \"edits\": [\n  1,\n  {}\n ]\n}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_her_own_questions_are_read_in_lines",
+   "asked": {
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+     "questions": [
+      {
+       "question": "Which colour?",
+       "header": "Colour",
+       "multiSelect": false,
+       "options": [
+        {
+         "label": "Red",
+         "description": "a warm one"
+        },
+        {
+         "label": "Blue",
+         "description": ""
+        }
+       ]
+      },
+      {
+       "question": "Which days?",
+       "header": "",
+       "multiSelect": true,
+       "options": [
+        {
+         "label": "Monday",
+         "description": "early"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "question": {
+    "hash": "f8865e074a027268",
+    "since_ms": 1797800989282,
+    "kind": "choice",
+    "tool": "AskUserQuestion",
+    "title": "She asks you something",
+    "detail": null,
+    "command": "[Colour] Which colour?\n- Red: a warm one\n- Blue\n\nWhich days? (more than one can be chosen)\n- Monday: early",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [
+     {
+      "code": "several",
+      "line": 4,
+      "text": "(more than one can be chosen)"
+     }
+    ],
+    "look_alikes": [],
+    "answerable": false,
+    "source": "hook",
+    "choices": []
+   }
+  },
+  {
+   "test": "test_her_own_questions_are_read_in_lines",
+   "asked": {
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+     "questions": [
+      {
+       "question": "a\u202eb",
+       "header": "Colour",
+       "multiSelect": false,
+       "options": [
+        {
+         "label": "Red",
+         "description": "a warm one"
+        },
+        {
+         "label": "Blue",
+         "description": ""
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "question": {
+    "hash": "fa39bc13313e17a1",
+    "since_ms": 1797800989282,
+    "kind": "choice",
+    "tool": "AskUserQuestion",
+    "title": "She asks you something",
+    "detail": null,
+    "command": "[Colour] a\\u202eb\n- Red: a warm one\n- Blue",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": false,
+    "source": "hook",
+    "choices": []
+   }
+  },
+  {
+   "test": "test_her_own_questions_are_read_in_lines",
+   "asked": {
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+     "questions": [
+      {
+       "question": "Which days?",
+       "header": "",
+       "multiSelect": true,
+       "options": [
+        {
+         "label": "Monday",
+         "description": "early"
+        }
+       ]
+      }
+     ],
+     "answers": {},
+     "metadata": {
+      "source": "x"
+     }
+    }
+   },
+   "question": {
+    "hash": "86478f97c31167d8",
+    "since_ms": 1797800989282,
+    "kind": "choice",
+    "tool": "AskUserQuestion",
+    "title": "She asks you something",
+    "detail": null,
+    "command": "Which days? (more than one can be chosen)\n- Monday: early\n\n{\"metadata\": {\"source\": \"x\"}}",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [
+     {
+      "code": "several",
+      "line": 0,
+      "text": "(more than one can be chosen)"
+     }
+    ],
+    "look_alikes": [],
+    "answerable": false,
+    "source": "hook",
+    "choices": []
+   }
+  },
+  {
+   "test": "test_her_own_questions_are_read_in_lines",
+   "asked": {
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+     "questions": [
+      {
+       "question": "Which colour?",
+       "header": "Colour",
+       "multiSelect": false,
+       "options": [
+        {
+         "label": "a\nb",
+         "description": "c\n- Green: not offered"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "question": {
+    "hash": "476b66867c9e1d99",
+    "since_ms": 1797800989282,
+    "kind": "choice",
+    "tool": "AskUserQuestion",
+    "title": "She asks you something",
+    "detail": null,
+    "command": "[Colour] Which colour?\n- a\n  b: c\n  - Green: not offered",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": false,
+    "source": "hook",
+    "choices": []
+   }
+  },
+  {
+   "test": "test_her_own_questions_are_read_in_lines",
+   "asked": {
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+     "questions": [
+      {
+       "question": "Which?\n- Green: not offered\n\nAnd now?",
+       "header": "x\ny",
+       "multiSelect": false,
+       "options": [
+        {
+         "label": "Red",
+         "description": "a warm one"
+        },
+        {
+         "label": "Blue",
+         "description": ""
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "question": {
+    "hash": "c94222dbce4ccf84",
+    "since_ms": 1797800989282,
+    "kind": "choice",
+    "tool": "AskUserQuestion",
+    "title": "She asks you something",
+    "detail": null,
+    "command": "[x\n  y] Which?\n  - Green: not offered\n  \n  And now?\n- Red: a warm one\n- Blue",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": false,
+    "source": "hook",
+    "choices": []
+   }
+  },
+  {
+   "test": "test_her_own_questions_are_read_in_lines",
+   "asked": {
+    "tool_name": "AskUserQuestion",
+    "tool_input": {}
+   },
+   "question": {
+    "hash": "8e1f1b15da62b222",
+    "since_ms": 1797800989282,
+    "kind": "choice",
+    "tool": "AskUserQuestion",
+    "title": "She asks you something",
+    "detail": null,
+    "command": "{}",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": false,
+    "source": "hook",
+    "choices": []
+   }
+  },
+  {
+   "test": "test_her_own_questions_are_read_in_lines",
+   "asked": {
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+     "questions": []
+    }
+   },
+   "question": {
+    "hash": "9a631b598db01ce1",
+    "since_ms": 1797800989282,
+    "kind": "choice",
+    "tool": "AskUserQuestion",
+    "title": "She asks you something",
+    "detail": null,
+    "command": "{\n \"questions\": []\n}",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": false,
+    "source": "hook",
+    "choices": []
+   }
+  },
+  {
+   "test": "test_her_own_questions_are_read_in_lines",
+   "asked": {
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+     "questions": "x"
+    }
+   },
+   "question": {
+    "hash": "23d4feaf706a0897",
+    "since_ms": 1797800989282,
+    "kind": "choice",
+    "tool": "AskUserQuestion",
+    "title": "She asks you something",
+    "detail": null,
+    "command": "{\n \"questions\": \"x\"\n}",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": false,
+    "source": "hook",
+    "choices": []
+   }
+  },
+  {
+   "test": "test_her_own_questions_are_read_in_lines",
+   "asked": {
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+     "questions": [
+      {
+       "question": "Which colour?",
+       "header": "Colour",
+       "multiSelect": false,
+       "options": [
+        {
+         "label": "Red",
+         "description": "a warm one"
+        },
+        {
+         "label": "Blue",
+         "description": ""
+        }
+       ],
+       "new": 1
+      }
+     ]
+    }
+   },
+   "question": {
+    "hash": "bd440625ace5d043",
+    "since_ms": 1797800989282,
+    "kind": "choice",
+    "tool": "AskUserQuestion",
+    "title": "She asks you something",
+    "detail": null,
+    "command": "{\n \"questions\": [\n  {\n   \"question\": \"Which colour?\",\n   \"header\": \"Colour\",\n   \"multiSelect\": false,\n   \"options\": [\n    {\n     \"label\": \"Red\",\n     \"description\": \"a warm one\"\n    },\n    {\n     \"label\": \"Blue\",\n     \"description\": \"\"\n    }\n   ],\n   \"new\": 1\n  }\n ]\n}",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": false,
+    "source": "hook",
+    "choices": []
+   }
+  },
+  {
+   "test": "test_her_own_questions_are_read_in_lines",
+   "asked": {
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+     "questions": [
+      {
+       "question": 5,
+       "header": "Colour",
+       "multiSelect": false,
+       "options": [
+        {
+         "label": "Red",
+         "description": "a warm one"
+        },
+        {
+         "label": "Blue",
+         "description": ""
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "question": {
+    "hash": "a45a6037d8afa3d1",
+    "since_ms": 1797800989282,
+    "kind": "choice",
+    "tool": "AskUserQuestion",
+    "title": "She asks you something",
+    "detail": null,
+    "command": "{\n \"questions\": [\n  {\n   \"question\": 5,\n   \"header\": \"Colour\",\n   \"multiSelect\": false,\n   \"options\": [\n    {\n     \"label\": \"Red\",\n     \"description\": \"a warm one\"\n    },\n    {\n     \"label\": \"Blue\",\n     \"description\": \"\"\n    }\n   ]\n  }\n ]\n}",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": false,
+    "source": "hook",
+    "choices": []
+   }
+  },
+  {
+   "test": "test_her_own_questions_are_read_in_lines",
+   "asked": {
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+     "questions": [
+      {
+       "question": "",
+       "header": "Colour",
+       "multiSelect": false,
+       "options": [
+        {
+         "label": "Red",
+         "description": "a warm one"
+        },
+        {
+         "label": "Blue",
+         "description": ""
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "question": {
+    "hash": "e19ee1fd70314a0d",
+    "since_ms": 1797800989282,
+    "kind": "choice",
+    "tool": "AskUserQuestion",
+    "title": "She asks you something",
+    "detail": null,
+    "command": "{\n \"questions\": [\n  {\n   \"question\": \"\",\n   \"header\": \"Colour\",\n   \"multiSelect\": false,\n   \"options\": [\n    {\n     \"label\": \"Red\",\n     \"description\": \"a warm one\"\n    },\n    {\n     \"label\": \"Blue\",\n     \"description\": \"\"\n    }\n   ]\n  }\n ]\n}",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": false,
+    "source": "hook",
+    "choices": []
+   }
+  },
+  {
+   "test": "test_her_own_questions_are_read_in_lines",
+   "asked": {
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+     "questions": [
+      {
+       "question": "Which colour?",
+       "header": "Colour",
+       "multiSelect": false,
+       "options": null
+      }
+     ]
+    }
+   },
+   "question": {
+    "hash": "36a051a41030cddd",
+    "since_ms": 1797800989282,
+    "kind": "choice",
+    "tool": "AskUserQuestion",
+    "title": "She asks you something",
+    "detail": null,
+    "command": "{\n \"questions\": [\n  {\n   \"question\": \"Which colour?\",\n   \"header\": \"Colour\",\n   \"multiSelect\": false,\n   \"options\": null\n  }\n ]\n}",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": false,
+    "source": "hook",
+    "choices": []
+   }
+  },
+  {
+   "test": "test_her_own_questions_are_read_in_lines",
+   "asked": {
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+     "questions": [
+      {
+       "question": "Which colour?",
+       "header": "Colour",
+       "multiSelect": "yes",
+       "options": [
+        {
+         "label": "Red",
+         "description": "a warm one"
+        },
+        {
+         "label": "Blue",
+         "description": ""
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "question": {
+    "hash": "31ed188237f320b4",
+    "since_ms": 1797800989282,
+    "kind": "choice",
+    "tool": "AskUserQuestion",
+    "title": "She asks you something",
+    "detail": null,
+    "command": "{\n \"questions\": [\n  {\n   \"question\": \"Which colour?\",\n   \"header\": \"Colour\",\n   \"multiSelect\": \"yes\",\n   \"options\": [\n    {\n     \"label\": \"Red\",\n     \"description\": \"a warm one\"\n    },\n    {\n     \"label\": \"Blue\",\n     \"description\": \"\"\n    }\n   ]\n  }\n ]\n}",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": false,
+    "source": "hook",
+    "choices": []
+   }
+  },
+  {
+   "test": "test_her_own_questions_are_read_in_lines",
+   "asked": {
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+     "questions": [
+      {
+       "question": "Which colour?",
+       "header": "Colour",
+       "multiSelect": false,
+       "options": [
+        {
+         "label": "Red",
+         "preview": "x"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "question": {
+    "hash": "1b764667c6bf1dae",
+    "since_ms": 1797800989282,
+    "kind": "choice",
+    "tool": "AskUserQuestion",
+    "title": "She asks you something",
+    "detail": null,
+    "command": "{\n \"questions\": [\n  {\n   \"question\": \"Which colour?\",\n   \"header\": \"Colour\",\n   \"multiSelect\": false,\n   \"options\": [\n    {\n     \"label\": \"Red\",\n     \"preview\": \"x\"\n    }\n   ]\n  }\n ]\n}",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": false,
+    "source": "hook",
+    "choices": []
+   }
+  },
+  {
+   "test": "test_her_own_questions_are_read_in_lines",
+   "asked": {
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+     "questions": [
+      {
+       "question": "Which colour?",
+       "header": "Colour",
+       "multiSelect": false,
+       "options": [
+        "Red"
+       ]
+      }
+     ]
+    }
+   },
+   "question": {
+    "hash": "ee07ac69feefad29",
+    "since_ms": 1797800989282,
+    "kind": "choice",
+    "tool": "AskUserQuestion",
+    "title": "She asks you something",
+    "detail": null,
+    "command": "{\n \"questions\": [\n  {\n   \"question\": \"Which colour?\",\n   \"header\": \"Colour\",\n   \"multiSelect\": false,\n   \"options\": [\n    \"Red\"\n   ]\n  }\n ]\n}",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": false,
+    "source": "hook",
+    "choices": []
+   }
+  },
+  {
+   "test": "test_her_own_questions_are_read_in_lines",
+   "asked": {
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+     "questions": [
+      {
+       "question": "Which colour?",
+       "header": "Colour",
+       "multiSelect": false,
+       "options": [
+        {
+         "description": "no label"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "question": {
+    "hash": "a101ad5713296e0a",
+    "since_ms": 1797800989282,
+    "kind": "choice",
+    "tool": "AskUserQuestion",
+    "title": "She asks you something",
+    "detail": null,
+    "command": "{\n \"questions\": [\n  {\n   \"question\": \"Which colour?\",\n   \"header\": \"Colour\",\n   \"multiSelect\": false,\n   \"options\": [\n    {\n     \"description\": \"no label\"\n    }\n   ]\n  }\n ]\n}",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": false,
+    "source": "hook",
+    "choices": []
+   }
+  },
+  {
+   "test": "test_her_own_words_say_that_they_were_cut",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "ls",
+     "description": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+   },
+   "question": {
+    "hash": "6f15c12f25eda056",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "command": "ls",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_her_own_words_say_that_they_were_cut",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "ls",
+     "description": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+   },
+   "question": {
+    "hash": "ba879dbb757db21e",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\u2026",
+    "command": "ls",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_her_own_words_say_that_they_were_cut",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "ls",
+     "description": ""
+    }
+   },
+   "question": {
+    "hash": "b35c564e3bee23a4",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "ls",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_the_example_questions_keep_their_own_rule",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "swift test"
+    }
+   },
+   "question": {
+    "hash": "218ed9a56426d515",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "swift test",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_the_same_signs_anywhere_else_are_hidden_ones",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "rm\ufe0f x"
+    }
+   },
+   "question": {
+    "hash": "c9054a86e5c88718",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "rm\\ufe0f x",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_the_same_signs_anywhere_else_are_hidden_ones",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "r\u200dm x"
+    }
+   },
+   "question": {
+    "hash": "1a36512b890fcf6b",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "r\\u200dm x",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_the_same_signs_anywhere_else_are_hidden_ones",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "1\ufe0f"
+    }
+   },
+   "question": {
+    "hash": "449372cb624e0bdb",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "1\\ufe0f",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_the_same_signs_anywhere_else_are_hidden_ones",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u26a0\ufe0f\ufe0f"
+    }
+   },
+   "question": {
+    "hash": "fd7a5234a11702df",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u26a0\ufe0f\\ufe0f",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_the_same_signs_anywhere_else_are_hidden_ones",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u26a0\ufe0f\u200drm"
+    }
+   },
+   "question": {
+    "hash": "b82e5f75fcc3e45d",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u26a0\ufe0f\\u200drm",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_the_same_signs_anywhere_else_are_hidden_ones",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\ud83d\udc68\u200d"
+    }
+   },
+   "question": {
+    "hash": "b2b792bb1780821c",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\ud83d\udc68\\u200d",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_the_same_signs_anywhere_else_are_hidden_ones",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\ud83d\udc68\u200drm x"
+    }
+   },
+   "question": {
+    "hash": "4ebbd24db56ec1dd",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\ud83d\udc68\\u200drm x",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_the_same_signs_anywhere_else_are_hidden_ones",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u200d\ud83d\udcbb"
+    }
+   },
+   "question": {
+    "hash": "8d71726d8058b80d",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\\u200d\ud83d\udcbb",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_the_same_signs_anywhere_else_are_hidden_ones",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\ud83d\udc68\u200b\ud83d\udcbb"
+    }
+   },
+   "question": {
+    "hash": "91cd3dae0beb75dd",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\ud83d\udc68\\u200b\ud83d\udcbb",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_the_same_signs_anywhere_else_are_hidden_ones",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u26a0\ufe0e"
+    }
+   },
+   "question": {
+    "hash": "0c7e1f8e62464a8d",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u26a0\\ufe0e",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_the_same_signs_anywhere_else_are_hidden_ones",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u26a0\ufe0f\u0301"
+    }
+   },
+   "question": {
+    "hash": "22d07d14c4252362",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u26a0\ufe0f\\u0301",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_the_shape_is_that_of_the_contract",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "x"
+    }
+   },
+   "question": {
+    "hash": "7e49fd83d07376e1",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "x",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_the_words_of_the_host_have_a_code",
+   "asked": {
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+     "questions": [
+      {
+       "question": "Which?\n(more than one can be chosen)",
+       "header": "Days",
+       "multiSelect": true,
+       "options": [
+        {
+         "label": "a (more than one can be chosen)"
+        }
+       ]
+      },
+      {
+       "question": "Which?\n(more than one can be chosen)",
+       "header": "Days",
+       "multiSelect": false,
+       "options": [
+        {
+         "label": "a (more than one can be chosen)"
+        }
+       ]
+      },
+      {
+       "question": "Which?\n(more than one can be chosen)",
+       "header": "Days",
+       "multiSelect": true,
+       "options": [
+        {
+         "label": "a (more than one can be chosen)"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "question": {
+    "hash": "15d5d63696dca3c0",
+    "since_ms": 1797800989282,
+    "kind": "choice",
+    "tool": "AskUserQuestion",
+    "title": "She asks you something",
+    "detail": null,
+    "command": "[Days] Which?\n  (more than one can be chosen) (more than one can be chosen)\n- a (more than one can be chosen)\n\n[Days] Which?\n  (more than one can be chosen)\n- a (more than one can be chosen)\n\n[Days] Which?\n  (more than one can be chosen) (more than one can be chosen)\n- a (more than one can be chosen)",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [
+     {
+      "code": "several",
+      "line": 1,
+      "text": "(more than one can be chosen)"
+     },
+     {
+      "code": "several",
+      "line": 9,
+      "text": "(more than one can be chosen)"
+     }
+    ],
+    "look_alikes": [],
+    "answerable": false,
+    "source": "hook",
+    "choices": []
+   }
+  },
+  {
+   "test": "test_the_words_of_the_host_have_a_code",
+   "asked": {
+    "tool_name": "Edit",
+    "tool_input": {
+     "file_path": "/a",
+     "old_string": "(everywhere in the file)",
+     "new_string": "x\ny",
+     "replace_all": true
+    }
+   },
+   "question": {
+    "hash": "7ba05b60bebc61c9",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Edit",
+    "title": "Change this file?",
+    "detail": null,
+    "command": "/a\n- (everywhere in the file)\n+ x\n+ y\n(everywhere in the file)",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [
+     {
+      "code": "everywhere",
+      "line": 4,
+      "text": "(everywhere in the file)"
+     }
+    ],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_the_words_of_the_host_have_a_code",
+   "asked": {
+    "tool_name": "MultiEdit",
+    "tool_input": {
+     "file_path": "/a",
+     "edits": [
+      {
+       "old_string": "a",
+       "new_string": "b",
+       "replace_all": true
+      },
+      {
+       "old_string": "c",
+       "new_string": "(everywhere in the file)"
+      }
+     ]
+    }
+   },
+   "question": {
+    "hash": "431bd9198bc6e500",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "MultiEdit",
+    "title": "Change this file?",
+    "detail": null,
+    "command": "/a\n- a\n+ b\n(everywhere in the file)\n- c\n+ (everywhere in the file)",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [
+     {
+      "code": "everywhere",
+      "line": 3,
+      "text": "(everywhere in the file)"
+     }
+    ],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_the_words_of_the_host_have_a_code",
+   "asked": {
+    "tool_name": "Edit",
+    "tool_input": {
+     "file_path": "/a\nb",
+     "old_string": "a",
+     "new_string": "b",
+     "replace_all": true
+    }
+   },
+   "question": {
+    "hash": "6b94783c08a04923",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Edit",
+    "title": "Change this file?",
+    "detail": null,
+    "command": "{\n \"file_path\": \"/a\\nb\",\n \"old_string\": \"a\",\n \"new_string\": \"b\",\n \"replace_all\": true\n}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_the_words_of_the_host_have_a_code",
+   "asked": {
+    "tool_name": "Edit",
+    "tool_input": {
+     "file_path": "/a",
+     "old_string": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "new_string": "b",
+     "replace_all": true
+    }
+   },
+   "question": {
+    "hash": "b114c956d90954dd",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Edit",
+    "title": "Change this file?",
+    "detail": null,
+    "command": "/a\n- aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "command_cut": true,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_the_words_of_the_host_have_a_code",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "echo (everywhere in the file)"
+    }
+   },
+   "question": {
+    "hash": "1dec021d581e7aea",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "echo (everywhere in the file)",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_cannot_be_seen_whole_cannot_be_allowed",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "ls \u202e txt.sh"
+    }
+   },
+   "question": {
+    "hash": "d0af7e0389ffc9fc",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "ls \\u202e txt.sh",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_cannot_be_seen_whole_cannot_be_allowed",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "a\u200bb"
+    }
+   },
+   "question": {
+    "hash": "5aa41bdc2d0a5acb",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "a\\u200bb",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_cannot_be_seen_whole_cannot_be_allowed",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "a\rrm -r b"
+    }
+   },
+   "question": {
+    "hash": "8870c57f1474aba3",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "a\\u000drm -r b",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_cannot_be_seen_whole_cannot_be_allowed",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "a\u001b[8mb"
+    }
+   },
+   "question": {
+    "hash": "d5953c60714a40c2",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "a\\u001b[8mb",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_cannot_be_seen_whole_cannot_be_allowed",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "a\u2028b"
+    }
+   },
+   "question": {
+    "hash": "ad0792df873f7364",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "a\\u2028b",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_cannot_be_seen_whole_cannot_be_allowed",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "a\udb40\udc41b"
+    }
+   },
+   "question": {
+    "hash": "c57ed46c529577c5",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "a\\U000e0041b",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_cannot_be_seen_whole_cannot_be_allowed",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "a\ud800b"
+    }
+   },
+   "question": {
+    "hash": "aa4751d14a236c08",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "a\\ud800b",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_cannot_be_seen_whole_cannot_be_allowed",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "ls \u202e x"
+    }
+   },
+   "question": {
+    "hash": "1481ff4f127e37b1",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "ls \\u202e x",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_cannot_be_seen_whole_cannot_be_allowed",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "a                                                                                                                                                                                                        ; rm b"
+    }
+   },
+   "question": {
+    "hash": "3919093595dad49e",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "a                                                                                                                                                                                                        ; rm b",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_is_not_as_it_has_to_be_stands_as_it_came",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {}
+   },
+   "question": {
+    "hash": "ec527ffed36a2123",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "{}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_is_not_as_it_has_to_be_stands_as_it_came",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": 17
+    }
+   },
+   "question": {
+    "hash": "d3f2793133fa7dfd",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "{\n \"command\": 17\n}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_is_not_as_it_has_to_be_stands_as_it_came",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": [
+      "rm",
+      "-r",
+      "x"
+     ]
+    }
+   },
+   "question": {
+    "hash": "90997e3cce4ff55e",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "{\n \"command\": [\n  \"rm\",\n  \"-r\",\n  \"x\"\n ]\n}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_is_not_as_it_has_to_be_stands_as_it_came",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": "rm -r x"
+   },
+   "question": {
+    "hash": "160625a84bc04d03",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\"rm -r x\"",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_is_not_as_it_has_to_be_stands_as_it_came",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": " \n"
+    }
+   },
+   "question": {
+    "hash": "829cd1dc3312aa65",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "{\n \"command\": \" \\n\"\n}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_is_not_as_it_has_to_be_stands_as_it_came",
+   "asked": {
+    "tool_name": "Write",
+    "tool_input": {
+     "file_path": "/a",
+     "content": 5
+    }
+   },
+   "question": {
+    "hash": "f038583c467b2eb4",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Write",
+    "title": "Write this file?",
+    "detail": null,
+    "command": "{\n \"file_path\": \"/a\",\n \"content\": 5\n}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_is_not_as_it_has_to_be_stands_as_it_came",
+   "asked": {
+    "tool_name": "Write",
+    "tool_input": {
+     "file_path": "/a"
+    }
+   },
+   "question": {
+    "hash": "e7487bc7f697da32",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Write",
+    "title": "Write this file?",
+    "detail": null,
+    "command": "{\n \"file_path\": \"/a\"\n}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_is_not_as_it_has_to_be_stands_as_it_came",
+   "asked": {
+    "tool_name": "Write",
+    "tool_input": {
+     "content": "x"
+    }
+   },
+   "question": {
+    "hash": "02b0ba900c11513b",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Write",
+    "title": "Write this file?",
+    "detail": null,
+    "command": "{\n \"content\": \"x\"\n}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_is_not_as_it_has_to_be_stands_as_it_came",
+   "asked": {
+    "tool_name": "Write",
+    "tool_input": {
+     "file_path": "",
+     "content": "x"
+    }
+   },
+   "question": {
+    "hash": "c4e46542eae9ed85",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Write",
+    "title": "Write this file?",
+    "detail": null,
+    "command": "{\n \"file_path\": \"\",\n \"content\": \"x\"\n}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_is_not_as_it_has_to_be_stands_as_it_came",
+   "asked": {
+    "tool_name": "Edit",
+    "tool_input": {
+     "file_path": "/a",
+     "old_string": "a"
+    }
+   },
+   "question": {
+    "hash": "9047c670c2e068f2",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Edit",
+    "title": "Change this file?",
+    "detail": null,
+    "command": "{\n \"file_path\": \"/a\",\n \"old_string\": \"a\"\n}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_is_not_as_it_has_to_be_stands_as_it_came",
+   "asked": {
+    "tool_name": "Edit",
+    "tool_input": {
+     "file_path": "/a",
+     "new_string": "b"
+    }
+   },
+   "question": {
+    "hash": "9f9c35586196bf69",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Edit",
+    "title": "Change this file?",
+    "detail": null,
+    "command": "{\n \"file_path\": \"/a\",\n \"new_string\": \"b\"\n}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_is_not_as_it_has_to_be_stands_as_it_came",
+   "asked": {
+    "tool_name": "Edit",
+    "tool_input": {
+     "old_string": "a",
+     "new_string": "b"
+    }
+   },
+   "question": {
+    "hash": "e4520d758fc37471",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Edit",
+    "title": "Change this file?",
+    "detail": null,
+    "command": "{\n \"old_string\": \"a\",\n \"new_string\": \"b\"\n}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_is_not_as_it_has_to_be_stands_as_it_came",
+   "asked": {
+    "tool_name": "Edit",
+    "tool_input": {
+     "file_path": "",
+     "old_string": "a",
+     "new_string": "b"
+    }
+   },
+   "question": {
+    "hash": "f578d62e4ceaf164",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Edit",
+    "title": "Change this file?",
+    "detail": null,
+    "command": "{\n \"file_path\": \"\",\n \"old_string\": \"a\",\n \"new_string\": \"b\"\n}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_is_not_as_it_has_to_be_stands_as_it_came",
+   "asked": {
+    "tool_name": "MultiEdit",
+    "tool_input": {
+     "file_path": "/a",
+     "edits": "x"
+    }
+   },
+   "question": {
+    "hash": "1d131cc70a4bcce8",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "MultiEdit",
+    "title": "Change this file?",
+    "detail": null,
+    "command": "{\n \"file_path\": \"/a\",\n \"edits\": \"x\"\n}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_is_not_as_it_has_to_be_stands_as_it_came",
+   "asked": {
+    "tool_name": "MultiEdit",
+    "tool_input": {
+     "file_path": "/a",
+     "edits": []
+    }
+   },
+   "question": {
+    "hash": "7e78597d6d838aca",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "MultiEdit",
+    "title": "Change this file?",
+    "detail": null,
+    "command": "{\n \"file_path\": \"/a\",\n \"edits\": []\n}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_is_not_as_it_has_to_be_stands_as_it_came",
+   "asked": {
+    "tool_name": "MultiEdit",
+    "tool_input": {
+     "file_path": "/a"
+    }
+   },
+   "question": {
+    "hash": "72a6aa6cd435aca7",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "MultiEdit",
+    "title": "Change this file?",
+    "detail": null,
+    "command": "{\n \"file_path\": \"/a\"\n}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_is_not_as_it_has_to_be_stands_as_it_came",
+   "asked": {
+    "tool_name": "MultiEdit",
+    "tool_input": {
+     "file_path": "/a",
+     "edits": [
+      {
+       "old_string": "a",
+       "new_string": "b"
+      },
+      "x"
+     ]
+    }
+   },
+   "question": {
+    "hash": "5e3e7383255b5077",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "MultiEdit",
+    "title": "Change this file?",
+    "detail": null,
+    "command": "{\n \"file_path\": \"/a\",\n \"edits\": [\n  {\n   \"old_string\": \"a\",\n   \"new_string\": \"b\"\n  },\n  \"x\"\n ]\n}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_is_not_as_it_has_to_be_stands_as_it_came",
+   "asked": {
+    "tool_name": "MultiEdit",
+    "tool_input": {
+     "file_path": "/a",
+     "edits": [
+      {
+       "old_string": "a",
+       "new_string": "b"
+      },
+      {
+       "old_string": "c",
+       "new_string": 9
+      }
+     ]
+    }
+   },
+   "question": {
+    "hash": "6772a05c322a0a66",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "MultiEdit",
+    "title": "Change this file?",
+    "detail": null,
+    "command": "{\n \"file_path\": \"/a\",\n \"edits\": [\n  {\n   \"old_string\": \"a\",\n   \"new_string\": \"b\"\n  },\n  {\n   \"old_string\": \"c\",\n   \"new_string\": 9\n  }\n ]\n}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_is_not_as_it_has_to_be_stands_as_it_came",
+   "asked": {
+    "tool_name": "Write",
+    "tool_input": {
+     "file_path": "/a\n/b",
+     "content": "x"
+    }
+   },
+   "question": {
+    "hash": "da66eded90c70704",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Write",
+    "title": "Write this file?",
+    "detail": null,
+    "command": "{\n \"file_path\": \"/a\\n/b\",\n \"content\": \"x\"\n}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_is_not_as_it_has_to_be_stands_as_it_came",
+   "asked": {
+    "tool_name": "Write",
+    "tool_input": {
+     "file_path": "  ",
+     "content": "x"
+    }
+   },
+   "question": {
+    "hash": "116e4febdb29f68e",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Write",
+    "title": "Write this file?",
+    "detail": null,
+    "command": "{\n \"file_path\": \"  \",\n \"content\": \"x\"\n}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_is_not_as_it_has_to_be_stands_as_it_came",
+   "asked": {
+    "tool_name": "Edit",
+    "tool_input": {
+     "file_path": "/a\n- x\n+ y",
+     "old_string": "a",
+     "new_string": "b"
+    }
+   },
+   "question": {
+    "hash": "8f0ea5cdb1017129",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Edit",
+    "title": "Change this file?",
+    "detail": null,
+    "command": "{\n \"file_path\": \"/a\\n- x\\n+ y\",\n \"old_string\": \"a\",\n \"new_string\": \"b\"\n}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_is_not_as_it_has_to_be_stands_as_it_came",
+   "asked": {
+    "tool_name": "MultiEdit",
+    "tool_input": {
+     "file_path": "/a\n/b",
+     "edits": [
+      {
+       "old_string": "a",
+       "new_string": "b"
+      }
+     ]
+    }
+   },
+   "question": {
+    "hash": "d5784d27c8c34981",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "MultiEdit",
+    "title": "Change this file?",
+    "detail": null,
+    "command": "{\n \"file_path\": \"/a\\n/b\",\n \"edits\": [\n  {\n   \"old_string\": \"a\",\n   \"new_string\": \"b\"\n  }\n ]\n}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_is_not_as_it_has_to_be_stands_as_it_came",
+   "asked": {
+    "tool_name": "",
+    "tool_input": {
+     "q": 1
+    }
+   },
+   "question": {
+    "hash": "05df01e0f271ec5c",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "",
+    "title": "Use ?",
+    "detail": null,
+    "command": "{\n \"q\": 1\n}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_is_not_as_it_has_to_be_stands_as_it_came",
+   "asked": {
+    "tool_name": " ",
+    "tool_input": {
+     "q": 1
+    }
+   },
+   "question": {
+    "hash": "8714f43e9968d0cc",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": " ",
+    "title": "Use  ?",
+    "detail": null,
+    "command": "{\n \"q\": 1\n}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_is_not_as_it_has_to_be_stands_as_it_came",
+   "asked": {
+    "tool_name": [
+     "Bash"
+    ],
+    "tool_input": {
+     "command": "ls"
+    }
+   },
+   "question": {
+    "hash": "334118e63cd20bd3",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "['Bash']",
+    "title": "Use ['Bash']?",
+    "detail": null,
+    "command": "{\n \"command\": \"ls\"\n}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_is_not_as_it_has_to_be_stands_as_it_came",
+   "asked": {
+    "tool_name": null,
+    "tool_input": {
+     "q": 1
+    }
+   },
+   "question": {
+    "hash": "fbdb25a5416762ce",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "None",
+    "title": "Use None?",
+    "detail": null,
+    "command": "{\n \"q\": 1\n}",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_is_not_as_it_has_to_be_stands_as_it_came",
+   "asked": {
+    "tool_name": "WebFetch",
+    "tool_input": "https://a.example"
+   },
+   "question": {
+    "hash": "4560dca266dd1809",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "WebFetch",
+    "title": "Use WebFetch?",
+    "detail": null,
+    "command": "\"https://a.example\"",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_is_not_as_it_has_to_be_stands_as_it_came",
+   "asked": {
+    "tool_name": "mcp__a__b",
+    "tool_input": null
+   },
+   "question": {
+    "hash": "3a1183ffd908d9be",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "mcp__a__b",
+    "title": "Use mcp__a__b?",
+    "detail": null,
+    "command": "null",
+    "command_cut": false,
+    "command_altered": true,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_nobody_knows_is_said",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "ls",
+     "timeout": 600000,
+     "description": "Look"
+    }
+   },
+   "question": {
+    "hash": "031ffe41dad22429",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": "Look",
+    "command": "ls\n{\"timeout\": 600000}",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_nobody_knows_is_said",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "ls",
+     "description": [
+      "x"
+     ]
+    }
+   },
+   "question": {
+    "hash": "3acaec346def0a31",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "ls\n{\"description\": [\"x\"]}",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_nobody_knows_is_said",
+   "asked": {
+    "tool_name": "Write",
+    "tool_input": {
+     "file_path": "/a",
+     "content": "x",
+     "mode": "777"
+    }
+   },
+   "question": {
+    "hash": "a86cc81e7798032e",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Write",
+    "title": "Write this file?",
+    "detail": null,
+    "command": "/a\nx\n{\"mode\": \"777\"}",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_nobody_knows_is_said",
+   "asked": {
+    "tool_name": "Edit",
+    "tool_input": {
+     "file_path": "/a",
+     "old_string": "a",
+     "new_string": "b",
+     "also": "c"
+    }
+   },
+   "question": {
+    "hash": "91f8f044b5ea9680",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Edit",
+    "title": "Change this file?",
+    "detail": null,
+    "command": "/a\n- a\n+ b\n{\"also\": \"c\"}",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_nobody_knows_is_said",
+   "asked": {
+    "tool_name": "Edit",
+    "tool_input": {
+     "file_path": "/a",
+     "old_string": "a",
+     "new_string": "b",
+     "replace_all": "all"
+    }
+   },
+   "question": {
+    "hash": "450650c9039ac19e",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Edit",
+    "title": "Change this file?",
+    "detail": null,
+    "command": "/a\n- a\n+ b\n{\"replace_all\": \"all\"}",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_nobody_knows_is_said",
+   "asked": {
+    "tool_name": "Edit",
+    "tool_input": {
+     "file_path": "/a",
+     "old_string": "a",
+     "new_string": "b",
+     "replace_all": false
+    }
+   },
+   "question": {
+    "hash": "2e2aaf0ccd26d430",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Edit",
+    "title": "Change this file?",
+    "detail": null,
+    "command": "/a\n- a\n+ b",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_nobody_knows_is_said",
+   "asked": {
+    "tool_name": "Edit",
+    "tool_input": {
+     "file_path": "/a",
+     "old_string": "a\nb",
+     "new_string": "",
+     "replace_all": true
+    }
+   },
+   "question": {
+    "hash": "64cee6a02c9ff27b",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Edit",
+    "title": "Change this file?",
+    "detail": null,
+    "command": "/a\n- a\n- b\n+ \n(everywhere in the file)",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [
+     {
+      "code": "everywhere",
+      "line": 4,
+      "text": "(everywhere in the file)"
+     }
+    ],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_nobody_knows_is_said",
+   "asked": {
+    "tool_name": "MultiEdit",
+    "tool_input": {
+     "file_path": "/a",
+     "edits": [
+      {
+       "old_string": "a",
+       "new_string": "b"
+      },
+      {
+       "old_string": "c",
+       "new_string": "d\ne",
+       "replace_all": true,
+       "also": 1
+      }
+     ],
+     "then": "run"
+    }
+   },
+   "question": {
+    "hash": "60cae60cae1ba28f",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "MultiEdit",
+    "title": "Change this file?",
+    "detail": null,
+    "command": "/a\n- a\n+ b\n- c\n+ d\n+ e\n(everywhere in the file)\n{\"also\": 1}\n{\"then\": \"run\"}",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [
+     {
+      "code": "everywhere",
+      "line": 6,
+      "text": "(everywhere in the file)"
+     }
+    ],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_nobody_knows_is_said",
+   "asked": {
+    "tool_name": "ExitPlanMode",
+    "tool_input": {
+     "plan": "First a.\nThen b.",
+     "x": 1
+    }
+   },
+   "question": {
+    "hash": "04b0dfa9d0f00a8e",
+    "since_ms": 1797800989282,
+    "kind": "plan",
+    "tool": "ExitPlanMode",
+    "title": "Go on with this plan?",
+    "detail": null,
+    "command": "First a.\nThen b.",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": false,
+    "source": "hook",
+    "choices": []
+   }
+  },
+  {
+   "test": "test_what_nobody_knows_is_said",
+   "asked": {
+    "tool_name": "ExitPlanMode",
+    "tool_input": {
+     "plan": 3
+    }
+   },
+   "question": {
+    "hash": "1b4b70a38cd6e099",
+    "since_ms": 1797800989282,
+    "kind": "plan",
+    "tool": "ExitPlanMode",
+    "title": "Go on with this plan?",
+    "detail": null,
+    "command": "{\n \"plan\": 3\n}",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": false,
+    "source": "hook",
+    "choices": []
+   }
+  },
+  {
+   "test": "test_what_people_write_stays",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u015eu \u00e7\u0131\u011f gibi b\u00fcy\u00fcyen \u0130\u015f"
+    }
+   },
+   "question": {
+    "hash": "5ac15baa88feff94",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u015eu \u00e7\u0131\u011f gibi b\u00fcy\u00fcyen \u0130\u015f",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_people_write_stays",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "S\u0327u c\u0327\u0131g\u0306 gibi bu\u0308yu\u0308yen I\u0307s\u0327"
+    }
+   },
+   "question": {
+    "hash": "e856055187113b18",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "S\u0327u c\u0327\u0131g\u0306 gibi bu\u0308yu\u0308yen I\u0307s\u0327",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_people_write_stays",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "Ti\u1ebfng Vi\u1ec7t \u1ead \u1eef"
+    }
+   },
+   "question": {
+    "hash": "f1a7617b711dd96d",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "Ti\u1ebfng Vi\u1ec7t \u1ead \u1eef",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_people_write_stays",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "Tie\u0302\u0301ng Vie\u0323\u0302t a\u0323\u0302 u\u031b\u0303"
+    }
+   },
+   "question": {
+    "hash": "da09bbd667e88bc1",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "Tie\u0302\u0301ng Vie\u0323\u0302t a\u0323\u0302 u\u031b\u0303",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_people_write_stays",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u1eb9\u0301 \u1ecd\u0300"
+    }
+   },
+   "question": {
+    "hash": "c65b88f5e33f566e",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u1eb9\u0301 \u1ecd\u0300",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_people_write_stays",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "e\u0323\u0301 o\u0323\u0300"
+    }
+   },
+   "question": {
+    "hash": "8fbe4503aa568421",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "e\u0323\u0301 o\u0323\u0300",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_people_write_stays",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u0437\u0430\u0301\u043c\u043e\u043a"
+    }
+   },
+   "question": {
+    "hash": "ac3330438e467e39",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u0437\u0430\u0301\u043c\u043e\u043a",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_people_write_stays",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u05d1\u05b0\u05bc\u05e8\u05b5\u05d0\u05e9\u05b4\u05c1\u0596\u05d9\u05ea"
+    }
+   },
+   "question": {
+    "hash": "495516cfd8bc4c2f",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u05d1\u05b0\u05bc\u05e8\u05b5\u05d0\u05e9\u05b4\u05c1\u0596\u05d9\u05ea",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_people_write_stays",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u0625\u0650\u0646\u064e\u0651"
+    }
+   },
+   "question": {
+    "hash": "d2f1629f7f0d6fb3",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u0625\u0650\u0646\u064e\u0651",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_people_write_stays",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u0627\u0650\u0655\u0646\u064e\u0651"
+    }
+   },
+   "question": {
+    "hash": "5a4a98eeabc2a244",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u0627\u0650\u0655\u0646\u064e\u0651",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_people_write_stays",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u0e19\u0e49\u0e33\u0e17\u0e35\u0e48"
+    }
+   },
+   "question": {
+    "hash": "18156780b27934a5",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u0e19\u0e49\u0e33\u0e17\u0e35\u0e48",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_people_write_stays",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u0e99\u0eb5\u0ec9"
+    }
+   },
+   "question": {
+    "hash": "4e01d8e7fc1b037d",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u0e99\u0eb5\u0ec9",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_people_write_stays",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u179f\u17d2\u178f\u17d2\u179a\u17b8"
+    }
+   },
+   "question": {
+    "hash": "d0229c5fed1c73b5",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u179f\u17d2\u178f\u17d2\u179a\u17b8",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_people_write_stays",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u0f66\u0f92\u0fb2\u0f71\u0f74"
+    }
+   },
+   "question": {
+    "hash": "24abc4d6034b6684",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u0f66\u0f92\u0fb2\u0f71\u0f74",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_people_write_stays",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u0939\u093f\u0928\u094d\u0926\u0940 \u090f\u0915\u094d\u0938\u094d\u091f\u094d\u0930\u093e"
+    }
+   },
+   "question": {
+    "hash": "2f2adb8ecd6d601d",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u0939\u093f\u0928\u094d\u0926\u0940 \u090f\u0915\u094d\u0938\u094d\u091f\u094d\u0930\u093e",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_people_write_stays",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u1019\u103c\u1014\u103a\u1019\u102c \u1000\u103b\u103d\u1014\u103a\u102f\u1015\u103a \u101c\u103b\u103e\u102d\u102f\u1037"
+    }
+   },
+   "question": {
+    "hash": "46d8bfa1ad699b37",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u1019\u103c\u1014\u103a\u1019\u102c \u1000\u103b\u103d\u1014\u103a\u102f\u1015\u103a \u101c\u103b\u103e\u102d\u102f\u1037",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_people_write_stays",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u304c\u304e\u3071"
+    }
+   },
+   "question": {
+    "hash": "e183a1d51476e6a4",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u304c\u304e\u3071",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_people_write_stays",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u304b\u3099\u304d\u3099\u306f\u309a"
+    }
+   },
+   "question": {
+    "hash": "4edbf73bce8b9cc0",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u304b\u3099\u304d\u3099\u306f\u309a",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_people_write_stays",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\ud55c\uad6d\uc5b4"
+    }
+   },
+   "question": {
+    "hash": "abd131d2cc581438",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\ud55c\uad6d\uc5b4",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_people_write_stays",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\u1112\u1161\u11ab\u1100\u116e\u11a8\u110b\u1165"
+    }
+   },
+   "question": {
+    "hash": "0f1fbd2b014a036f",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\u1112\u1161\u11ab\u1100\u116e\u11a8\u110b\u1165",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  },
+  {
+   "test": "test_what_people_write_stays",
+   "asked": {
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "\ud83d\udc4d"
+    }
+   },
+   "question": {
+    "hash": "800610005d3358a6",
+    "since_ms": 1797800989282,
+    "kind": "permission",
+    "tool": "Bash",
+    "title": "Run this command?",
+    "detail": null,
+    "command": "\ud83d\udc4d",
+    "command_cut": false,
+    "command_altered": false,
+    "altered_by": null,
+    "own_words": [],
+    "look_alikes": [],
+    "answerable": true,
+    "source": "hook",
+    "choices": [
+     {
+      "n": 1,
+      "label": "Yes",
+      "role": "allow"
+     },
+     {
+      "n": 2,
+      "label": "No",
+      "role": "deny"
+     }
+    ]
+   }
+  }
+ ]
+}

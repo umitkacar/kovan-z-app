@@ -25,6 +25,6 @@
     <string name="out_of_reach">%s hazır, ama bu telefon buradan ona ulaşamıyor. Başka bir ağda olabilir.</string>
     <string name="out_of_reach_perhaps_listed">%s hazır, ama bu telefon buradan ona ulaşamıyor. Başka bir ağda olabilir. Orada kovan-app devices bu telefonu gösteriyorsa listeden çıkarın.</string>
     <string name="time_was_over">%s telefonu kabul etmedi: süre dolmuştu. Yeniden deneyin.</string>
-    <string name="not_kept">Bu telefon eşleştirmeyi saklayamadı. %s üzerinde telefonu listeden çıkarın: kovan-app revoke</string>
+    <string name="not_kept">Bu telefon eşleştirmeyi saklayamadı. %s üzerinde telefonu listeden çıkarın: kimliğini `kovan-app devices` gösterir, `kovan-app revoke KİMLİK` çıkarır.</string>
     <string name="to_add_a_computer">Bu telefona bir bilgisayar daha eklemek için.</string>
 </resources>

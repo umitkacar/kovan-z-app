@@ -25,10 +25,13 @@ class Touch private constructor(val from: From) {
         /** Null: the app was opened in another way. The list of the last apps gives an old touch once more; that is none. */
         fun of(intent: Intent): Touch? {
             if (intent.component?.className != PLACE || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
-            return From.entries.firstOrNull { it.name == intent.action }?.let(::Touch)
+            return of(intent.action)
         }
+
+        /** What the page has written down of one that still waited when Android ended the app: the name of its [from]. */
+        fun of(kept: String?): Touch? = From.entries.firstOrNull { it.name == kept }?.let(::Touch)
     }
 }
 
-/** Where a touch leads, on the computer with this pairing: to [session] and [pane], to the page of its alerts, or to the hive. One of them is one way. */
-class Led(val pairing: String, val session: String? = null, val pane: String? = null, val toAlerts: Boolean = false)
+/** Where a touch leads, on the computer with this pairing: to [session] and [pane], to the page of its alerts, or to the hive. One of them is one way. [isFromSaid]: the page of what they said stays beneath. */
+class Led(val pairing: String, val session: String? = null, val pane: String? = null, val toAlerts: Boolean = false, val isFromSaid: Boolean = false)

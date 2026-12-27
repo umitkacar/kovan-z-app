@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The page "What they said": the last words of whoever has finished, on all computers. -->
+<resources>
+    <string name="what_they_said">What they said</string>
+    <string name="said_looks">Looking for anything new…</string>
+    <string name="said_nothing_new">Nothing new.</string>
+    <string name="said_perhaps_more">There may be more on %s.</string>
+    <string name="said_was_all">That was all that is new.</string>
+    <string name="said_the_whole">The whole answer</string>
+    <string name="said_show">Show her words</string>
+    <string name="said_no_talk">What she said cannot be read here. In her terminal you see what is on its screen now.</string>
+    <string name="said_needs_you">She needs you now.</string>
+    <string name="said_no_words">She has not said anything.</string>
+    <string name="said_new_words">She has finished again.</string>
+    <string name="said_is_gone">She has ended.</string>
+</resources>

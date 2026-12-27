@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -81,16 +82,20 @@ import kotlinx.coroutines.delay
 
 /** What an agent wrote: words to read, code that keeps its columns. No bubble, so that a long answer gets the whole width (TalkBlocks of the iPhone app). */
 @Composable
-internal fun HerWords(text: String) {
+internal fun HerWords(text: String, /** To another agent. Null: that cannot be done from here. */ give: (() -> Unit)? = null, /** Around the last piece of it. */ last: Modifier? = null) {
     val colors = LocalPalette.current
     val blocks = remember(text) { TalkText.blocks(text) }
     var asked by remember { mutableStateOf<WebAddress?>(null) }
     val ask: (WebAddress) -> Unit = remember { { asked = it } }
     asked?.let { OpensAddress(it) { asked = null } }
-    val taken = Modifier.canBeCopied(text)
-    SelectionContainer {
+    val gives = stringResource(R.string.give_to_another)
+    val taken = Modifier.canBeCopied(text, gives, give)
+    val focus = LocalFocusManager.current
+    // A line across has no words, and no reader stops there.
+    val lastOne = if (last == null) -1 else blocks.indexOfLast { it != TalkText.Block.Line }
+    Box(Modifier.offers(gives, give?.let { { focus.clearFocus(); it() } })) { SelectionContainer {
         Column(Modifier.testTag("hers").fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            for (block in blocks) when (block) {
+            @Composable fun Piece(block: TalkText.Block) = when (block) {
                 is TalkText.Block.Paragraph -> Words(block.text, ask, taken)
                 is TalkText.Block.Heading -> Words(block.text, ask, taken.padding(top = 4.dp).semantics { heading() }, weight = FontWeight.SemiBold)
                 is TalkText.Block.Item -> Row(taken.padding(start = 16.dp * block.level).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp)) {
@@ -101,8 +106,9 @@ internal fun HerWords(text: String) {
                 is TalkText.Block.Code -> block.table?.let { TableCard(it, ask, copying(text)) } ?: CodeCard(block.text, words = taken)
                 TalkText.Block.Line -> Box(Modifier.fillMaxWidth().height(1.dp).background(colors.cellStroke.copy(alpha = 0.5f)))
             }
+            blocks.forEachIndexed { i, block -> if (last != null && i == lastOne) Box(last) { Piece(block) } else Piece(block) }
         }
-    }
+    } }
 }
 
 @Composable
@@ -145,9 +151,9 @@ internal class CodeCells(private val words: AnnotatedString) {
     fun under(ground: Color): Modifier = Modifier.drawBehind { for (cell in cells) drawRect(ground, cell.topLeft, cell.size) }
 }
 
-/** Before a command, as in the terminal. It is no part of it, so it is not read out. */
+/** Before a command, as in the terminal, on its first line. It is no part of it, so it is not read out. */
 @Composable
-internal fun Prompt() = Text("$", Modifier.clearAndSetSemantics { testTag = "prompt" }, Color(0xFFFFC247), fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+internal fun RowScope.Prompt() = Text("$", Modifier.alignByBaseline().clearAndSetSemantics { testTag = "prompt" }, Color(0xFFFFC247), fontSize = 13.sp, fontFamily = FontFamily.Monospace)
 
 /** Code on dark ink by day and by night, as in the terminal. It scrolls sideways and never wraps. */
 @Composable
@@ -156,7 +162,8 @@ internal fun CodeCard(text: String, isCommand: Boolean = false, words: Modifier 
     Box(Modifier.testTag("code").fillMaxWidth().background(Color(0xFF0E0B07), shape).border(1.dp, LocalPalette.current.cellStroke.copy(alpha = 0.5f), shape).horizontalScroll(rememberScrollState())) {
         Row(Modifier.padding(14.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
             if (isCommand) Prompt()
-            Text(text, words, Color(0xFFF5EBD6), fontSize = 13.sp, fontFamily = FontFamily.Monospace, softWrap = false)
+            if (isCommand) OwnLines(AnnotatedString(text), words.alignByBaseline(), OF_A_COMMAND, softWrap = false)
+            else Text(text, words, Color(0xFFF5EBD6), fontSize = 13.sp, fontFamily = FontFamily.Monospace, softWrap = false)
         }
     }
 }
@@ -165,17 +172,32 @@ internal fun CodeCard(text: String, isCommand: Boolean = false, words: Modifier 
 @Composable
 internal fun MyWords(text: String, isWhole: Boolean = true) {
     val sentences = LocalSentences.current
-    val isWanted = isWhole && sentences != null && remember(text, sentences.all) { sentences.wants(text) }
+    val another = rememberWordsOfAnother(text)
+    val isWanted = isWhole && another == null && sentences != null && remember(text, sentences.all) { sentences.wants(text) }
     val keep: (() -> Unit)? = if (isWanted) ({ sentences?.keep(text) }) else null
     val whose = stringResource(R.string.you)
     val keeps = stringResource(R.string.keep_this_sentence)
     val focus = LocalFocusManager.current
     // The marks go with the focus. For as long as they stand, Compose opens the menu anew.
     Box(Modifier.fillMaxWidth().padding(start = 56.dp).offers(keeps, keep?.let { { it(); focus.clearFocus() } }), contentAlignment = Alignment.CenterEnd) { SelectionContainer {
-        Text(remember(text) { TalkText.clean(text) }, Modifier.testTag("mine").canBeCopied(text, keeps, keep).semantics { stateDescription = whose }
-            .background(Brush.verticalGradient(listOf(Color(0xFFF5A624), Color(0xFFDE8F14))), RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)).padding(16.dp, 12.dp),
-            Color(0xFF291A08), fontSize = 17.sp, lineHeight = 25.sp)
+        val part = Modifier.canBeCopied(text, keeps, keep)
+        val ground = Modifier.background(Brush.verticalGradient(listOf(Color(0xFFF5A624), Color(0xFFDE8F14))), RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp)).padding(16.dp, 12.dp)
+        if (another == null) Text(remember(text) { TalkText.clean(text) }, Modifier.testTag("mine").then(part).semantics { stateDescription = whose }.then(ground), INK, fontSize = 17.sp, lineHeight = 25.sp)
+        else Column(Modifier.testTag("mine").then(ground), Arrangement.spacedBy(8.dp)) { WithWordsOfAnother(another, whose, part) }
     } }
+}
+
+/** On the honey of my words. */
+private val INK = Color(0xFF291A08)
+
+/** Only the head of the app tells whose words these are: the sign alone says nothing, for people quote too. */
+@Composable
+private fun WithWordsOfAnother(all: WordsOfAnother.Read, whose: String, part: Modifier) {
+    val theirs = stringResource(R.string.words_of_another)
+    Text(remember(all) { TalkText.clean(listOf(all.before, all.words.head).filter { it.isNotBlank() }.joinToString("\n")) }, part, INK, fontSize = 13.sp)
+    Text(remember(all) { TalkText.clean(all.words.plain) }, part.testTag("words-of-another").semantics { stateDescription = theirs }
+        .drawBehind { drawRoundRect(INK.copy(alpha = 0.5f), size = Size(3.dp.toPx(), size.height), cornerRadius = CornerRadius(1.5.dp.toPx())) }.padding(start = 12.dp), INK, fontSize = 15.sp, lineHeight = 22.sp)
+    if (all.own.isNotEmpty()) Text(remember(all) { TalkText.clean(all.own) }, part.testTag("own").semantics { stateDescription = whose }, INK, fontSize = 17.sp, lineHeight = 25.sp)
 }
 
 /** One more thing to do, in the menu that Android opens beside words on which a finger stays. */

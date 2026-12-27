@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -17,11 +18,13 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.lifecycle.Lifecycle
 import io.github.umitkacar.kovanz.HiveTheme
 import io.github.umitkacar.kovanz.InTheLanguageOfTheTexts
@@ -146,6 +149,40 @@ class CommandsPageTest {
         write("now")
         assertEquals("/review now" to 0, room.draft to count("hint"))
     }
+
+    /** Two that differ only in their ends are two commands, and what may stand behind a name does not take its place. */
+    @Test fun aLongNameIsWholeAboveTheField() {
+        val names = listOf("morning", "evening").map { "tidy-" + "the-whole-long-garden-".repeat(3) + it }
+        answer = example(*names.map { command(it, "Tidies.", "you").put("hint", "[day]") }.toTypedArray())
+        draw()
+        write("/tidy")
+        pass(200)
+        val seen = names.map { name ->
+            val text = layoutOf("/$name [day]")
+            val wide = text.multiParagraph.intrinsics.maxIntrinsicWidth * (name.length + 1) / text.layoutInput.text.length
+            assertTrue("the name alone is wider than its line, or this shows nothing: $wide in ${text.size.width}", wide > text.size.width)
+            text.getLineEnd(text.lineCount - 1, visibleEnd = true) > name.length
+        }
+        assertEquals("both names can be read to their ends", listOf(true, true), seen)
+    }
+
+    /** The place above the field is small: only a name may take more than one line of it. */
+    @Test fun aLongHintTakesNoSecondLineAboveTheField() {
+        val hint = "[" + "one or more days of the week ".repeat(2) + "and an hour]"
+        answer = example(command("water", "Waters.", "you").put("hint", hint))
+        draw()
+        write("/wat")
+        pass(200)
+        val text = layoutOf("/water $hint")
+        assertTrue("it is wider than its line, or this shows nothing", text.multiParagraph.intrinsics.maxIntrinsicWidth > text.size.width)
+        assertEquals(1, text.lineCount)
+        assertTrue("the name is whole", text.getLineEnd(0, visibleEnd = true) > "/water".length)
+    }
+
+    private fun layoutOf(words: String): TextLayoutResult = mutableListOf<TextLayoutResult>().also { out ->
+        val node = phone.onNodeWithText(words, useUnmergedTree = true).fetchSemanticsNode()
+        phone.runOnUiThread { node.config[SemanticsActions.GetTextLayoutResult].action!!(out) }
+    }.single()
 
     @Test fun aBlankEndsTheHints() {
         draw()

@@ -26,6 +26,7 @@
     <string name="only_the_beginning">Yalnızca başı gösteriliyor. Devamını bilgisayarda okuyun.</string>
     <string name="line_added">eklendi</string>
     <string name="line_taken_away">çıkarıldı</string>
+    <string name="line_number">%d. satır</string>
     <plurals name="changed_files">
         <item quantity="one">%d dosya</item>
         <item quantity="other">%d dosya</item>

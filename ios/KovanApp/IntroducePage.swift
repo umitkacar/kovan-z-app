@@ -120,7 +120,7 @@ struct IntroducePage: View {
         case .outOfReach(false): Text("\(there) is ready, but this phone cannot reach it from here. It may stand in another network.")
         case .outOfReach(true): Text("\(there) is ready, but this phone cannot reach it from here. It may stand in another network. If kovan-app devices names this phone there, take it off.")
         case .refused: Text("\(there) did not take the phone: the time was over. Try again.")
-        case .notSaved: Text("This phone could not keep the pairing. On \(there), take the phone off again: kovan-app revoke")
+        case .notSaved: Text("This phone could not keep the pairing. On \(there), take the phone off again: `kovan-app devices` shows its ID, `kovan-app revoke ID` does it.")
         }
     }
 }

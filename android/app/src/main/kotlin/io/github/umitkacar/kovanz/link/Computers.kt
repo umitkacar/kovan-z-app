@@ -12,6 +12,8 @@ import io.github.umitkacar.kovanz.talk.TalkMemory
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Where a pairing is written down, and which keys of the phone are wanted after that. */
 interface PairedPlace {
@@ -160,6 +162,8 @@ class Computers(private val folder: File, private val kept: SharedPreferences) :
         override var written: String?
             get() = kept.getString(startsKey(id), null)
             set(value) = synchronized(this@Computers) { if (store(id).isThere || old.isThere) kept.edit { putString(startsKey(id), value) } }
+        // It writes what is not on the disk yet, also with nothing new in it, and only then says so. What was written before tells nobody.
+        override suspend fun isKept(): Boolean = withContext(Dispatchers.IO) { (store(id).isThere || old.isThere) && kept.edit().commit() }
     }
 
     // ---- from the time of one computer

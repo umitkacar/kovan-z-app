@@ -232,6 +232,20 @@ class SampleComputerTest {
         assertEquals(Triple(Task.State.UNKNOWN, Task.Why.ENDED, null), visitor.tasks.single().run { Triple(state, why, result) })
     }
 
+    /** She was closed behind her work: what she has done stays done, and so does the time of it. */
+    @Test fun aTaskThatWasDoneKeepsItsResultWithoutItsAgent() {
+        val visitor = Visitor()
+        val task = (visitor.give("Water the beds", "garden") as GiveResult.Given).task
+        pass(10_000)
+        val done = visitor.tasks.single()
+        assertTrue("or this shows nothing", done.state == Task.State.DONE && done.result != null)
+        assertEquals(CloseResult.CLOSED, visitor.close(task.agent!!.id!!, visitor.panes.last().reach!!.moment!!))
+        assertEquals("she is gone", emptyList<String>(), visitor.panes.map { it.name }.filter { it == task.agent!!.name })
+        pass(10_000)
+        assertEquals("closed behind the work", Task.State.DONE to done.result, visitor.tasks.single().run { state to result })
+        assertEquals(done, visitor.tasks.single())
+    }
+
     @Test fun whatHappenedFollowsTheAgents() {
         val visitor = Visitor()
         val all = visitor.happened()

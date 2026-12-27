@@ -25,6 +25,6 @@
     <string name="out_of_reach">%s is ready, but this phone cannot reach it from here. It may stand in another network.</string>
     <string name="out_of_reach_perhaps_listed">%s is ready, but this phone cannot reach it from here. It may stand in another network. If kovan-app devices names this phone there, take it off.</string>
     <string name="time_was_over">%s did not take the phone: the time was over. Try again.</string>
-    <string name="not_kept">This phone could not keep the pairing. On %s, take the phone off again: kovan-app revoke</string>
+    <string name="not_kept">This phone could not keep the pairing. On %s, take the phone off again: `kovan-app devices` shows its ID, `kovan-app revoke ID` does it.</string>
     <string name="to_add_a_computer">To add another computer to this phone.</string>
 </resources>

@@ -29,7 +29,8 @@ internal val Task.State.head: Int @StringRes get() = when (this) {
     Task.State.NEEDS_YOU -> R.string.waiting_for_you
     Task.State.WORKING -> R.string.at_work
     Task.State.WAITING -> R.string.next_in_line
-    Task.State.DONE, Task.State.UNKNOWN, Task.State.OTHER -> R.string.finished
+    Task.State.DONE -> R.string.finished
+    Task.State.UNKNOWN, Task.State.OTHER -> R.string.status_unknown
 }
 
 internal val Task.State.word: Int @StringRes get() = if (this == Task.State.WAITING) R.string.task_waiting else look.word
@@ -77,6 +78,7 @@ internal val Task.worker: Worker get() = Worker.of(agent?.name ?: id.uppercase(L
         GiveResult.Clock -> R.string.file_clocks
         GiveResult.Unsigned -> R.string.could_not_sign
         GiveResult.Late -> R.string.too_late_nobody_started
+        GiveResult.NotKept -> R.string.task_could_not_be_saved
         GiveResult.NotAllowed, GiveResult.NoAnswer, is GiveResult.Given -> R.string.the_computer_does_not_allow_it
     }
 }

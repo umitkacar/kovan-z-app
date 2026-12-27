@@ -265,6 +265,24 @@ class HiveSearchPageTest {
         phone.onNodeWithTag("wanted").assertIsNotFocused()
     }
 
+    /** The hive was away for a while. The search and its word are still there when she is left. */
+    @Test @Config(qualifiers = "en-rUS-w1000dp-h800dp") fun backLeavesHerBeforeTheSearch() {
+        show()
+        opens()
+        types("web")
+        phone.onNodeWithText("web-shop-2").performClick()
+        phone.waitForIdle()
+        phone.onNodeWithTag("hive-beside").performClick()
+        assertEquals(0 to 1, count("wanted") to count("title"))
+        back()
+        assertEquals("the hive first", 1 to 1, count("wanted") to count("title"))
+        back()
+        assertEquals("then she", 1 to 0, count("wanted") to count("title"))
+        phone.onNodeWithTag("wanted").assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("web")))
+        back()
+        assertEquals("then the search", 0, count("wanted"))
+    }
+
     private fun theBarHasOneLine() {
         show()
         val tops = listOf(phone.onNodeWithTag("finds"), phone.onNodeWithTag("begins"), phone.onNode(hasText("Tasks") or hasText("İşler"))).map { it.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center.y }
@@ -360,13 +378,34 @@ class HiveSearchPageTest {
         assertEquals("the letters still come", "", said())
         phone.mainClock.advanceTimeBy(600)
         assertEquals("2 found", said())
+        fun isNews() = SemanticsProperties.LiveRegion in phone.onNodeWithTag("how-many").fetchSemanticsNode().config
+        assertTrue("it is said by itself", isNews())
         phone.runOnUiThread { reading = reading.read(sessionsOf("store" to store, "garden" to garden + Written(7, "web-mail")), 1) }
-        phone.mainClock.advanceTimeBy(2_000)
+        phone.mainClock.advanceTimeBy(500)
         assertEquals(3, count("agent"))
-        assertEquals("a reading is no news for the ear", "2 found", said())
+        assertEquals("while it is being said it stays as it is", "2 found", said())
+        phone.mainClock.advanceTimeBy(2_500)
+        // It used to stay the old one for good, and whoever came back to it heard another number than the one that stands there.
+        assertEquals("whoever goes there hears the number of now", "3 found", said())
+        assertFalse("a reading is no news for the ear", isNews())
         phone.onNodeWithTag("wanted").performTextInput("zzz")
         phone.mainClock.advanceTimeBy(800)
         assertEquals("No agent matches “webzzz”.", said())
+    }
+
+    /** The eye reads it below the rows. */
+    @Test fun theEarHearsThatNotAllCouldBeRead() {
+        show()
+        opens()
+        reads(hive("store" to store, "garden" to emptyList(), unreadable = setOf("garden")))
+        phone.mainClock.autoAdvance = false
+        fun said() = phone.onNodeWithTag("how-many").fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single()
+        phone.onNodeWithTag("wanted").performTextInput("zzz")
+        phone.mainClock.advanceTimeBy(800)
+        assertEquals("No agent matches “zzz”.\nSome sessions could not be read.", said())
+        phone.runOnUiThread { reading = reading.read(sessionsOf("store" to store, "garden" to garden), 1) }
+        phone.mainClock.advanceTimeBy(3_000)
+        assertEquals("now it is certain", "No agent matches “zzz”.", said())
     }
 
     /** With 120 agents each letter draws the rows that stand on the glass, and no others. */

@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,9 +55,12 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
@@ -71,7 +75,10 @@ import io.github.umitkacar.kovanz.contract.WebAddress
 import io.github.umitkacar.kovanz.namesOf
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** What the fingers mean. */
@@ -151,10 +158,10 @@ internal fun TerminalCanvas(
             val now = glass ?: return@Canvas
             drawIntoCanvas { painter.draw(it.nativeCanvas, now, state.offset, this.size.width, this.size.height, state.marked, isAwake) }
         }
-        if (glass != null && isReadAloud()) RowsForTheEar(glass, painter.cell, state, visible, ways + sizes, openAddress)
+        if (glass != null && isReadAloud()) RowsForTheEar(terminal, glass, painter.cell, state, visible, ways + sizes, scope, openAddress)
         if (state.marked != null) {
             for (end in Marked.End.entries) Handle(end, state) { showsMenu = it }
-            if (showsMenu) MarkMenu(terminal, state, painter.cell, visible, inSight)
+            if (showsMenu) MarkMenu(terminal, state, painter.cell, visible, inSight, scope)
         }
     }
 }
@@ -260,11 +267,24 @@ private fun Handle(end: Marked.End, state: GlassState, menu: (Boolean) -> Unit) 
     ) { Box(Modifier.size(14.dp).background(Ink.cursor, CircleShape)) }
 }
 
-/** Copy, and paste for whoever may type. Nothing else touches the clipboard. */
+/** Brings [whole] into the clipboard, and [done] stands behind it. Whoever leaves the page meanwhile has pressed all the same, and gets the [rows]. */
+private fun CoroutineScope.copies(state: GlassState, clipboard: ClipboardManager, rows: String, whole: suspend () -> String, done: () -> Unit = {}): Job = launch(start = CoroutineStart.UNDISPATCHED) {
+    val mine = state.beginCopy()
+    var text = rows
+    try { text = whole() } finally {
+        if (state.endCopy(mine)) {
+            if (text.isNotEmpty()) clipboard.setPrimaryClip(ClipData.newPlainText(null, text))
+            done()
+        }
+    }
+}
+
+/** Copy, and paste for whoever may type. Nothing else touches the clipboard. [scope] outlives the menu: what is being copied arrives also without it. */
 @Composable
-private fun MarkMenu(terminal: OpenTerminal, state: GlassState, cell: Dots, visible: Dots, inSight: Modifier) {
+private fun MarkMenu(terminal: OpenTerminal, state: GlassState, cell: Dots, visible: Dots, inSight: Modifier, scope: CoroutineScope) {
     val context = LocalContext.current
     val clipboard = remember(context) { context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager }
+    var copying by remember { mutableStateOf<Job?>(null) }
     val foot = state.foot(Marked.End.FIRST) ?: return
     val high = with(LocalDensity.current) { 56.dp.toPx() }
     val wide = with(LocalDensity.current) { 200.dp.toPx() }
@@ -274,11 +294,13 @@ private fun MarkMenu(terminal: OpenTerminal, state: GlassState, cell: Dots, visi
             .background(Ink.key, RoundedCornerShape(12.dp)),
     ) {
         Choice(stringResource(R.string.copy)) {
-            val text = terminal.glass?.let { state.marked?.text(it.rows) }.orEmpty()
-            if (text.isNotEmpty()) clipboard.setPrimaryClip(ClipData.newPlainText(null, text))
-            state.unmark()
+            val glass = terminal.glass
+            val marked = state.marked
+            if (glass == null || marked == null) state.unmark()
+            else if (copying?.isActive != true) copying = scope.copies(state, clipboard, marked.text(glass.rows), { terminal.textOf(marked, glass) }) { if (state.marked == marked) state.unmark() }
         }
-        if (terminal.takesKeys && terminal.phase == OpenTerminal.Phase.Live && clipboard.hasPrimaryClip()) Choice(stringResource(android.R.string.paste), inSight) {
+        // While a text is on its way into the clipboard, an older one stands there.
+        if (!state.isCopying && terminal.takesKeys && terminal.phase == OpenTerminal.Phase.Live && clipboard.hasPrimaryClip()) Choice(stringResource(android.R.string.paste), inSight) {
             // Only what is text already: another app can put an address there, and turning it into text would open it with our rights.
             clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.takeIf { it.isNotEmpty() }?.let(terminal::paste)
             state.follow(terminal.glass?.sight)
@@ -297,15 +319,17 @@ private fun Choice(name: String, modifier: Modifier = Modifier, chosen: () -> Un
  * taking a line along, for which the eye has a finger that goes on, and one that stays.
  */
 @Composable
-private fun RowsForTheEar(glass: Glass, cell: Dots, state: GlassState, visible: Dots, ways: List<CustomAccessibilityAction>, openAddress: (WebAddress) -> Unit) {
+private fun RowsForTheEar(terminal: OpenTerminal, glass: Glass, cell: Dots, state: GlassState, visible: Dots, ways: List<CustomAccessibilityAction>, scope: CoroutineScope, openAddress: (WebAddress) -> Unit) {
     val density = LocalDensity.current
     val context = LocalContext.current
     val first = (state.offset.y / cell.y).toInt()
     val last = minOf(glass.rows.size - 1, ((state.offset.y + visible.y) / cell.y).toInt())
+    var taken by remember { mutableStateOf<WholeLine?>(null) }
     for (row in first..last) {
         val line = TalkText.clean(glass.rows[row].joinToString("") { if (Pen.Look.HIDDEN in it.pen.looks) " " else it.text }).trim()
         val copies = CustomAccessibilityAction(stringResource(R.string.copy_this_line)) {
-            (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(null, line)); true
+            var whole: WholeLine? = null
+            scope.copies(state, context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager, line, { terminal.lineOf(row, glass).also { whole = it }.text }) { taken = whole?.takeIf { it.rows > 1 } }; true
         }
         val own = listOf(copies) + ways
         // Compose ends the app at 32 actions on one element. The line that is copied holds the others.
@@ -317,7 +341,30 @@ private fun RowsForTheEar(glass: Glass, cell: Dots, state: GlassState, visible: 
                 .clearAndSetSemantics { text = AnnotatedString(line); customActions = actions },
         )
     }
+    // Above the lines: Android is not told of what another part covers.
+    TakenAlong(taken)
 }
+
+/** Whoever pastes it expects the row that they heard. When it was more, the ear is told once. */
+@Composable
+private fun TakenAlong(line: WholeLine?) {
+    val words = stringResource(R.string.copied_the_whole_line)
+    var isSaid by remember { mutableStateOf(false) }
+    LaunchedEffect(line) {
+        isSaid = false
+        if (line == null) return@LaunchedEffect
+        delay(EMPTY_MS)
+        isSaid = true
+        delay(SAID_MS)
+        isSaid = false
+    }
+    Box(Modifier.testTag("taken-along").size(1.dp).semantics { liveRegion = LiveRegionMode.Polite; if (isSaid) contentDescription = words })
+}
+
+/** Long enough to be said, and then the ear does not find it on its way through the rows. */
+private const val SAID_MS = 5_000L
+/** The same word twice is no change, and then the ear gets nothing the second time. */
+private const val EMPTY_MS = 100L
 
 /** Whether somebody reads the screen by ear and finger now. */
 @Composable

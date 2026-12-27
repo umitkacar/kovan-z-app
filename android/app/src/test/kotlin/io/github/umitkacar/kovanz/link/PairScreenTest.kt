@@ -35,6 +35,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import io.github.umitkacar.kovanz.MainActivity
 import io.github.umitkacar.kovanz.contract.NoSignature
+import io.github.umitkacar.kovanz.endsWithItsTest
 import io.github.umitkacar.kovanz.hive.HiveReading
 import io.github.umitkacar.kovanz.joy.Joy
 import io.github.umitkacar.kovanz.joy.OpeningRun
@@ -80,7 +81,7 @@ class PairScreenTest {
     @After fun close() { shown?.close(); MainActivity.models = null; Joy.speaker = ::PhoneSpeaker }
 
     private fun open(link: String? = null) {
-        MainActivity.models = viewModelFactory { initializer { AppModel(app, keys) } }
+        MainActivity.models = viewModelFactory { initializer { AppModel(app, keys).endsWithItsTest() } }
         shown = ActivityScenario.launch(Intent(app, MainActivity::class.java).apply { link?.let { action = Intent.ACTION_VIEW; data = Uri.parse(it) } })
     }
     private fun model(): AppModel { var model: AppModel? = null; shown!!.onActivity { model = ViewModelProvider(it)[AppModel::class.java] }; return model!! }
@@ -406,7 +407,7 @@ class PairScreenTest {
         compare()
         computer.ask("y")
         waitsFor("demo")
-        screen.onNodeWithText("Open Hive-Z only for you?").assertDoesNotExist()
+        screen.onNodeWithText("Shall Hive-Z ask before it opens?").assertDoesNotExist()
         assertFalse(SettingsStore(app).wasOffered)
     }
 
@@ -418,13 +419,13 @@ class PairScreenTest {
         waitsFor("Pair with test-host?")
         press("Pair")
         compare()
-        screen.onNodeWithText("Open Hive-Z only for you?").assertDoesNotExist()
+        screen.onNodeWithText("Shall Hive-Z ask before it opens?").assertDoesNotExist()
         computer.ask("y")
-        waitsFor("Open Hive-Z only for you?")
+        waitsFor("Shall Hive-Z ask before it opens?")
         assertFalse("not before the person says so", SettingsStore(app).chosen.hasDoor)
         screen.onNodeWithText("Yes, ask each time").performClick()
         waitsUntil { SettingsStore(app).chosen.hasDoor }
-        screen.onNodeWithText("Open Hive-Z only for you?").assertDoesNotExist()
+        screen.onNodeWithText("Shall Hive-Z ask before it opens?").assertDoesNotExist()
         assertTrue(SettingsStore(app).wasOffered)
         waitsFor("demo")
         screen.onNodeWithText("The hive is closed").assertDoesNotExist()
@@ -524,9 +525,9 @@ class PairScreenTest {
         waitsFor("demo")
         assertTrue(talk().save(TalkMemory.Note(outgoing = TalkMemory.Outgoing("Good morning", tried = true)), "her"))
         keys.refusal = NoSignature.Why.LOST
-        waitsFor("This phone has lost its key and is no longer paired. Pair it again. On the computer, kovan-app revoke removes its old entry and what still waits there.")
+        waitsFor("This phone has lost its key and is no longer paired. Pair it again. On the computer, run kovan-app devices, then kovan-app revoke with the ID of this phone: that removes its old entry and what still waits there.")
         // The loss stands there at once, and what became of the messages when they have been looked for. The computer types them without this phone.
-        waitsFor("Messages that your computer already has can still reach your agents, for two hours at most.")
+        waitsFor("Messages that your computer already has can still reach your agents, for two hours at most after you sent them.")
         waitsFor("Pair with your computer")
         assertNull(Computers(app).open())
     }
@@ -538,7 +539,7 @@ class PairScreenTest {
         keys.refusal = NoSignature.Why.LOST
         press("Pair")
         waitsFor("Pairing failed: lost.")
-        assertFalse(has("This phone has lost its key and is no longer paired. Pair it again. On the computer, kovan-app revoke removes its old entry and what still waits there."))
+        assertFalse(has("This phone has lost its key and is no longer paired. Pair it again. On the computer, run kovan-app devices, then kovan-app revoke with the ID of this phone: that removes its old entry and what still waits there."))
     }
 
     /** The person at the computer takes the phone off the list. The hive goes, and what the person wrote only by their own hand. */
@@ -569,7 +570,9 @@ class PairScreenTest {
         assertTrue("asked again in two minutes, but seldom: ${keys.signed - before}", keys.signed - before in 2..5)
         assertEquals("and nothing goes by itself", listOf(true, 1, "half a sentence"), kept())
         press("Unpair this phone")
-        assertTrue("the question names what goes", has("Your unsent messages to its agents go with it."))
+        assertTrue("the question names what goes", has("Your unsent messages to its agents are deleted as well."))
+        assertTrue("and what does not", has("Messages that your computer already has can still reach your agents, for two hours at most after you sent them."))
+        assertTrue("and what stops those", has("kovan-app revoke on the computer stops them."))
         assertEquals("a question is no yes", listOf(true, 1, "half a sentence"), kept())
         press("Unpair")
         waitsUntil { goesOn(); model().computer == null }

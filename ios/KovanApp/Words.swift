@@ -5,6 +5,14 @@ import KovanKit
 /// so the phone and the computer call a state by the same name. KovanKit's `PaneLook.word` stays the English
 /// identifier: code compares it, a person reads these.
 enum Words {
+    /// What the computer itself says within a command.
+    static func own(_ code: OwnWord.Code) -> String {
+        switch code {
+        case .everywhere: String(localized: "(everywhere in the file)", comment: "At the end of a line that names a file: the change is made at every place of it")
+        case .several: String(localized: "(more than one can be chosen)", comment: "At the end of a question of an agent with several choices")
+        }
+    }
+
     /// A state of a pane, a worker or a job. A state this app does not know yet is shown as KOVAN sent it.
     static func state(_ id: String) -> String {
         switch id {

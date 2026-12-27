@@ -170,6 +170,15 @@ class PageCheckTest {
         assertEquals(listOf("x: ORDER: upwards: \"last\", then \"first\""), wrong)
     }
 
+    /** A way that is meant is known by the parts that it joins, and another one on the same page is not. */
+    @Test fun aWayUpwardsSaysFromWhichPartToWhich() {
+        val wrong = wrongWith { Column(Modifier.semantics { isTraversalGroup = true }) {
+            Box(Modifier.testTag("rows").semantics { isTraversalGroup = true; traversalIndex = 1f }) { Text("a row", color = Color.Black) }
+            Box(Modifier.testTag("bar").semantics { isTraversalGroup = true }) { Text("a state", color = Color.Black) }
+        } }
+        assertEquals(listOf("x: ORDER: upwards: \"a state\", then \"a row\" (bar to rows)"), wrong)
+    }
+
     // ---- one page over another. What is wholly covered is not laid on the glass (Under), so all of these are places where it is.
 
     @Composable private fun Beneath(above: Color) = Box {

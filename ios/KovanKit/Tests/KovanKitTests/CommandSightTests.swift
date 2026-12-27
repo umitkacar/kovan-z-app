@@ -40,11 +40,21 @@ final class CommandSightTests: XCTestCase {
         XCTAssertFalse(sight.takes(.allow, of: "b"), "the five seconds were those of the other one")
     }
 
-    /// Whoever sees the whole card waits for nothing.
+    /// Whoever sees the whole card waits no longer than the buttons rest.
     func testAShortCommandChangesNothing() {
         var sight = CommandSight()
         sight.shows(true, of: "a", now: at(0))
-        for role in goesOn { XCTAssertTrue(sight.takes(role, of: "a")) }
+        for role in goesOn { XCTAssertTrue(sight.takes(role, of: "a", now: at(600))) }
+    }
+
+    /// The card has long been there, and its beginning comes onto the glass under a finger that is on its way.
+    func testABeginningThatCameThisMomentIsNotSeenYet() {
+        var sight = CommandSight()
+        sight.shows(false, of: "a", now: at(0))
+        sight.shows(true, of: "a", now: at(20_000))
+        for role in goesOn { XCTAssertFalse(sight.takes(role, of: "a", now: at(20_050))) }
+        XCTAssertTrue(sight.takes(.deny, of: "a", now: at(20_050)))
+        XCTAssertTrue(sight.takes(.allow, of: "a", now: at(20_600)))
     }
 
     /// The page goes to the end of the new card, and its beginning runs over the glass.

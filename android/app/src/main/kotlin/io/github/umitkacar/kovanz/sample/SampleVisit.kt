@@ -39,6 +39,7 @@ import kotlinx.coroutines.job
  */
 class SampleVisit(
     script: SampleScript, val language: String, place: File, parent: CoroutineScope, private val isOpen: () -> Boolean = { true },
+    /** Of the words of another agent, in each language of the app. */ private val heads: List<String> = emptyList(),
     private val hears: (before: HiveStory, now: HiveStory) -> Unit = { _, _ -> },
 ) {
     /** The time of day at the beginning, and from there a clock that only goes on: work does not end earlier because somebody sets the phone. */
@@ -67,7 +68,7 @@ class SampleVisit(
     /** What the visitor allowed and denied. It goes with the visit. */
     val answers = MyAnswers(memory)
 
-    fun room(agent: AgentId): HerRoom = rooms.getOrPut(agent) { HerRoom(TalkRoom(agent, ways, memory), ways, works, answers.of(agent) { reading.sessions.nameOf(agent) }, isOpen) }
+    fun room(agent: AgentId): HerRoom = rooms.getOrPut(agent) { HerRoom(TalkRoom(agent, ways, memory, heads = heads), ways, works, answers.of(agent) { reading.sessions.nameOf(agent) }, isOpen) }
 
     /** Her terminal: that of the real app, on a line that leads nowhere. */
     fun terminal(agent: AgentId, scope: CoroutineScope): LiveTerminal = LiveTerminal(scope, SystemClock::elapsedRealtime) { SampleLink(computer, agent, scope) }
@@ -84,12 +85,13 @@ class SampleVisit(
         val before = story
         reading = reading.read(sessions, now, began, Inbox.of(reply))
         story = before.read(sessions, now)
-        call = HiveCall.next(call, sessions)
+        call = HiveCall.next(call, sessions) { (rooms[it]?.answering?.settlesForMs ?: 0) > 0 }
         hears(before, story)
     }
 
     /** The person has seen that they are done. The visit forgets it with the rest. */
     fun hasSeen(panes: List<Pane>) { if (isOpen()) reading = reading.copy(seen = reading.seen.with(panes, reading.sessions)) }
+    fun hasNotSeen(panes: List<Pane>) { if (isOpen()) reading = reading.copy(seen = reading.seen.without(panes)) }
 
     /** Until the caller stops it. Nobody has to be spared here, so it looks more often than at a computer. */
     suspend fun follow() { while (true) { read(); delay(EVERY_MS) } }

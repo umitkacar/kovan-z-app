@@ -27,6 +27,7 @@ import io.github.umitkacar.kovanz.alerts.Notices
 import io.github.umitkacar.kovanz.contract.Pane
 import io.github.umitkacar.kovanz.contract.Reply
 import io.github.umitkacar.kovanz.contract.Session
+import io.github.umitkacar.kovanz.endsWithItsTest
 import io.github.umitkacar.kovanz.hive.HiveStory
 import io.github.umitkacar.kovanz.joy.Joy
 import io.github.umitkacar.kovanz.joy.OpeningRun
@@ -216,7 +217,7 @@ class BoardTest {
         while (!isTrue() && System.nanoTime() < end) { passes(50); Thread.sleep(5) }
         assertTrue(isTrue())
     }
-    private fun model() = AppModel(app, keys).also { until { it.isKnown } }
+    private fun model() = AppModel(app, keys).endsWithItsTest().also { until { it.isKnown } }
     private val yes = object : Owner { override val asksOnAPageOfItsOwn = false; override fun ask(answer: (Boolean) -> Unit) = answer(true) }
 
     /** The bee stands there with a number when the person puts the door there. In the moment in which the door is written down no number is left. */
@@ -310,7 +311,7 @@ class BoardTest {
 
     private val asked = mutableListOf<(Boolean) -> Unit>()
     private fun touched() {
-        MainActivity.models = viewModelFactory { initializer { AppModel(app, keys) } }
+        MainActivity.models = viewModelFactory { initializer { AppModel(app, keys).endsWithItsTest() } }
         MainActivity.owner = { object : Owner { override val asksOnAPageOfItsOwn = false; override fun ask(answer: (Boolean) -> Unit) { asked += answer } } }
         shown = ActivityScenario.launch(MainActivity::class.java)
         shown!!.onActivity { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, shadowOf(HomeBee.touch(app)).savedIntent) }

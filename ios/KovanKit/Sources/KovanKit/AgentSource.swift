@@ -15,6 +15,8 @@ public protocol AgentSource: Sendable {
     func read() async throws -> AgentReading
     /// The same in two parts, each with its own error: a failed list never hides an inbox that arrived.
     func readParts() async -> ReadingParts
+    /// The last reading is kept in memory, so that an unchanged one costs a line. Nobody looks now: it goes, and the next one is whole.
+    func forgetReading()
     /// Throws `TalkError`, or `KovanError` when the computer does not answer.
     func talk(with agent: AgentID, _ part: TalkPart) async throws -> TalkPage
     /// What can be written to her with a "/" in front. Nil: this computer has no list of it.
@@ -169,6 +171,8 @@ extension AgentSource {
     public func passesFor() async -> [PassedOn]? { nil }
     public func endPassing(_ row: PassedOn.ID) async -> Bool { false }
     public func checkConnection() async -> ConnectionReport? { nil }
+
+    public func forgetReading() {}
 
     public func readParts() async -> ReadingParts {
         switch await KovanClient.capture({ try await read() }) {

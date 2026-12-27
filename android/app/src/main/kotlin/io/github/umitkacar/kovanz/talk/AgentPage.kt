@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -50,8 +51,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.umitkacar.kovanz.KeepsItsEnd
 import io.github.umitkacar.kovanz.LettersUpTo
-import io.github.umitkacar.kovanz.LocalIsBesideTheHive
+import io.github.umitkacar.kovanz.HiveBeside
+import io.github.umitkacar.kovanz.LocalHiveBeside
 import io.github.umitkacar.kovanz.LocalIsCovered
 import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.R
@@ -65,6 +68,7 @@ import io.github.umitkacar.kovanz.hive.worker
 import io.github.umitkacar.kovanz.isOnItsSide
 import io.github.umitkacar.kovanz.isShortOfRoom
 import io.github.umitkacar.kovanz.liesAbove
+import io.github.umitkacar.kovanz.link.computerWithoutALine
 import io.github.umitkacar.kovanz.terminal.Ink
 
 /** One agent: who she is and how, and the talk with her (AgentPage of the iPhone app, without her terminal and without a field to write in). [asked] is the card of her question. */
@@ -93,7 +97,9 @@ internal fun IfNoTalkSaysIt(reading: TalkReading, silent: (@Composable () -> Uni
 internal fun AgentFrame(name: String, /** Null: she is not there now. */ pane: Pane?, close: () -> Unit, /** Leads to what was said and what stood in her terminal. Null: no sign for it. */ search: (() -> Unit)? = null,
     /** Her terminal and the way between the two. Null: a page without one. */ terminal: TerminalSide? = null,
     /** What else can be done with her. Null: nothing. */ more: (@Composable () -> Unit)? = null, page: @Composable ColumnScope.() -> Unit) {
-    BackHandler(onBack = close)
+    val hive = LocalHiveBeside.current
+    // Whoever sent the hive away gets it back first, and she stays open.
+    BackHandler(onBack = if (hive?.isThere == false) hive.turns else close)
     val front = terminal?.takeIf { it.isShown }
     val isOnItsSide = front != null && isOnItsSide()
     // The terminal has its own way on a low glass.
@@ -108,7 +114,9 @@ internal fun AgentFrame(name: String, /** Null: she is not there now. */ pane: P
             if (!isOnItsSide && !isShort) {
                 Box(Modifier.fillMaxWidth().heightIn(56.dp), contentAlignment = Alignment.Center) {
                     val back = stringResource(R.string.back)
-                    if (!LocalIsBesideTheHive.current) Box(Modifier.align(Alignment.CenterStart).padding(start = 4.dp).size(48.dp).clickable(role = Role.Button, onClick = close).semantics { contentDescription = back }, contentAlignment = Alignment.Center) {
+                    // One button for both ways: a screen reader that stands on it stays there.
+                    if (hive != null) HiveSwitch(hive, Modifier.align(Alignment.CenterStart).padding(start = 4.dp))
+                    else Box(Modifier.align(Alignment.CenterStart).padding(start = 4.dp).size(48.dp).clickable(role = Role.Button, onClick = close).semantics { contentDescription = back }, contentAlignment = Alignment.Center) {
                         Icon(painterResource(R.drawable.ic_back), null, Modifier.size(20.dp), LocalPalette.current.textPrimary)
                     }
                     // A bar does not grow with the letters: larger ones would leave one of her name.
@@ -134,6 +142,15 @@ internal fun AgentFrame(name: String, /** Null: she is not there now. */ pane: P
         }
     }
     if (isNamed) WholeName(name, Modifier.align(Alignment.TopCenter))
+    }
+}
+
+/** Her page alone on a wide glass, or the hive beside it. */
+@Composable
+private fun HiveSwitch(hive: HiveBeside, modifier: Modifier) {
+    val words = stringResource(if (hive.isThere) R.string.hide_the_hive else R.string.show_the_hive)
+    Box(modifier.testTag("hive-beside").size(48.dp).clickable(role = Role.Button, onClick = hive.turns).semantics { contentDescription = words }, contentAlignment = Alignment.Center) {
+        Icon(painterResource(R.drawable.ic_beside), null, Modifier.size(22.dp), LocalPalette.current.textPrimary)
     }
 }
 
@@ -171,14 +188,21 @@ private val EDGE = 72.dp
 /** In the place of the head: the way back, and whose terminal it is. */
 @Composable
 private fun Edge(name: String, pane: Pane?, press: Modifier, close: () -> Unit) = Column(Modifier.width(EDGE).fillMaxHeight(), Arrangement.SpaceBetween, Alignment.CenterHorizontally) {
+    val line = 14.sp
     val back = stringResource(R.string.back)
     val look = pane?.look
     Box(Modifier.size(48.dp).clickable(role = Role.Button, onClick = close).semantics { contentDescription = back }, contentAlignment = Alignment.Center) {
         Icon(painterResource(R.drawable.ic_back), null, Modifier.size(20.dp), Ink.text)
     }
     Column(press.padding(2.dp, 4.dp).testTag("title").semantics(mergeDescendants = true) { heading() }, Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
-        Text(name, color = Ink.text, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 6, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-        Text(stringResource(look?.word ?: R.string.not_there_now), color = Ink.text.copy(alpha = 0.8f), fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        // With a keyboard there are few lines. Those below take theirs first, and her name what is left.
+        Text(name, Modifier.weight(1f, fill = false), color = Ink.text, fontSize = 11.sp, lineHeight = line, fontWeight = FontWeight.Bold, maxLines = 6, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Text(stringResource(look?.word ?: R.string.not_there_now), color = Ink.text.copy(alpha = 0.8f), fontSize = 11.sp, lineHeight = line, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        // A key answers here as well, and goes to this computer. The ear hears all of it.
+        computerWithoutALine()?.let { computer ->
+            val whole = stringResource(R.string.computer_named, computer)
+            Box(Modifier.testTag("whose").clearAndSetSemantics { contentDescription = whole }) { KeepsItsEnd(computer, color = Ink.text.copy(alpha = 0.8f), fontSize = 11.sp, end = 7, lineHeight = line) }
+        }
     }
 }
 

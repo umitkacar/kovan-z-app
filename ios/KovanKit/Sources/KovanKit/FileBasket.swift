@@ -18,6 +18,14 @@ public final class FileBasket: ObservableObject {
         public fileprivate(set) var kind: FileKind
         public fileprivate(set) var state: State
 
+        /// It has arrived, or only the answer to that was lost: then the computer has to hear that nobody wants it any more.
+        var mayLieThere: Bool {
+            switch state {
+            case .there, .lost, .failed(.noAnswer), .failed(.busy), .failed(.clock): true
+            case .coming, .going, .failed: false
+            }
+        }
+
         public init(id: UUID, name: String, kind: FileKind, state: State) {
             (self.id, self.name, self.kind, self.state) = (id, Display.seen(name), kind, state)
         }
@@ -111,14 +119,14 @@ public final class FileBasket: ObservableObject {
         let was = files.remove(at: place)
         bytes[id] = nil
         changed()
-        if forgets, was.state == .there || was.state == .lost { await source.forgetFile(id) }
+        if forgets, was.mayLieThere { await source.forgetFile(id) }
     }
 
     /// The person leaves without having sent them.
     func empty(but kept: Set<UUID>) async {
         let all = files
         (files, bytes) = ([], [:])
-        for one in all where !kept.contains(one.id) && (one.state == .there || one.state == .lost) { await source.forgetFile(one.id) }
+        for one in all where !kept.contains(one.id) && one.mayLieThere { await source.forgetFile(one.id) }
     }
 
     /// They go with the words now, and the basket is empty for the next ones.

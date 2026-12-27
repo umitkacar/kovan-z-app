@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.testTag
@@ -46,7 +47,11 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.getAlignmentLinePosition
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -55,6 +60,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
@@ -74,11 +81,14 @@ import io.github.umitkacar.kovanz.goesTo
 import io.github.umitkacar.kovanz.isFocused
 import io.github.umitkacar.kovanz.key
 import io.github.umitkacar.kovanz.ledTo
+import io.github.umitkacar.kovanz.link.LocalComputerName
+import io.github.umitkacar.kovanz.losesTheFrame
 import io.github.umitkacar.kovanz.takesTheFrame
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -110,11 +120,13 @@ class QuestionCardTest {
     private fun question(hash: String = "a", title: String = "Run this command?", detail: String? = null, command: String? = "swift test", isCut: Boolean = false, isAnswerable: Boolean = true, choices: List<Choice> = all, look: LookAlikes = LookAlikes.NONE) =
         Question(hash, title, detail, command, isCut, isAltered = false, isAnswerable, choices, look)
 
+    /** What this computer is called, where there are several. */
+    private var ownName: String? = null
     private fun draw(first: Question, hasTerminal: Boolean = true, settled: Boolean = true, page: ScrollState? = null, high: () -> Dp = { 200.dp }, isUnder: () -> Boolean = { false }) {
         phone.mainClock.autoAdvance = false
         answering.show(first, her)
         phone.setContent {
-            InTheLanguageOfTheTexts { HiveTheme { CompositionLocalProvider(LocalIsUnder provides isUnder()) {
+            InTheLanguageOfTheTexts { HiveTheme { CompositionLocalProvider(LocalIsUnder provides isUnder(), LocalComputerName provides ownName) {
                 val scope = rememberCoroutineScope()
                 Box((if (page == null) Modifier else Modifier.height(high()).verticalScroll(page)).testTag(if (isLookedAt) "looked-at" else "page")) { answering.question?.let { question ->
                     QuestionCard(question, answering, openTerminal = if (hasTerminal) ({ terminals++ }) else null) { choice ->
@@ -132,7 +144,7 @@ class QuestionCardTest {
     private fun words(tag: String) = phone.onAllNodesWithTag(tag, useUnmergedTree = false).fetchSemanticsNodes().map { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString("|") { it.text } }
 
     @Test fun aYesGoesToTheQuestionThatWasRead() {
-        draw(question(detail = "Runs the tests"))
+        draw(question(detail = "Runs the tests", choices = yesAndNo))
         for (words in listOf("Asks for permission", "Run this command?", "swift test", "In her words: Runs the tests", "Your answer goes only to this question.")) phone.onNodeWithText(words).assertIsDisplayed()
         word = CompletableDeferred()
         tap("allow")
@@ -240,6 +252,30 @@ class QuestionCardTest {
         pass(50)
         phone.onNodeWithText("Yes, and the tests too").performClick(); pass(100)
         assertEquals(listOf(1 to "a"), asked)
+    }
+
+    /** In large letters the first word can break. Its first line alone does not say what would run. */
+    @Test @Config(qualifiers = "en-rUS-w240dp-h1200dp", fontScale = 2f) fun aFirstWordThatBreaksIsSeenWithItsNextLineToo() {
+        val page = ScrollState(100_000)
+        val command = "swiftformatter --all\n" + long
+        draw(question(command = command), page = page)
+        fun goes(by: Float) { phone.runOnUiThread { page.dispatchRawDelta(by) }; pass(50) }
+        fun toTheYes() = goes(phone.onNodeWithTag("allow").fetchSemanticsNode().positionInRoot.y - 60)
+        val node = phone.onNodeWithText(command).fetchSemanticsNode()
+        val text = mutableListOf<TextLayoutResult>().also { out -> phone.runOnUiThread { node.config[SemanticsActions.GetTextLayoutResult].action!!(out) } }.single()
+        assertEquals("its twelfth sign stands in the second line, or this shows nothing", 1, text.getLineForOffset(11))
+        val glass = phone.onNodeWithTag("page").fetchSemanticsNode().boundsInRoot.bottom
+        goes(node.positionInRoot.y + text.getLineBottom(0) + 4 - glass)
+        val left = glass - phone.onNodeWithText(command).fetchSemanticsNode().positionInRoot.y
+        assertTrue("the first line alone is on the glass, or this shows nothing: $left", left >= text.getLineBottom(0) && left < text.getLineBottom(1) - 2)
+        pass(700)
+        toTheYes()
+        tap("allow")
+        pass(1_500)
+        assertEquals("nobody saw the whole word", emptyList<Any>(), asked)
+        toTheYes()
+        tap("allow")
+        assertEquals("the way there has shown it", listOf(1 to "a"), asked)
     }
 
     /** Empty lines say nothing about what runs behind them. */
@@ -511,8 +547,23 @@ class QuestionCardTest {
         assertEquals(emptyList<Any>(), asked)
     }
 
+    /** The frame has shown itself once, so a way to the words is not enough any more, wherever the frame has gone. */
+    @Test fun aFrameThatHasGoneToTheClockHasNotHeardIt() {
+        aReaderIsOn()
+        draw(question())
+        hears("Allow")
+        allows()
+        phone.onNodeWithText("Allow").fetchSemanticsNode().let { phone.runOnUiThread { it.losesTheFrame() } }
+        pass(1_500)
+        phone.onNodeWithText("swift test").assertIsFocused()
+        allows()
+        pass(1_500)
+        allows()
+        assertEquals(emptyList<Any>(), asked)
+    }
+
     /** Above the glass a long command reaches up behind what stands there, and a button may float over the command. */
-    private fun allowsAfter(heard: String) {
+    private fun allowsAfter(heard: String, floats: String = "on it") {
         aReaderIsOn()
         phone.mainClock.autoAdvance = false
         answering.show(question(command = long), her)
@@ -522,7 +573,7 @@ class QuestionCardTest {
                 Box(Modifier.verticalScroll(ScrollState(100_000))) {
                     QuestionCard(answering.question!!, answering) { choice -> asked += choice.n to "a" }
                 }
-                BasicText("on it", Modifier.padding(start = 100.dp).height(4.dp))
+                BasicText(floats, Modifier.padding(start = 100.dp).height(4.dp))
             }
         } } } }
         pass(Answering.SETTLING_MS + 50)
@@ -534,6 +585,7 @@ class QuestionCardTest {
     }
     @Test fun whoHasHeardWhatStandsAboveTheCardDoesNotAllowIt() { allowsAfter("her name"); assertEquals(emptyList<Any>(), asked) }
     @Test fun whoHasHeardWhatFloatsOverTheCommandDoesNotAllowIt() { allowsAfter("on it"); assertEquals(emptyList<Any>(), asked) }
+    @Test fun whoHasHeardAWordThatIsItsBeginningDoesNotAllowIt() { allowsAfter(long.take(5), floats = long.take(5)); assertEquals(emptyList<Any>(), asked) }
     @Test fun whoHasHeardTheCommandThereAllowsIt() { allowsAfter(long); assertEquals(listOf(1 to "a"), asked) }
 
     /** The page gives the question to a list, as the talk does, and the list may be measuring when the next one comes. */
@@ -813,8 +865,9 @@ class QuestionCardTest {
     @Test fun aLineWithoutWordsIsNoPlaceForAScreenReader() {
         aReaderIsOn()
         draw(question())
+        val place = phone.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion), useUnmergedTree = true).fetchSemanticsNode().id
         fun isAStop(): Boolean {
-            val line = phone.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion), useUnmergedTree = true).fetchSemanticsNode()
+            val line = phone.onNode(SemanticsMatcher("the same line") { it.id == place }, useUnmergedTree = true).fetchSemanticsNode()
             return phone.runOnUiThread { (line.root as ViewRootForTest).view.accessibilityNodeProvider.createAccessibilityNodeInfo(line.id)!!.isScreenReaderFocusable }
         }
         assertFalse(isAStop())
@@ -897,6 +950,30 @@ class QuestionCardTest {
         assertEquals(listOf(1 to "a"), asked)
     }
 
+    /** The choices come back under a thumb that may still be on its way, and a button that does nothing does not look like one that works. */
+    @Test fun choicesThatComeBackBeginTheirMomentAnew() {
+        draw(question())
+        fun waits(why: String) { for (tag in listOf("allow", "always", "deny")) { println("$why: $tag"); phone.onNodeWithTag(tag).assertIsNotEnabled() } }
+        word = CompletableDeferred(AnswerResult.CLOCK)
+        tap("allow")
+        assertEquals("nothing was sent, and the choices are there again", listOf(1 to "a") to 1, asked.toList() to count("allow"))
+        waits("the clocks")
+        pass(700)
+        phone.onNodeWithTag("allow").assertIsEnabled()
+        word = CompletableDeferred(AnswerResult.QUESTION_CHANGED)
+        tap("allow")
+        assertEquals("no choices", 2 to 0, asked.size to count("allow"))
+        // The computer reads the same question once more: the tap was only too old.
+        pass(1_000)
+        phone.runOnUiThread { answering.show(question(), her, beganMs = phone.mainClock.currentTime) }
+        pass(100)
+        waits("too late")
+        pass(700)
+        word = CompletableDeferred(AnswerResult.SENT)
+        tap("deny")
+        assertEquals("the third one goes", listOf(1 to "a", 1 to "a", 3 to "a") to listOf("Denied"), asked to words("word"))
+    }
+
     @Test fun aNoWaitsForNothing() {
         val page = ScrollState(100_000)
         draw(question(command = long), page = page)
@@ -904,6 +981,16 @@ class QuestionCardTest {
         phone.runOnUiThread { page.dispatchRawDelta(100_000f) }; pass(50)
         tap("deny")
         assertEquals(listOf(3 to "a"), asked)
+    }
+
+    /** What is allowed for good holds on one computer, and the window lies over its name. */
+    @Test fun forGoodNamesTheComputerWhereThereAreSeveral() {
+        ownName = "garden-pc"
+        draw(question())
+        assertEquals("her page has a row for it", 0, phone.onAllNodesWithText("Computer: garden-pc").fetchSemanticsNodes().size)
+        tap("always")
+        phone.onNodeWithText("She will not ask you again for this.").assertIsDisplayed()
+        phone.onNodeWithText("Computer: garden-pc").assertIsDisplayed()
     }
 
     @Test fun forGoodIsAskedOnceMoreAndEndsWithItsQuestion() {
@@ -921,7 +1008,27 @@ class QuestionCardTest {
         pass(600)
         phone.onNodeWithText("Allow from now on").performClick(); pass(100)
         assertEquals(listOf(2 to "b"), asked)
-        assertEquals(listOf("Allowed"), words("word"))
+        assertEquals("the ear hears the same", listOf("Allowed from now on"), words("word"))
+    }
+
+    @Test @Config(qualifiers = "tr-rTR-w400dp-h1200dp") fun forGoodInTurkish() {
+        draw(question())
+        tap("always")
+        pass(600)
+        phone.onNodeWithText("Bundan sonra hep izin ver").performClick(); pass(100)
+        assertEquals(listOf("Artık hep izinli"), words("word"))
+    }
+
+    /** A yes for good answers later questions too, so beside it that sentence is not true. */
+    @Test fun thatAnAnswerGoesOnlyToThisQuestionIsSaidWhereNothingIsForGood() {
+        draw(question())
+        fun isSaid() = phone.onAllNodesWithText("Your answer goes only to this question.").fetchSemanticsNodes().size
+        val inHerWords = listOf(Choice(1, "Yes, in this folder", Role.ALLOW), Choice(2, "Yes, always", Role.ALWAYS), Choice(3, "Something new", Role.OTHER), Choice(4, "No", Role.DENY))
+        for ((asks, now) in listOf(question("b", choices = yesAndNo) to 1, question("c") to 0, question("d", choices = inHerWords) to 0, question("e", choices = inHerWords - inHerWords[1]) to 1, question("f", isCut = true) to 1)) {
+            phone.runOnUiThread { answering.show(asks, her) }
+            pass(700)
+            assertEquals("${asks.hash}: ${asks.choices.map { it.label }}", now, isSaid())
+        }
     }
 
     @Test fun forGoodIsForgottenWhenThePersonLeavesTheApp() {
@@ -964,6 +1071,24 @@ class QuestionCardTest {
                 }
                 assertEquals("$about ${choice.label}", listOf(choice.n to question.hash), asked)
             }
+        }
+    }
+
+    /** One of each kind that the host writes, out of the file of android/tools/questions.py: the card shows a yes and a no exactly where the host offers them. */
+    @Test fun everyKindOfQuestionOfTheHostHasItsButtons() {
+        val all = JSONObject(javaClass.getResource("/questions.json")!!.readText()).getJSONArray("questions")
+        val kinds = (0 until all.length()).map { all.getJSONObject(it).getJSONObject("question") }
+            .distinctBy { one -> listOf("kind", "command_cut", "command_altered").map(one::get) + one.isNull("detail") }
+        assertTrue("${kinds.size} kinds", kinds.size >= 7)
+        draw(question("start"))
+        for (one in kinds) {
+            val question = Question(one)
+            phone.runOnUiThread { answering.show(question, her) }
+            pass(700)
+            val roles = question.choices.map { it.role }
+            val about = "${one.getString("kind")}, ${one.getString("command").take(60)}"
+            assertEquals(about, (if (Role.ALLOW in roles) 1 else 0) to (if (roles == listOf(Role.DENY)) 1 else 0), count("allow") to count("choice"))
+            assertEquals("$about: the no", if (Role.DENY in roles) 1 else 0, phone.onAllNodesWithText("Deny").fetchSemanticsNodes().size)
         }
     }
 
@@ -1021,12 +1146,12 @@ class QuestionCardTest {
     @Test fun toWhatCannotBeReadThereIsOnlyANo() {
         draw(question(command = "ls\u202Egpj.exe"))
         assertEquals("no yes in any form", 0, count("allow") + count("always"))
-        phone.onNodeWithText("This question has characters that cannot be shown safely here. It can be allowed only at the computer.").assertIsDisplayed()
+        phone.onNodeWithText("This question has characters that cannot be shown safely here. You can allow it only in her terminal.").assertIsDisplayed()
         tap("deny")
         assertEquals(listOf(3 to "a"), asked)
         phone.runOnUiThread { answering.show(question("b", isCut = true), her) }
         pass(700)
-        phone.onNodeWithText("This command is longer than what came here. It can be allowed only at the computer.").assertIsDisplayed()
+        phone.onNodeWithText("This command is longer than what came here. You can allow it only in her terminal.").assertIsDisplayed()
         assertEquals(0 to 1, count("allow") + count("always") to count("deny"))
     }
 
@@ -1317,6 +1442,174 @@ class QuestionCardTest {
     @Test fun withoutATerminalNoButtonLeadsThere() {
         draw(question(isAnswerable = false), hasTerminal = false)
         assertEquals(0, count("terminal"))
+    }
+
+    /** As the computer sends it. Null: an older one does not say what it is. */
+    private fun ofKind(kind: String?, command: String, isCut: Boolean = false, canAllow: Boolean = kind !in setOf("plan", "choice")) = Question(JSONObject().put("hash", "k$kind$isCut$canAllow").put("title", "She asks you something").put("command", command).put("command_cut", isCut).put("command_altered", false)
+        .put("answerable", canAllow).put("choices", JSONArray(if (!canAllow) "[]" else """[{"n":1,"label":"Yes","role":"allow"},{"n":2,"label":"No","role":"deny"}]""")).apply { if (kind != null) put("kind", kind) })
+
+    /** Also where the letters of the command are high and its lines stand lower. */
+    @Test fun theSignBeforeACommandStandsOnItsFirstLine() {
+        val command = "swift test\n\u0416"
+        draw(question(command = command))
+        fun line(node: SemanticsNodeInteraction) = (node.getUnclippedBoundsInRoot().top + node.getAlignmentLinePosition(FirstBaseline)).value
+        assertEquals(line(phone.onNodeWithText(command)), line(phone.onNodeWithTag("prompt", useUnmergedTree = true)), 0.6f)
+    }
+
+    /** Nothing of a plan runs, and nothing of a question of her own. What this app does not know runs only when somebody can allow it. */
+    @Test fun onlyWhatRunsLooksLikeACommand() {
+        draw(question("start"))
+        for ((kind, canAllow, runs) in listOf(Triple("permission", true, true), Triple("permission", false, true), Triple(null, true, true), Triple(null, false, true),
+            Triple("of a later KOVAN", true, true), Triple("of a later KOVAN", false, false), Triple("plan", false, false), Triple("choice", false, false))) {
+            val text = "First the tests, then the page. ".repeat(12) + "$kind $canAllow"
+            phone.runOnUiThread { answering.show(ofKind(kind, text, canAllow = canAllow), her) }
+            pass(700)
+            val layouts = mutableListOf<TextLayoutResult>()
+            phone.onNodeWithText(text).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+            val seen = layouts.single()
+            assertEquals("$kind: the sign before a command", if (runs) 1 else 0, phone.onAllNodesWithTag("prompt", useUnmergedTree = true).fetchSemanticsNodes().size)
+            assertEquals("$kind: the letters of a command", runs, seen.layoutInput.style.fontFamily == FontFamily.Monospace)
+            assertEquals("$kind: whole", text.length to false, seen.getLineEnd(seen.lineCount - 1) to seen.hasVisualOverflow)
+        }
+    }
+
+    /** As the computer sends a plan: there is nothing to allow, and one way, to her terminal. */
+    @Test fun aPlanIsReadHereAndAnsweredInTheTerminal() {
+        val plan = "1. First the tests.\n2. Then the page."
+        draw(Question(JSONObject().put("hash", "p").put("kind", "plan").put("title", "Go on with this plan?").put("command", plan).put("command_cut", false).put("command_altered", false).put("answerable", false).put("choices", JSONArray())))
+        for (words in listOf("Asks you", "Go on with this plan?", plan)) phone.onNodeWithText(words).assertIsDisplayed()
+        assertEquals("nothing of it runs", 0, phone.onAllNodesWithTag("prompt", useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(listOf("This question can only be answered in the terminal."), words("word"))
+        assertEquals("the one thing to touch", 1, phone.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag("card"))).fetchSemanticsNodes().size)
+        phone.onNodeWithText("Answer in the terminal").performClick(); pass(100)
+        assertEquals(1 to emptyList<Pair<Int, String>>(), terminals to asked)
+    }
+
+    /** The computer writes it in lines. A further line of hers is set in, so that it looks like no choice, and it stays so. */
+    @Test fun herOwnQuestionStandsInItsLines() {
+        val lines = "[Colour] Which colour?\n- Red: a warm one\n- a\n  b: c\n  - Green: not offered\n\nWhich days? (more than one can be chosen)\n- Monday: early"
+        draw(ofKind("choice", lines))
+        phone.onNodeWithText(lines).assertIsDisplayed()
+        assertEquals("nothing of it runs", 0, phone.onAllNodesWithTag("prompt", useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    /** Nobody shall take the beginning of a plan for all of it. A command that is longer has its own sentence beside the buttons. */
+    @Test fun aPlanThatGoesOnSaysSo() {
+        val sentence = "Only the beginning is shown. Read the rest on the computer."
+        draw(question("start"))
+        for ((kind, isCut, says) in listOf(Triple("plan", false, 0), Triple("plan", true, 1), Triple("choice", true, 1), Triple("permission", true, 0))) {
+            phone.runOnUiThread { answering.show(ofKind(kind, "First the tests", isCut), her) }
+            pass(700)
+            assertEquals("$kind, cut: $isCut", says, phone.onAllNodesWithText(sentence).fetchSemanticsNodes().size)
+            if (says == 1) assertTrue("$kind: under the words", phone.onNodeWithText(sentence).getUnclippedBoundsInRoot().top >= phone.onNodeWithText("First the tests").getUnclippedBoundsInRoot().bottom)
+        }
+    }
+
+    /** The letters of a command warn a person before a yes, whatever the computer calls the question. */
+    @Test fun whatCanBeAllowedLooksLikeACommand() {
+        draw(question("start"))
+        for (kind in listOf("plan", "choice", "of a later KOVAN")) for ((role, prompts) in listOf("deny" to 0, "allow" to 1, "always" to 1, "of a later KOVAN" to 1)) {
+            val asked = JSONObject().put("hash", "$kind $role").put("title", "She asks you something").put("command", "make test").put("command_cut", false).put("command_altered", false).put("kind", kind).put("answerable", true)
+                .put("choices", JSONArray().put(JSONObject().put("n", 1).put("label", "One").put("role", role)).put(JSONObject().put("n", 2).put("label", "No").put("role", "deny")))
+            phone.runOnUiThread { answering.show(Question(asked), her) }
+            pass(700)
+            assertEquals("$kind, $role", prompts, phone.onAllNodesWithTag("prompt", useUnmergedTree = true).fetchSemanticsNodes().size)
+        }
+    }
+
+    /** Words that are not what they seem stand out in a plan as well. */
+    @Test fun aLookAlikeStandsOutInAPlanToo() {
+        val plan = JSONObject().put("hash", "p").put("title", "Go on with this plan?").put("command", "Send it to раypal.com and end").put("command_cut", false).put("command_altered", false).put("answerable", false).put("choices", JSONArray())
+            .put("kind", "plan").put("look_alikes", JSONArray("""[{"word":"раypal","reads":"paypal","letters":"ра","script":"Cyrillic"}]"""))
+        draw(Question(plan))
+        val text = phone.onNodeWithText("Send it to раypal.com and end").fetchSemanticsNode().config[SemanticsProperties.Text].single()
+        assertEquals(0 to listOf("раypal"), phone.onAllNodesWithTag("prompt", useUnmergedTree = true).fetchSemanticsNodes().size to text.spanStyles.map { text.text.substring(it.start, it.end) })
+    }
+
+    private val everywhere = "(everywhere in the file)"
+    private val several = "(more than one can be chosen)"
+    /** As the computer sends it, and [more] beside it, such as the few words of its own among hers. */
+    private fun fromTheComputer(hash: String, command: String, more: String, canAllow: Boolean = true) = Question(JSONObject(more).put("hash", hash).put("title", "Change this file?").put("command", command).put("kind", "permission").put("answerable", true)
+        .apply { for (name in listOf("command_cut", "command_altered")) if (!has(name)) put(name, false) }
+        .put("choices", JSONArray(if (canAllow) """[{"n":1,"label":"Yes","role":"allow"},{"n":2,"label":"No","role":"deny"}]""" else """[{"n":2,"label":"No","role":"deny"}]""")))
+    private fun named(code: String, line: Any, text: String) = JSONObject().put("own_words", JSONArray().put(JSONObject().put("code", code).put("line", line).put("text", text))).toString()
+
+    /** She can write the same words. Only at the end of the line that the computer names are they its own. */
+    @Test @Config(qualifiers = "tr-rTR-w400dp-h1200dp") fun theComputersOwnWordsAreInTurkishWhereItSaysThatTheyStand() {
+        draw(question("start"))
+        val change = "/garden/plan.txt\n- $everywhere\n+ water $everywhere\n$everywhere"
+        val choice = "[Days] Which days?\n  $several $several\n- Monday $several"
+        for ((n, one) in listOf(
+            Triple(change, named("everywhere", 3, everywhere), change.removeSuffix(everywhere) + "(dosyanın her yerinde)"),
+            Triple(choice, named("several", 1, several), "[Days] Which days?\n  $several (birden çok seçenek seçilebilir)\n- Monday $several"),
+        ).withIndex()) {
+            val (command, more, said) = one
+            phone.runOnUiThread { answering.show(fromTheComputer("said $n", command, more), her) }
+            pass(50)
+            phone.onNodeWithText(said).assertIsDisplayed()
+        }
+    }
+
+    /** Nothing of hers goes away or changes under the name of such a word, and one that this app does not know stays as it came. */
+    @Test @Config(qualifiers = "tr-rTR-w400dp-h1200dp") fun whateverElseStandsThereStaysSignForSign() {
+        draw(question("start"))
+        val change = "/garden/plan.txt\n- make clean\n+ make $everywhere\n$everywhere"
+        for ((n, more) in listOf(
+            "{}", named("tomorrow", 3, everywhere), named("several", 3, everywhere), named("everywhere", 1, everywhere), named("everywhere", 1, "make clean"), named("everywhere", 1, ""), named("everywhere", 4, everywhere),
+            named("everywhere", -1, everywhere), named("everywhere", 4294967299L, everywhere), named("everywhere", "3", everywhere), """{"own_words":"everywhere"}""", """{"own_words":["everywhere",null,{}]}""", """{"own_words":null}""",
+        ).withIndex()) {
+            phone.runOnUiThread { answering.show(fromTheComputer("stays $n", change, more), her) }
+            pass(50)
+            assertEquals(more, 1, phone.onAllNodesWithText(change).fetchSemanticsNodes().size)
+        }
+    }
+
+    /** By ear a yes waits for the words of the command. They have to be the ones that stand there, or nobody could ever say yes. */
+    @Test @Config(qualifiers = "tr-rTR-w400dp-h1200dp") fun whoHasHeardTheComputersOwnWordsAllowsIt() {
+        aReaderIsOn()
+        draw(fromTheComputer("a", "/garden/plan.txt\n$everywhere", named("everywhere", 1, everywhere)))
+        hasHeard("/garden/plan.txt\n(dosyanın her yerinde)")
+        hears("İzin ver")
+        allows()
+        assertEquals(listOf(1 to "a"), asked)
+    }
+
+    /** Where the name of a session alone stands in the way, a person can do something about it. Where something else does too, that would be a wrong promise. */
+    @Test fun theNameOfASessionThatBlocksAYesIsSaid() {
+        draw(question("start"))
+        val name = "A session on this computer has characters in its name that cannot be shown safely. Give it another name there, then you can allow this here."
+        val hidden = "This question has characters that cannot be shown safely here. You can allow it only in her terminal."
+        val longer = "This command is longer than what came here. You can allow it only in her terminal."
+        for ((n, one) in listOf(
+            """{"command_altered":true,"altered_by":"session_name"}""" to name, """{"command_altered":true,"altered_by":null}""" to hidden, """{"command_altered":true}""" to hidden,
+            """{"command_altered":true,"altered_by":"tomorrow"}""" to hidden, """{"command_altered":true,"altered_by":"session_name","detail":"a\u202eb"}""" to hidden,
+            """{"command_altered":true,"command_cut":true,"altered_by":"session_name"}""" to longer,
+        ).withIndex()) {
+            val (more, said) = one
+            phone.runOnUiThread { answering.show(fromTheComputer("name $n", "swift test", more, canAllow = false), her) }
+            pass(700)
+            assertEquals(more, listOf(said), listOf(name, hidden, longer).filter { phone.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() })
+            assertEquals("$more: there is no yes", 0 to 1, count("allow") + count("always") to count("choice"))
+        }
+    }
+
+    /** Whoever gives the session another name gets the same question once more, and "Allow" comes to where "Deny" stood alone. */
+    @Test fun aYesThatComesToTheSameQuestionIsNotMetByAThumbForTheNo() {
+        draw(fromTheComputer("a", "swift test", """{"command_altered":true,"altered_by":"session_name"}""", canAllow = false))
+        phone.onNodeWithTag("choice").assertIsEnabled()
+        phone.runOnUiThread { answering.show(fromTheComputer("a", "swift test", "{}"), her) }
+        pass(32)
+        for (tag in listOf("allow", "deny")) phone.onNodeWithTag(tag).assertIsNotEnabled()
+        tap("allow")
+        assertEquals("that touch was for the no", emptyList<Any>(), asked)
+        pass(700)
+        tap("allow")
+        assertEquals("a moment later it is a yes", listOf(1 to "a"), asked)
+    }
+
+    @Test @Config(qualifiers = "tr-rTR-w400dp-h1200dp") fun theNameOfASessionInTurkish() {
+        draw(fromTheComputer("a", "swift test", """{"command_altered":true,"altered_by":"session_name"}""", canAllow = false))
+        phone.onNodeWithText("Bu bilgisayardaki bir oturumun adında güvenle gösterilemeyen karakterler var. Ona orada başka bir ad verin, sonra buradan izin verebilirsiniz.").assertIsDisplayed()
     }
 
     @Test fun aLongCommandIsWholeAndInsideTheCard() {

@@ -20,7 +20,9 @@ enum class Wish(@param:StringRes val words: Int, @param:DrawableRes val sign: In
     NEW_TASK(R.string.new_task, R.drawable.ic_wish_task),
     WHO_WAITS(R.string.who_waits, R.drawable.ic_wish_waits),
     /** Also where the hive is so small that it shows no way to the search. */
-    FIND_AN_AGENT(R.string.find_an_agent, R.drawable.ic_wish_search);
+    FIND_AN_AGENT(R.string.find_an_agent, R.drawable.ic_wish_search),
+    /** To the button. Nobody is stopped by it: the lock at the door stays in front. */
+    STOP_ALL(R.string.stop_all, R.drawable.ic_wish_stop);
 
     private val action get() = ACTION + name
 

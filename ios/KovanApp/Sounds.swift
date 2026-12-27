@@ -249,13 +249,13 @@ extension View {
         }
     }
 
-    /// The same for a message in the talk. One that shows up in the talk at once is never `sent`: it goes from
-    /// `sending` to nothing. `unsure` is asked for again by itself, so it makes no sound yet.
+    /// The same for a message in the talk. `unsure` is asked for again by itself, so it makes no sound yet.
+    /// Only what has arrived for certain sounds so: a message can also leave the field because nobody has answered.
+    func sounds(_ arrival: TalkRoom.Arrival?) -> some View { onChange(of: arrival) { _, now in if now != nil { Sounds.shared.play(.sent) } } }
+
     func sounds(_ fate: TalkRoom.Fate?) -> some View {
-        onChange(of: fate) { old, now in
+        onChange(of: fate) { _, now in
             switch now {
-            case .sent: Sounds.shared.play(.sent)
-            case nil where old == .sending || old == .unsure: Sounds.shared.play(.sent)
             case .failed, .uncertain: Sounds.shared.play(.failed)
             default: break
             }

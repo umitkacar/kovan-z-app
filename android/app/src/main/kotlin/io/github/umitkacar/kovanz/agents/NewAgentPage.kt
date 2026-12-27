@@ -13,14 +13,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,7 +35,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -47,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.Waiting
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.Pane
 import io.github.umitkacar.kovanz.contract.Session
@@ -129,7 +127,7 @@ fun NewAgentPage(
                     phase == Beginning.Phase.Silent -> Said(R.string.not_now, R.string.the_computer_did_not_answer_look, R.drawable.queen_asleep)
                     phase == Beginning.Phase.Unsigned -> Said(R.string.not_now, R.string.could_not_sign, R.drawable.queen_asleep)
                     phase is Beginning.Phase.Began -> Said(R.string.a_new_agent_is_starting, R.string.her_page_opens, R.drawable.queen_still)
-                    phase == Beginning.Phase.Looking && beginning.projects.isEmpty() -> Turning(Modifier.padding(32.dp))
+                    phase == Beginning.Phase.Looking && beginning.projects.isEmpty() -> Waiting(stringResource(R.string.reading_the_projects), Modifier.testTag("turning").padding(vertical = 24.dp))
                     else -> Folders(beginning)
                 }
                 if (isLast) foot()
@@ -141,11 +139,6 @@ fun NewAgentPage(
 
 /** Her page, while this very program is in the reading. */
 private fun List<Session>.with(agent: AgentId): Pair<Session, Pane>? = firstNotNullOfOrNull { session -> session.panes.firstOrNull { it.reach?.agent == agent }?.let { session to it } }
-
-@Composable
-private fun Turning(modifier: Modifier) = Box(modifier.testTag("turning").fillMaxWidth().heightIn(52.dp), Alignment.Center) {
-    CircularProgressIndicator(Modifier.size(24.dp).clearAndSetSemantics {}, LocalPalette.current.accent, 2.dp)
-}
 
 @Composable
 private fun Folders(beginning: Beginning) {
@@ -169,7 +162,7 @@ private fun Foot(beginning: Beginning, check: (() -> Unit)?, start: () -> Unit) 
     if (check != null && (kovanFailed || phase == Beginning.Phase.Failed(BeginResult.NoClaude))) Box(Modifier.testTag("check").fillMaxWidth().clickable(role = Role.Button, onClick = touched(check)).heightIn(48.dp), Alignment.Center) {
         Text(stringResource(R.string.connection_check), color = LocalPalette.current.honey, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
-    if (phase == Beginning.Phase.Sending) Turning(Modifier)
+    if (phase == Beginning.Phase.Sending) Waiting(stringResource(R.string.asking_the_computer), Modifier.testTag("turning"))
     else Box(Modifier.testTag("start")) {
         HoneyButton(stringResource(if (phase == Beginning.Phase.Warns) R.string.start_all_the_same else R.string.start), !beginning.isBusy && beginning.target != null, press = start)
     }
@@ -186,6 +179,7 @@ private fun Foot(beginning: Beginning, check: (() -> Unit)?, start: () -> Unit) 
         BeginResult.Late -> R.string.too_late_nobody_started
         BeginResult.OldHost -> R.string.needs_newer_kovan_app
         BeginResult.NoAnswer, BeginResult.NotReached, BeginResult.KovanFailed -> R.string.the_computer_did_not_answer_look
+        BeginResult.NotKept -> R.string.start_could_not_be_saved
         BeginResult.NotAllowed, is BeginResult.Began -> R.string.the_computer_does_not_allow_it
     }
     else -> null

@@ -72,8 +72,8 @@ class NewLanguageTest {
     private fun onTheHomeScreen() = shadowOf(bees).getViewFor(1).findViewById<TextView>(R.id.headline).text.toString()
     private fun channels() = listOf(Notices.LISTENS, Notices.WAITS).map { notices.getNotificationChannel(it).name.toString() }
 
-    private val english = listOf("Listens: an agent waits for you", "An agent needs you", "Quiet for an hour", "Listens whether an agent needs you", "Alerts", "2 agents need you", "New task", "Who waits", "Find an agent")
-    private val turkish = listOf("Dinliyor: bir ajan sizi bekliyor", "Bir ajan sizi bekliyor", "Bir saat sessiz", "Sizi bekleyen ajan var mı diye dinliyor", "Bildirimler", "2 ajan sizi bekliyor", "Yeni iş", "Kim bekliyor", "Ajan ara")
+    private val english = listOf("Listens: an agent waits for you", "An agent needs you", "Quiet for an hour", "Listens whether an agent needs you", "Alerts", "2 agents need you", "New task", "Who waits", "Find an agent", "Stop all")
+    private val turkish = listOf("Dinliyor: bir ajan sizi bekliyor", "Bir ajan sizi bekliyor", "Bir saat sessiz", "Sizi bekleyen ajan var mı diye dinliyor", "Bildirimler", "2 ajan sizi bekliyor", "Yeni iş", "Kim bekliyor", "Ajan ara", "Hepsini durdur")
     /** All that stands outside the pages, as somebody reads it who holds the phone. */
     private fun outside() = listOf(title(Notices.STANDING), title(Notices.ALERT), shadowOf(notices).getNotification(Notices.ALERT)?.actions?.single()?.title?.toString()) + channels() + onTheHomeScreen() + ofTheIcon()
 
@@ -86,13 +86,13 @@ class NewLanguageTest {
         assertEquals(english, outside())
         chooses("tr")
         hears()
-        until("the icon comes last") { ofTheIcon() == turkish.takeLast(3) }
+        until("the icon comes last") { ofTheIcon() == turkish.takeLast(4) }
         assertEquals(turkish, outside())
         assertTrue("it does not ring again", shadowOf(notices).getNotification(Notices.ALERT).flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
         assertEquals("nothing more stands there", 2, shadowOf(notices).allNotifications.size)
         chooses("")
         hears()
-        until("the icon comes last") { ofTheIcon() == english.takeLast(3) }
+        until("the icon comes last") { ofTheIcon() == english.takeLast(4) }
         assertEquals("as the phone", english, outside())
     }
 
@@ -119,7 +119,7 @@ class NewLanguageTest {
             assertTrue(below(), below().startsWith("Quiet until "))
             chooses("tr")
             long.speakAnew()
-            assertTrue("the words are Turkish, the clock is still that of the phone: ${below()}", Regex("Ö[ÖS].\\d{1,2}:\\d\\d saatine kadar sessiz").matches(below()))
+            assertTrue("the words are Turkish, the clock is still that of the phone: ${below()}", Regex("Sessiz\\. Bitiş: Ö[ÖS].\\d{1,2}:\\d\\d").matches(below()))
             assertEquals("who waits is not said within the hour", null, title(Notices.ALERT))
         } finally { QuietHour(app).end() }
     }
@@ -204,7 +204,7 @@ class NewLanguageTest {
         for ((language, words) in listOf(AppLanguage.TURKISH to turkish, AppLanguage.PHONE to english)) {
             LanguageStore(app).language = language
             NewLanguage.reaches(app)
-            until("$language") { ofTheIcon() == words.takeLast(3) }
+            until("$language") { ofTheIcon() == words.takeLast(4) }
             assertEquals(words.first(), title(Notices.STANDING))
         }
     }

@@ -34,7 +34,7 @@ class Listening(private val kept: SharedPreferences, private val keys: Keys, pri
         val before = name(pairing)
         val name = keys.make()
         // Written down before anybody else hears of it: so whatever ends now, the key is found and goes.
-        kept.edit(commit = true) { putString(pairing, "$ASKED $name") }
+        kept.edit(commit = true) { putString(pairing, "$ASKED $name"); leaves(before) }
         before?.let(::drop)
         return keys.open(name)
     }
@@ -55,21 +55,24 @@ class Listening(private val kept: SharedPreferences, private val keys: Keys, pri
     /** At once, whether the computer is in reach or not: without this half nobody listens with the other one. */
     @Synchronized fun forget(pairing: String) {
         val name = name(pairing)
-        if (name == null || drop(name)) kept.edit(commit = true) { remove(pairing) }
+        kept.edit(commit = true) { remove(pairing); leaves(name) }
+        name?.let(::drop)
     }
 
     /** The computer has ended it. */
     @Synchronized fun end(pairing: String) {
         if (state(pairing) != State.ON) return
-        name(pairing)?.let(::drop)
-        kept.edit(commit = true) { putString(pairing, ENDED) }
+        val name = name(pairing)
+        kept.edit(commit = true) { putString(pairing, ENDED); leaves(name) }
+        name?.let(::drop)
     }
 
     /** What belongs to no pairing goes. [isStart]: so does what was never finished. A pairing that cannot be read now keeps its own. */
     @Synchronized fun sweep(isStart: Boolean = false) {
+        for (entry in kept.all.keys.filter { it.startsWith(GONE) }) drop(entry.removePrefix(GONE))
         val pairings = computers.keys() ?: return
         val ids = computers.all().filter { it.key in pairings }.associate { it.key to it.id }
-        for (entry in kept.all.keys.toList()) {
+        for (entry in kept.all.keys.filterNot { it.startsWith(GONE) }) {
             val pairing = entry.removePrefix(LOST)
             if (pairing in pairings) {
                 if (entry != pairing) continue
@@ -105,8 +108,10 @@ class Listening(private val kept: SharedPreferences, private val keys: Keys, pri
     val isUnread: Boolean get() = kept.all.values.any { it == ENDED }
     val isAny: Boolean get() = kept.all.values.any { it is String && it.startsWith("$ON ") }
 
-    /** False: the key store did not take it away, and the entry stays for the next [sweep]. */
-    private fun drop(name: String) = runCatching { keys.forget(name) }.isSuccess
+    /** Nobody listens with this key any more. Its name is written down before it goes: the key store may not take it away now. */
+    private fun SharedPreferences.Editor.leaves(name: String?) { if (name != null) putString(GONE + name, "") }
+    /** Where the key store does not take it away, its name stays for the next [sweep]. */
+    private fun drop(name: String) { if (runCatching { keys.forget(name) }.isSuccess) kept.edit { remove(GONE + name) } }
 
     companion object {
         private const val ASKED = "asked"
@@ -115,6 +120,8 @@ class Listening(private val kept: SharedPreferences, private val keys: Keys, pri
         private const val HEARD = "heard"
         /** Before the name of a pairing, with its computer. */
         private const val LOST = "lost "
+        /** Before the name of a key that is to go. */
+        private const val GONE = "gone "
 
         /** Another one only for a test on a computer, which has no key store of Android. */
         internal var makeKeys: () -> Keys = { PhoneKeys.listening() }

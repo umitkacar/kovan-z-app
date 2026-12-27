@@ -1,5 +1,6 @@
 package io.github.umitkacar.kovanz.terminal
 
+import io.github.umitkacar.kovanz.contract.Lines
 import io.github.umitkacar.kovanz.contract.Refusal
 import io.github.umitkacar.kovanz.contract.TerminalWord
 
@@ -49,6 +50,8 @@ interface OpenTerminal {
     val phase: Phase
     /** Null until the first picture is there. An old one stays until the first bytes of the next. */
     val glass: Glass?
+    /** When the computer last sent something of what stands on [glass], by the clock of the phone. For a picture whose line is over. Null: nobody knows it. */
+    val readAtMs: Long? get() = null
     /** The terminal of a plain shell. Once true, always true. */
     val isShell: Boolean
     /** The line broke, and another try is on its way by itself. */
@@ -78,6 +81,8 @@ interface OpenTerminal {
 
     /** What the glass has room for without the keyboard, in the letters that the person chose. It asks for nothing. */
     fun hasRoomFor(columns: Int, rows: Int)
+    /** What stands there now, with the breaks of the edge taken out. Null: nobody can say it, or it is not the time to ask. */
+    suspend fun wholeLines(): Lines? = null
     /** The person's wish, both ways. */
     fun fitToPhone(wanted: Boolean)
 

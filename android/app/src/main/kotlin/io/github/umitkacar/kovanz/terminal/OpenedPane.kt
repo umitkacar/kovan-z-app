@@ -40,4 +40,4 @@ class OpenedPane(opened: AgentId, pane: Pane?, isShell: Boolean) {
 }
 
 /** KOVAN's word for it. */
-private const val CLAUDE_CODE = "claude"
+internal const val CLAUDE_CODE = "claude"

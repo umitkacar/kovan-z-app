@@ -25,6 +25,6 @@
     <string name="unexpected_reply">Beklenmeyen yanıt (%s).</string>
     <string name="server_does_not_offer">Bilgisayardaki sunucu bunu sunmuyor.</string>
     <string name="no_agent_here">Burada ajan yok</string>
-    <string name="program_not_certain">Bilgisayar, bu bölmede hangi programın çalıştığını kesin olarak bilmiyor.</string>
+    <string name="program_not_certain">Bilgisayar, bu panelde hangi programın çalıştığını kesin olarak bilmiyor.</string>
     <string name="show_the_list">listeyi göstermek</string>
 </resources>

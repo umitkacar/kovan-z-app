@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -42,6 +44,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -76,6 +79,10 @@ import io.github.umitkacar.kovanz.hive.HiveCall
 import io.github.umitkacar.kovanz.hive.HiveReading
 import io.github.umitkacar.kovanz.hive.HiveStory
 import io.github.umitkacar.kovanz.hive.Left
+import io.github.umitkacar.kovanz.hive.RoundBetween
+import io.github.umitkacar.kovanz.hive.RoundFurther
+import io.github.umitkacar.kovanz.hive.RoundOverAll
+import io.github.umitkacar.kovanz.hive.SaidPlace
 import io.github.umitkacar.kovanz.joy.BehindTheDoor
 import io.github.umitkacar.kovanz.joy.DanceFloor
 import io.github.umitkacar.kovanz.joy.Joy
@@ -114,6 +121,7 @@ import io.github.umitkacar.kovanz.talk.LocalSentences
 import io.github.umitkacar.kovanz.tasks.TaskRoom
 import io.github.umitkacar.kovanz.tasks.TasksPage
 import java.util.Locale
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -124,6 +132,7 @@ class MainActivity : ComponentActivity() {
 
     internal companion object {
         private const val SHARED = "shared"
+        private const val TOUCH = "touch"
         /** Only for a test on a computer, which has no key store of Android. */
         var models: ViewModelProvider.Factory? = null
         /** Only for a test, which has no finger. */
@@ -140,7 +149,10 @@ class MainActivity : ComponentActivity() {
         // Not again when the phone is turned: the link was answered or not, but it was seen.
         if (savedInstanceState == null) comes(intent)
         // What waited for the person when Android ended the app. After a turn of the phone the model has it still.
-        else if (model.shared == null) Shared.of(savedInstanceState.getBundle(SHARED))?.let(model::hands)
+        else {
+            if (model.shared == null) Shared.of(savedInstanceState.getBundle(SHARED))?.let(model::hands)
+            if (model.touch == null) Touch.of(savedInstanceState.getString(TOUCH))?.let(model::touches)
+        }
         val owner = owner(this)
         if (model.isKnown) model.readLanguage()
         setContent { InTheLanguageOfTheTexts(model.ownLanguage) { InTheChosenLight(model) { Covered(cover, if (model.isKnown) model.computer != null else null); QuietKeyboard { WithCommands(commands) { App(model, owner) } } } } }
@@ -178,6 +190,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (model.isKnown && !isChangingConfigurations) model.joy.sounds.leaveApp()
+        if (!isChangingConfigurations) model.forgetsTheOthers()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -188,6 +201,7 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         model.shared?.let { outState.putBundle(SHARED, it.kept()) }
+        model.touch?.let { outState.putString(TOUCH, it.from.name) }
     }
 
     /** From another app, from the icon, or a touch on an alert or on the home screen. Each only opens a page: the person decides there. */
@@ -337,20 +351,42 @@ private fun PairedHive(model: AppModel, computer: PairedComputer, owner: Owner) 
         else ComputersPage(model.paired, model.names, computer.id, model.others.glances + listOfNotNull(here?.let { computer.id to it }), model::lookAtOthers, { leave(); model.goTo(it) }, model::rename, { model.unpair(it) }, { leave(); model.pairAnother() }, close, model.further, model::lookFurther) { model.introduce(it, owner) }
     }
     var looksAtOthers by rememberSaveable(computer.key) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val further = if (!hasOthers) null else remember(model, computer.key) {
+        RoundFurther(model.roundOverAll, computer.id, { since -> model.elsewhere(since).map { (one, there) -> one.id to there } }, { id -> model.names[id].orEmpty() }, model::onItsWay, model::goesRound, model::keepsWhatIsWritten, model::lookAtOthers)
+    }
+    val listOfSaid = rememberLazyListState()
+    val said = remember(model, listOfSaid) {
+        SaidPlace(model.whatTheySaid, { key -> model.paired.firstOrNull { it.key == key }?.let { model.names[it.id] ?: shownName(it.name, it.addresses.firstOrNull()) }.orEmpty() },
+            { listOfSaid.requestScrollToItem(0); model.opensWhatTheySaid() }, model::closesWhatTheySaid, model::readsWhatTheySaid, { coroutineScope { launch { model.refresh() }; launch { model.lookAtOthers() } } },
+            model::leadsFromWhatTheySaid, { key -> model.paired.firstOrNull { it.key == key }?.let { model.goTo(it.id) } }, listOfSaid)
+    }
+    // Whoever comes back to the app finds the page between two computers begun anew.
+    LaunchedEffect(lifecycle) { var isBack = false; lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { if (isBack) model.roundOverAll.comesBack(); isBack = true } }
+    val isBetween = further != null && model.roundOverAll.place is RoundOverAll.Place.Before
     CompositionLocalProvider(LocalComputerName provides model.nameBesideOthers(computer), LocalSameProject provides model::alsoOn) {
     Column(Modifier.fillMaxSize().background(LocalPalette.current.background).windowInsetsPadding(WindowInsets.safeDrawing), horizontalAlignment = Alignment.CenterHorizontally) {
         val isShort = isShortOfRoom()
+        // On a low glass too: it stands there for some seconds, and without it a touch would seem lost. It comes in under the thumb, so it counts a moment later.
+        val opensNext = @Composable {
+            model.opensNext?.let { Box(Modifier.testTag("opens-next").widthIn(max = 560.dp).padding(16.dp)) { NoticeCard(Notice(R.string.stops_first_then_opens, it), press = R.string.stay_here, isOn = hasStoodAMoment(it), dismiss = model::staysHere) } }
+            // Whoever takes it off has said yes to that already.
+            if (model.isTakenOffNext) Box(Modifier.testTag("taken-off-next").widthIn(max = 560.dp).padding(16.dp)) { NoticeCard(Notice(R.string.stops_first_then_unpairs)) }
+        }
         if (!isShort) model.notice?.let { Box(Modifier.widthIn(max = 560.dp).padding(16.dp)) { NoticeCard(it) } }
         if (!isShort) model.alertsLost?.let { Box(Modifier.widthIn(max = 560.dp).padding(16.dp)) { NoticeCard(it, dismiss = model::knowsOfTheAlerts) } }
         if (!isShort && model.isAlertOver && HiveCall.count(model.reading.sessions, model.story.tally) == 0) Box(Modifier.widthIn(max = 560.dp).padding(16.dp)) { NoticeCard(Notice(R.string.nobody_waits_any_more), dismiss = model::knowsThatItIsOver) }
         val places = rememberSaveableStateHolder()
-        if (model.reading.link == HiveReading.Link.OFF) {
+        if (!isBetween && model.reading.link == HiveReading.Link.OFF) {
+            opensNext()
             if (looksAtOthers && hasOthers) computers({ looksAtOthers = false }) { looksAtOthers = false }
             else OffTheList(if (hasOthers) ({ looksAtOthers = true }) else null) { model.unpair() }
         }
         // Another computer has other talks. When it knows this phone again, the page that was open is there again.
-        else places.SaveableStateProvider(computer.key) {
-            ComputerHive(model.reading, model.story, model.call, model.names[computer.id] ?: shownName(computer.name, computer.addresses.firstOrNull()), model::room, model::unsigned, { model.joy.sounds.isReading = it }, Modifier.weight(1f), enters = { model.joy.sounds.run { buzz(it.id, it.state); endSong() } }, turned = { model.joy.sounds.touch() }, sees = { model.hasSeen(it, computer) }, refresh = { model.refresh(); model.looksForWhatCameBack() }, led = model.led?.takeIf { it.pairing == computer.key }, arrived = model::arrived, terminals = model.terminals, tasks = { open, close ->
+        else Box(Modifier.weight(1f).fillMaxWidth(), Alignment.TopCenter) {
+        // Before it the hive is not there at all: a card under the page would have stood its moment unseen.
+        if (!isBetween) places.SaveableStateProvider(computer.key) { CompositionLocalProvider(LocalIsUnder provides (LocalIsUnder.current || further?.all?.leadsTo != null)) {
+            ComputerHive(model.reading, model.story, model.call, model.names[computer.id] ?: shownName(computer.name, computer.addresses.firstOrNull()), model::room, model::unsigned, { model.joy.sounds.isReading = it }, Modifier.fillMaxHeight(), enters = { model.joy.sounds.run { buzz(it.id, it.state); endSong() } }, turned = { model.joy.sounds.touch() }, sees = { model.hasSeen(it, computer) }, unsees = { model.hasNotSeen(it, computer) }, refresh = { model.refresh(); model.looksForWhatCameBack() }, led = model.led?.takeIf { it.pairing == computer.key }, arrived = model::arrived, terminals = model.terminals, tasks = { open, close ->
                 // A phone that is paired with a key may write; there is no other here.
                 model.tasks?.let { TasksPage(it, model.reading, true, model.project, model::choseProject, open, close) }
             }, begins = { open, close ->
@@ -360,10 +396,14 @@ private fun PairedHive(model: AppModel, computer: PairedComputer, owner: Owner) 
                 HappenedPage(visit, model.reading, beside, open, { model.looked(visit) }) { model.leaves(visit); close() }
             }, board = model.board, round = model.round, computers = if (hasOthers) ({ close -> computers(close, close) }) else null, somebodyWaits = model.others.somebodyWaits, settings = { close ->
                 SettingsPages(computer, model.reading, true, model.choices, owner, model.joy.choosing, model.joy.dance::rehearse, model.language, model::choose, { model.unpair() }, close, model.way?.collectAsState()?.value, model.check, model.names[computer.id], model.paired.size, { back -> computers(close, back) }, model.alerts, model.led?.takeIf { it.pairing == computer.key && it.toAlerts }, model::arrived)
-            }, wantsTask = model.tasks?.let { it::wants }, answers = model.answers, back = AllBack(model.allBack, { model.hands(Shared(it)) }) { back -> model.works.launch { back.of.remove(back.one.message.id) } }, outside = if (model.shared == null && model.ofTheIcon == null) null else FromOutside(model.shared, model.ofTheIcon, model.tasks, model::placed),
+            }, wantsTask = model.tasks?.let { it::wants }, answers = model.answers, back = AllBack(model.allBack, { model.hands(Shared(it)) }, model.isRemovalNotWritten, model.hadGone, model::hasReadThatOneHadGone, model::removes), outside = if (model.shared == null && model.ofTheIcon == null) null else FromOutside(model.shared, model.ofTheIcon, model.tasks, model::placed),
                 leaves = { it.leaves(model.tasks, model.beginning, model::leavesTheVisit) },
-                several = model.several, asksOwner = if (!model.choices.chosen.hasDoor) null else ({ answer -> if (model.phone?.hasScreenLock == true) owner.askFor(R.string.to_write_to_several, answer) else answer(true) }))
+                several = model.several, brake = model.brake, further = further, said = said, asksOwner = if (!model.choices.chosen.hasDoor) null else ({ answer -> if (model.phone?.hasScreenLock == true) owner.askFor(R.string.to_write_to_several, answer) else answer(true) }))
+        } }
+        if (further != null && (isBetween || further.all.leadsTo != null)) RoundBetween(further, model.round, model.reading) { model.roundOverAll.comesBack(); scope.launch { model.refresh() } }
         }
+        // At the lower edge, where the thumb is.
+        if (model.reading.link != HiveReading.Link.OFF) opensNext()
     }
     }
 }
@@ -406,7 +446,7 @@ private fun SampleHive(model: AppModel, visit: SampleVisit, owner: Owner) {
     val sounds = model.joy.sounds
     // A visitor keeps nothing here, and those that the person keeps are not part of a prepared hive.
     CompositionLocalProvider(LocalSentences provides null) { places.SaveableStateProvider("sample") {
-        ComputerHive(visit.reading, visit.story, visit.call, stringResource(R.string.hive), visit::room, {}, { sounds.isReading = it }, Modifier.windowInsetsPadding(WindowInsets.safeDrawing), enters = { sounds.buzz(it.id, it.state); sounds.endSong() }, turned = { sounds.touch() }, sees = visit::hasSeen, refresh = { visit.read() }, terminals = model.terminals, tasks = { open, close ->
+        ComputerHive(visit.reading, visit.story, visit.call, stringResource(R.string.hive), visit::room, {}, { sounds.isReading = it }, Modifier.windowInsetsPadding(WindowInsets.safeDrawing), enters = { sounds.buzz(it.id, it.state); sounds.endSong() }, turned = { sounds.touch() }, sees = visit::hasSeen, unsees = visit::hasNotSeen, refresh = { visit.read() }, terminals = model.terminals, tasks = { open, close ->
             TasksPage(visit.tasks, visit.reading, true, visit.project, { visit.project = it }, open, close)
         }, begins = { open, close ->
             NewAgentPage(visit.beginning, visit.works, visit.reading, visit.beganIn, { visit.beganIn = it }, open, close, check = null)

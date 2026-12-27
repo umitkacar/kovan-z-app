@@ -3,8 +3,10 @@ package io.github.umitkacar.kovanz
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,11 +16,13 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import io.github.umitkacar.kovanz.answers.MyAnswer
 import io.github.umitkacar.kovanz.answers.MyAnswerRow
 import io.github.umitkacar.kovanz.contract.AgentId
@@ -32,12 +36,15 @@ import io.github.umitkacar.kovanz.hive.AgentRow
 import io.github.umitkacar.kovanz.hive.Handoff
 import io.github.umitkacar.kovanz.hive.PaneLook
 import io.github.umitkacar.kovanz.hive.look
+import io.github.umitkacar.kovanz.link.LocalComputerName
+import io.github.umitkacar.kovanz.link.LocalHasNoComputerLine
 import io.github.umitkacar.kovanz.talk.AgentFrame
 import io.github.umitkacar.kovanz.talk.TerminalSide
 import io.github.umitkacar.kovanz.tasks.TaskRow
 import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -85,6 +92,30 @@ class LongNamesTest {
     /** Her terminal has the whole height, and her name a narrow edge beside it. */
     @Test @Config(qualifiers = "en-rUS-w640dp-h320dp-land") fun besideHerTerminal() =
         toldApart("title") { AgentFrame(it, Pane("%1", "claude %1", "claude", Pane.State.WORKING, null, false, null), {}, terminal = TerminalSide(true, {}) {}) {} }
+
+    /** A key answers there and goes to that computer. With a keyboard the edge has few lines, and her name gives way first. */
+    @Test @Config(qualifiers = "en-rUS-w640dp-h320dp-land") fun theComputerIsWholeBesideHerTerminalAndHerNameGivesWay() {
+        val long = "$folder-$folder"
+        var height by mutableStateOf(320.dp)
+        phone.setContent {
+            HiveTheme {
+                CompositionLocalProvider(LocalComputerName provides "garden-pc in the long corridor, number 2", LocalHasNoComputerLine provides true) {
+                    Box(Modifier.height(height).testTag("glass")) { AgentFrame(long, Pane("%1", "claude %1", "claude", Pane.State.WORKING, null, false, null), {}, terminal = TerminalSide(true, {}) {}) {} }
+                }
+            }
+        }
+        for (now in listOf(320.dp, 140.dp)) {
+            phone.runOnIdle { height = now }
+            phone.waitForIdle()
+            val glass = phone.onNodeWithTag("glass").getUnclippedBoundsInRoot()
+            val whose = phone.onNodeWithTag("whose", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            assertTrue("$now: both of its lines, and not ${whose.height}", whose.height >= 28.dp)
+            assertTrue("$now: on the glass, and not down to ${whose.bottom}", whose.bottom <= glass.bottom)
+            val name = phone.layoutOf(phone.onNodeWithText(long, useUnmergedTree = true))
+            assertTrue("$now: something of her name is there", name.lineCount > 0 && name.size.height > 0)
+            if (now == 140.dp) assertTrue("her name is cut", name.isLineEllipsized(name.lineCount - 1))
+        }
+    }
 
     /** The bar cuts a long name in the middle, and its letters do not grow. While it lies over the page nothing under it counts as seen. */
     private fun aFingerThatStaysShowsItWhole(terminal: TerminalSide? = null) {

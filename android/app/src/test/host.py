@@ -1,7 +1,7 @@
 """A computer of its own for the Android tests: the real kovan-app of this checkout, with a KOVAN session made for the test.
 
     python3 host.py KOVAN        serves on 127.0.0.1, prints one JSON line for each thing that happens
-    in: pair | introduced | ask | y | n | devices | revoke | unlisten | odd WHAT | now | heard | agent | wait N | fails N | tells WORDS | works ADDRESS | knows | folder | passes | stop
+    in: pair | introduced | ask | y | n | devices | revoke | unlisten | odd WHAT | now | heard | agent | busy | ends WORDS | wait N | asks N | fails N | tells WORDS | works ADDRESS | knows | folder | passes | stop
 
 `pair` prints the link that the QR code would hold; `y` and `n` are the answer of the person at the computer. `odd` opens
 a second door with the same certificate that behaves badly: `moved` sends the phone elsewhere, `older` knows no contract 2,
@@ -18,12 +18,13 @@ does not take, u off the list, e "nothing is new" from a clock that was set back
 the next. Somebody has handed something on five minutes before each list.
 
 `agent` lets a program with the name of Claude Code run in the session, which only sleeps, with the note that she would write
-about herself; `tells` adds words of hers to the record of her talk; `works` lets her work in a project with this remote, on the
+about herself; `busy` begins a turn of hers, which no stop ends, for nobody is there who could; `ends` lets her finish with these words, once, and nobody has looked; `tells` adds words of hers to the record of her talk; `works` lets her work in a project with this remote, on the
 branch `main`, with a change that is not committed; after that `knows` writes one command of the owner and one of this project.
 `folder` lets her work in a real folder outside of /tmp: the computer offers nobody a temporary one, and all others of this test are. `passes`: each phone on the list has let this
 computer bring it the alerts of another one, `garden-pc`, which only an app with an address of Apple can do by itself.
-`wait` lets so many agents ask, each in a session of its own, and `fails` lets the last turn of so many end in an error; each takes away whoever stood there before."""
-import json, os, secrets, shutil, ssl, subprocess, sys, tempfile, threading, time, uuid
+`wait` lets so many agents ask, each in a session of its own, and `fails` lets the last turn of so many end in an error; each takes away whoever stood there before.
+`asks` is `wait` with the hook behind each question, so a phone can answer it. Then the question goes from her screen."""
+import json, os, secrets, shlex, shutil, ssl, subprocess, sys, tempfile, threading, time, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -165,6 +166,22 @@ class Agent:
             {"pid": self.pid, "sessionId": session, "procStart": (stat / "stat").read_text().rpartition(")")[2].split()[19], "status": "idle"}))
         self.record = talks / f"{session}.jsonl"
 
+    def busy(self):
+        self.note.write_text(json.dumps({**json.loads(self.note.read_text()), "status": "busy", "statusUpdatedAt": time.time_ns() // 1_000_000}))
+
+    def ends(self, run, env, kovan, words):
+        """KOVAN believes a report for 30 seconds, so it is said again and again. What calls for the person is the bell, in a window that is not the one in front."""
+        self.tells(words)
+        self.note.write_text(json.dumps({**json.loads(self.note.read_text()), "status": "idle", "statusUpdatedAt": time.time_ns() // 1_000_000}))
+        pane, tty, place = run("display-message", "-p", "-t", "demo", "#{pane_id} #{pane_tty} #{socket_path},#{pid},0").split()
+
+        def reports():
+            while subprocess.run([kovan, "report", "claude", "done"], env={**env, "TMUX": place, "TMUX_PANE": pane}, capture_output=True, timeout=30).returncode == 0:
+                time.sleep(10)
+        run("new-window", "-t", "demo", "sleep 600")
+        threading.Thread(target=reports, daemon=True).start()
+        Path(tty).write_text("\a")
+
     def tells(self, words):
         now = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())
         with open(self.record, "a") as record:
@@ -197,7 +214,14 @@ PROMPT = r" Bash command\n\n   swift test\n   Run the tests\n\n Do you want to p
 FAILED = r"\342\210\267 API Error: 500 Temporary failure.\n\n" + r"\342\224\200" * 80 + r"\n\342\235\257 \033[2mSend a message to try again\033[0m\n" + r"\342\224\200" * 80 + r"\n"
 
 
-def panes(home, run, count, drawn=PROMPT):
+def asking(state):
+    """Her own hook, as she runs it beside what she draws: what is drawn alone is no question that a phone can answer. For the shell of her pane, which is her process later on."""
+    event = json.dumps({"hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": {"command": "swift test", "description": "Run the tests"}})
+    hook = shlex.join([sys.executable, str(ROOT / "server" / "kovan-app"), "--state-dir", str(state), "hook", "claude"])
+    return f"(printf %s {shlex.quote(event)} | {hook} > /dev/null; printf '\\033[2J\\033[H') & "
+
+
+def panes(home, run, count, drawn=PROMPT, beside=""):
     """So many stand-ins for Claude Code that wait for the person, each in a session of its own, and one that does not."""
     if not (home / "claude").exists():
         (home / "claude").symlink_to(shutil.which("sleep"))
@@ -205,7 +229,7 @@ def panes(home, run, count, drawn=PROMPT):
         if name.startswith("asks"):
             run("kill-session", "-t", name)
     for n in range(count):
-        run("new-session", "-d", "-s", f"asks{n + 1}", "-x", "80", "-y", "24", f"printf '{drawn}'; exec {home}/claude 600")
+        run("new-session", "-d", "-s", f"asks{n + 1}", "-x", "80", "-y", "24", f"printf '{drawn}'; {beside}exec {home}/claude 600")
 
 
 def main(kovan):
@@ -256,9 +280,18 @@ def main(kovan):
             elif word == "agent":
                 agent = Agent(home, run)
                 say(agent=agent.pid)
+            elif word == "busy":
+                agent.busy()
+                say(busy=True)
+            elif word.startswith("ends "):
+                agent.ends(run, env, kovan, word[5:])
+                say(ends=True)
             elif word.startswith("wait "):
                 panes(home, run, int(word[5:]))
                 say(wait=int(word[5:]))
+            elif word.startswith("asks "):
+                panes(home, run, int(word[5:]), beside=asking(state))
+                say(asks=int(word[5:]))
             elif word.startswith("fails "):
                 panes(home, run, int(word[6:]), FAILED)
                 say(fails=int(word[6:]))

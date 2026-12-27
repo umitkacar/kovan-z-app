@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The page of the live terminal, out of the iPhone app's catalog (android/tools/texts.py page TerminalScreen). -->
 <resources>
-    <string name="watching_split">Yalnız izleme. Bilgisayardaki penceresinde birden çok panel var.</string>
-    <string name="watching_managed">Yalnız izleme. Bu KOVAN\'ın sahibi kimsenin yazmasına izin vermiyor.</string>
-    <string name="watching_old_core">Yalnız izleme. Yazmak için bilgisayardaki KOVAN yenilenmeli.</string>
-    <string name="watching_only">Yalnız izleme</string>
+    <string name="watching_split">Yalnızca izleme. Bilgisayardaki penceresinde birden çok panel var.</string>
+    <string name="watching_managed">Yalnızca izleme. Bu KOVAN\'ın sahibi kimsenin yazmasına izin vermiyor.</string>
+    <string name="watching_old_core">Yalnızca izleme. Yazmak için bilgisayardaki KOVAN yenilenmeli.</string>
+    <string name="watching_only">Yalnızca izleme</string>
     <string name="open_again">Yeniden aç</string>
     <string name="terminal_ok">Tamam</string>
     <string name="opening_her_terminal">Terminali açılıyor…</string>
@@ -13,7 +13,8 @@
     <string name="fit_changed">Penceresine bilgisayarda başka bir boyut verildi. O boyut kalıyor.</string>
     <string name="fit_split">Penceresinde birden çok panel var, boyutu değişmiyor.</string>
     <string name="fit_refused">Bilgisayar, penceresinin boyutunu değiştirmedi.</string>
-    <string name="line_is_broken">Bağlantı koptu.</string>
+    <string name="line_broke_before_a_picture">Bağlantı koptu.</string>
+    <string name="line_is_broken">Bağlantı koptu. Gördüğünüz, gelen son görüntü.</string>
     <string name="her_last_picture">Bu ajan kapandı. Gördüğünüz, son ekranı.</string>
     <string name="its_last_picture">Bu terminal kapandı. Gördüğünüz, son ekranı.</string>
     <string name="window_has_changed">Bilgisayardaki penceresi değişti. Kovandan yeniden açın.</string>
@@ -46,6 +47,7 @@
     <string name="screen_not_certain">Uygulama bu ekranı doğru gösteremiyor. Yeniden açın ya da bilgisayara bakın.</string>
     <string name="picture_of_the_terminal">Terminalin görüntüsü</string>
     <string name="copy_this_line">Bu satırı kopyala</string>
+    <string name="copied_the_whole_line">Satırın tamamı kopyalandı.</string>
     <string name="older_lines">Daha eski satırlar</string>
     <string name="newer_lines">Daha yeni satırlar</string>
 </resources>

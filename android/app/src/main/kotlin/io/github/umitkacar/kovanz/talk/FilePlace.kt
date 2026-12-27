@@ -3,6 +3,7 @@ package io.github.umitkacar.kovanz.talk
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellationException
 
 /** A file that the person has chosen, before anybody has read it. */
 interface ChosenFile {
@@ -42,6 +43,9 @@ abstract class FilePlace {
                 if (bytes == null && basket.isComing(id)) isUnread = true
                 basket.attach(bytes, id, about.isPhoto)
             }
+        } catch (e: CancellationException) {
+            basket.breakOff(ids)
+            throw e
         } finally { basket.leave(ids) }
     }
 }

@@ -40,12 +40,45 @@ class AndroidTexts(unittest.TestCase):
         self.assertGreater(len(tool.texts("values")), 10)
         self.assertEqual([], list(tool.differs(self.catalog)), "a text of the iPhone has changed: python3 android/tools/texts.py fix")
 
+    def test_a_plural_of_our_own_is_named_by_each_of_its_forms(self):
+        """TextsTest wants it so, and says so only when the app has been built."""
+        own = Path(self.folder / "only-here.txt")
+        names = tool.OWN.read_text(encoding="utf-8").split()
+        plural = next(n for n in names if n.endswith(".one")).removesuffix(".one")
+        self.addCleanup(setattr, tool, "OWN", tool.OWN)
+        tool.OWN = own
+        for left, missing in (([plural], ["one", "other"]), ([plural + ".one"], ["other"])):
+            own.write_text("\n".join([n for n in names if n.split(".")[0] != plural] + left), encoding="utf-8")
+            self.assertEqual([(plural, form) for form in missing], sorted(d[0] for d in tool.differs(self.catalog)))
+
     def test_a_name_stands_once_in_each_language(self):
         """Two files with one name build no app, and only the build of Android would say so."""
         for where in ("values", "values-tr", "values-night"):
             names = [(e.tag, e.get("name")) for f in sorted((self.res / where).glob("*.xml")) for e in ET.parse(f).getroot()]
             self.assertTrue(names)
             self.assertEqual([], sorted({n for n in names if names.count(n) > 1}), where)
+
+    def test_a_sign_without_its_backslash_is_named(self):
+        """The words are the same, so nothing differs, and only the build of Android would say it."""
+        self.assertEqual([], list(tool.bare()))
+        self.copied("\\'", "'", "values")
+        self.assertEqual([], list(tool.differs(self.catalog)))
+        code, words = self.said()
+        self.assertEqual(1, code)
+        self.assertIn("' stands without its \\ in values\n", words)
+
+    def test_which_signs_want_a_backslash(self):
+        tool.RES = self.folder
+        faults = {"Mac'te": "'", 'say "yes"': '"', "@home": "@", "?": "?", "two \\\\' of them": "'"}
+        good = ["Mac\\'te", '\\"yes\\"', "\\@home", "\\?", "is it? me@home", "two\\nlines", ""]
+        for here, there in (("values", "values-tr"), ("values-tr", "values")):
+            for folder in (here, there):
+                (self.folder / folder).mkdir(exist_ok=True)
+            ones = "".join(f'<string name="f{i}">{text}</string><plurals name="p{i}"><item quantity="other">{text}</item></plurals>' for i, text in enumerate(faults))
+            (self.folder / here / "a.xml").write_text(f"<resources>{ones}</resources>", encoding="utf-8")
+            (self.folder / there / "a.xml").write_text("<resources>" + "".join(f'<string name="g{i}">{text}</string>' for i, text in enumerate(good)) + "</resources>", encoding="utf-8")
+            wanted = [(here, name, sign) for i, sign in enumerate(faults.values()) for name in ((f"f{i}", ""), (f"p{i}", "other"))]
+            self.assertEqual(wanted, list(tool.bare()))
 
     def test_it_ends_with_1_when_something_differs(self):
         self.assertEqual(0, self.said()[0])
@@ -77,10 +110,10 @@ class AndroidTexts(unittest.TestCase):
         self.assertEqual((self.res / "values-tr/strings.xml").read_bytes(), (self.folder / "values-tr/strings.xml").read_bytes())
 
     def test_android_says_some_things_in_its_own_words(self):
-        self.assertEqual({"language", "files"}, tool.only_here("files.one\nfiles.other\nlanguage\n"))
+        self.assertEqual({"language", "files.one", "files.other"}, tool.only_here("files.one\nfiles.other\nlanguage\n"))
         names = tool.OWN.read_text(encoding="utf-8").splitlines()
         self.assertEqual(len(names), len(set(names)), "a name stands there twice")
-        self.assertEqual(set(), tool.only_here("\n".join(names)) - {name for name, _ in tool.texts("values")}, "nobody has these texts any more")
+        self.assertEqual(set(), tool.only_here("\n".join(names)) - {".".join(filter(None, name)) for name in tool.texts("values")}, "nobody has these texts any more")
 
     def test_arguments_and_signs(self):
         self.assertEqual("%d working", tool.android("%lld working"))

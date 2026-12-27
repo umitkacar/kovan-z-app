@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -32,6 +34,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -113,7 +116,9 @@ class TasksPageTest {
         val done = mutableListOf<String>()
         /** How often the page has asked for its list. */
         var reads = 0
-        override suspend fun read() = read.also { reads++ }
+        /** Holds the list back. */
+        var holds: CompletableDeferred<Unit>? = null
+        override suspend fun read(): TasksRead { holds?.await(); return read.also { reads++ } }
         var limits: LimitsRead = LimitsRead.Takes(FileLimits(mapOf(FileKind.TEXT to 1_000L), 2, withTasks = true))
         val went = mutableListOf<List<UUID>>()
         override suspend fun give(text: String, project: String, id: UUID, files: List<UUID>, tap: Tap): GiveResult { done += "give $project $text"; went += files; return answer(id) }
@@ -165,6 +170,21 @@ class TasksPageTest {
         for (tag in listOf("unsaved", "give")) phone.standsAboveTheKeyboard(tag, phone.onNodeWithTag(tag).performScrollTo())
     }
 
+    /** They would be gone with the app, and nobody has written a text. */
+    @Test fun filesOfANewTaskThatCannotBeSavedAreNotCalledAText() {
+        File(place.root, "talk").writeText("no folder")
+        draw()
+        press("New task")
+        attach("a.txt")
+        phone.runOnIdle { room.save() }
+        phone.waitForIdle()
+        assertEquals("or this shows nothing", listOf("a.txt") to "", room.files.map { it.name } to room.text)
+        phone.onNodeWithTag("unsaved").assertTextEquals("Your files could not be saved. If the app ends, add them again.")
+        phone.onNodeWithTag("text").performTextInput("Ten lines")
+        phone.runOnIdle { room.save() }
+        phone.onNodeWithTag("unsaved").assertTextEquals("Your text could not be saved. It is only on this screen.")
+    }
+
     @Test fun aNewTaskSaysToWhichComputerItGoes() {
         ownName = "studio"
         draw()
@@ -190,6 +210,15 @@ class TasksPageTest {
         settle()
         assertEquals("nobody knows where that is", emptyList<String>(), said())
     }
+
+    /** The sign beside it is for the eye alone. The foot says it too, but only of the project that is chosen already. */
+    @Test fun theEarHearsOfEachProjectWhetherAgentsWorkThereWithoutAsking() {
+        draw(last = "a")
+        press("New task")
+        val said = phone.onAllNodesWithTag("project").fetchSemanticsNodes().map { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
+        assertEquals(listOf(emptyList(), listOf("In this project agents work without asking you first."), emptyList()), said)
+    }
+
     private fun settle() { phone.waitForIdle(); phone.mainClock.advanceTimeBy(100); phone.waitForIdle() }
     /** As it is read out and touched: what lies under another page is not in it. [texts] finds that too. */
     private fun fields() = phone.onAllNodesWithTag("text").fetchSemanticsNodes().size
@@ -207,6 +236,47 @@ class TasksPageTest {
         phone.onNodeWithText("text of n").assertExists()
     }
 
+    /** Forty of them on a phone: the twentieth lies far below the first glass. */
+    private fun farDown() {
+        draw(*Array(40) { n -> task("t$n", Task.State.DONE) })
+        phone.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("text of t20"))
+        settle()
+    }
+
+    @Test @Config(qualifiers = "en-rUS-w400dp-h800dp") fun whoComesBackFromATaskStandsWhereTheyWere() {
+        farDown()
+        press("text of t20")
+        phone.onNodeWithTag("one").assertIsDisplayed()
+        phone.onNodeWithContentDescription("Back").performClick()
+        settle()
+        phone.onNodeWithTag("one").assertDoesNotExist()
+        phone.onNodeWithText("text of t20").assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = "en-rUS-w400dp-h800dp") fun farDownInTheListATaskCanBeBegunAsWell() {
+        farDown()
+        phone.onNodeWithContentDescription("Back").assertIsDisplayed()
+        press("New task")
+        phone.onNodeWithTag("text").assertIsDisplayed()
+    }
+
+    /** Else it would stand above the glass, and nobody would see that it was given. */
+    @Test @Config(qualifiers = "en-rUS-w400dp-h800dp") fun whoGivesATaskFromFarDownSeesIt() {
+        farDown()
+        press("New task")
+        phone.onNodeWithTag("text").performTextInput("Run the tests")
+        phone.onAllNodesWithTag("project")[0].performClick()
+        settle()
+        desk.answer = { id ->
+            val new = task(id.toString(), Task.State.WAITING, Task.Why.STARTING, agent = null).copy(text = "Run the tests")
+            desk.read = (desk.read as TasksRead.Page).let { it.copy(tasks = listOf(new) + it.tasks) }
+            GiveResult.Given(new)
+        }
+        press("Give the task")
+        assertEquals(listOf("give a Run the tests"), desk.done)
+        phone.onNodeWithText("Run the tests").assertIsDisplayed()
+    }
+
     /** An agent is often called as her project is. */
     @Test fun oneNameIsNotSaidTwice() {
         draw(task("w", Task.State.DONE, agent = ada.copy(name = "web-shop"), result = "all good"))
@@ -215,10 +285,11 @@ class TasksPageTest {
 
     @Test fun theGroupsStandInTheOrderInWhichAPersonNeedsThem() {
         draw(task("d", Task.State.DONE, result = "all\ngood"), task("w", Task.State.WAITING, Task.Why.BUSY, agent = null), task("n", Task.State.NEEDS_YOU), task("o", Task.State.WORKING), task("u", Task.State.UNKNOWN, Task.Why.ENDED))
-        assertEquals(listOf("Waiting for you", "At work", "Next in line", "Finished"), texts("head"))
+        assertEquals(listOf("Waiting for you", "At work", "Next in line", "Status unknown", "Finished"), texts("head"))
         assertEquals(5, texts("task").size)
         phone.onNodeWithText("web-shop · 5 min").assertExists()
-        phone.onNodeWithText("unknown · ada · web-shop · 5 min").assertExists()
+        phone.onAllNodesWithText("unknown", substring = true).assertCountEquals(1)
+        phone.onAllNodesWithText("ada · web-shop · 5 min").assertCountEquals(4)
         phone.onNodeWithText("She works on something else. This comes next.").assertExists()
         phone.onNodeWithText("She ended before the task was over. Look at the computer.").assertExists()
         phone.onNodeWithText("all good").assertExists()
@@ -229,9 +300,11 @@ class TasksPageTest {
 
     /** As the computer lists them, each with its word [mine]; null leaves it out, as an older computer does. */
     private fun listed(vararg mine: Any?): Array<Task> {
+        // One moment for all of them: the page puts the newest first, and a clock that goes on between two rows would turn them round.
+        val now = System.currentTimeMillis()
         val rows = mine.mapIndexed { n, word ->
             JSONObject().put("id", "t$n").put("project", "a").put("text", "text of $n").put("state", "working").put("mine", word)
-                .put("made_ms", 1).put("since_ms", System.currentTimeMillis() - 300_500 - n).put("agent", JSONObject().put("name", "ada"))
+                .put("made_ms", 1).put("since_ms", now - 300_500 - n).put("agent", JSONObject().put("name", "ada"))
         }
         val body = JSONObject().put("version", 2).put("captured_ms", 1).put("data", JSONObject().put("tasks", JSONArray(rows)))
         return Task.all(Reply.read(200, body.toString().toByteArray())).toTypedArray()
@@ -358,6 +431,22 @@ class TasksPageTest {
         assertEquals(emptyList<String>(), old())
     }
 
+    /** Before the first list nobody knows whether there are tasks. The last list is still one when the computer has fallen silent. */
+    @Test fun nothingToDoIsSaidOnlyOfAListThatWasRead() {
+        fun reads(next: TasksRead): Pair<Int, Int> {
+            desk.read = next
+            phone.runOnIdle { runBlocking { room.refresh() } }
+            settle()
+            return phone.onAllNodesWithTag("old").fetchSemanticsNodes().size to phone.onAllNodesWithText("Nothing to do").fetchSemanticsNodes().size
+        }
+        desk.read = TasksRead.Lost()
+        draw()
+        assertEquals("the computer is silent", 1 to 0, reads(TasksRead.Lost()))
+        assertEquals("the computer is busy", 1 to 0, reads(TasksRead.Lost(Notice(R.string.computer_is_busy))))
+        assertEquals("the first list", 0 to 1, reads(TasksRead.Page(emptyList(), projects)))
+        assertEquals("the last list", 1 to 1, reads(TasksRead.Lost()))
+    }
+
     @Test fun aSilentComputerIsNamedOnEachPage() {
         draw(task("d", Task.State.DONE, result = "good"), reading = HiveReading().read(emptyList(), 1).lost())
         phone.onNodeWithTag("old").assertExists()
@@ -395,7 +484,7 @@ class TasksPageTest {
         val long = "Look through the garden and tell me what has changed"
         draw(task("d", Task.State.DONE).copy(text = long))
         phone.isWhole(long, lines = 6)
-        phone.onNodeWithText("New task").performScrollTo().performClick()
+        phone.onNodeWithText("New task").assertIsDisplayed().performClick()
         settle()
         phone.onNodeWithTag("text").performTextInput("Run the tests")
         phone.onAllNodesWithTag("project")[1].performScrollTo().performClick()
@@ -464,7 +553,8 @@ class TasksPageTest {
             GiveResult.NoClaude to "Claude Code was not found on the computer, so no agent was started. Install it there, or start kovan-app from a terminal that knows it.",
             GiveResult.TooMany to "Too many tasks are open. Take some back, or wait until some are finished.", GiveResult.Clock to "The clocks of the phone and the computer are too far apart.",
             GiveResult.NotAllowed to "The computer does not allow it from this phone.", GiveResult.Unsigned to couldNotSign,
-            GiveResult.Late to "Too late to be sure, so nobody was started. Try again.")) {
+            GiveResult.Late to "Too late to be sure, so nobody was started. Try again.",
+            GiveResult.NotKept to "No agent was started. The phone could not save the task first.")) {
             desk.answer = { why }
             press("Give the task")
             assertEquals(listOf(words), texts("refusal"))
@@ -536,7 +626,7 @@ class TasksPageTest {
         press("New task")
         phone.onNodeWithTag("add").assertHeightIsAtLeast(48.dp).performClick()
         settle()
-        for (way in listOf("Photos", "PDF or text")) phone.onNodeWithText(way).assertIsDisplayed()
+        for (way in listOf("Photos", "Photo, PDF or text")) phone.onNodeWithText(way).assertIsDisplayed()
         attach("a.txt")
         phone.onNodeWithText("Add a photo or a file").assertExists("one more has a place")
         attach("b.txt")
@@ -640,7 +730,7 @@ class TasksPageTest {
         phone.onNodeWithText("Give the task").assertIsNotEnabled()
         turns.emulateSavedInstanceStateRestore()
         settle()
-        assertEquals(listOf("1 file had not arrived when the app was closed. Add it again."), texts("trouble"))
+        assertEquals(listOf("1 file has not arrived. Add it again."), texts("trouble"))
         press("OK")
         assertEquals(emptyList<String>(), texts("trouble"))
         phone.onNodeWithText("Look at it").assertExists()
@@ -677,7 +767,7 @@ class TasksPageTest {
         assertEquals(emptyList<String>(), texts("behind"))
         phone.runOnIdle { room.takes("two", emptyList(), 0) }
         settle()
-        assertEquals(listOf("What you shared waits until this task is settled."), texts("behind"))
+        assertEquals(listOf("What you shared comes into the field when it is certain what became of this task."), texts("behind"))
         assertEquals(listOf("The computer did not answer. Sending again is safe: it is one task only."), texts("refusal"))
         assertEquals("one", room.text)
         desk.answer = { GiveResult.Given(task(it.toString(), Task.State.WAITING, Task.Why.STARTING, agent = null)) }
@@ -698,7 +788,7 @@ class TasksPageTest {
         phone.waitUntil(20_000) { settle(); room.giving == TaskRoom.Giving.Unsure }
         phone.runOnIdle { room.takes("", listOf(Picked("a.txt")), 0) }
         settle()
-        assertEquals(listOf("What you shared waits until this task is settled."), texts("behind"))
+        assertEquals(listOf("What you shared comes into the field when it is certain what became of this task."), texts("behind"))
         assertEquals("it would stop the second try", 0, room.files.size)
         desk.answer = { GiveResult.Given(task(it.toString(), Task.State.WAITING, Task.Why.STARTING, agent = null)) }
         press("Send again")
@@ -765,6 +855,29 @@ class TasksPageTest {
         phone.onNodeWithText("Nothing to do").assertExists()
     }
 
+    /** Before the yes: what goes, and that nothing she has done is undone. One that nobody has begun has no answer to lose. */
+    @Test fun whoeverDeletesATaskReadsWhatGoesAndWhatStays() {
+        val words = "Its text and her answer go from the list on the computer. Her work stays."
+        fun said() = phone.onAllNodesWithText(words).fetchSemanticsNodes().size
+        draw(task("w", Task.State.WAITING, Task.Why.BUSY), task("d", Task.State.DONE))
+        phone.onAllNodesWithTag("task")[1].performSemanticsAction(SemanticsActions.OnLongClick)
+        settle()
+        phone.onNodeWithText("Delete this task?").assertIsDisplayed()
+        assertEquals("in the list", 1, said())
+        press("Cancel")
+        phone.onAllNodesWithTag("task")[0].performSemanticsAction(SemanticsActions.OnLongClick)
+        settle()
+        phone.onNodeWithText("Cancel").assertIsDisplayed()
+        assertEquals("of one that waits", 0, said())
+        press("Cancel")
+        phone.onNodeWithText("text of d").performClick()
+        settle()
+        phone.onNodeWithTag("remove").performScrollTo().performClick()
+        settle()
+        assertEquals("on its page", 1, said())
+        assertEquals("and nothing has gone yet", emptyList<String>(), desk.done)
+    }
+
     /** In the list and on the page of one task. */
     @Test fun whoeverComesBackIsNotAskedAboutATaskAnyMore() {
         draw(task("w", Task.State.WAITING, Task.Why.BUSY), task("d", Task.State.DONE))
@@ -785,6 +898,44 @@ class TasksPageTest {
         settle()
         leaves("on its page")
         phone.onNodeWithTag("one").assertIsDisplayed()
+    }
+
+    /** Another phone has removed it. It stays readable, and says nothing any more that was so before. */
+    @Test fun aTaskThatHasLeftTheListSaysSo() {
+        val gone = "This task is not in the list any more."
+        fun reads(next: TasksRead) { desk.read = next; phone.runOnIdle { runBlocking { room.refresh() } }; settle() }
+        draw(task("w", Task.State.WAITING, Task.Why.BUSY))
+        phone.onNodeWithText("text of w").performClick()
+        settle()
+        reads(TasksRead.Lost())
+        assertEquals("a silent computer has not said it", listOf("in line") to 1, texts("state") to phone.onAllNodesWithTag("remove").fetchSemanticsNodes().size)
+        reads(TasksRead.Page(emptyList(), projects))
+        assertEquals(listOf(gone) to 0, texts("state") to phone.onAllNodesWithTag("remove").fetchSemanticsNodes().size)
+        phone.onNodeWithText("She works on something else. This comes next.").assertDoesNotExist()
+        phone.onNodeWithText("text of w").assertExists()
+        reads(TasksRead.Lost())
+        assertEquals("it stays so", listOf(gone), texts("state"))
+        reads(TasksRead.Page(emptyList(), projects))
+        turns.emulateSavedInstanceStateRestore()
+        settle()
+        phone.onNodeWithTag("one").assertIsDisplayed()
+        phone.onNodeWithText(gone).assertExists()
+    }
+
+    /** The person knows it: they have just pressed. The list of now is still on its way. */
+    @Test fun aTaskThatThePersonRemovesIsNotSaidToBeGone() {
+        draw(task("w", Task.State.WAITING, Task.Why.BUSY))
+        phone.onNodeWithText("text of w").performClick()
+        settle()
+        val list = CompletableDeferred<Unit>()
+        desk.holds = list
+        phone.onNodeWithTag("remove").performScrollTo().performClick()
+        settle()
+        assertEquals(listOf("drop w"), desk.done)
+        assertEquals(listOf("in line"), texts("state"))
+        list.complete(Unit)
+        settle()
+        phone.onNodeWithTag("tasks").assertIsDisplayed()
     }
 
     @Test fun whatCouldNotBeRemovedIsSaid() {

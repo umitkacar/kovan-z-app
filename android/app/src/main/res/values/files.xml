@@ -12,8 +12,9 @@
     <string name="file_no_room">The computer has no room for it.</string>
     <string name="file_clocks">The clocks of the phone and the computer are too far apart.</string>
     <string name="file_busy">Another file is on its way. Try again in a moment.</string>
+    <string name="file_not_certain">It is not certain that this file has arrived. Try again.</string>
     <string name="file_not_whole">The file did not arrive whole. Try again.</string>
-    <string name="file_has_place">The photo still held its place, so it was not sent.</string>
+    <string name="file_has_place">The photo still says where it was taken, so it was not sent.</string>
     <string name="file_not_taken">The computer did not take it.</string>
     <string name="remove_it_and_add_it_again">Remove it and add it again.</string>
     <string name="file_photo">Photo</string>
@@ -36,8 +37,8 @@
         <item quantity="other">%d files wait for your next message.</item>
     </plurals>
     <plurals name="files_not_arrived">
-        <item quantity="one">%d file had not arrived when the app was closed. Add it again.</item>
-        <item quantity="other">%d files had not arrived when the app was closed. Add them again.</item>
+        <item quantity="one">%d file has not arrived. Add it again.</item>
+        <item quantity="other">%d files have not arrived. Add them again.</item>
     </plurals>
     <string name="given_take_out">Take it out of the talk</string>
     <string name="given_take_out_asks">Take this file out of the talk?</string>

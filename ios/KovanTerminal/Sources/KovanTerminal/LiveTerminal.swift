@@ -43,6 +43,10 @@ public final class LiveTerminal {
     @ObservationIgnored private var size: TerminalSize?
     @ObservationIgnored private var visible = true
     @ObservationIgnored private var tries = 0
+    /// When the phone gave up. Nil: it has not, or the page was closed.
+    @ObservationIgnored private var lostAt: Date?
+    /// It has tried once by itself since the last picture.
+    @ObservationIgnored private var hasComeBack = false
     @ObservationIgnored private var opening: Task<Void, Never>?
 
     /// The person has sent off what they typed.
@@ -171,7 +175,15 @@ public final class LiveTerminal {
         guard canOpenAgain, opening == nil || isTryingAgain else { return }
         opening?.cancel()
         tries = 0
-        open()
+        open(after: .zero) // so that the page says it, and shows no button meanwhile
+    }
+
+    /// A reading of this computer has arrived. `asked`: when it left. The phone had given up, and the computer is there again: then one more
+    /// round goes without a tap. Behind it, without a picture, the person decides.
+    public func computerAnswered(asked: Date) {
+        guard phase == .ended(.lost), visible, opening == nil, !hasComeBack, let lostAt, asked > lostAt else { return }
+        hasComeBack = true
+        again()
     }
 
     /// She is gone, or the screen is.
@@ -185,6 +197,7 @@ public final class LiveTerminal {
         phase = .ended(end)
         tries = pauses.count
         hasLookedAgain = true
+        lostAt = nil
     }
 
     private func open(after pause: Duration? = nil) {
@@ -231,7 +244,7 @@ public final class LiveTerminal {
             case .opening: break
             case .live:
                 // Open alone is not back: a line that breaks before each picture would be tried for ever.
-                if session.hasPicture { (self.tries, self.hasLookedAgain) = (0, false) }
+                if session.hasPicture { (self.tries, self.hasLookedAgain, self.hasComeBack, self.lostAt) = (0, false, false, nil) }
                 self.phase = .live
             case .ended(let end):
                 self.session = nil
@@ -252,7 +265,10 @@ public final class LiveTerminal {
             hasLookedAgain = true
             return open(after: secondLook)
         }
-        guard end == .lost, visible, tries < pauses.count else { return }
+        guard end == .lost, visible, tries < pauses.count else {
+            if end == .lost, visible { lostAt = .now }
+            return
+        }
         tries += 1
         open(after: pauses[tries - 1])
     }

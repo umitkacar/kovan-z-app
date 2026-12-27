@@ -74,7 +74,7 @@ class HomeBeeTest {
         assertEquals(listOf("Not all could be read", "5 working", "Read %s ago"), lines(Outside.Known(0, 5, 0, false, 0, isWhole = false)))
         assertEquals("whoever is known to wait is said", "2 agents need you", lines(Outside.Known(2, 5, 0, false, 1, isWhole = false)).first())
         assertEquals(listOf("Nobody needs you", "Heard %s ago"), lines(Outside.Known(0, null, 0, false, 0)))
-        assertEquals(listOf("No reading comes now", "Before that: 2 waiting, 5 working", "Read %s ago"), lines(Outside.Known(2, 5, 0, true, 0)))
+        assertEquals(listOf("No computer answers now", "Before that: 2 waiting, 5 working", "Read %s ago"), lines(Outside.Known(2, 5, 0, true, 0)))
     }
 
     @Test @Config(qualifiers = "tr-rTR") fun eachStateInTurkish() {
@@ -83,7 +83,8 @@ class HomeBeeTest {
         assertEquals(listOf("Kovan kapalı", "Bir ajan sizi bekliyor", "%s önce duyuldu"), lines(Outside.Closed(minute)))
         assertEquals(listOf("2 ajan sizi bekliyor", "5 çalışıyor · 1 bilgisayar sayılmadı", "%s önce okundu"), lines(Outside.Known(2, 5, 0, false, 1)))
         assertEquals(listOf("Sizi bekleyen yok", "%s önce duyuldu"), lines(Outside.Known(0, null, 0, false, 0)))
-        assertEquals(listOf("Şu an okuma gelmiyor", "Ondan önce: 2 bekliyor, 5 çalışıyor", "%s önce okundu"), lines(Outside.Known(2, 5, 0, true, 0)))
+        assertEquals("not that none could be read", "Bazıları okunamadı", lines(Outside.Known(0, 5, 0, false, 0, isWhole = false)).first())
+        assertEquals(listOf("Şu an yanıt veren bilgisayar yok", "Ondan önce: sizi bekleyen 2, çalışan 5", "%s önce okundu"), lines(Outside.Known(2, 5, 0, true, 0)))
     }
 
     /** Where there is little room the number of those who work goes; a warning, somebody who waits and the age stay. */

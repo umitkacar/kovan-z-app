@@ -1,11 +1,13 @@
 """One computer, more than one address: at home and outside, with one memory behind all of them."""
 
 import contextlib
+import errno
 import http.client
 import json
 import os
 import shutil
 import signal
+import socket
 import ssl
 import subprocess
 import sys
@@ -73,6 +75,24 @@ class World:
         self.here, self.lan, self.network = set(here), lan, network
 
 
+def free_on(*hosts) -> int:
+    """A port that is free on all of them. An address that comes later wants the very port of the first one, and on a busy computer
+    somebody else may have it there."""
+    for _ in range(50):
+        with contextlib.ExitStack() as held:
+            port = 0
+            try:
+                for host in hosts:
+                    one = held.enter_context(socket.socket())
+                    one.bind((host, port))
+                    port = one.getsockname()[1]
+                return port
+            except OSError as error:
+                if error.errno != errno.EADDRINUSE:
+                    return 0   # not an address of this computer: the test wants to see what the doors say about it
+    raise AssertionError("no port that is free on all of them")
+
+
 class Moving(unittest.TestCase):
     """Two addresses that every computer in a network really has: the loopback, which plays the one that goes away, and its
     own. The rule for which address can change is widened to the loopback for that."""
@@ -92,7 +112,7 @@ class Moving(unittest.TestCase):
         self.addCleanup(setattr, doors_module, "is_home", old)
 
     def make(self, world, *hosts):
-        doors = Doors(list(hosts), 0, self.handler, self.context, changed=self.changed, say=self.said.append,
+        doors = Doors(list(hosts), free_on(*hosts), self.handler, self.context, changed=self.changed, say=self.said.append,
                       is_here=lambda host: host in world.here, lan=lambda: world.lan, network=lambda host: world.network)
         self.addCleanup(doors.close)
         return doors

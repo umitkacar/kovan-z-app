@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reading_what_happened">Neler olduğu okunuyor</string>
+    <string name="reading_the_list">Liste okunuyor</string>
+    <string name="reading_the_changes">Değişiklikler okunuyor</string>
+    <string name="reading_the_file">Dosya okunuyor</string>
+    <string name="reading_the_projects">Projeler okunuyor</string>
+    <string name="reading_the_tasks">İşler okunuyor</string>
+    <string name="opening_the_file">Dosya açılıyor</string>
+    <string name="giving_the_task">İş veriliyor</string>
+</resources>

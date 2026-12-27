@@ -21,7 +21,9 @@ import io.github.umitkacar.kovanz.talk.TalkWay
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
@@ -36,6 +38,9 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+
+/** Where no words are looked for. */
+private suspend fun SeveralRoom.putAway(): Boolean = putAway { true }
 
 /** The calls of a message to several, and that nobody gets it twice. */
 @RunWith(RobolectricTestRunner::class)
@@ -57,6 +62,9 @@ class SeveralRoomTest {
         var keepsAll = false
         var onCall: suspend (Int) -> Unit = {}
         var onList: suspend () -> Unit = {}
+        var onDrop: suspend () -> Unit = {}
+        /** How long ago the press was, as each call says it. */
+        val olds = mutableListOf<Long?>()
         /** Of these it cannot say whether she has read them. */
         val unsure = mutableSetOf<UUID>()
         /** Whose conversation was begun anew, with the new talk. */
@@ -73,7 +81,8 @@ class SeveralRoomTest {
         override suspend fun sayKept(text: String, agent: AgentId, id: UUID, files: List<UUID>, keep: Keep, now: Tap?): SayResult {
             val number = agent.pin.substringAfterLast('.').toInt()
             if (isGone) return SayResult.NoAnswer
-            calls += Triple(number, id, keep)
+            calls += Triple(number, id, keep.copy(oldMs = null))
+            olds += keep.oldMs
             texts += text
             val other = says.remove(number)
             if (other == null || other.second) take(number, id, keep.talk)
@@ -85,11 +94,14 @@ class SeveralRoomTest {
         override suspend fun newer(agent: AgentId, cursor: String) = latest(agent)
         override suspend fun older(agent: AgentId, item: String) = latest(agent)
         override suspend fun say(text: String, agent: AgentId, id: UUID, files: List<UUID>): SayResult = throw AssertionError("a call without keep")
-        override suspend fun dropSaid(id: UUID): DropResult = when {
-            isGone || keepsAll -> DropResult.NO_ANSWER
-            id in unsure -> { book -= id; DropResult.UNKNOWN }
-            has.any { it.second == id } -> DropResult.BEGUN
-            else -> { dropped += id; book -= id; DropResult.DROPPED }
+        override suspend fun dropSaid(id: UUID): DropResult {
+            onDrop()
+            return when {
+                isGone || keepsAll -> DropResult.NO_ANSWER
+                id in unsure -> { book -= id; DropResult.UNKNOWN }
+                has.any { it.second == id } -> DropResult.BEGUN
+                else -> { dropped += id; book -= id; DropResult.DROPPED }
+            }
         }
     }
 
@@ -105,6 +117,10 @@ class SeveralRoomTest {
     private fun her(number: Int) = AgentId("1.2.$number", "70.$number")
     /** The app, begun anew. */
     private fun room() = SeveralRoom(computer, SeveralMemory(notes), { steadyMs }, { start }) { atMs }
+    /** And whatever only this run remembers is gone. */
+    private fun nextRun() = File(place.root, "next").let { next -> next.deleteRecursively(); folder.copyRecursively(next); next.listFiles { file -> file.isDirectory }!!.forEach { it.delete() }; SeveralRoom(computer, SeveralMemory(TalkMemory(next)), { steadyMs }, { start }) { atMs } }
+    /** The disk takes nothing new for this one. */
+    private fun refuses(name: String) = File(folder, "$name.beside.next").also { assertTrue(it.mkdir()) }
     private fun talkOf(number: Int) = "talk-$number"
     private fun person(number: Int, talk: String? = talkOf(number)): Choice.Person {
         val pane = Pane("%$number", "zoe-$number", "claude", if (number in computer.works) State.WORKING else State.IDLE, null, false, Reach(her(number), true, null, false, null, emptyList(), keeps = true))
@@ -217,6 +233,31 @@ class SeveralRoomTest {
         assertEquals(listOf(1, 2, 3).map(::talkOf), computer.calls.map { it.third.talk })
         assertEquals(listOf(End.Has, End.Back(Kept.Why.CLEARED), End.Has), room.ends())
         assertEquals("it was not typed", listOf(1, 3), computer.has.map { it.first })
+    }
+
+    /** Else those who get the rest three hours later would only hear that it is too late. */
+    @Test fun theTwoHoursOfTheComputerCountFromThePress() = runBlocking {
+        val room = room()
+        room.begins(3)
+        computer.onCall = { steadyMs += 10_000; if (it == 2) room.leave() }
+        room.go()
+        steadyMs += 3 * 3_600_000L
+        atMs += 3 * 3_600_000L
+        room.go()
+        assertEquals(listOf(1, 2, 3), computer.calls.map { it.first })
+        assertEquals(listOf<Long?>(0, 10_000, 0), computer.olds)
+    }
+
+    /** She reads the hour from which her two hours count. The app has begun anew meanwhile. */
+    @Test fun whoGetsTheRestReadsTheTimeOfThatPress() = runBlocking {
+        val before = room()
+        before.begins(3)
+        computer.onCall = { before.leave() }
+        before.go()
+        computer.onCall = {}
+        room().go(LATER)
+        assertEquals(listOf(1 to LINE, 2 to LATER, 3 to LATER), computer.calls.map { it.first to it.third.line })
+        assertEquals("and the same after a sudden end", LATER, SeveralMemory(notes).load()!!.line)
     }
 
     /** Hours later she may talk of something else, and nobody has looked at it. */
@@ -469,6 +510,147 @@ class SeveralRoomTest {
         assertNull(room.back)
     }
 
+    /** Android can end the app while one after the other is asked. Whoever was not asked yet would get it in spite of the wish. */
+    @Test fun theWishToTakeItBackOutlivesTheApp() = runBlocking {
+        computer.works += listOf(1, 2)
+        val room = room()
+        room.begins(2)
+        room.go()
+        assertTrue("or this shows nothing", room.ends().all { it is End.Waits })
+        computer.onDrop = { awaitCancellation() }
+        val asking = launch { room.takeBack() }
+        while (!room.isTakingBack) yield()
+        yield()
+        val next = room() // it knows what is on the disk in this moment
+        asking.cancelAndJoin()
+        computer.onDrop = {}
+        next.look()
+        assertEquals("the next run asks each of them", listOf<End?>(End.TakenBack, End.TakenBack), next.ends())
+    }
+
+    /** The computer was silent for a while. She has the rest of her work before her, and would get it behind that. */
+    @Test fun whatWasTakenBackIsAskedForUntilTheComputerAnswers() = runBlocking {
+        computer.works += listOf(1, 2, 3)
+        val room = room()
+        room.begins(3)
+        room.go()
+        computer.keepsAll = true
+        assertFalse(room.takeBack())
+        room.look()
+        assertTrue("again no answer", room.message!!.ones.all { it.isWanted && it.end is End.Waits })
+        assertFalse("and the wish does not go with the page", room.putAway())
+        assertFalse(room.takeBack())
+        assertEquals(SeveralRoom.Back.NOT_ALL, room.back)
+        computer.keepsAll = false
+        computer.types(2, room.idOf(2))
+        room.look()
+        assertEquals(listOf<End?>(End.TakenBack, End.Has, End.TakenBack), room.ends())
+        assertEquals("what was said of the press is over", false to null, room.message!!.ones.any { it.isWanted } to room.back)
+        val asked = computer.dropped.size
+        room.look()
+        assertEquals("nobody is asked for any more", asked, computer.dropped.size)
+    }
+
+    /** The disk is full and the computer silent, and nobody but the page can say so. The wish holds as long as the app runs, also when another computer is opened meanwhile. */
+    @Test fun aWishThatTheDiskRefusesHoldsAndIsSaid() = runBlocking {
+        computer.works += listOf(1, 2)
+        val room = room()
+        room.begins(2)
+        room.go()
+        val inTheWay = refuses("several")
+        assertFalse("nobody wants anything yet", room.isWishNotWritten)
+        computer.isGone = true
+        assertFalse(room.takeBack())
+        assertTrue(room.isWishNotWritten)
+        assertEquals("or this shows nothing", listOf(false, false), nextRun().message!!.ones.map { it.isWanted })
+        val later = room()
+        assertEquals("whoever reads it in this run knows it", listOf(true, true) to true, later.message!!.ones.map { it.isWanted } to later.isWishNotWritten)
+        later.look()
+        assertTrue("it refuses again", later.isWishNotWritten)
+        assertTrue(inTheWay.delete())
+        later.look()
+        assertEquals("the computer has still said nothing, and it is written all the same", false to listOf(true, true), later.isWishNotWritten to nextRun().message!!.ones.map { it.isWanted })
+        computer.isGone = false
+        val next = nextRun()
+        next.look()
+        assertEquals("so the next run asks for each of them", listOf<End?>(End.TakenBack, End.TakenBack), next.ends())
+    }
+
+    /** The disk says something older then, and that costs nothing: the computer is asked once more. */
+    @Test fun behindAnAnswerNobodyHearsOfTheDisk() = runBlocking {
+        computer.works += 1
+        val room = room()
+        room.begins(1)
+        room.go()
+        refuses("several")
+        assertTrue(room.takeBack())
+        assertEquals(listOf<End?>(End.TakenBack) to false, room.ends() to room.isWishNotWritten)
+        assertEquals("and this run does not ask again", listOf<End?>(End.TakenBack), room().ends())
+    }
+
+    /** Its computer is not the open one any more, and neither the wish nor the answer to it comes onto the disk. */
+    @Test fun whatTheDiskRefusesIsAskedForWithoutARoomToo() = runBlocking {
+        computer.works += listOf(1, 2)
+        val room = room()
+        room.begins(2)
+        room.go()
+        val ids = listOf(room.idOf(1), room.idOf(2))
+        val inTheWay = refuses("several")
+        computer.isGone = true
+        assertFalse(room.takeBack())
+        computer.isGone = false
+        val memory = SeveralMemory(notes)
+        repeat(2) { memory.asksForTheWanted(computer) { atMs } }
+        assertEquals("each of them once", ids, computer.dropped)
+        assertTrue(inTheWay.delete())
+        memory.asksForTheWanted(computer) { atMs }
+        assertEquals("the disk has the answers now", listOf<End?>(End.TakenBack, End.TakenBack), nextRun().ends())
+    }
+
+    /** The page is the only place where they stand then. */
+    @Test fun wordsThatCannotBeSavedHideNoPage() = runBlocking {
+        computer.says[1] = SayResult.NotSent to false
+        val room = room()
+        room.begins(2)
+        room.go()
+        val given = mutableListOf<String?>()
+        assertFalse(room.putAway { given += it; false })
+        assertEquals(SeveralRoom.Back.NOT_KEPT to 2, room.back to room.left)
+        assertTrue(room.putAway { given += it; true })
+        assertEquals("the whole text, and nothing is taken away again", 2 to 1, given.size to given.toSet().size)
+    }
+
+    /** Its call was lost for good, and the computer says so only when it is asked to let go of it. */
+    @Test fun wordsOfACallThatNeverArrivedAreNotHidden() = runBlocking {
+        for (isSure in listOf(true, false)) {
+            val room = room()
+            room.begins(1)
+            computer.says[1] = SayResult.NoAnswer to false
+            computer.onCall = { computer.onCall = {}; computer.says[1] = SayResult.NoAnswer to false }
+            room.go()
+            assertTrue(room.message!!.ones.single().isInDoubt)
+            if (!isSure) computer.unsure += room.idOf(1)
+            val given = mutableListOf<String?>()
+            assertTrue(room.putAway { given += it; true })
+            assertEquals("the computer has never typed it: $isSure", if (isSure) listOf<String?>(TEXT) else emptyList(), given)
+        }
+    }
+
+    /** After a day the computer names none of them any more, and gives none. */
+    @Test fun aWishOfLongAgoHoldsNoPage() = runBlocking {
+        computer.works += 1
+        val room = room()
+        room.begins(1)
+        room.go()
+        computer.isGone = true
+        assertFalse(room.takeBack())
+        assertFalse("today it could still go to her", room.putAway())
+        assertTrue(room.asksOn)
+        atMs += 27 * 3_600_000L
+        assertFalse("and the phone does not ask for it any more", room.asksOn)
+        assertTrue(room.putAway())
+    }
+
     /** What was said of an earlier press does not stand beside a change that worked. */
     @Test fun withNobodyToAskTheOldWordGoes() = runBlocking {
         computer.works += 1
@@ -529,6 +711,185 @@ class SeveralRoomTest {
         assertFalse(file.exists())
     }
 
+    /** She still gets it, and the computer can still give it back: nobody else has the words then. */
+    @Test fun theWordsOfAHiddenMessageStayAsLongAsItCanComeBack() = runBlocking {
+        computer.works += listOf(2, 3)
+        val room = room()
+        room.begins(3)
+        room.go()
+        val (has, waits, other) = listOf(1, 2, 3).map { room.idOf(it) }
+        assertNull("its page is there", room.hiddenWords(waits))
+        assertTrue(room.putAway())
+        assertNull(room.message)
+        assertTrue("another one can be written", room.canBegin)
+        val later = room()
+        assertEquals("the next run of the app knows it too", listOf(null, TEXT, TEXT), listOf(has, waits, other).map(later::hiddenWords))
+        assertTrue("Unpair says that it may still go", SeveralMemory(notes).lying(atMs).mayStillGo)
+        later.letsGoOfHidden(waits)
+        assertEquals(listOf(null, TEXT), listOf(waits, other).map(later::hiddenWords))
+        atMs += 2 * 3_600_000L + SeveralRoom.AGAIN_MS
+        SeveralMemory(notes).prune(atMs)
+        assertFalse("nothing can come back any more, so a start of the app deletes them", File(folder, "several-hidden.beside").exists())
+        assertFalse(SeveralMemory(notes).lying(atMs).mayStillGo)
+    }
+    /** All agents were stopped while the computer was silent. No page is left that could ask, and she would get it in the middle of her rest. */
+    @Test fun aHiddenMessageIsAskedForUntilTheComputerAnswers() = runBlocking {
+        computer.works += listOf(1, 2)
+        val room = room()
+        room.begins(2)
+        room.go()
+        val (waits, other) = room.idOf(1) to room.idOf(2)
+        assertTrue(room.putAway())
+        computer.isGone = true
+        room.wantsBack(listOf(waits, UUID.randomUUID()))
+        room.look()
+        computer.isGone = false
+        computer.dropped.clear()
+        val later = room()
+        later.look()
+        assertEquals("the next run of the app asks for it", listOf(waits) to setOf(other), computer.dropped to computer.book.keys)
+        assertEquals("nobody knows here whether the words stand elsewhere", listOf(TEXT, TEXT), listOf(waits, other).map(later::hiddenWords))
+        repeat(2) { later.look() }
+        assertEquals("behind an answer nobody asks", listOf(waits), computer.dropped)
+        later.wantsBack(listOf(other))
+        later.look()
+        assertEquals("the next stop asks again", listOf(waits, other), computer.dropped)
+    }
+    /** And the disk was full when all were stopped. */
+    @Test fun aHiddenMessageIsAskedForWithoutTheDiskToo() = runBlocking {
+        computer.works += 1
+        val room = room()
+        room.begins(1)
+        room.go()
+        val waits = room.idOf(1)
+        assertTrue(room.putAway())
+        val inTheWay = refuses("several-hidden")
+        computer.isGone = true
+        room.wantsBack(listOf(waits))
+        room.look()
+        fun wanted() = SeveralMemory(TalkMemory(File(place.root, "next"))).also { nextRun() }.hidden().flatMap { it.wanted }
+        assertEquals("or this shows nothing", emptyList<UUID>(), wanted())
+        assertTrue(inTheWay.delete())
+        room.look()
+        assertEquals("the next run of the app knows it", listOf(waits), wanted())
+        refuses("several-hidden")
+        computer.isGone = false
+        repeat(2) { room().look() }
+        assertEquals("once, also when the disk does not take the answer", listOf(waits), computer.dropped)
+    }
+    /** The person is at another computer, so no room is there that could ask. One message is hidden, and the next one has its page. */
+    @Test fun withoutARoomTheDiskAloneKnowsWhomToAskFor() = runBlocking {
+        computer.works += listOf(1, 2)
+        val room = room()
+        room.begins(1)
+        room.go()
+        val hidden = room.idOf(1)
+        assertTrue(room.putAway())
+        room.begins(3)
+        room.go()
+        val (first, second, has) = listOf(1, 2, 3).map { room.idOf(it) }
+        computer.isGone = true
+        room.wantsBack(emptyList())
+        room.wantsBack(listOf(hidden))
+        val memory = SeveralMemory(notes)
+        memory.asksForTheWanted(computer) { atMs }
+        assertEquals("no answer ends no wish", listOf(true, true, false), memory.load()!!.ones.map { it.isWanted })
+        computer.isGone = false
+        computer.types(2, second)
+        repeat(2) { memory.asksForTheWanted(computer) { atMs } }
+        assertEquals("each of them once, and nobody who has it", listOf(first, hidden), computer.dropped)
+        assertEquals(listOf(first to End.TakenBack, has to End.Has), memory.load()!!.ones.filter { it.id != second }.map { it.id to it.end })
+        assertFalse("she has it, and the wish is over", memory.load()!!.ones.any { it.isWanted })
+        assertEquals("a room that opens now knows it", End.TakenBack, room().ends().first())
+    }
+    /** The disk gives one of the two files, and the other one not. */
+    @Test fun whoseHiddenPagesCannotBeReadIsAskedForTheOtherOnesAllTheSame() = runBlocking {
+        computer.works += 1
+        val room = room()
+        room.begins(1)
+        room.go()
+        val waits = room.idOf(1)
+        room.wantsBack(emptyList())
+        File(folder, "several-hidden.beside/x").mkdirs()
+        SeveralMemory(notes).asksForTheWanted(computer) { atMs }
+        assertEquals("the message with a page", listOf(waits), computer.dropped)
+    }
+    /** The page would go when the computer has answered for the one in doubt, and all are stopped in that time. The report has none of its words. */
+    @Test fun aStopWhileThePageIsBeingHiddenKeepsThePage() = runBlocking {
+        val (room, waits) = whileItIsPutAway { room, waits -> room.wantsBack(listOf(waits)) }
+        assertEquals("the words stand here", TEXT, room.message?.text)
+        assertTrue("and the wish with them", room.message!!.ones.single { it.id == waits }.isWanted)
+        assertEquals(emptyList<SeveralMemory.Hidden>(), SeveralMemory(notes).hidden())
+        room.look()
+        assertEquals("she does not get it later", End.TakenBack, room.ends()[1])
+        assertTrue("whoever has seen that can put it away", room.putAway())
+    }
+    @Test fun whatCameBackWhileThePageIsBeingHiddenKeepsThePage() = runBlocking {
+        val (room, waits) = whileItIsPutAway { room, waits -> computer.book -= waits; assertTrue(room.wasTakenBack(waits)) }
+        assertEquals("the report says that the words are here", TEXT to End.TakenBack, room.message?.text to room.message?.ones?.single { it.id == waits }?.end)
+        assertTrue(room.putAway())
+    }
+    /** One is in doubt and one waits. [comes] before the computer has answered for the doubt. */
+    private suspend fun whileItIsPutAway(comes: (SeveralRoom, UUID) -> Unit): Pair<SeveralRoom, UUID> = coroutineScope {
+        computer.works += listOf(1, 2)
+        val room = room()
+        room.begins(2)
+        room.go()
+        val waits = room.idOf(2)
+        computer.book[room.idOf(1)] = Kept.Back(Kept.Why.UNCERTAIN)
+        room.look()
+        val answer = CompletableDeferred<Unit>()
+        var isAsked = false
+        computer.onDrop = { isAsked = true; answer.await() }
+        val hides = launch { room.putAway() }
+        while (!isAsked) yield()
+        comes(room, waits)
+        computer.onDrop = {}
+        answer.complete(Unit)
+        hides.join()
+        room to waits
+    }
+    @Test fun behindItsTimeNobodyAsksForAHiddenMessage() = runBlocking {
+        computer.works += 1
+        val room = room()
+        room.begins(1)
+        room.go()
+        val waits = room.idOf(1)
+        assertTrue(room.putAway())
+        room.wantsBack(listOf(waits))
+        atMs += 2 * 3_600_000L + SeveralRoom.AGAIN_MS
+        room.look()
+        assertEquals("the computer has given it back by itself", emptyList<UUID>(), computer.dropped)
+    }
+
+    /** The words are written down, and then the disk does not let go of the page. */
+    @Test fun aPageThatCouldNotGoHasItsWordsItself() = runBlocking {
+        computer.works += 1
+        val room = room()
+        room.begins(1)
+        room.go()
+        val id = room.idOf(1)
+        assertTrue(file.delete())
+        File(file, "x").mkdirs()
+        repeat(2) { assertFalse(room.putAway()) }
+        assertEquals("a second press lays no second one", listOf(setOf(id)), SeveralMemory(notes).hidden().map { it.untilMs.keys })
+        assertNull("Stop all tells the page", room.hiddenWords(id))
+        file.deleteRecursively()
+        assertTrue(room.putAway())
+        assertEquals("behind it they are hidden", TEXT, room.hiddenWords(id))
+    }
+    @Test fun whoseWordsCannotBeKeptThatPageStays() = runBlocking {
+        computer.works += 1
+        val room = room()
+        room.begins(1)
+        room.go()
+        File(folder, "several-hidden.beside/x").mkdirs()
+        assertFalse(room.putAway())
+        assertEquals("it is the phone, and not the computer", SeveralRoom.Back.NOT_KEPT, room.back)
+        assertEquals(TEXT, room.message!!.text)
+        assertTrue(file.exists())
+    }
+
     /** The next message takes the place of the one with the doubt, and the id would go with it. */
     @Test fun aDoubtOfTheMessageBeforeIsLetGoOf() = runBlocking {
         computer.works += listOf(1, 2)
@@ -551,6 +912,76 @@ class SeveralRoomTest {
         assertEquals(listOf(doubt) to emptyList<UUID>(), computer.dropped to later.message!!.owed)
         later.look()
         assertEquals("once is enough", listOf(doubt), computer.dropped)
+    }
+
+    /** All agents were stopped, and the computer gave no list and no answer. The third call was lost and may arrive still. */
+    @Test fun whatWaitsAtAStopOfAllIsAskedForUntilTheComputerAnswers() = runBlocking {
+        computer.works += listOf(1, 2)
+        val room = room()
+        room.wantsBack(listOf(UUID.randomUUID()))
+        assertNull("there is no message", room.message)
+        room.begins(4)
+        computer.says[3] = SayResult.NoAnswer to false
+        computer.onCall = { if (it == 3) computer.says[3] = SayResult.NoAnswer to false }
+        room.go()
+        assertTrue("or this shows nothing: ${room.ends()}", room.ends().let { it[0] is End.Waits && it[1] is End.Waits && it[2] == null && it[3] == End.Has })
+        room.wantsBack(emptyList())
+        assertEquals("on the disk before anybody is asked", listOf(true, true, true, false) to emptyList<UUID>(), SeveralMemory(notes).load()!!.ones.map { it.isWanted } to computer.dropped)
+        val next = room()
+        computer.keepsAll = true
+        next.look()
+        assertEquals("again no answer", listOf(true, true, true, false), next.message!!.ones.map { it.isWanted })
+        computer.keepsAll = false
+        computer.types(2, next.idOf(2))
+        next.look()
+        assertEquals(listOf<End?>(End.TakenBack, End.Has, End.TakenBack, End.Has), next.ends())
+        assertFalse("nobody is asked for any more", next.message!!.ones.any { it.isWanted })
+    }
+
+    /** The stop came while a call was out. */
+    @Test fun theWishOfAStopHoldsForTheCallThatIsOutAndForNoLaterOne() = runBlocking {
+        computer.works += 1
+        for (says in listOf(null, SayResult.NotReady(Refusal.Why.WORKING), SayResult.Clock)) {
+            val room = room()
+            assertTrue(room.begins(1))
+            if (says != null) computer.says[1] = says to false
+            computer.onCall = { room.wantsBack(emptyList()) }
+            room.go()
+            computer.onCall = {}
+            assertEquals("$says", says == null, room.message!!.ones.single().isWanted)
+            // The person sends the rest.
+            if (says != null) room.go()
+            assertTrue("$says: or this shows nothing", room.ends().single() is End.Waits)
+            room.look()
+            assertEquals("$says", says == null, room.ends().single() == End.TakenBack)
+            room.takeBack()
+            assertTrue(room.putAway())
+        }
+    }
+
+    /** All agents were stopped. The list names nobody whom the computer has let go of. */
+    @Test fun whatComesBackWithTheStopOfAllIsNoDoubt() = runBlocking {
+        computer.works += 1
+        val room = room()
+        room.begins(2)
+        room.go()
+        assertTrue("or this shows nothing", room.ends()[0] is End.Waits)
+        assertFalse(room.wasTakenBack(UUID.randomUUID()))
+        assertEquals(DropResult.DROPPED, computer.dropSaid(room.idOf(1)))
+        assertTrue(room.wasTakenBack(room.idOf(1)))
+        room.look()
+        assertEquals(listOf(End.TakenBack, End.Has), room.ends())
+        assertEquals("the next run of the app says the same", listOf(End.TakenBack, End.Has), room().ends())
+        assertTrue("its words can go into the field", room.handsOver { true })
+    }
+    @Test fun anAnswerThatComesBehindTheStopOfAllIsTheOlderWord() = runBlocking {
+        computer.works += 1
+        val room = room()
+        computer.says[1] = SayResult.Taken(Kept.Waits(Refusal.Why.WORKING, 9)) to true
+        computer.onCall = { computer.dropSaid(room.idOf(1)); room.wasTakenBack(room.idOf(1)) }
+        room.begins(1)
+        room.go()
+        assertEquals(listOf(End.TakenBack), room.ends())
     }
 
     /** Its answer was lost, and the list came only behind the next message. */
@@ -785,6 +1216,28 @@ class SeveralRoomTest {
         look.join()
         press.join()
         assertEquals(List(2) { End.TakenBack }, room.ends())
+        assertNull("whoever of the two has asked, they came back", room.back)
+    }
+
+    /** The person takes it back and goes to another computer at once, while the list of a look is still on its way. */
+    @Test fun theWishDoesNotWaitForALookThatIsOnItsWay() = runBlocking {
+        computer.works += listOf(1, 2)
+        val room = room()
+        room.begins(3)
+        room.go()
+        computer.onList = { awaitCancellation() }
+        val lists = computer.lists
+        val look = launch { room.look() }
+        while (computer.lists == lists) yield()
+        val press = launch { room.takeBack() }
+        while (!room.isTakingBack) yield()
+        press.cancelAndJoin()
+        look.cancelAndJoin()
+        computer.onList = {}
+        assertEquals("nobody was asked yet", emptyList<UUID>(), computer.dropped)
+        val next = room()
+        next.look()
+        assertEquals("the wish stood on the disk at the press", listOf<End?>(End.TakenBack, End.TakenBack, End.Has), next.ends())
     }
 
     @Test fun oneAtATime() = runBlocking {
@@ -859,5 +1312,6 @@ class SeveralRoomTest {
     private companion object {
         const val TEXT = "Commit what you have now, please."
         const val LINE = "[Written at 14:38 to several agents at once]"
+        const val LATER = "[Written at 17:40 to several agents at once]"
     }
 }

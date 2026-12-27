@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,14 +35,14 @@ fun OpensAddress(address: WebAddress, done: () -> Unit) {
     val web = LocalUriHandler.current
     val phone = LocalContext.current
     @Composable fun Choice(words: Int, act: () -> Unit) = TextButton(act) { Text(stringResource(words), color = colors.honey) }
-    AlertDialog(
+    AskingWindow(
         onDismissRequest = done,
         // On a phone without a browser the question stays, and the address can still be copied.
-        confirmButton = { LateYes({ if (runCatching { web.openUri(address.shown) }.isSuccess) done() }, address) { Text(stringResource(R.string.open_in_the_browser), color = colors.honey) } },
-        dismissButton = {
+        yes = { LateYes({ if (runCatching { web.openUri(address.shown) }.isSuccess) done() }, address) { Text(stringResource(R.string.open_in_the_browser), color = colors.honey) } },
+        beside = {
             Choice(R.string.copy_the_address) { phone.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, address.shown)); done() }
-            Choice(R.string.cancel, done)
         },
+        no = { Choice(R.string.cancel, done) },
         title = { Text(stringResource(R.string.open_host, address.host), fontSize = 20.sp) },
         text = {
             NoForeignWindows()

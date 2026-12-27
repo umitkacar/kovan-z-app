@@ -23,9 +23,13 @@ data class HiveCall(
         /**
          * The call to show for a reading. Whoever is shown stays until she no longer waits, so that a question never changes under
          * the thumb because another agent began to wait as well. Whoever asks comes before a turn that has failed, also before one that is shown.
+         *
+         * [isSettling]: she got her answer a moment ago (Answering.settlesForMs). As long as the computer names no question she does not wait
+         * anew: her card stays as it is, unless somebody else waits.
          */
-        fun next(shown: HiveCall?, sessions: List<Session>): HiveCall? {
-            val waiting = waiting(sessions)
+        fun next(shown: HiveCall?, sessions: List<Session>, isSettling: (AgentId) -> Boolean = { false }): HiveCall? {
+            val (settling, waiting) = waiting(sessions).partition { (_, pane) -> pane.reach?.let { !it.asks && it.agent?.let(isSettling) == true } == true && !pane.hasFailed }
+            if (waiting.isEmpty()) return shown?.takeIf { !it.hasFailed && settling.any { (session, pane) -> session.id == it.session && pane.id == it.pane && pane.reach?.agent == it.agent } }?.copy(others = 0)
             val first = waiting.filterNot { (_, pane) -> pane.hasFailed }.ifEmpty { waiting }
             val (session, pane) = first.firstOrNull { (session, pane) -> session.id == shown?.session && pane.id == shown.pane } ?: first.firstOrNull() ?: return null
             val reach = pane.reach

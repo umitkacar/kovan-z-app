@@ -84,7 +84,7 @@ class SameProjectTest {
         val her = Reach(null, false, null, false, null, emptyList(), project = mine)
         val others = OtherComputers({ now }) {
             object : OtherComputers.Line {
-                override suspend fun agents() = if (answers) listOf(Session("s", "s", listOf(Pane("%0", "her", "claude", Pane.State.IDLE, null, false, her)))) else throw NoAnswer(NoAnswer.Why.LINE)
+                override suspend fun look() = if (answers) Computer.Look(listOf(Session("s", "s", listOf(Pane("%0", "her", "claude", Pane.State.IDLE, null, false, her)))), null) else throw NoAnswer(NoAnswer.Why.LINE)
                 override fun close() = Unit
             }
         }

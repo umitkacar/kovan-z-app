@@ -37,6 +37,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -210,7 +211,7 @@ private fun Search(query: String, @StringRes words: Int, type: (String) -> Unit)
         Icon(painterResource(R.drawable.ic_search), null, Modifier.size(18.dp), colors.textSecondary)
         BasicTextField(
             query, type, Modifier.testTag("find").weight(1f).semantics { contentDescription = name },
-            textStyle = TextStyle(colors.textPrimary, 17.sp), singleLine = true, cursorBrush = SolidColor(colors.accent),
+            textStyle = TextStyle(colors.textPrimary, 17.sp), singleLine = true, cursorBrush = SolidColor(colors.honey),
             keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
         ) { letters ->
             Box(Modifier.heightIn(48.dp), Alignment.CenterStart) {
@@ -230,8 +231,12 @@ private fun CommandWords(one: HerCommand, isShort: Boolean = false) = Column(ver
         append("/" + one.name)
         if (one.hint != null) withStyle(SpanStyle(colors.textSecondary)) { append(" " + one.hint) }
     }
-    // On the page a name is whole: two that differ only in their ends are two commands.
-    Text(name, color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace, maxLines = if (isShort) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+    // A name is whole: two that differ only in their ends are two commands. Above the field what may stand behind it goes first.
+    var lines by remember(name) { mutableIntStateOf(1) }
+    Text(
+        name, color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace, maxLines = if (isShort) lines else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis,
+        onTextLayout = { if (it.hasVisualOverflow && it.getLineEnd(it.lineCount - 1, visibleEnd = true) <= one.name.length) lines = it.lineCount + 1 },
+    )
     if (isShort && one.origin == Origin.PROJECT) Text(stringResource(R.string.from_this_project), color = colors.honey, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     if (one.about.isNotEmpty()) Text(one.about, color = colors.textSecondary, fontSize = 14.sp, maxLines = if (isShort) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
 }
@@ -244,7 +249,8 @@ internal fun CommandHints(hints: List<HerCommand>, choose: (HerCommand) -> Unit)
         val words = measurable.measure(if (room.hasBoundedHeight) room.copy(minHeight = 0, maxHeight = room.maxHeight / part) else room)
         layout(words.width, words.height) { words.place(0, 0) }
     }.fillMaxWidth().background(LocalPalette.current.background).verticalScroll(rememberScrollState())) {
-        for ((place, one) in hints.withIndex()) {
+        // By its name: with each letter another one can stand in this place, and a high row would begin with one line again.
+        for ((place, one) in hints.withIndex()) key(one.name) {
             if (place > 0) HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = LocalPalette.current.cellStroke.copy(alpha = 0.5f))
             Box(Modifier.testTag("hint").fillMaxWidth().clickable(role = Role.Button) { choose(one) }.heightIn(48.dp).padding(18.dp, 6.dp), Alignment.CenterStart) { CommandWords(one, isShort = true) }
         }

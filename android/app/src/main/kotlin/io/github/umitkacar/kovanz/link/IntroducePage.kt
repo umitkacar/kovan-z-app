@@ -72,12 +72,12 @@ internal fun IntroducePage(phase: Phase, /** As the owner of the open computer c
                     Phase.Calls -> Waits(stringResource(R.string.one_calls_the_other, from, there))
                     Phase.Pairs -> Waits(stringResource(R.string.pairing_runs))
                     is Phase.SameName -> {
-                        Said(stringResource(R.string.known_name_new_certificate), colors.coral)
+                        Said(stringResource(R.string.known_name_new_certificate), colors.honey)
                         HoneyButton(stringResource(R.string.pair), press = goOn)
                     }
                     is Phase.Done -> Done(phase.computer, named(phase.computer), open)
                     is Phase.Failed -> {
-                        Said(words(phase.failure, from, there), colors.coral)
+                        Said(words(phase.failure, from, there), colors.danger)
                         if (mayHelp(phase.failure)) HoneyButton(stringResource(R.string.add_this_one, there), press = begin)
                     }
                 }
@@ -88,11 +88,11 @@ internal fun IntroducePage(phase: Phase, /** As the owner of the open computer c
 }
 
 @Composable
-private fun Said(words: String, color: Color) = Text(words, Modifier.testTag("said").semantics { liveRegion = LiveRegionMode.Polite }, color, fontSize = 17.sp, lineHeight = 23.sp)
+private fun Said(words: String, color: Color) = Text(withCode(words), Modifier.testTag("said").semantics { liveRegion = LiveRegionMode.Polite }, color, fontSize = 17.sp, lineHeight = 23.sp)
 
 @Composable
 private fun Waits(words: String) = Row(Modifier.fillMaxWidth().heightIn(60.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-    CircularProgressIndicator(Modifier.size(24.dp).clearAndSetSemantics {}, LocalPalette.current.accent, 2.dp)
+    CircularProgressIndicator(Modifier.size(24.dp).clearAndSetSemantics {}, LocalPalette.current.honey, 2.dp)
     Text(words, color = LocalPalette.current.textPrimary, fontSize = 17.sp)
 }
 

@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stop all agents at once. The iPhone app has none, so these words are ours. -->
+<resources>
+    <string name="stop_all">Hepsini durdur</string>
+    <string name="stop_all_at_work">Hepsini durdur · %d çalışıyor</string>
+    <string name="hold_for_a_second">Bir saniye basılı tutun</string>
+    <string name="stop_all_who_work">Çalışanların hepsi durdurulsun mu?</string>
+    <string name="what_the_brake_does">Uygulama önce bekleyen mesajlarınızı ve bekleyen bütün işleri bilgisayardan geri ister, sonra çalışanların hepsini durdurur. Her birine ne olduğu raporda yazar. Durdurulan ajan bir sonraki mesajınızla, kendi terminalinde bekleyen mesaj varsa hemen onunla devam eder.</string>
+    <string name="stops_first_then_opens">Önce bu bilgisayardaki bütün ajanlar durduruluyor, sonra %s açılacak.</string>
+    <string name="stops_first_then_pairs">Önce açık bilgisayardaki bütün ajanlar durduruluyor, sonra eşleştirme başlayacak.</string>
+    <string name="stops_first_then_unpairs">Önce bu bilgisayardaki bütün ajanlar durduruluyor, sonra bu telefonun eşleştirmesi kaldırılacak. Uygulamayı açık tutun.</string>
+    <string name="stay_here">Burada kal</string>
+    <string name="write_to_the_stopped">Durdurulanlara yaz</string>
+    <string name="stopping_all">Hepsi durduruluyor… Uygulamayı açık tutun.</string>
+    <string name="nobody_works_now">Şu anda çalışan yok.</string>
+    <string name="not_known_who_works">Şu anda kimin çalıştığı bilinmiyor.</string>
+    <string name="held_at">Düğmeye bastığınız saat: %s</string>
+    <string name="is_being_stopped">Durduruluyor…</string>
+    <string name="stopped_now">Şimdi durduruldu</string>
+    <string name="at_rest_now">Dinleniyor</string>
+    <string name="stands_still_and_asks">Duruyor ve yanıtınızı bekliyor</string>
+    <string name="not_stopped_look">DURDURULAMADI. Terminaline bakın.</string>
+    <string name="not_known_look">Durup durmadığı bilinmiyor. Terminaline bakın.</string>
+    <string name="works_again_or_still">Yeniden ya da hâlâ çalışıyor</string>
+    <string name="has_ended_by_now">Kapandı</string>
+    <string name="could_not_be_written_down">Telefon, bilgisayarda bekleyenleri kaydedemedi. Bu yüzden yalnızca metni bir sohbette duran mesajlar geri alınabildi. Orada bekleyen başka her şey, durdurulan bir ajana yine ulaşabilir.</string>
+    <string name="tasks_may_wait">Bilgisayar, bekleyen iş olup olmadığını söylemedi.</string>
+    <string name="messages_may_wait">Bilgisayar, bekleyen mesajınız olup olmadığını söylemedi.</string>
+    <string name="nobody_looked_once_more">Bilgisayar, ajanların şu anki durumunu söylemedi.</string>
+    <string name="a_session_not_read">Bir oturum okunamadı. Orada kimin çalıştığı bilinmiyor.</string>
+    <string name="tasks_taken_back">Geri alınan işler</string>
+    <string name="tasks_only_here">Artık yalnızca bu telefonda duruyorlar; bu raporu silene ya da bilgisayarın eşleştirmesini kaldırana kadar kalırlar. Yeniden durdurma yapmadan 30 gün geçerse, uygulama bir sonraki açılışında onları siler. Bazılarını başka bir telefon vermiş olabilir.</string>
+    <string name="not_known_whether_taken_back">Geri alınıp alınmadığı bilinmeyenler</string>
+    <string name="a_hidden_message_not_known">Birkaç ajana birden yazdığınız bu mesajı gizlemiştiniz. Bazıları onu almış olabilir ya da hâlâ alabilir. Yeniden yazmadan önce sohbetlerine bakın.</string>
+    <string name="look_at_the_tasks_first">Bir ajan bunlara başlamış, hatta bitirmiş olabilir. Birini yeniden vermeden önce işlere ve ajanlara bakın.</string>
+    <string name="put_into_a_new_task">Yeni işe koy</string>
+    <string name="the_field_is_not_empty">Yeni iş alanında zaten bir yazı var.</string>
+    <string name="what_can_still_reach_them">Bir ajanın kendi terminalinde yazılıp orada bekleyen mesajlar geri alınmaz; ajan onlarla kendiliğinden devam eder. Az önce verdiğiniz bir yanıt ya da mesaj yine de ulaşabilir. Başka telefonların bir ajana verdiği iş ya da mesaj da ona ulaşabilir. Başka bir ajan ya da bilgisayarın başındaki biri, bir ajana yine de yeni iş verebilir. Bir ajanın başlattığı programlar çalışmaya devam edebilir.</string>
+    <string name="the_report_goes_by_itself">Son durdurmanın üzerinden 30 günden fazla geçtiyse uygulama, açıldığında bu raporu siler.</string>
+    <string name="a_hidden_message_came_back">Birkaç ajana birden yazıp gizlediğiniz mesaj</string>
+    <string name="close_the_report">Raporu sil</string>
+    <string name="close_this_report">Bu rapor silinsin mi?</string>
+    <string name="the_words_go_with_it">İçindeki işlerin ve mesajların metinleri de silinir. Başka hiçbir yerde durmuyorlar. Gerekenleri önce kopyalayın.</string>
+    <plurals name="brake_not_stopped">
+        <item quantity="one">%d ajan durdurulamadı.</item>
+        <item quantity="other">%d ajan durdurulamadı.</item>
+    </plurals>
+    <plurals name="brake_not_known">
+        <item quantity="one">%d ajanın durumu bilinmiyor.</item>
+        <item quantity="other">%d ajanın durumu bilinmiyor.</item>
+    </plurals>
+    <plurals name="brake_works">
+        <item quantity="one">%d ajan yeniden ya da hâlâ çalışıyor.</item>
+        <item quantity="other">%d ajan yeniden ya da hâlâ çalışıyor.</item>
+    </plurals>
+    <plurals name="brake_asks">
+        <item quantity="one">%d ajan yanıtınızı bekliyor.</item>
+        <item quantity="other">%d ajan yanıtınızı bekliyor.</item>
+    </plurals>
+    <plurals name="brake_stopped">
+        <item quantity="one">%d ajan şimdi durduruldu.</item>
+        <item quantity="other">%d ajan şimdi durduruldu.</item>
+    </plurals>
+    <plurals name="brake_rests">
+        <item quantity="one">%d ajan dinleniyor.</item>
+        <item quantity="other">%d ajan dinleniyor.</item>
+    </plurals>
+    <plurals name="my_messages_taken_back">
+        <item quantity="one">%d mesajınız geri alındı. Metni sohbette duruyor.</item>
+        <item quantity="other">%d mesajınız geri alındı. Metinleri sohbetlerinde duruyor.</item>
+    </plurals>
+    <plurals name="my_message_to_several_taken_back">
+        <item quantity="one">Birkaç ajana birden yazdığınız mesaj %d ajan için geri alındı. Metni “Birkaç ajana birden yaz” altında duruyor.</item>
+        <item quantity="other">Birkaç ajana birden yazdığınız mesaj %d ajan için geri alındı. Metni “Birkaç ajana birden yaz” altında duruyor.</item>
+    </plurals>
+    <plurals name="taken_back_from_agents">
+        <item quantity="one">%d ajandan geri alındı.</item>
+        <item quantity="other">%d ajandan geri alındı.</item>
+    </plurals>
+    <plurals name="my_messages_without_words">
+        <item quantity="one">%d mesajınız geri alındı, ama metni artık bu telefonda yok.</item>
+        <item quantity="other">%d mesajınız geri alındı, ama metni artık bu telefonda yok.</item>
+    </plurals>
+    <plurals name="my_messages_had_gone">
+        <item quantity="one">%d mesajınız ajana ulaşmış olabilir.</item>
+        <item quantity="other">%d mesajınız ajanlara ulaşmış olabilir.</item>
+    </plurals>
+    <plurals name="my_messages_not_known">
+        <item quantity="one">%d mesajınızın geri alınıp alınmadığı bilinmiyor.</item>
+        <item quantity="other">%d mesajınızın geri alınıp alınmadığı bilinmiyor.</item>
+    </plurals>
+    <plurals name="tasks_had_begun">
+        <item quantity="one">%d iş çoktan başlamıştı, geri alınmadı.</item>
+        <item quantity="other">%d iş çoktan başlamıştı, geri alınmadı.</item>
+    </plurals>
+    <plurals name="tasks_still_wait">
+        <item quantity="one">%d iş hâlâ bilgisayarda bekliyor.</item>
+        <item quantity="other">%d iş hâlâ bilgisayarda bekliyor.</item>
+    </plurals>
+    <plurals name="tasks_not_known">
+        <item quantity="one">%d işin geri alınıp alınmadığı bilinmiyor.</item>
+        <item quantity="other">%d işin geri alınıp alınmadığı bilinmiyor.</item>
+    </plurals>
+    <plurals name="files_do_not_come_back">
+        <item quantity="one">Bu işle gönderilen %d dosya onunla geri gelmez. Gerekiyorsa yeniden ekleyin.</item>
+        <item quantity="other">Bu işle gönderilen %d dosya onunla geri gelmez. Gerekiyorsa yeniden ekleyin.</item>
+    </plurals>
+</resources>

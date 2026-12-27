@@ -34,6 +34,7 @@ import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.contract.ComputerCheck.State
 import io.github.umitkacar.kovanz.contract.ComputerCheck.Subject
+import io.github.umitkacar.kovanz.hasLargeLetters
 import io.github.umitkacar.kovanz.joy.Page
 import io.github.umitkacar.kovanz.joy.Section
 import io.github.umitkacar.kovanz.link.Address
@@ -70,7 +71,7 @@ internal fun CheckPage(check: ConnectionCheck, close: () -> Unit) = Page(R.strin
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) {
             Text(stringResource(R.string.check_again), Modifier.weight(1f), if (check.looks) colors.textSecondary else colors.honey, fontSize = 17.sp)
-            if (check.looks) CircularProgressIndicator(Modifier.testTag("looks").size(20.dp).clearAndSetSemantics {}, colors.accent, 2.dp)
+            if (check.looks) CircularProgressIndicator(Modifier.testTag("looks").size(20.dp).clearAndSetSemantics {}, colors.honey, 2.dp)
         }
     }
 }
@@ -88,12 +89,21 @@ private fun Finding(isGood: Boolean, @StringRes vararg words: Int) = Row(
 @Composable
 private fun Way(way: ConnectionReport.Way) = Row(Modifier.testTag("way").fillMaxWidth().semantics(mergeDescendants = true) {}.padding(16.dp, 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
     val colors = LocalPalette.current
+    // Beside the address the word would leave it hardly any room.
+    val isLarge = hasLargeLetters()
     Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
         Text(way.address.kind.words, color = colors.textPrimary, fontSize = 17.sp)
         Text(way.address.toString(), color = colors.textSecondary, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+        if (isLarge) Answers(way)
     }
-    Text(stringResource(if (way.isUsed) R.string.way_in_use else if (way.answers) R.string.way_answers else R.string.no_answer_from_here), color = if (way.answers) colors.leaf else colors.textSecondary, fontSize = 15.sp)
+    if (!isLarge) Answers(way)
 }
+
+@Composable
+private fun Answers(way: ConnectionReport.Way) = Text(
+    stringResource(if (way.isUsed) R.string.way_in_use else if (way.answers) R.string.way_answers else R.string.no_answer_from_here),
+    color = if (way.answers) LocalPalette.current.leaf else LocalPalette.current.textSecondary, fontSize = 15.sp,
+)
 
 @Composable
 private fun Fact(name: String, value: String) = Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(16.dp, 12.dp), Arrangement.spacedBy(12.dp)) {

@@ -52,8 +52,8 @@ class WindowsOnAnOlderPhoneTest {
     /** Android draws this one. It gets its words from the app. */
     @Test fun theQuestionAtTheDoor() {
         fun asked() = PhoneOwner(phone.activity).prompt(R.string.open_the_hive, R.string.opens_only_for_you).run { listOf(title, description).map { it.toString() } }
-        assertEquals("as the phone", listOf("Open the hive", "Hive-Z opens only for you."), asked())
+        assertEquals("as the phone", listOf("Open the hive", "To open Hive-Z."), asked())
         LanguageStore(phone.activity).language = AppLanguage.TURKISH
-        assertEquals(listOf("Kovanı aç", "Kovan-Z yalnız size açılır."), asked())
+        assertEquals(listOf("Kovanı aç", "Kovan-Z'yi açmak için."), asked())
     }
 }

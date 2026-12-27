@@ -78,6 +78,15 @@ final class ComputerSourceTests: XCTestCase {
         var words = try await asked(one)
         XCTAssertEqual(words, ["", word, word, word, ""])
 
+        // Nobody looks any more: the names go, and the next one is whole.
+        let left = try source(try computer("same"))
+        _ = try await left.read()
+        left.forgetReading()
+        let anew = try await left.read()
+        XCTAssertFalse(names(anew).isEmpty)
+        words = try await asked(left)
+        XCTAssertEqual(words, ["", ""])
+
         let strict = try source(try computer("strict"))
         _ = try await strict.read()
         do { _ = try await strict.read(); XCTFail("it takes no word") } catch {}

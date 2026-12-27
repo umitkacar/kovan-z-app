@@ -15,5 +15,5 @@
     <string name="go_on">Devam</string>
     <string name="how_do_i_speak">Yazmak yerine konuşabilir miyim?</string>
     <string name="tap_the_microphone">Yazı alanının yanındaki mikrofona dokunup konuşun. Yeniden dokununca, sekiz saniye söz gelmeyince ve sayfadan ya da uygulamadan çıkınca kapanır.</string>
-    <string name="where_no_microphone_stands">Yazı alanının yanında mikrofon yok mu? O zaman bu telefonda uygulamanın dili için böyle bir tanıyıcı yoktur ya da Android sürümü 13’ten eskidir. Uygulama orada dinlemez.</string>
+    <string name="where_no_microphone_stands">Yazı alanının yanında mikrofon yok mu? O zaman bu telefonda uygulamanın dili için böyle bir tanıyıcı yoktur ya da Android sürümü 13’ten eskidir. Uygulama orada dinlemez. Ya da telefon yanıt vermemiştir: O zaman daha sonra yeniden deneyin.</string>
 </resources>

@@ -3,8 +3,11 @@ package io.github.umitkacar.kovanz.link
 import android.app.Application
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import io.github.umitkacar.kovanz.contract.Keys
 import io.github.umitkacar.kovanz.contract.NotTheContract
+import io.github.umitkacar.kovanz.contract.PhoneKey
 import io.github.umitkacar.kovanz.contract.Refusal
+import io.github.umitkacar.kovanz.endsWithItsTest
 import io.github.umitkacar.kovanz.hive.HiveReading
 import io.github.umitkacar.kovanz.settings.Chosen
 import io.github.umitkacar.kovanz.settings.SettingsStore
@@ -98,6 +101,29 @@ class NothingNewTest {
         assertEquals(listOf("", a, ""), words())
     }
 
+    /** The app has left the front: names of a computer that is not open do not lie in the pocket. */
+    @Test fun whatIsForgottenIsAskedForWhole() {
+        val computer = computer("a")
+        repeat(2) { assertEquals("demo", computer.name()) }
+        computer.forgets()
+        repeat(2) { assertEquals("demo", computer.name()) }
+        assertEquals(listOf("", a, "", a), words())
+    }
+
+    /** The answer was on its way when the app left the front. */
+    @Test fun whatComesAfterwardsIsNotKeptEither() {
+        var during = {}
+        val held = object : Keys by keys {
+            override fun open(name: String) = keys.open(name).let { key -> object : PhoneKey by key { override fun sign(text: ByteArray) = key.sign(text).also { during() } } }
+        }
+        val computer = Computer(door("a"), held, store)
+        during = { computer.forgets() }
+        assertEquals("demo", computer.name())
+        during = {}
+        assertEquals("demo", computer.name())
+        assertEquals(listOf("", ""), words())
+    }
+
     @Test fun eachLineHasItsOwnMemory() {
         val door = door("aas")
         val (one, other) = List(2) { Computer(door, keys, store) }
@@ -116,7 +142,7 @@ class NothingNewTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         SettingsStore(app).chosen = Chosen(hasDoor = false)
         Computers(app).write(door("as"))
-        val model = AppModel(app, keys)
+        val model = AppModel(app, keys).endsWithItsTest()
         waitsUntil { model.isKnown }
         // Somebody asks there too, and nobody says since when.
         fun age() = model.reading.run { age(inbox!!.items.single { it.kind == "handoff" }) }
@@ -134,7 +160,7 @@ class NothingNewTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         SettingsStore(app).chosen = Chosen(hasDoor = false)
         Computers(app).write(door("asssb"))
-        val model = AppModel(app, keys)
+        val model = AppModel(app, keys).endsWithItsTest()
         waitsUntil { model.isKnown }
         val readings = MainScope().launch { model.follow(model.computer!!) }
         waitsUntil { model.reading.link == HiveReading.Link.LIVE }

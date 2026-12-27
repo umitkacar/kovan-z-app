@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.toArgb
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 /** Draws a picture in letters of one size. A letter never moves its neighbours: each stands where its column begins. */
 internal class TerminalPainter(size: Float, private val density: Float) {
@@ -23,6 +24,8 @@ internal class TerminalPainter(size: Float, private val density: Float) {
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = max(1f, size / 14) }
 
     val cell = Dots(plain.measureText("M"), ceil(plain.fontMetrics.descent + rise))
+    /** A cell ends at a whole dot, and the letters a little before it. A frame goes on in the next row, so it fills the cell. */
+    private val fills = cell.y / (plain.fontMetrics.descent + rise)
     /** Plain letters all have the width of a cell, so a run of them can be drawn at once. */
     private val isEven = faces.map { face -> SAMPLE.all { abs(face.measureText(it.toString()) - cell.x) < 0.01f } }
 
@@ -57,13 +60,24 @@ internal class TerminalPainter(size: Float, private val density: Float) {
         return (0xff shl 24) or part(16) or part(8) or part(0)
     }
 
-    /** Draws what is on the glass, whose upper left corner is [offset] of the picture. [isAwake]: keys go to this cursor. */
-    fun draw(canvas: Canvas, glass: Glass, offset: Dots, width: Float, height: Float, marked: Marked?, isAwake: Boolean) {
+    /** Draws what is on the glass, whose upper left corner is [corner] of the picture. [isAwake]: keys go to this cursor. */
+    fun draw(canvas: Canvas, glass: Glass, corner: Dots, width: Float, height: Float, marked: Marked?, isAwake: Boolean) {
         canvas.drawColor(paper)
+        // A row that begins between two dots would share one with its neighbour, and a frame has a gap there.
+        val offset = Dots(corner.x, corner.y.roundToInt().toFloat())
         val first = (offset.y / cell.y).toInt().coerceAtLeast(0)
         val last = ((offset.y + height) / cell.y).toInt().coerceAtMost(glass.rows.size - 1)
-        for (row in first..last) row(canvas, glass, row, row * cell.y - offset.y, offset.x, width, marked)
-        glass.cursor?.let { cursor(canvas, glass, it, it.column * cell.x - offset.x, it.row * cell.y - offset.y, isAwake) }
+        for (row in first..last) inItsRow(canvas, row, offset, width) { top -> row(canvas, glass, row, top, offset.x, width, marked) }
+        glass.cursor?.let { inItsRow(canvas, it.row, offset, width) { top -> cursor(canvas, glass, it, it.column * cell.x - offset.x, top, isAwake) } }
+    }
+
+    /** Marks can pile up far beyond their letter. What is higher than a row is cut there, so that no row lies on another. */
+    private inline fun inItsRow(canvas: Canvas, row: Int, offset: Dots, width: Float, draw: (top: Float) -> Unit) {
+        val top = row * cell.y - offset.y
+        canvas.save()
+        canvas.clipRect(0f, top, width, top + cell.y)
+        draw(top)
+        canvas.restore()
     }
 
     private fun row(canvas: Canvas, glass: Glass, row: Int, top: Float, shift: Float, width: Float, marked: Marked?) {
@@ -109,7 +123,7 @@ internal class TerminalPainter(size: Float, private val density: Float) {
         lines(canvas, pen, look, x, right, top, base)
     }
 
-    /** One that is wider than its place is made narrower: it must not lie over the next one. */
+    /** One that is wider than its place is made narrower: it must not lie over the next one. What is joined to a letter keeps to its place as well: such a mark can reach far to both sides and has no width. */
     private fun letter(canvas: Canvas, cell: Cell, x: Float, base: Float, face: Paint) {
         val room = cell.width * this.cell.x
         if (cell.text == DOT) {
@@ -124,7 +138,12 @@ internal class TerminalPainter(size: Float, private val density: Float) {
         if (wide <= 0f) return
         val isFrame = cell.text[0] in '\u2500'..'\u259f'
         if (wide > room || isFrame) face.textScaleX = room / wide
+        val isJoined = cell.text.length > 1
+        if (isJoined || isFrame) canvas.save()
+        if (isJoined) canvas.clipRect(x, base - rise, x + room, base - rise + this.cell.y)
+        if (isFrame) canvas.scale(1f, fills, x, base - rise)
         canvas.drawText(text, if (wide < room && !isFrame) x + (room - wide) / 2 else x, base, face)
+        if (isJoined || isFrame) canvas.restore()
         face.textScaleX = 1f
     }
 

@@ -46,6 +46,8 @@ class Reply private constructor(val status: Int, val body: JSONObject, val refus
 
     /** True: that turn is over. False: the key went out and nobody saw the end. */
     val isStopped: Boolean get() = good().needText("result") == "stopped"
+    /** So many messages waited in her terminal, and she goes on with them. 0 also when the computer does not say it. */
+    val queued: Int get() = good().number("queued")?.coerceIn(0, Int.MAX_VALUE.toLong())?.toInt() ?: 0
 
     /** True: she has ended. False: she was asked to end and still runs. */
     val isClosed: Boolean get() = good().needText("result") == "closed"

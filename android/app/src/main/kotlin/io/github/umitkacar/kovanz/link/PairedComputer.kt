@@ -14,6 +14,7 @@ import io.github.umitkacar.kovanz.contract.Session
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -145,6 +146,10 @@ class Computer(
     }
     private val kept = AtomicReference<Kept?>()
 
+    /** The last lists go, and what is on its way is not kept: the next look asks for all of it. */
+    fun forgets() { forgotten.incrementAndGet(); kept.set(null) }
+    private val forgotten = AtomicInteger()
+
     suspend fun agents(): List<Session> = look().sessions
 
     /** When nothing is new, the computer says it in one line, and the lists of this look are the very same objects as in the last one. */
@@ -158,6 +163,7 @@ class Computer(
 
     /** Null: the answer says nothing without another one. */
     private suspend fun look(before: Kept?): Look? {
+        val begun = forgotten.get()
         val reply = signed(Call.agents(before?.word)).reply
         reply.refusal?.let {
             if (before != null && it.kind == Refusal.Kind.BAD_REQUEST) return null
@@ -172,6 +178,7 @@ class Computer(
         val look = Look(sessions, Inbox.of(reply))
         // One that was asked for earlier and comes later takes nothing away from a newer one.
         kept.compareAndSet(before, reply.state?.let { Kept(it, look, reply.capturedMs) })
+        if (forgotten.get() != begun) kept.set(null)
         return look
     }
 

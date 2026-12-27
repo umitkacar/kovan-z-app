@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import io.github.umitkacar.kovanz.AskingWindow
 import io.github.umitkacar.kovanz.LateYes
 import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.QuestionText
@@ -74,7 +74,8 @@ internal fun AlertsPage(alerts: AlertSwitch, close: () -> Unit) = Page(R.string.
     }
     ComputerLine(Modifier.padding(16.dp, 0.dp))
     Section(null, R.string.what_alerts_promise) {
-        Toggle(R.string.tell_me_who_waits, alerts.isOn) { on ->
+        // While its call is on the way it would take a tap and do nothing with it.
+        Toggle(R.string.tell_me_who_waits, alerts.isOn, isFree = !alerts.isBusy) { on ->
             wanted = false
             if (!on || manager.areNotificationsEnabled()) alerts.turn(on)
             // Before Android 13 there is no question to ask: the person has switched them off for this app.
@@ -129,11 +130,11 @@ private fun SendsOn(passed: PassedAlerts) {
     }
     passed.word?.let { Text(stringResource(it), Modifier.testTag("passed-word").padding(16.dp, 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, colors.danger, fontSize = 15.sp) }
     passed.all.firstOrNull { it.id == ending }?.let { one ->
-        AlertDialog(
+        AskingWindow(
             onDismissRequest = { ending = null }, title = { Text(stringResource(R.string.end_the_alerts_of_it, one.nameBeside(passed.all)), fontSize = 20.sp) },
             text = if (one.isMine) null else ({ QuestionText { Text(stringResource(R.string.they_go_to_another_phone, one.phone), fontSize = 15.sp) } }),
-            confirmButton = { LateYes({ ending = null; passed.end(one) }, one.id) { Text(stringResource(R.string.end), color = colors.danger) } },
-            dismissButton = { TextButton({ ending = null }) { Text(stringResource(R.string.cancel), color = colors.textSecondary) } },
+            yes = { LateYes({ ending = null; passed.end(one) }, one.id) { Text(stringResource(R.string.end), color = colors.danger) } },
+            no = { TextButton({ ending = null }) { Text(stringResource(R.string.cancel), color = colors.textSecondary) } },
             containerColor = colors.background, titleContentColor = colors.textPrimary, textContentColor = colors.textSecondary,
         )
     }
@@ -154,6 +155,8 @@ private fun Trial(pairing: String) {
         val hour = QuietHour(phone)
         while (true) { quietUntil = hour.leftMs()?.let { hourText(phone, System.currentTimeMillis() + it) }; delay(1_000) }
     }
+    // The person may have allowed them in the settings meanwhile. One that is still under way began before that, too.
+    LifecycleResumeEffect(pairing) { if (word != R.string.trial_is_shown) { count = 0; word = null }; onPauseOrDispose {} }
     LaunchedEffect(count) {
         if (count == 0) return@LaunchedEffect
         word = null

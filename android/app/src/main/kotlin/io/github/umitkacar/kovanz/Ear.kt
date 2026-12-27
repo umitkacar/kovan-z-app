@@ -50,6 +50,9 @@ internal class EarsRoom {
         return isInside && (words == null || one.text.isAllOf(words))
     }
 
+    /** Whether any of it can be seen now. */
+    val isOnTheGlass: Boolean get() = place?.takeIf { it.isAttached }?.boundsInWindow()?.isEmpty == false
+
     /** Android gets no more than so many letters of one text. */
     private fun CharSequence?.isAllOf(words: String) = !isNullOrEmpty() && words.startsWith(toString()) && (length == words.length || length >= MOST_LETTERS - 1)
 }
@@ -65,7 +68,7 @@ internal fun frameStandsOn(words: String?, room: EarsRoom, asks: Boolean): Boole
 }
 
 /** As often as Android itself looks for what is new. */
-private const val LOOKS_MS = 100L
+internal const val LOOKS_MS = 100L
 
 /** ParcelSafeTextLength of Compose, which cuts there. */
 private const val MOST_LETTERS = 100_000
@@ -101,6 +104,9 @@ internal class EarsPlace {
 
 /** The place in the words of another part of the page. Null: nobody is led there. */
 internal val LocalEarsPlace = staticCompositionLocalOf<EarsPlace?> { null }
+
+/** The first words of a question in her talk. Null: nobody is led there from outside of its card. */
+internal val LocalQuestionsHead = staticCompositionLocalOf<EarsPlace?> { null }
 
 internal fun Modifier.leadsTheEar(to: EarsPlace?): Modifier = if (to == null) this else focusRequester(to.requester).focusProperties { canFocus = to.isLed }
     .onFocusChanged { if (to.isHeard && !it.hasFocus) to.isLed = false; to.isHeard = it.hasFocus }.focusTarget()

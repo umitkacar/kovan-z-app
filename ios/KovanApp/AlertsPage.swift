@@ -54,11 +54,11 @@ struct AlertsPage: View {
                             // Its own colour: the red that iOS gives such a button is pale on wax by day.
                             Button(role: .destructive) { ending = one } label: { Text("End").foregroundStyle(Theme.danger) }
                                 .buttonStyle(.borderless).disabled(alerts.isBusy)
-                                .accessibilityLabel(Text("End the alerts of \(one.called(among: alerts.passesFor))"))
+                                .accessibilityLabel(Text("Stop passing on the alerts of \(one.called(among: alerts.passesFor))"))
                         }
                     }
                 } header: {
-                    Text("Sends alerts on for").foregroundStyle(Theme.textSecondary)
+                    Text("Passes on alerts for").foregroundStyle(Theme.textSecondary)
                 } footer: {
                     Text("These computers have no key of their own. This one brings their sealed alerts to Apple and cannot read them.")
                         .foregroundStyle(Theme.textSecondary)
@@ -67,7 +67,7 @@ struct AlertsPage: View {
             }
             if alerts.phase == .on {
                 Section {
-                    Button("Send a trial") { Task { trial = await alerts.trial() } }.disabled(alerts.isBusy)
+                    Button("Send a test alert") { Task { trial = await alerts.trial() } }.disabled(alerts.isBusy)
                     if let words = trial.flatMap({ Self.words($0, by: alerts.helper) }) {
                         Text(verbatim: words).font(.subheadline).foregroundStyle(Theme.textSecondary)
                     }
@@ -78,11 +78,11 @@ struct AlertsPage: View {
         .hiveGround()
         .navigationTitle(String(localized: "Alerts"))
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog(Text("End the alerts of \(ending?.called(among: alerts.passesFor) ?? "")?"), isPresented: .init(get: { ending != nil }, set: { if !$0 { ending = nil } }),
+        .confirmationDialog(Text("Stop passing on the alerts of \(ending?.called(among: alerts.passesFor) ?? "")?"), isPresented: .init(get: { ending != nil }, set: { if !$0 { ending = nil } }),
                             titleVisibility: .visible, presenting: ending) { one in
             Button("End", role: .destructive) { Task { await alerts.end(one.id) } }
         } message: { one in
-            if !one.isMine { Text("They go to another phone: \(one.phone). That phone shows it only when its Alerts page is opened.") }
+            if !one.isMine { Text("They go to another phone: \(one.phone). That phone shows that they were ended only when its Alerts page is opened.") }
         }
         .whenLeft { ending = nil }
         .task { await alerts.open() }
@@ -121,7 +121,7 @@ struct AlertsPage: View {
 
     static func words(_ trial: AlertTrial, by name: String? = nil) -> String? {
         switch trial {
-        case .sent: String(localized: "Sent. It comes in a moment.")
+        case .sent: String(localized: "Sent. If it does not come, look at the notifications in the settings of the phone.")
         case .busy: String(localized: "The last one is only a moment old. Wait ten seconds.")
         case .unsure, .noAnswer: String(localized: "Nobody knows whether it was sent.")
         case .notReady(.unavailable(let why)): words(why, by: name)

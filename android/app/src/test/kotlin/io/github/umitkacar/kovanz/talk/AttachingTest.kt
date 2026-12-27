@@ -16,12 +16,14 @@ import io.github.umitkacar.kovanz.link.ComputerWays
 import io.github.umitkacar.kovanz.talk.FileBasket.About
 import io.github.umitkacar.kovanz.talk.FileBasket.Attachment.State.Coming
 import io.github.umitkacar.kovanz.talk.FileBasket.Attachment.State.Failed
+import io.github.umitkacar.kovanz.talk.FileBasket.Attachment.State.Going
 import io.github.umitkacar.kovanz.talk.FileBasket.Attachment.State.There
 import io.github.umitkacar.kovanz.talk.TalkRoom.Failure
 import io.github.umitkacar.kovanz.talk.TalkRoom.Fate
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -50,6 +52,8 @@ class AttachingTest {
         var limits: LimitsRead = LimitsRead.Takes(FileLimits(mapOf(FileKind.JPEG to 10_000_000L, FileKind.PDF to 10_000_000L, FileKind.TEXT to 1_000L), 2))
         var askedForLimits = 0
         var hold: CompletableDeferred<Unit>? = null
+        /** So many files arrive, and the answer does not. */
+        var lost = 0
 
         override suspend fun latest(agent: AgentId) = TalkRead.Page(TalkPage("r", "c", emptyList(), false, null))
         override suspend fun newer(agent: AgentId, cursor: String) = latest(agent)
@@ -67,7 +71,7 @@ class AttachingTest {
             hold?.await()
             puts.removeFirstOrNull()?.let { return it }
             kept[id] = bytes
-            return PutResult.There
+            return if (lost-- > 0) PutResult.NoAnswer else PutResult.There
         }
         override suspend fun forget(id: UUID) { forgotten += id; kept.remove(id) }
     }
@@ -115,6 +119,26 @@ class AttachingTest {
         assertEquals("the computer takes two", 1 to false, room.tooMany to room.canSend)
         room.detach(room.files[0].id)
         assertEquals(0 to true, room.tooMany to room.canSend)
+    }
+
+    /** Else two buttons say "Remove Photo 1.jpg", and nobody knows which of them takes away which. */
+    @Test fun aPhotoThatComesBackIsCalledUnlikeTheOneThatIsThere() = runBlocking {
+        computer.limits = LimitsRead.Takes(FileLimits(mapOf(FileKind.JPEG to 1_000L, FileKind.TEXT to 1_000L), 9))
+        val room = room(State.WORKING).also { it.update(reach.copy(keeps = true), State.WORKING); it.look() }
+        suspend fun photo() = room.attach(jpeg, "Photo.jpg", isPhoto = true)
+        repeat(2) { photo() }
+        room.attach("notes")
+        room.draft = "one"
+        room.send("[Written]")
+        photo()
+        room.attach("notes")
+        val (stands, document) = room.files
+        assertEquals("the numbers begin anew with each message, or this shows nothing", "Photo 1.jpg", stands.name)
+        room.takeBack(room.newest!!)
+        assertEquals("what stood there keeps its name, and so does a document", listOf("Photo 3.jpg", "Photo 2.jpg", "notes.txt", "Photo 1.jpg", "notes.txt"), room.files.map { it.name })
+        assertEquals(listOf(stands, document), room.files.takeLast(2))
+        photo()
+        assertEquals("Photo 4.jpg", room.files.last().name)
     }
 
     @Test fun theWordsWaitForWhatWasChosenAndIsNotReadYet() = runBlocking {
@@ -165,6 +189,24 @@ class AttachingTest {
         room.detach(lost)
         room.basket.attach("a".toByteArray(), room.files[1].id, isPhoto = false)
         assertEquals(listOf("notes.txt", "a.txt") to 0, room().let { it.files.map { file -> file.name } to it.notArrived })
+    }
+
+    /** Another computer is opened: one was on its way, and nobody had read the other two. The page writes its note behind that. */
+    @Test fun whoeverIsBrokenOffAmongThreeFilesHearsOfAllThree() = runBlocking {
+        computer.limits = LimitsRead.Takes(FileLimits(mapOf(FileKind.TEXT to 1_000L), 3))
+        val room = ready()
+        val her = HerRoom(room, ComputerWays { error("nobody asks") }, this)
+        her.isShown = true
+        computer.hold = CompletableDeferred()
+        val way = launch { her.bring(listOf("a.txt", "b.txt", "c.txt").map { Picked(it) }) }
+        while (computer.arriving.isEmpty()) yield()
+        assertEquals(listOf(Going, Coming, Coming), room.files.map { it.state })
+        way.cancelAndJoin()
+        room.save()
+        val next = room()
+        assertEquals(3, next.notArrived)
+        next.save()
+        assertEquals("once", 0, room().notArrived)
     }
 
     /** The computer says it while the phone still reads: then no kind is right, and the file does not leave without a word. */
@@ -264,6 +306,56 @@ class AttachingTest {
         assertTrue(room.files.isEmpty())
     }
 
+    /** It lies at the computer, and nobody here has heard of it. */
+    @Test fun aFileWhoseAnswerWasLostIsTakenAwayThereToo() = runBlocking {
+        val room = ready()
+        computer.lost = FileBasket.TRIES
+        room.attach("a")
+        val id = room.files.single().id
+        assertEquals(Failed(PutResult.NoAnswer) to setOf(id), room.files.single().state to computer.kept.keys.toSet())
+        room.detach(id)
+        assertEquals(listOf(id) to emptySet<UUID>(), computer.forgotten to computer.kept.keys.toSet())
+    }
+
+    /** A later no speaks of its own try alone. */
+    @Test fun norDoesALaterNoKeepItThere() = runBlocking {
+        val room = ready()
+        computer.puts += List(FileBasket.TRIES) { PutResult.NoAnswer } + PutResult.NoRoom
+        room.attach("a")
+        val id = room.files.single().id
+        room.retry(id)
+        assertEquals(Failed(PutResult.NoRoom), room.files.single().state)
+        room.detach(id)
+        assertEquals(listOf(id), computer.forgotten)
+    }
+
+    @Test fun whoeverTakesItAwayBeforeItsNextTryTakesItAwayThereToo() = runBlocking {
+        val room = ready()
+        computer.lost = FileBasket.TRIES
+        room.attach("a")
+        val id = room.files.single().id
+        val gate = CompletableDeferred<Unit>()
+        computer.hold = gate
+        val other = launch { room.attach("b") }
+        while (computer.arriving.last() == id) yield()
+        val again = launch { room.retry(id) }
+        while (room.files.first().state != Going) yield()
+        room.detach(id)
+        gate.complete(Unit)
+        other.join()
+        again.join()
+        assertEquals(listOf(id), computer.forgotten)
+        assertEquals(listOf("b.txt" to There), room.files.map { it.name to it.state })
+    }
+
+    @Test fun whatTheComputerDidNotTakeIsAskedForNoMore() = runBlocking {
+        val room = ready()
+        computer.puts += PutResult.NoRoom
+        room.attach("a")
+        room.detach(room.files.single().id)
+        assertEquals("nothing of it is there", emptyList<UUID>(), computer.forgotten)
+    }
+
     @Test fun aPageThatGoesWhileAFileIsUnderWayLeavesItToTryAgain() = runBlocking {
         val room = ready()
         computer.hold = CompletableDeferred()
@@ -329,6 +421,7 @@ class AttachingTest {
         two.update(reach, State.IDLE)
         two.send()
         assertEquals(Fate.Failed(Failure.NO_FILE), two.fate)
+        assertEquals("the words alone, also after a restart", "Read it" to emptyList<UUID>(), room().run { look(); draft to files.map { it.id } })
         two.takeBack()
         assertTrue(two.files.isEmpty())
         assertEquals("Read it", two.draft)
@@ -347,12 +440,58 @@ class AttachingTest {
         assertEquals(0, room.placesLeft)
     }
 
+    /** The way to add a file does not go with a short break of the line. */
+    @Test fun whatIsKnownOfTheFilesOutlivesABrokenLine() = runBlocking {
+        val room = ready()
+        val known = room.limits
+        assertEquals(2, known?.withWords)
+        computer.limits = LimitsRead.Lost
+        assertFalse(room.basket.ask())
+        assertEquals(known to true, room.limits to room.basket.hasSaid)
+        assertEquals(2, room.placesLeft)
+    }
+
+    /** The computer takes one file at a time. The same file goes again by itself, some times, and then the person has the word. */
+    @Test fun aBusyComputerIsAskedAgainForTheSameFile() = runBlocking {
+        val room = ready()
+        computer.puts += listOf(PutResult.Busy, PutResult.Busy)
+        room.attach("a")
+        assertEquals(listOf(There), room.files.map { it.state })
+        assertEquals(List(3) { room.files[0].id }, computer.arriving)
+        computer.arriving.clear()
+        computer.puts += List(FileBasket.TRIES) { PutResult.Busy }
+        room.attach("b")
+        assertEquals(Failed(PutResult.Busy), room.files[1].state)
+        assertEquals(FileBasket.TRIES, computer.arriving.size)
+        assertTrue(room.canRetry(room.files[1].id))
+    }
+
     @Test fun theBytesSayWhatAFileIs() {
         assertEquals(FileKind.JPEG, kindOf(jpeg))
         assertEquals(FileKind.PDF, kindOf("%PDF-1.7".toByteArray()))
         assertEquals(FileKind.TEXT, kindOf("Şğü 🐝".toByteArray()))
         assertNull(kindOf(byteArrayOf(0xC3.toByte(), 0x28)))
         assertNull(kindOf(ByteArray(0)))
+    }
+
+    /** It is read in pieces, and a sign can stand across the end of one. */
+    @Test fun aLongTextIsReadToItsEnd() {
+        for (before in 8_180..8_200) {
+            val text = "a".repeat(before) + "🐝ğ" + "b".repeat(20_000)
+            assertEquals(FileKind.TEXT, kindOf(text.toByteArray()))
+            assertNull("the last sign is broken off", kindOf(text.toByteArray() + 0xC4.toByte()))
+            assertNull("one in the middle is", kindOf(text.toByteArray().also { it[before] = 'a'.code.toByte() }))
+        }
+    }
+
+    /** The page would stand still while the phone looks at a text of many millions of letters. */
+    @Test fun aLongTextDoesNotHoldThePageUp() = runBlocking {
+        val room = ready()
+        val id = room.basket.expect(listOf(About("long.txt", isPhoto = false))).single()
+        val way = launch(start = CoroutineStart.UNDISPATCHED) { room.basket.attach(ByteArray(5_000_000) { 'a'.code.toByte() }, id, isPhoto = false) }
+        assertEquals("the page goes on meanwhile", listOf(Coming), room.files.map { it.state })
+        way.join()
+        assertEquals(listOf(Failed(PutResult.TooLong)), room.files.map { it.state })
     }
 
     @Test fun everyAnswerToAFileHasItsMeaning() {

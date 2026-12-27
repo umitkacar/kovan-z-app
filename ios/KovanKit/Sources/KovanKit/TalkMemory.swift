@@ -21,8 +21,11 @@ public struct TalkMemory: Sendable {
         public var files: [SentFile]?
         /// Messages that lie at the computer. Nil in the place of none, as in older notes.
         public var kept: [Outgoing]?
+        /// The draft was a message that she may have read. Nil in the place of false, as in older notes.
+        public var mayBeRead: Bool?
 
-        public init(source: String? = nil, lastRead: String? = nil, draft: String = "", outgoing: Outgoing? = nil, files: [SentFile] = [], kept: [Outgoing] = []) {
+        public init(source: String? = nil, lastRead: String? = nil, draft: String = "", outgoing: Outgoing? = nil, files: [SentFile] = [], kept: [Outgoing] = [], mayBeRead: Bool = false) {
+            self.mayBeRead = mayBeRead ? true : nil
             self.kept = kept.isEmpty ? nil : kept
             self.files = files.isEmpty ? nil : files
             self.source = source
@@ -58,6 +61,11 @@ public struct TalkMemory: Sendable {
         public var name: String?
         /// The person wanted it back, and the computer has not answered yet. It never goes to her by itself any more.
         public var isWantedBack: Bool?
+        /// Inbox removal never returns text to the composer. Older notes have no removal.
+        public struct Removed: Codable, Equatable, Sendable {
+            public var isTooLate: Bool
+        }
+        public var removed: Removed?
 
         public init(id: UUID = UUID(), text: String, tried: Bool = false, files: [SentFile] = [], keep: Keep? = nil, until: Date? = nil, back: KeptFate.Back? = nil,
                     device: String? = nil, agent: AgentID? = nil, made: Date? = nil, name: String? = nil) {

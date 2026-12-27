@@ -1,6 +1,6 @@
 """The words of the Android app, out of the iPhone app's catalog, so that nobody types a sentence a second time.
 
-    python3 android/tools/texts.py                      what differs; ends with 1 when something does
+    python3 android/tools/texts.py                      what differs, and signs without their \\; ends with 1 when there is one
     python3 android/tools/texts.py fix                  takes over the Turkish that has changed on the iPhone
     python3 android/tools/texts.py page SearchPage      the texts of one Swift file, those that Android has not yet as lines to paste
     python3 android/tools/texts.py left                 how many texts of each Swift file Android has
@@ -17,6 +17,8 @@ ROOT = Path(__file__).resolve().parents[2]
 CATALOG = ROOT / "ios/KovanApp/Localizable.xcstrings"
 RES = ROOT / "android/app/src/main/res"
 OWN = ROOT / "android/app/src/test/resources/only-here.txt"
+# What stands behind a \ in Android's files: ' and " anywhere, @ and ? at the beginning. Without it aapt2 stops only at the ', and says nothing of the others.
+BARE = re.compile(r"""^\s*([@?])|(?<!\\)(?:\\\\)*(['"])""")
 ARGUMENT = re.compile(r"%(?:\d+\$)?(?:lld|@|d|s)")
 
 
@@ -55,15 +57,28 @@ def written(text: str) -> str:
     return "\\" + text if text.startswith(("@", "?")) else text
 
 
-def texts(folder: str) -> dict[tuple[str, str], str]:
+def raw(folder: str) -> dict[tuple[str, str], str]:
+    """The texts as they stand in the files."""
     out = {}
     for file in sorted((RES / folder).glob("*.xml")):
         for entry in ET.parse(file).getroot():
             if entry.tag == "string":
-                out[entry.get("name"), ""] = plain(entry.text or "")
+                out[entry.get("name"), ""] = entry.text or ""
             elif entry.tag == "plurals":
-                out.update({(entry.get("name"), item.get("quantity")): plain(item.text or "") for item in entry})
+                out.update({(entry.get("name"), item.get("quantity")): item.text or "" for item in entry})
     return out
+
+
+def texts(folder: str) -> dict[tuple[str, str], str]:
+    return {name: plain(text) for name, text in raw(folder).items()}
+
+
+def bare():
+    """The signs that stand without their \\. For the comparison the words are right then. The build stops only at a '."""
+    for folder in ("values", "values-tr"):
+        for name, text in raw(folder).items():
+            for sign in dict.fromkeys(a or b for a, b in BARE.findall(text)):
+                yield folder, name, sign
 
 
 def pairs(catalog) -> dict[str, dict[str, str]]:
@@ -76,14 +91,14 @@ def pairs(catalog) -> dict[str, dict[str, str]]:
 
 
 def only_here(names: str) -> set[str]:
-    """The names that TextsTest lets Android say in its own words. A form of a plural stands there as name.form."""
-    return {name.split(".")[0] for name in names.split()}
+    """What TextsTest lets Android say in its own words. A plural stands there once for each form, as name.form."""
+    return set(names.split())
 
 
 def differs(catalog):
     known, en, tr = pairs(catalog), texts("values"), texts("values-tr")
     own = only_here(OWN.read_text(encoding="utf-8"))
-    for name in (n for n in en if n[0] not in own):
+    for name in (n for n in en if ".".join(filter(None, n)) not in own):
         now = known.get(en[name])
         if now is None:
             near = difflib.get_close_matches(en[name], known, 1, 0.6)
@@ -151,8 +166,11 @@ def main(words: list[str]) -> int:
         for (name, form), en, tr, new, near in rest:
             print(f"{name}{'.' + form if form else ''}: " + (f"Turkish is {tr!r}, on the iPhone {' or '.join(map(repr, new))}" if new
                   else f"{en!r} is not on the iPhone" + (f"; nearest: {near!r}" if near else "")))
+        alone = list(bare())
+        for folder, (name, form), sign in alone:
+            print(f"{name}{'.' + form if form else ''}: {sign} stands without its \\ in {folder}")
         print(f"{len(rest)} of {len(texts('values'))} texts differ from the iPhone")
-        return 1 if rest else 0
+        return 1 if rest or alone else 0
     here = set(texts("values").values())
     has = lambda key: any(t in here for t in catalog[key][0].values())
     if words == ["left"]:

@@ -40,7 +40,7 @@ class NothingIsMissingInTheSampleTest {
 
     /** What a page says when it could not read something. */
     private val failures = listOf(
-        R.string.screen_not_certain, R.string.line_is_broken, R.string.line_broke_again, R.string.terminal_closed, R.string.terminal_needs_newer, R.string.her_last_picture,
+        R.string.screen_not_certain, R.string.line_is_broken, R.string.line_broke_before_a_picture, R.string.line_broke_again, R.string.terminal_closed, R.string.terminal_needs_newer, R.string.her_last_picture,
         R.string.window_has_changed, R.string.key_too_late, R.string.not_now, R.string.not_yet, R.string.nothing_to_read, R.string.not_kept_with_git, R.string.needs_newer_kovan_app,
         R.string.took_too_long_to_compare, R.string.this_agent_has_ended, R.string.the_kovan_app_on_the_computer, R.string.the_computer_did_not_look_the,
         R.string.the_computer_did_not_answer_look, R.string.computer_does_not_answer, R.string.mac_unreachable, R.string.could_not_sign, R.string.no_agent_here,

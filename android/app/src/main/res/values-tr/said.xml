@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The page "What they said": the last words of whoever has finished, on all computers. -->
+<resources>
+    <string name="what_they_said">Ne dediler</string>
+    <string name="said_looks">Yeni bir şey var mı, bakılıyor…</string>
+    <string name="said_nothing_new">Yeni bir şey yok.</string>
+    <string name="said_perhaps_more">Daha fazlası olabilir: %s</string>
+    <string name="said_was_all">Yeni olanlar bu kadar.</string>
+    <string name="said_the_whole">Yanıtın tamamı</string>
+    <string name="said_show">Sözlerini göster</string>
+    <string name="said_no_talk">Söyledikleri burada okunamıyor. Terminalinde, o anda ekranda ne varsa onu görürsünüz.</string>
+    <string name="said_needs_you">Şimdi sizi bekliyor.</string>
+    <string name="said_no_words">Henüz bir şey söylemedi.</string>
+    <string name="said_new_words">Bu arada yeniden bitirdi.</string>
+    <string name="said_is_gone">Bu ajan kapandı.</string>
+</resources>

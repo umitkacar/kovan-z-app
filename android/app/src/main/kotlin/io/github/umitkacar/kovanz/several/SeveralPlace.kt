@@ -37,6 +37,7 @@ class SeveralPlace internal constructor(
         get() = written
         set(new) {
             written = new
+            if (new.isBlank()) room.fieldIsEmpty()
             saving?.cancel()
             saving = scope.launch { delay(SAVE_MS); memory.saveDraft(written) }
         }
@@ -49,7 +50,8 @@ class SeveralPlace internal constructor(
     internal var isNotKept by mutableStateOf(false)
         private set
 
-    internal fun chooses(found: List<Pair<Session, List<Pane>>>) { choice = Choice(found, isInDoubt = isInDoubt); isNotKept = false }
+    /** [first]: as in [Choice]. */
+    internal fun chooses(found: List<Pair<Session, List<Pane>>>, first: Set<AgentId>? = null) { choice = Choice(found, first, isInDoubt); isNotKept = false }
     /** What was written stays for the next time, as in a talk. */
     internal fun leaves() { choice = null }
 
@@ -61,14 +63,14 @@ class SeveralPlace internal constructor(
         choice = null
         draft = ""
         memory.saveDraft("")
-        go()
+        go(line)
     }
 
-    /** Also for the rest of one that was stopped. It goes on under every page, and stops when the app leaves the front. */
-    internal fun go() { scope.launch { room.go(); brings() } }
+    /** Also for the rest of one that was stopped. It goes on under every page, and stops when the app leaves the front. [line]: as in [send], of this press. */
+    internal fun go(line: String) { scope.launch { room.go(line); brings() } }
     internal fun takeBack() { scope.launch { room.takeBack(); brings() } }
     /** Its page closes by itself when nothing is left to show. */
-    internal fun putAway() { scope.launch { room.putAway() } }
+    internal fun putAway() { scope.launch { room.putAway(intoTheField { there, words -> TalkRoom.joined(there, words) }) } }
 
     /**
      * The words stand in the field again, and whoever did not get them is ticked. Whoever could still get the old ones cannot be: an
@@ -78,8 +80,7 @@ class SeveralPlace internal constructor(
         scope.launch {
             if (room.message?.text != null) room.takeBack(all = true)
             // Something else may stand in the field by now. Neither takes the place of the other.
-            val before = draft
-            brings { words -> TalkRoom.joined(before, words) }
+            room.handsOver(intoTheField { there, words -> TalkRoom.joined(there, words) })
             val ones = room.message?.ones?.associateBy { it.agent } ?: return@launch
             if (draft.isBlank() || !room.canReplace) return@launch
             val found = sessions.map { session -> session to session.panes.filter { pane -> pane.reach?.agent in ones } }.filter { (_, panes) -> panes.isNotEmpty() }
@@ -90,11 +91,14 @@ class SeveralPlace internal constructor(
         }
     }
     /** By itself only into an empty field. */
-    private fun brings() { if (draft.isBlank()) brings { it } }
-    private fun brings(with: (String) -> String) {
-        val before = draft
-        room.handsOver { words ->
-            val new = words?.let(with) ?: before
+    private fun brings() { if (draft.isBlank()) room.handsOver(intoTheField { _, words -> words }) }
+    /** Puts words there and on the disk, and with null takes them away again. False: the disk does not have them. */
+    private fun intoTheField(with: (there: String, words: String) -> String): (String?) -> Boolean {
+        var before = draft
+        return { words ->
+            // The computer may have been asked meanwhile, and the person has written on.
+            if (words != null) before = draft
+            val new = words?.let { with(before, it) } ?: before
             memory.saveDraft(new).also { if (it || words == null) { saving?.cancel(); written = new } }
         }
     }

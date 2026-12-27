@@ -45,19 +45,24 @@ internal fun OneLine(words: String, modifier: Modifier = Modifier, color: Color,
 }
 
 /**
- * The name of a file on two lines, with large letters on six. What has no room is left out before its end: the end tells what kind of file it is,
+ * The name of a file on two lines, with large letters on [large]. What has no room is left out before its end: the end tells what kind of file it is,
  * and which of several. The ear gets all of it. [end]: so many letters at the end are always there.
  */
 @Composable
-internal fun KeepsItsEnd(name: String, modifier: Modifier = Modifier, color: Color, fontSize: TextUnit, fontWeight: FontWeight? = null, lines: Int = 2, end: Int = 12) {
+internal fun KeepsItsEnd(name: String, modifier: Modifier = Modifier, color: Color, fontSize: TextUnit, fontWeight: FontWeight? = null, textAlign: TextAlign? = null, lines: Int = 2, end: Int = 12, lineHeight: TextUnit = TextUnit.Unspecified, large: Int = 6) {
     val isLarge = hasLargeLetters()
     var kept by remember(name, isLarge, LocalConfiguration.current.screenWidthDp) { mutableIntStateOf(name.length) }
     val shown = if (kept >= name.length) name else name.take(kept).dropLastWhile { it.isHighSurrogate() } + "…" + name.takeLast(end).dropWhile { it.isLowSurrogate() }
     Text(
-        shown, modifier.semantics { contentDescription = name }, color, fontSize = fontSize, fontWeight = fontWeight, maxLines = if (isLarge) 6 else lines, overflow = TextOverflow.Clip,
+        shown, modifier.semantics { contentDescription = name }, color, fontSize = fontSize, fontWeight = fontWeight, textAlign = textAlign, lineHeight = lineHeight, maxLines = if (isLarge) large else lines, overflow = TextOverflow.Clip,
         onTextLayout = { if (it.hasVisualOverflow && kept > 1) kept = (minOf(kept, it.getLineEnd(it.lineCount - 1, visibleEnd = true)) - if (shown === name) end + 1 else 1).coerceAtLeast(1) },
     )
 }
+
+/** The name of a file on one line, which loses its middle. With large letters that would be nearly all of it: there it has [large], and [KeepsItsEnd]. */
+@Composable
+internal fun NameOfAFile(name: String, modifier: Modifier = Modifier, color: Color, fontSize: TextUnit, large: Int = 6) =
+    if (hasLargeLetters()) KeepsItsEnd(name, modifier, color, fontSize, large = large) else Text(name, modifier, color, fontSize = fontSize, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
 
 /** For what stands over a page or in a bar: its letters grow no further than [most], so that they leave room for the page. */
 @Composable

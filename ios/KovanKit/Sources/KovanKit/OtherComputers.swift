@@ -12,8 +12,8 @@ public enum Glance: Equatable, Sendable {
     case unclear
 }
 
-/// Looks at the computers that are not open, now and then. Of each reading only the count is kept, and the words of the projects; in
-/// memory alone.
+/// Looks at the computers that are not open, now and then. Of each reading only the count is kept here, and the words of the projects; in
+/// memory alone. The line to a computer holds its last reading, with the names, only while the app is in front (`leave`).
 @MainActor
 public final class OtherComputers: ObservableObject {
     public static let interval = Duration.seconds(30)
@@ -34,6 +34,9 @@ public final class OtherComputers: ObservableObject {
     private var asked: Set<String> = []
 
     public init(connect: @escaping (Pairing) -> (any AgentSource)?) { self.connect = connect }
+
+    /// The app is not in front any more. What the count says stays, and who it was goes.
+    public func leave() { for one in known.values { one.source.forgetReading() } }
 
     /// Asks all of them at the same time. Whoever is not among them any more, because it was opened or taken off, is forgotten at
     /// once, and an answer of it that comes later is thrown away.

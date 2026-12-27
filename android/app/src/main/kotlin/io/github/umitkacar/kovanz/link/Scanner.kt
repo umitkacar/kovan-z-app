@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -72,6 +71,7 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.github.umitkacar.kovanz.AskingWindow
 import io.github.umitkacar.kovanz.BESIDE_THE_PAGE
 import io.github.umitkacar.kovanz.LettersUpTo
 import io.github.umitkacar.kovanz.LocalPalette
@@ -146,10 +146,10 @@ private fun Context.opensItsSettings() =
 @Composable
 private fun BeforeAndroidAsks(close: () -> Unit, go: () -> Unit) {
     val colors = LocalPalette.current
-    AlertDialog(
+    AskingWindow(
         onDismissRequest = close,
-        confirmButton = { TextButton(go) { Text(stringResource(R.string.go_on), color = colors.honey) } },
-        dismissButton = { TextButton(close) { Text(stringResource(R.string.cancel), color = colors.honey) } },
+        yes = { TextButton(go) { Text(stringResource(R.string.go_on), color = colors.honey) } },
+        no = { TextButton(close) { Text(stringResource(R.string.cancel), color = colors.honey) } },
         title = { Text(stringResource(R.string.scan_code), fontSize = 20.sp) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) { Text(stringResource(R.string.camera_only_for_the_code), fontSize = 15.sp) } },
         containerColor = colors.background, titleContentColor = colors.textPrimary, textContentColor = colors.textSecondary,
@@ -180,7 +180,7 @@ private fun ScanPage(eye: Eye, close: () -> Unit, broken: () -> Unit, found: (St
             Aim(if (scan.fault != null) null else if (eye.reach.endInclusive > 1f) R.string.code_into_the_frame_or_nearer else R.string.code_into_the_frame)
         }
         // The same words as for a text that was pasted, and nothing of what stands in the code.
-        scan.fault?.let { Text(stringResource(R.string.not_a_pairing_code, it.name.lowercase().replace('_', ' ')), Modifier.testTag("foreign").semantics { liveRegion = LiveRegionMode.Polite }, colors.coral, fontSize = 16.sp) }
+        scan.fault?.let { Text(stringResource(R.string.not_a_pairing_code, it.name.lowercase().replace('_', ' ')), Modifier.testTag("foreign").semantics { liveRegion = LiveRegionMode.Polite }, colors.danger, fontSize = 16.sp) }
         TextButton(close, Modifier.fillMaxWidth().heightIn(48.dp)) { Text(stringResource(R.string.cancel), color = colors.honey, fontSize = 17.sp) }
     }
 }

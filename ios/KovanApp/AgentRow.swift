@@ -50,7 +50,7 @@ struct AgentRow: View {
                         .foregroundStyle(Theme.textPrimary)
                         .lineLimit(textSize.isAccessibilitySize ? 3 : 1)
                     if look.unseen {
-                        Circle().fill(Theme.accent).frame(width: 7, height: 7).accessibilityLabel("Not seen yet")
+                        Circle().fill(Theme.color(.honey)).frame(width: 7, height: 7).accessibilityLabel("Not seen yet")
                     }
                 }
                 Text(verbatim: Words.state(word ?? look.word)).fontWeight(.semibold)

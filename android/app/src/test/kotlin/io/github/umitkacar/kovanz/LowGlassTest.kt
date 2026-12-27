@@ -15,6 +15,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
@@ -40,6 +41,7 @@ import io.github.umitkacar.kovanz.contract.FileLimits
 import io.github.umitkacar.kovanz.contract.HerCommand
 import io.github.umitkacar.kovanz.contract.Keep
 import io.github.umitkacar.kovanz.contract.Kept
+import io.github.umitkacar.kovanz.contract.Lines
 import io.github.umitkacar.kovanz.contract.Pane
 import io.github.umitkacar.kovanz.contract.Reach
 import io.github.umitkacar.kovanz.contract.Reply
@@ -70,7 +72,9 @@ import io.github.umitkacar.kovanz.talk.TalkRoom
 import io.github.umitkacar.kovanz.talk.TalkScreen
 import io.github.umitkacar.kovanz.talk.TalkWay
 import io.github.umitkacar.kovanz.talk.TerminalSide
+import io.github.umitkacar.kovanz.talk.WordsOfAnother
 import io.github.umitkacar.kovanz.talk.attach
+import io.github.umitkacar.kovanz.talk.headsOfTheWords
 import java.io.File
 import java.util.UUID
 import kotlin.coroutines.EmptyCoroutineContext
@@ -219,6 +223,20 @@ class LowGlassTest {
         phone.standsAboveTheKeyboard("the name of the file", phone.onNodeWithText("notes.txt", useUnmergedTree = true))
     }
 
+    /** The ear hears why a line cannot go with the card only from a place that was there before. Empty, it takes no line from whoever writes on a low glass. */
+    @Test fun thePlaceOfTheReasonIsThereBeforeItsWords() {
+        drawTalk()
+        assertEquals("before the card", 1, count("why-not"))
+        phone.onNodeWithTag("field").performTextInput("/compact")
+        phone.keyboard()
+        assertEquals("the line is not there while nobody needs it", 0, count("why-not"))
+        val words = WordsOfAnother.of(phone.activity.headsOfTheWords().first(), "can", "24 December, 9:00", "So it is.")!!
+        assertTrue(phone.runOnUiThread<Boolean> { room.lays(words) })
+        phone.waitForIdle()
+        assertEquals("with the card it is", 1, count("why-not"))
+        phone.onNodeWithText("A command goes alone. Take the words out first.").assertExists()
+    }
+
     private fun search() {
         val old = SearchRoom(her, talk, { LinesRead.Ended }, { "ada" }, SearchRoom.Side.TALK, EmptyCoroutineContext, pauseMs = 1)
         draw { SearchPage(her, {}) { old } }
@@ -236,6 +254,28 @@ class LowGlassTest {
         assertEquals("who said it, and when, stands over it again", 1 to 1, all("line").size to all("found").size)
         phone.onNodeWithContentDescription(phone.activity.getString(R.string.back)).assertExists()
     }
+    /** Nothing was found: the page says so, and what was not searched. With a place found that one has the room. */
+    private fun searchForNothing(vararg notes: String) {
+        val lines = Lines(List(200) { "line $it" }, true, false, 0)
+        val old = SearchRoom(her, talk, { LinesRead.There(lines) }, { "ada" }, SearchRoom.Side.TERMINAL, EmptyCoroutineContext, pauseMs = 1)
+        draw { SearchPage(her, {}) { old } }
+        fun looksFor(words: String) { phone.onNodeWithTag("field").performTextReplacement(words); phone.waitForIdle(); phone.mainClock.advanceTimeBy(400); phone.waitForIdle() }
+        fun said() = phone.onAllNodesWithTag("note").fetchSemanticsNodes().map { node -> node.config[SemanticsProperties.Text].joinToString { it.text } }
+        looksFor("nowhere")
+        assertEquals("over the page, as ever", notes.toList(), said())
+        phone.keyboard()
+        assertEquals("under the field, for nothing else stands there", notes.toList(), said())
+        phone.fieldStandsAboveTheKeyboard("the search", phone.onNodeWithTag("field"))
+        phone.onNodeWithText(notes.first()).assertIsDisplayed()
+        looksFor("line 150")
+        assertEquals("the place alone", listOf(1, 0), listOf(count("place"), said().size))
+        looksFor("nowhere")
+        phone.keyboard(0)
+        assertEquals("once, and not in both places", notes.toList(), said())
+    }
+    @Test fun aSearchThatFindsNothing() = searchForNothing("0 lines found", "Only the newest part is searched. The rest is on the computer.")
+    @Test @Config(qualifiers = "tr-rTR-w800dp-h360dp-land-xhdpi", fontScale = 2f) fun aSearchThatFindsNothingInTheLargestLetters() = searchForNothing("0 satır bulundu", "Yalnızca en yeni bölüm aranıyor. Gerisi bilgisayarda.")
+
     @Test fun theSearch() = search()
     @Test @Config(qualifiers = "tr-rTR-w800dp-h360dp-land-xhdpi", fontScale = 2f) fun theSearchInTheLargestLetters() = search()
 

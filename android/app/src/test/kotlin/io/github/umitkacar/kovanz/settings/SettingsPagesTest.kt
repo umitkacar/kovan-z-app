@@ -7,6 +7,9 @@ import android.app.NotificationManager
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.assertIsOff
@@ -33,6 +36,11 @@ import io.github.umitkacar.kovanz.alerts.AlertSwitch
 import io.github.umitkacar.kovanz.alerts.Listening
 import io.github.umitkacar.kovanz.alerts.Notices
 import io.github.umitkacar.kovanz.breaksNoWord
+import io.github.umitkacar.kovanz.contract.AgentId
+import io.github.umitkacar.kovanz.contract.Pane
+import io.github.umitkacar.kovanz.contract.Reach
+import io.github.umitkacar.kovanz.contract.Refusal
+import io.github.umitkacar.kovanz.contract.Session
 import io.github.umitkacar.kovanz.goesAndComesBack
 import io.github.umitkacar.kovanz.hive.HiveReading
 import io.github.umitkacar.kovanz.isWhole
@@ -85,9 +93,9 @@ class SettingsPagesTest {
     private val opened = mutableListOf<String>()
     private val done = mutableListOf<String>()
 
-    private fun show(mayType: Boolean = true, paired: PairedComputer? = computer, name: String? = null) = screen.setContent {
+    private fun show(mayType: Boolean = true, paired: PairedComputer? = computer, name: String? = null, reading: HiveReading = HiveReading(link = HiveReading.Link.LIVE)) = screen.setContent {
         CompositionLocalProvider(LocalUriHandler provides object : UriHandler { override fun openUri(uri: String) { opened += uri } }, LocalSounds provides speaker.sounds, LocalSentences provides sentences) {
-            SettingsPages(paired, HiveReading(link = HiveReading.Link.LIVE), mayType, settings, owner, choosing, { done += "dance" }, AppLanguage.PHONE, { done += "$it" }, { done += "unpair" }, { done += "close" }, name = name, count = 3, computers = { back -> androidx.compose.material3.Text("the list", androidx.compose.ui.Modifier.clickable { back() }) }, check = ConnectionCheck(MainScope()) { done += "check"; null })
+            SettingsPages(paired, reading, mayType, settings, owner, choosing, { done += "dance" }, AppLanguage.PHONE, { done += "$it" }, { done += "unpair" }, { done += "close" }, name = name, count = 3, computers = { back -> androidx.compose.material3.Text("the list", androidx.compose.ui.Modifier.clickable { back() }) }, check = ConnectionCheck(MainScope()) { done += "check"; null })
         }
     }
     private fun row(text: String) = screen.onNodeWithText(text).performScrollTo()
@@ -331,6 +339,16 @@ class SettingsPagesTest {
         assertEquals("no two are alike", HelpTopic.entries.size, HelpTopic.entries.map { it.sign }.toSet().size)
     }
 
+    /** Two fingers do nothing in a talk, and a phone that gave no answer is no phone without a recognizer. */
+    @Test fun helpNamesThePlaceAndEveryReason() {
+        screen.setContent { HelpPage(mayType = true, {}, sdk = 33) }
+        row("The letters are too small or cut off").performClick()
+        screen.onNodeWithText("In the terminal, spread two fingers", substring = true).assertExists()
+        screen.onNodeWithText("Everywhere else the letters", substring = true).assertExists()
+        row("Can I speak instead of typing?").performClick()
+        screen.onNodeWithText("Or the phone has not answered: then try again later.", substring = true).assertExists()
+    }
+
     /** On newer phones screenshots work, and a question about them would only confuse. */
     @Test fun screenshotsAreExplainedOnlyWhereTheyDoNotWork() {
         screen.setContent { HelpPage(mayType = true, {}, sdk = 31) }
@@ -361,6 +379,27 @@ class SettingsPagesTest {
     @Test @Config(qualifiers = "tr-rTR-w320dp-h1200dp", fontScale = 2f) fun inTheLargestLettersTheCardBreaksNoWord() {
         show()
         screen.breaksNoWord(app.getString(R.string.reads_and_types))
+    }
+
+    private fun pane(id: String, refusal: Refusal.Why?) = Pane(id, "ada", "claude", Pane.State.IDLE, null, false, Reach(AgentId("1.2.$id", "7"), true, refusal, false, null, emptyList()))
+    private fun hive(vararg panes: Pane) = HiveReading(listOf(Session("a", "a", panes.toList())), HiveReading.Link.LIVE)
+
+    /** The phone may write, and the owner of the computer lets nobody. So the card does not promise it. */
+    @Test fun whereTheOwnerLetsNobodyTypeTheCardSaysSo() {
+        show(reading = hive(pane("1", Refusal.Why.MANAGED), pane("2", Refusal.Why.MANAGED), Pane("3", "sh", null, Pane.State.IDLE, null, false, null)))
+        row("This computer only lets you look. Its owner decides that.").assertExists()
+        screen.onNodeWithText(app.getString(R.string.reads_and_types)).assertDoesNotExist()
+    }
+
+    /** One of them can be written to, or nobody is there of whom the computer could say it. */
+    @Test fun oneThatCanBeWrittenToIsEnoughForTheCard() {
+        var reading by mutableStateOf(hive(pane("1", Refusal.Why.MANAGED), pane("2", null)))
+        screen.setContent { SettingsPages(computer, reading, true, settings, owner, choosing, {}, AppLanguage.PHONE, {}, {}, {}) }
+        for ((name, one) in listOf("one of two" to reading, "each for another reason" to hive(pane("1", Refusal.Why.WORKING)), "nobody" to HiveReading(link = HiveReading.Link.LIVE))) {
+            reading = one
+            screen.waitForIdle()
+            assertEquals(name, 1 to 0, screen.onAllNodesWithText(app.getString(R.string.reads_and_types)).fetchSemanticsNodes().size to screen.onAllNodesWithText(app.getString(R.string.this_computer_only_lets_you_look)).fetchSemanticsNodes().size)
+        }
     }
 
     @Test fun withoutAComputerTheRestIsThere() {

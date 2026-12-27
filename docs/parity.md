@@ -87,3 +87,7 @@ What a person does in a terminal with KOVAN and its agents, and where the app do
 | `browse` | PC | | Opens a browser window on the computer | |
 | `remote` | PC | | Starts KOVAN over SSH from a terminal | |
 | `fleet` | PC | | Combines saved files on the computer | |
+
+## Not in the app for Android, on purpose
+
+A computer of contract version 1 cannot be used from Android. The app asks for [version 2](contract-v2.md) when it pairs, says that the kovan-app on the computer is too old, and what the owner does about it: update it, then run the pair command again. The iPhone app still lets such a computer be watched.

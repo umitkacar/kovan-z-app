@@ -6,9 +6,9 @@
     <string name="most_at_a_time">At most %d at a time</string>
     <string name="who_gets_the_message">Who gets the message?</string>
     <string name="untick_all">Untick all</string>
-    <string name="gets_it_at_once">Gets it at once</string>
-    <string name="gets_it_when_free">Gets it when she is ready, within two hours</string>
-    <string name="she_ended_with_a_question">She ended with a question</string>
+    <string name="gets_it_at_once">Can take it now</string>
+    <string name="gets_it_when_free">Gets it if she is ready within two hours</string>
+    <string name="she_ended_with_a_question">Her last message may have a question in it</string>
     <string name="last_words_not_read">Her last words could not be read</string>
     <string name="last_words_are_read">Her last words are being read…</string>
     <string name="she_asks_and_gets_nothing">Waits for your answer, so she cannot get it</string>
@@ -32,10 +32,16 @@
     <string name="too_late_for_her">Did not get it. Two hours have passed, and her last words could not be read.</string>
     <string name="taken_back_from_her">Taken back</string>
     <string name="an_agent_that_has_ended">An agent that has ended</string>
+    <string name="rest_not_sent_clock">The rest was not sent. The clocks of the phone and the computer are too far apart.</string>
+    <string name="rest_not_sent_not_kept">The rest was not sent. The phone could not save the message first.</string>
+    <string name="it_was_not_deleted">It was not hidden. The phone could not delete it. Try again.</string>
+    <string name="an_agent_that_cannot_be_read">An agent that cannot be read right now</string>
     <string name="put_away">Hide this</string>
-    <string name="those_that_wait_still_go">Whoever still waits gets it all the same.</string>
+    <string name="it_was_not_hidden">It was not hidden. The phone could not save its words first.</string>
+    <string name="those_that_wait_still_go">Whoever still waits can get it all the same.</string>
     <string name="not_all_taken_back">The computer did not answer for all of them, so some may still get it. Try again to take it back.</string>
     <string name="nothing_taken_back">Nothing could be taken back.</string>
+    <string name="taking_back_not_written">This phone cannot save that it is to be taken back. If the app ends before it can, the message may still arrive.</string>
     <string name="change_the_message">Change the message</string>
     <string name="your_text_is_kept">Your text is in the text field again.</string>
     <string name="computer_took_the_phone_off">The computer does not know this phone any more.</string>
@@ -91,6 +97,10 @@
     <plurals name="so_many_taken_back">
         <item quantity="one">%d was taken back.</item>
         <item quantity="other">%d were taken back.</item>
+    </plurals>
+    <plurals name="so_many_will_not">
+        <item quantity="one">%d will not get it.</item>
+        <item quantity="other">%d will not get it.</item>
     </plurals>
     <plurals name="stopped_before">
         <item quantity="one">Sending has stopped. %d did not get it yet.</item>

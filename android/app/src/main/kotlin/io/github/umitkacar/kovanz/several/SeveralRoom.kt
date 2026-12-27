@@ -48,9 +48,13 @@ internal class SeveralRoom(private val way: TalkWay, private val memory: Several
     var isTakingBack by mutableStateOf(false)
         private set
     /** How the last taking back or putting away ended, when it did not end well. */
-    enum class Back { /** The computer has not answered for each. */ NOT_ALL, /** They have it, or may have it. */ NOTHING, /** It still stands here: the computer has not answered. */ NOT_AWAY }
+    enum class Back { /** The computer has not answered for each. */ NOT_ALL, /** They have it, or may have it. */ NOTHING, /** It still stands here: the computer has not answered. */ NOT_AWAY, /** Or the disk does not take the words that can still come back. */ NOT_KEPT, /** Or it does not let go of the page. */ NOT_DELETED }
     var back by mutableStateOf<Back?>(null)
         private set
+    /** The disk has an older word of it than the one that stands here. */
+    private var isNotWritten by mutableStateOf(false)
+    /** And a wish has no answer yet. Did the disk refuse that one, the next run of the app knows nothing of it, and she gets the message. */
+    val isWishNotWritten: Boolean get() = isNotWritten && asksOn
     /** How often the calls, or the taking back, have ended. */
     var ends by mutableIntStateOf(0)
         private set
@@ -69,8 +73,9 @@ internal class SeveralRoom(private val way: TalkWay, private val memory: Several
         isUnreadable = false
         val now = read?.after(memory.pairing)
         message = now
+        isNotWritten = !memory.writesDown()
         if (now == null || goAway()) return
-        if (now != read) memory.save(now)
+        if (now != read) keeps(now)
         endsTheLate()
         if (left > 0) stopped = Stop.LEFT
         letGoOfTheWords()
@@ -85,6 +90,9 @@ internal class SeveralRoom(private val way: TalkWay, private val memory: Several
     /** The one before is over, or was put away. */
     val canBegin: Boolean get() = canReplace && message?.ones?.none { it.isOpen } != false
 
+    /** One of them at least was handed over. */
+    val hasBegun: Boolean get() = message?.ones?.any { it.tried } == true
+
     /** So many have not got it for certain, and can. */
     val left: Int get() = message?.ones?.count { it.canGo } ?: 0
 
@@ -96,16 +104,15 @@ internal class SeveralRoom(private val way: TalkWay, private val memory: Several
         if (!canReplace || line.isEmpty() || NotForSeveral.of(text) != null || to.isEmpty() || to.size > Choice.MOST) return false
         val ones = to.sortedBy { it.gets != Gets.WHEN_FREE }.map { One(it.agent ?: return false, talk = it.talk) }
         val new = ToSeveral(text.trim(), line, nowMs(), ones, memory.pairing, owed = doubtsThere(), steadyMs = steadyMs(), start = start())
-        if (!memory.save(new)) return false
+        if (!becomes(new)) return false
         fresh.clear()
-        message = new
         stopped = null
         back = null
         return true
     }
 
-    /** The calls to all who have not got it. The app has to be in front meanwhile, for the key that signs them. */
-    suspend fun go() {
+    /** The calls to all who have not got it. The app has to be in front meanwhile, for the key that signs them. [line]: when the person pressed. Null: as [begin] was told. */
+    suspend fun go(line: String? = null) {
         if (isSending || isTakingBack || left == 0) return
         isSending = true
         stopped = null
@@ -114,7 +121,8 @@ internal class SeveralRoom(private val way: TalkWay, private val memory: Several
         var lost = 0
         try { turn.withLock {
             // On the disk with the mark of the first call.
-            message = message?.copy(calledMs = nowMs())
+            message = message?.let { it.copy(calledMs = nowMs(), line = line ?: it.line) }
+            pressedMs = steadyMs()
             if (message?.owed?.isNotEmpty() == true && askTheList()) paysWhatIsOwed()
             for (one in message?.ones.orEmpty().filter { it.canGo }) {
                 if (hasLeft) stopped = Stop.LEFT
@@ -151,7 +159,7 @@ internal class SeveralRoom(private val way: TalkWay, private val memory: Several
     private fun endsTheLate(): Boolean {
         val all = message ?: return false
         if (all.ones.none(::isLate)) return false
-        all.copy(ones = all.ones.map { if (isLate(it)) it.copy(end = End.Not(Why.LATE)) else it }).let { message = it; memory.save(it) }
+        keeps(all.copy(ones = all.ones.map { if (isLate(it)) it.copy(end = End.Not(Why.LATE)) else it }))
         if (left == 0) stopped = null
         return true
     }
@@ -168,7 +176,10 @@ internal class SeveralRoom(private val way: TalkWay, private val memory: Several
             if (nowMs() - (fresh[one.id] ?: continue) <= AGAIN_MS) say(one.id)
         }
     }
-    private fun inDoubt() = message?.ones.orEmpty().filter { it.tried && it.end == null && it.id in fresh }
+    private fun inDoubt() = message?.ones.orEmpty().filter { it.tried && it.end == null && !it.isWanted && it.id in fresh }
+
+    /** [ToSeveral.calledMs] by the clock that nobody can set. All calls belong to one press: who gets the rest hours later has two hours from there. */
+    private var pressedMs = 0L
 
     /** One call. False: no answer came. */
     private suspend fun say(id: UUID): Boolean {
@@ -183,12 +194,13 @@ internal class SeveralRoom(private val way: TalkWay, private val memory: Several
         }
         fresh.getOrPut(id) { nowMs() }
         // The line goes before the words in any case: a question can stand there without a mark, and nobody looks at twenty as closely as at one.
-        val result = way.sayKept(text, one.agent, id, emptyList(), Keep(all.line, seenMs = 0, always = true, talk = one.talk), now = null)
-        fun ends(end: End) { fresh -= id; put(id) { it.copy(end = end) } }
-        /** A no speaks of this call alone. Was an answer lost before, that try can still be under way, and the doubt stays. */
-        fun not(why: Why) { if (!one.tried) { fresh -= id; put(id) { it.copy(tried = false, end = End.Not(why)) } } }
+        val result = way.sayKept(text, one.agent, id, emptyList(), Keep(all.line, seenMs = 0, always = true, talk = one.talk, oldMs = steadyMs() - pressedMs), now = null)
+        // Taken back while the call was out: its answer is the older word.
+        fun ends(end: End) { fresh -= id; put(id) { if (it.end == End.TakenBack) it else it.copy(end = end, isWanted = it.isWanted && end is End.Waits) } }
+        /** A no speaks of this call alone. Was an answer lost before, that try can still be under way, and the doubt stays. With nothing there a wish is over: it must not take back what the person sends later. */
+        fun not(why: Why) { if (!one.tried) { fresh -= id; put(id) { it.copy(tried = false, end = End.Not(why), isWanted = false) } } }
         /** This speaks of one call alone, and of all that would follow it. One before it may have arrived. */
-        fun stops(why: Stop) { put(id) { it.copy(tried = one.tried) }; stopped = why }
+        fun stops(why: Stop) { put(id) { it.copy(tried = one.tried, isWanted = it.isWanted && one.tried) }; stopped = why }
         when (result) {
             SayResult.Sent -> ends(End.Has)
             is SayResult.Taken -> ends(endOf(result.kept))
@@ -214,9 +226,11 @@ internal class SeveralRoom(private val way: TalkWay, private val memory: Several
 
     /** What became of those that wait or are in doubt. To be asked for as long as one is open. */
     suspend fun look() {
+        isNotWritten = !memory.writesDown()
         if (!isSending && !isTakingBack && endsTheLate()) ends += 1
+        letsGoOfTheHiddenOnes()
         if (goAway() || !isWorthAsking() || !turn.tryLock()) return
-        try { if (askTheList()) paysWhatIsOwed(); letGoOfTheWords() } finally { turn.unlock() }
+        try { if (askTheList()) { paysWhatIsOwed(); letsGoOfTheWanted() }; letGoOfTheWords() } finally { turn.unlock() }
     }
 
     /** The list names each for a day after its end, and that is two hours after the press at the latest. Behind that a doubt stays one, and nobody is asked. */
@@ -235,7 +249,7 @@ internal class SeveralRoom(private val way: TalkWay, private val memory: Several
         for (one in message?.ones.orEmpty().filter { it.isOpen }) {
             val row = rows[one.id]
             when {
-                row != null -> { fresh -= one.id; put(one.id) { it.copy(end = endOf(row)) } }
+                row != null -> { fresh -= one.id; put(one.id) { it.copy(end = endOf(row), isWanted = it.isWanted && row is Kept.Waits) } }
                 one.end is End.Waits -> put(one.id) { it.copy(end = null) }
             }
         }
@@ -249,22 +263,24 @@ internal class SeveralRoom(private val way: TalkWay, private val memory: Several
      * An earlier call can still be on its way, so the computer is asked for each. True: it has answered for each.
      */
     suspend fun takeBack(all: Boolean = false): Boolean {
-        fun those() = message?.ones.orEmpty().filter { if (all) it.canBeTakenBack else it.end is End.Waits }
+        fun those() = message?.ones.orEmpty().filter { if (all) it.canBeTakenBack else it.end is End.Waits }.map { it.id }
+        // Whoever was not called has nothing to give back.
+        fun wants(ids: List<UUID>) { message?.let { now -> now.copy(ones = now.ones.map { if (it.id in ids && it.tried) it.copy(isWanted = true) else it }) }?.let { if (it != message) keeps(it) } }
         if (isSending || isTakingBack) return false
         back = null
         // Nobody is asked, so there is nothing to say of it either.
-        if (those().isEmpty()) return true
+        val pressed = those()
+        if (pressed.isEmpty()) return true
         isTakingBack = true
+        // The wish for all of them stands on the disk before anybody waits for anything: the app may end, or another computer may be opened, while a look has the turn.
+        wants(pressed)
         try { turn.withLock {
             var isAnswered = true
-            var isOneBack = false
-            for (one in those()) when (way.dropSaid(one.id)) {
-                DropResult.DROPPED -> { isOneBack = true; fresh -= one.id; put(one.id) { it.copy(end = End.TakenBack) } }
-                DropResult.BEGUN, DropResult.NOT_THERE -> Unit
-                // It is out of the computer's list now, and she may have it all the same.
-                DropResult.UNKNOWN -> { fresh -= one.id; put(one.id) { it.copy(end = End.Back(Kept.Why.UNCERTAIN)) } }
-                DropResult.NO_ANSWER -> isAnswered = false
-            }
+            val ids = those()
+            wants(ids)
+            for (id in ids) if (letsGoOf(id) == DropResult.NO_ANSWER) isAnswered = false
+            // The look before may have asked for some of them already.
+            val isOneBack = message?.ones?.any { it.end == End.TakenBack && (it.id in pressed || it.id in ids) } == true
             // The list knows what became of the others.
             if (message?.ones?.any { it.isOpen } == true) askTheList()
             letGoOfTheWords()
@@ -277,30 +293,108 @@ internal class SeveralRoom(private val way: TalkWay, private val memory: Several
         }
     }
 
+    /** One of them, and what the computer has said to it. */
+    private suspend fun letsGoOf(id: UUID): DropResult = way.dropSaid(id).also { answer ->
+        if (answer == DropResult.DROPPED || answer == DropResult.UNKNOWN) fresh -= id
+        if (answer != DropResult.NO_ANSWER) put(id) { it.behind(answer) }
+    }
+
+    /** Those that were taken back without an answer, also in the run before. False: again none came for one of them, and the next look asks. */
+    private suspend fun letsGoOfTheWanted(): Boolean {
+        val wanted = wantedThere()
+        val isAnswered = wanted.all { letsGoOf(it.id) != DropResult.NO_ANSWER }
+        if (isAnswered && wanted.isNotEmpty() && back == Back.NOT_ALL) back = null
+        return isAnswered
+    }
+
+    /**
+     * All agents are stopped, and somebody else asks the computer for what waits there. Whoever gives no answer to that is asked with the next
+     * look, also in the next run. A call whose answer is still out counts as one that waits. [those]: what the computer has named; ids of other messages are none of these.
+     */
+    fun wantsBack(those: Collection<UUID>) {
+        wantsHiddenBack(those)
+        val now = message ?: return
+        val next = now.copy(ones = now.ones.map { if (it.tried && (it.end is End.Waits || it.end == null || it.isOpen && it.id in those)) it.copy(isWanted = true) else it })
+        if (next != now) { stops += 1; keeps(next) }
+    }
+
+    /** The computer has let go of [id], for all agents were stopped. False: it is none of this message. */
+    fun wasTakenBack(id: UUID): Boolean {
+        if (message?.ones?.any { it.id == id } != true) return false
+        stops += 1
+        fresh -= id
+        put(id) { it.copy(end = End.TakenBack, isWanted = false) }
+        return true
+    }
+
+    /** How often a stop of all has changed something of this message. */
+    private var stops = 0
+
     /**
      * The person has read it. What waits at the computer goes to her all the same. A doubt holds back there all else that this phone
-     * writes to her, and only its id can end that. So the computer lets go of each before the ids go from here. False: it stays.
+     * writes to her, and only its id can end that. So the computer lets go of each before the ids go from here. As long as one waits the
+     * words stay on the disk without a page, for the computer can still give them back. Did somebody not get them for certain, [writes] puts
+     * them into the field as in [handsOver]: they stand nowhere else. False: it stays.
      */
-    suspend fun putAway(): Boolean {
+    suspend fun putAway(writes: (String?) -> Boolean): Boolean {
         if (isSending || isTakingBack) return false
         back = null
-        if (doubtsThere().isNotEmpty()) {
+        // Whoever still waits gets it all the same, but for those that were taken back.
+        if (doubtsThere().isNotEmpty() || wantedThere().isNotEmpty()) {
+            val before = stops
             isTakingBack = true
             try {
-                if (!turn.withLock { askTheList() && letsGoOfDoubts() }) { back = Back.NOT_AWAY; return false }
+                if (!turn.withLock { askTheList() && letsGoOfTheWanted() && letsGoOfDoubts() }) { back = Back.NOT_AWAY; return false }
             } finally {
                 isTakingBack = false
                 ends += 1
             }
+            // All were stopped meanwhile. The report counts on this page for the words, and the person has not seen yet what came back.
+            if (stops != before) return false
         }
-        return forget()
+        val waits = message?.ones.orEmpty().mapNotNull { one -> (one.end as? End.Waits)?.let { one.id to it.untilMs } }.toMap()
+        val words = message?.text
+        val isMissed = words != null && message?.ones.orEmpty().any { it.canGo || it.isFree }
+        if (isMissed && !writes(words)) { back = Back.NOT_KEPT; ends += 1; return false }
+        if (words != null && waits.isNotEmpty() && !memory.changesHidden(nowMs()) { all -> all.filter { it.untilMs.keys.none(waits::containsKey) } + SeveralMemory.Hidden(words, waits) }) { if (isMissed) writes(null); back = Back.NOT_KEPT; ends += 1; return false }
+        if (forget()) return true
+        if (isMissed) writes(null)
+        back = Back.NOT_DELETED
+        ends += 1
+        return false
     }
 
+    /** The words of [id], when the person has hidden the page of its message. A page that could not go from the disk has them itself. */
+    fun hiddenWords(id: UUID): String? = if (message?.ones?.any { it.id == id } == true) null else try { memory.hidden().firstOrNull { id in it.untilMs }?.text } catch (_: TalkMemory.Unreadable) { null }
+    fun allHidden(): Map<UUID, String> = try { memory.hidden().filter { it.counts(nowMs()) }.flatMap { one -> one.untilMs.keys.map { it to one.text } }.toMap() } catch (_: TalkMemory.Unreadable) { emptyMap() }
+    /** They stand elsewhere now, or nobody can give them back any more. */
+    fun letsGoOfHidden(id: UUID) { memory.changesHidden(nowMs()) { all -> all.map { it.copy(untilMs = it.untilMs - id, wanted = it.wanted - id) }.filter { it.untilMs.isNotEmpty() } } }
+
+    /** All agents were stopped. The wish stands on the disk before the computer is asked, for it may be silent, and the page of these is gone. */
+    private fun wantsHiddenBack(those: Collection<UUID>) { mayWantHidden = true; memory.changesHidden(nowMs(), holds = true) { all -> all.map { it.copy(wanted = it.wanted + it.untilMs.keys.filter(those::contains)) } } }
+
+    /** False: the disk was read, and nobody is wanted back. A look comes every few seconds, for whoever has never hidden a page too, and reads nothing then. */
+    private var mayWantHidden = true
+
+    /** Any answer ends the wish. */
+    private suspend fun letsGoOfTheHiddenOnes() {
+        if (!mayWantHidden) return
+        val all = try { memory.hidden() } catch (_: TalkMemory.Unreadable) { return }
+        mayWantHidden = all.any { it.wanted.isNotEmpty() && it.counts(nowMs()) }
+        for (id in all.filter { it.counts(nowMs()) }.flatMap { it.wanted }) {
+            if (way.dropSaid(id) == DropResult.NO_ANSWER) return
+            memory.wantsNoMore(id, nowMs())
+        }
+    }
+
+    /** The computer has not answered for one that was taken back, and each look asks again. */
+    val asksOn: Boolean get() = wantedThere().any { it.isOpen }
     /** Behind that time the computer has forgotten them too. */
+    private fun wantedThere() = message?.takeIf { nowMs() - it.calledMs < NAMED_MS }?.ones.orEmpty().filter { it.isWanted }
     private fun doubtsThere(): List<UUID> = message?.takeIf { nowMs() - it.calledMs < NAMED_MS }?.run { owed + ones.filter { it.isInDoubt }.map { it.id } }.orEmpty()
 
-    /** False: no answer for one of them. */
-    private suspend fun letsGoOfDoubts(): Boolean = doubtsThere().all { way.dropSaid(it) != DropResult.NO_ANSWER }
+    /** False: no answer for one of them. What is said of one of this message counts: with that it can be certain that she has not got the words. */
+    private suspend fun letsGoOfDoubts(): Boolean = doubtsThere().all { id -> (if (message?.ones?.any { it.id == id } == true) letsGoOf(id) else way.dropSaid(id)) != DropResult.NO_ANSWER }
 
     /** Behind the list. Whoever stands in doubt of the message before gets nothing of this phone until then. A computer that does not answer is asked with the next look. */
     private suspend fun paysWhatIsOwed() {
@@ -312,12 +406,11 @@ internal class SeveralRoom(private val way: TalkWay, private val memory: Several
     private fun owes(still: (UUID) -> Boolean) {
         val all = message ?: return
         val owed = all.owed.filter(still)
-        if (owed != all.owed) all.copy(owed = owed).let { message = it; memory.save(it) }
+        if (owed != all.owed) keeps(all.copy(owed = owed))
     }
 
     private fun forget(): Boolean {
-        if (!memory.save(null)) return false
-        message = null
+        if (!becomes(null)) return false
         back = null
         stopped = null
         return true
@@ -335,30 +428,37 @@ internal class SeveralRoom(private val way: TalkWay, private val memory: Several
         val all = message ?: return false
         val words = all.text ?: return false
         if (!isSettled || all.ones.none { it.isFree } || !writes(words)) return false
-        val rest = all.copy(text = null)
-        if (!memory.save(rest)) { writes(null); return false }
-        message = rest
+        if (!becomes(all.copy(text = null, isInTheField = true))) { writes(null); return false }
         return true
     }
+
+    /** What is written there from now on are other words. */
+    fun fieldIsEmpty() { message?.takeIf { it.isInTheField }?.copy(isInTheField = false)?.let(::keeps) }
 
     /** Nobody needs them any more. As long as one has not got them for certain they are in no other place. */
     private fun letGoOfTheWords() {
         val all = message ?: return
-        if (all.text != null && all.allHaveIt) all.copy(text = null).let { message = it; memory.save(it) }
+        if (all.text != null && all.allHaveIt) keeps(all.copy(text = null))
     }
 
     /** False: the disk does not have it. */
     private fun put(id: UUID, change: (One) -> One): Boolean {
-        val now = message?.with(id, change) ?: return false
-        message = now
-        return memory.save(now)
+        return keeps(message?.with(id, change) ?: return false)
     }
+
+    /** It is so, whatever the disk says. False: the disk does not have it, and each look tries once more. */
+    private fun keeps(now: ToSeveral): Boolean {
+        message = now
+        return memory.keeps(now).also { isNotWritten = !it }
+    }
+    /** It becomes so only with the disk. */
+    private fun becomes(new: ToSeveral?): Boolean = memory.save(new).also { if (it) { message = new; isNotWritten = false } }
 
     companion object {
         private const val LOST_AT_MOST = 3
         /** So long after its first call an id whose answer was lost is said once more. */
         const val AGAIN_MS = 10 * 60_000L
         private const val DAY_MS = 24 * 3_600_000L
-        private const val NAMED_MS = DAY_MS + 2 * 3_600_000L
+        const val NAMED_MS = DAY_MS + 2 * 3_600_000L
     }
 }

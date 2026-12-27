@@ -34,6 +34,8 @@ sealed interface BeginResult {
     data object Unsigned : BeginResult
     /** Nothing was sent: the computer was not there. */
     data object NotReached : BeginResult
+    /** Nothing was sent: the phone could not save the number of the start. */
+    data object NotKept : BeginResult
     /** The line broke before the word came. The same id may be sent again: it starts one agent only. */
     data object NoAnswer : BeginResult
     /** The computer has answered, and KOVAN there has not. As good as no answer, and the person has somewhere to look. */
@@ -188,8 +190,15 @@ class Beginning(private val way: AgentWay, internal val drafts: Beginnings = Beg
         if (project.asks != true && !(hasSaidYes && project.asks == word)) return Phase.Warns
         // Another word about the same folder is still the same wish: a new id could start a second one beside the first.
         var start = (drafts[project.id] ?: Beginnings.Draft()).copy(asks = project.asks)
-        // For whoever comes back before the word does, also after Android has ended the app.
+        /** Only over the same start: meanwhile another page may have begun anew there. */
+        fun keep(end: Beginnings.Draft?) { if (drafts[project.id]?.id == start.id) drafts[project.id] = end }
+        val before = drafts[project.id]
+        // For whoever comes back before the word does, also after Android has ended the app. Without its number on the disk nobody is asked for: the next run would start a second one.
         drafts[project.id] = start.copy(isDoubtful = true)
+        if (!drafts.areKept()) {
+            keep(before)
+            return if (start.isDoubtful) Phase.Unsure else Phase.Failed(BeginResult.NotKept)
+        }
         var result: BeginResult = BeginResult.NoAnswer
         var runs = false
         for (attempt in 1..TRIES) {
@@ -205,8 +214,6 @@ class Beginning(private val way: AgentWay, internal val drafts: Beginnings = Beg
         }
         // Whatever a later try has met, she runs.
         if (runs && result !is BeginResult.Began) { result = UNNAMED; kovanFailed = false }
-        /** Only over the same start: meanwhile another page may have begun anew there. */
-        fun keep(end: Beginnings.Draft?) { if (drafts[project.id]?.id == start.id) drafts[project.id] = end }
         return when (result) {
             is BeginResult.Began -> { keep(null); Phase.Began(result.agent) }
             BeginResult.NoAnswer -> { keep(start); Phase.Unsure }

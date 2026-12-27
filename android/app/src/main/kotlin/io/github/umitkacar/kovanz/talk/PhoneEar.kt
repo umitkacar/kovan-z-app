@@ -29,8 +29,10 @@ class PhoneEar(private val context: Context) : Ear {
     private var recognizer: SpeechRecognizer? = null
     /** The one that has just said yes, until its answer is read. */
     private var ready: SpeechRecognizer? = null
-    /** Who waits for the answer to a question that is still open, by its language. */
-    private val waiting = mutableMapOf<String, MutableList<(Hearing) -> Unit>>()
+    /** A question that is still open: who waits for its answer, and what puts an end to it. */
+    private class Open(val all: MutableList<(Hearing) -> Unit>) { var end = {} }
+    /** By their languages. */
+    private val waiting = mutableMapOf<String, Open>()
     /** The language of the app, and the one on the phone that stands for it: "en-GB" may be there where "en-US" is not. */
     private val installed = mutableMapOf<String, String>()
     private val main = Handler(Looper.getMainLooper())
@@ -51,23 +53,33 @@ class PhoneEar(private val context: Context) : Ear {
     private fun support(language: String, told: (Hearing) -> Unit) {
         // Android gives every recogniser of an app the same service, and closes it with the end of any of them. So one question is open at a time,
         // whoever touches twice waits for the same answer, and the recogniser that says yes is the one that listens.
-        waiting[language]?.let { it += told; return }
-        val asked = try { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) } catch (_: UnsupportedOperationException) { return told(Hearing.NO_LANGUAGE) }
-        val all = mutableListOf(told)
-        waiting[language] = all
-        lateinit var end: Runnable
+        waiting[language]?.let { it.all += told; return }
+        val open = Open(mutableListOf(told))
+        waiting[language] = open
+        // Android puts the end of a recogniser at the end of this thread's work, but a new one reaches for the service at once. Whoever ends one
+        // and asks with the next in the same piece of work would get the service that is about to be closed. So the next one waits its turn too.
+        val begin = Runnable { if (waiting[language] === open) check(language, open) }
+        open.end = { main.removeCallbacks(begin) }
+        main.post(begin)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun check(language: String, open: Open) {
+        fun tells(hearing: Hearing) { waiting.remove(language); open.all.forEach { it(hearing) } }
+        val asked = try { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) } catch (_: UnsupportedOperationException) { return tells(Hearing.NO_LANGUAGE) }
+        lateinit var silent: Runnable
         fun answer(hearing: Hearing) {
-            if (waiting[language] !== all) return
-            waiting.remove(language)
-            main.removeCallbacks(end)
+            if (waiting[language] !== open) return
+            main.removeCallbacks(silent)
             if (hearing == Hearing.YES) ready = asked
-            all.forEach { it(hearing) }
+            tells(hearing)
             // Nobody listens with it: the language is not there, or the person has let go meanwhile.
             if (hearing != Hearing.YES || ready === asked) { ready = null; asked.destroy() }
         }
         // Android tells a listener, and not this callback, when it cannot reach the service: then no answer ever comes, and it is closed again.
-        end = Runnable { answer(Hearing.CANNOT_SAY) }
-        main.postDelayed(end, UNANSWERED_MS)
+        silent = Runnable { answer(Hearing.CANNOT_SAY) }
+        open.end = { main.removeCallbacks(silent); asked.destroy() }
+        main.postDelayed(silent, UNANSWERED_MS)
         asked.checkRecognitionSupport(intent(language), context.mainExecutor, object : RecognitionSupportCallback {
             // Only what is on the phone now. What could be loaded, or is heard through the network, is not enough.
             override fun onSupportResult(support: RecognitionSupport) {
@@ -132,6 +144,13 @@ class PhoneEar(private val context: Context) : Ear {
         old.cancel()
         old.destroy()
         audio.abandonAudioFocusRequest(focus)
+    }
+
+    override fun leave() {
+        val open = waiting.values.toList()
+        waiting.clear()
+        open.forEach { it.end() }
+        close()
     }
 
     private fun intent(language: String) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)

@@ -108,7 +108,8 @@ struct HelpView: View {
             Text("Allow and Deny need one setting for Claude Code on the computer. `kovan-app hook --print claude` shows it."),
         ]
         case .letters: [
-            Text("Spread two fingers to make the letters larger, and drag to see the rest of a line."),
+            Text("In the terminal, spread two fingers to make the letters larger, and drag to see the rest of a line."),
+            Text("Everywhere else the letters are as large as the settings of the phone say."),
             Text("Turn the phone on its side: a wide window then fits."),
         ]
         case .lost: [

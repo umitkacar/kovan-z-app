@@ -22,3 +22,6 @@ fun networks(context: Context): Flow<Long?> = callbackFlow {
     phone.registerDefaultNetworkCallback(listener)
     awaitClose { phone.unregisterNetworkCallback(listener) }
 }.distinctUntilChanged()
+
+/** Whether each megabyte may cost the person something: what nobody has asked for is not loaded then. */
+fun isMetered(context: Context): Boolean = context.applicationContext.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered

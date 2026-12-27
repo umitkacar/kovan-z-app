@@ -26,6 +26,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.umitkacar.kovanz.MainActivity
 import io.github.umitkacar.kovanz.contract.Keys
 import io.github.umitkacar.kovanz.contract.PhoneKey
+import io.github.umitkacar.kovanz.endsWithItsTest
 import io.github.umitkacar.kovanz.hive.HiveReading
 import io.github.umitkacar.kovanz.joy.Joy
 import io.github.umitkacar.kovanz.joy.OpeningRun
@@ -79,7 +80,7 @@ class ShareIntoTheAppTest {
 
     @Before fun aPersonWhoWantsTheDoor() {
         SettingsStore(app).run { chosen = Chosen(hasDoor = true); wasOffered = true }
-        MainActivity.models = viewModelFactory { initializer { AppModel(app, keys) } }
+        MainActivity.models = viewModelFactory { initializer { AppModel(app, keys).endsWithItsTest() } }
         MainActivity.owner = { object : Owner { override val asksOnAPageOfItsOwn = false; override fun ask(answer: (Boolean) -> Unit) { asked += answer } } }
         shadowOf(app.contentResolver).registerInputStreamSupplier(file) { opened++; ByteArrayInputStream("one bee".toByteArray()) }
     }
@@ -243,7 +244,7 @@ class ShareIntoTheAppTest {
     }
 
     /** The words of the icon stand outside the door: they name nobody, and are there beside a computer alone. */
-    @Test fun theIconOffersThreePagesBesideAComputer() {
+    @Test fun theIconOffersItsPagesBesideAComputer() {
         open(Intent(app, MainActivity::class.java))
         until { has("Pair with your computer") }
         assertEquals(emptyList<Any>(), icon.dynamicShortcuts)
@@ -251,7 +252,7 @@ class ShareIntoTheAppTest {
         paired()
         open(Intent(app, MainActivity::class.java))
         until { has("The hive is closed") }
-        assertEquals(listOf("New task", "Who waits", "Find an agent"), icon.dynamicShortcuts.sortedBy { it.rank }.map { it.shortLabel.toString() })
+        assertEquals(listOf("New task", "Who waits", "Find an agent", "Stop all"), icon.dynamicShortcuts.sortedBy { it.rank }.map { it.shortLabel.toString() })
         // Another app can say the same words to the door that is open to all. It gets the app, and no page.
         comes(wish(Wish.WHO_WAITS).setComponent(ComponentName(app, MainActivity::class.java)))
         goesOn(5)
@@ -277,7 +278,7 @@ class ShareIntoTheAppTest {
      */
     @Test fun theIconLeadsByThePlaceThatIsOursAlone() {
         Wish.offer(app, isPaired = true)
-        assertEquals(setOf("NEW_TASK", "WHO_WAITS", "FIND_AN_AGENT"), icon.dynamicShortcuts.map { it.id }.toSet())
+        assertEquals(setOf("NEW_TASK", "WHO_WAITS", "FIND_AN_AGENT", "STOP_ALL"), icon.dynamicShortcuts.map { it.id }.toSet())
         icon.dynamicShortcuts.forEach {
             val intent = it.intent!!
             assertFalse(it.id, app.packageManager.getActivityInfo(intent.component!!, 0).exported)

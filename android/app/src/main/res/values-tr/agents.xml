@@ -13,6 +13,7 @@
     <string name="start">Başlat</string>
     <string name="not_certain_that_she_started">Başladığı kesin değil. Yeniden denemeden önce kovana bakın.</string>
     <string name="too_many_agents_run">Buradan başlatılan çok fazla ajan çalışıyor. Önce birini kapatın.</string>
+    <string name="start_could_not_be_saved">Ajan başlatılmadı. Telefon bunu önce kaydedemedi.</string>
     <string name="too_late_nobody_started">İsteğiniz geç ulaştı; ajan başlatılmadı. Yeniden deneyin.</string>
     <string name="close_her">%s kapatılsın mı?</string>
     <string name="closing">Kapatılıyor…</string>
@@ -22,6 +23,8 @@
     <string name="ends_in_the_middle">Şu anda çalışıyor. İşi yarıda kalır.</string>
     <string name="question_goes_with_her">Yanıtınızı bekliyor. Sorusu da onunla birlikte kapanır.</string>
     <string name="she_rests_now">Şu anda dinleniyor.</string>
+    <string name="she_rests_with_words_in_her_field">Şu anda dinleniyor. Terminalindeki yazı alanında gönderilmemiş bir yazı var. Önce onu gönderin ya da silin, sonra ajanı kapatabilirsiniz.</string>
+    <string name="not_known_whether_she_works">Şu anda çalışıp çalışmadığı bilinmiyor.</string>
     <string name="program_ends_with_her">Arka planda çalıştırdığı program da onunla birlikte kapanır.</string>
     <string name="her_talk_stays">Sohbeti silinmez. Bilgisayarda claude --resume ile sürdürülebilir.</string>
     <string name="look_again">Yeniden bak</string>

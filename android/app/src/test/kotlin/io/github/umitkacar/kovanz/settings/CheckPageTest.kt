@@ -16,6 +16,7 @@ import io.github.umitkacar.kovanz.HiveTheme
 import io.github.umitkacar.kovanz.contract.ComputerCheck
 import io.github.umitkacar.kovanz.contract.ComputerCheck.State
 import io.github.umitkacar.kovanz.contract.ComputerCheck.Subject
+import io.github.umitkacar.kovanz.isWhole
 import io.github.umitkacar.kovanz.link.Address
 import io.github.umitkacar.kovanz.link.ConnectionCheck
 import io.github.umitkacar.kovanz.link.ConnectionReport
@@ -29,6 +30,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** The page of the connection check: what it says, and when it asks. */
 @RunWith(RobolectricTestRunner::class)
@@ -62,6 +64,14 @@ class CheckPageTest {
             "Tailscale is open at the computer but does not answer this phone. Outside you need it: is it on in the phone, with the same account?"), texts("trouble"))
         assertEquals(emptyList<String>(), texts("good"))
         assertEquals("Tailscale|100.64.0.7:8765|no answer from here", texts("way").last())
+    }
+
+    /** The address is what the person compares with the one at the computer. */
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "en-rUS-w320dp-h1600dp", fontScale = 2f) fun inTheLargestLettersTheAddressIsWhole() {
+        answer = ConnectionReport(ways.map { it.copy(answers = it.isUsed) }, checks())
+        show()
+        for (words in listOf("192.168.0.20:8765", "100.64.0.7:8765", "in use", "no answer from here")) screen.isWhole(words, lines = 2)
+        assertEquals(listOf("Wi-Fi|192.168.0.20:8765|in use", "Tailscale|100.64.0.7:8765|no answer from here"), texts("way"))
     }
 
     /** Each way that is gone is called by its own name: the person does something else about it. */

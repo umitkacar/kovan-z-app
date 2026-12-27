@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,7 +39,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -53,6 +51,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.Waiting
 import io.github.umitkacar.kovanz.changes.LookAlikeNotes
 import io.github.umitkacar.kovanz.contract.Board
 import io.github.umitkacar.kovanz.contract.Feed
@@ -101,7 +100,7 @@ internal fun BoardPage(room: BoardRoom, reading: HiveReading, close: () -> Unit)
                     side == Side.MESSAGES && (phase == BoardRoom.Phase.LIVE || room.messages.isNotEmpty()) ->
                         messages(room, unfolded, { id -> unfolded = if (id in unfolded) unfolded - id else unfolded + id }) { scope.launch { room.readEarlier() } }
                     // The card of the old reading has said already what came in its place.
-                    phase != BoardRoom.Phase.OLD -> item { Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp).clearAndSetSemantics {}, colors.accent, 2.dp) } }
+                    phase != BoardRoom.Phase.OLD -> item { Waiting(stringResource(R.string.reading_the_list), Modifier.padding(vertical = 24.dp)) }
                 }
             }
         }

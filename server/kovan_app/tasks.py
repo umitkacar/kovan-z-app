@@ -28,6 +28,7 @@ from .screen import PaneGone, Screen
 from .terminal import Ended
 
 KEPT = 200
+FORGOTTEN_MAX = 1_000
 OPEN_MAX = 50              # tasks that are not finished
 AT_WORK_MAX = 3            # agents that tasks have started and that have one now: a turn costs money
 STARTED_MAX = 8            # and with those that only rest, or that a phone has started without a task
@@ -36,6 +37,7 @@ OPENED_KEPT = 200          # whose ids are remembered
 NAMED_S = 3.0              # so long a new agent may take to be named in the answer
 LATE_MS = 24 * 3_600_000   # a sentence of yesterday starts no work
 RESULT_MAX = 2_000
+TALK_PAGES = 20
 PACE_S = 1.5
 LOG_END = 400_000
 KNOWN_S = 20.0
@@ -136,7 +138,8 @@ GOES_IN = """'cd "$KOVAN_APP_FOLDER" && unset KOVAN_APP_FOLDER && exec "$0"'"""
 class Book:
     """The tasks, or what else waits like them, in one file for the owner only."""
 
-    def __init__(self, folder: Path, clock, name: str = "tasks", shortens: bool = True):
+    def __init__(self, folder: Path, clock, name: str = "tasks", shortens: bool = True, *, is_paired=None):
+        self.is_paired = is_paired
         self.shortens = shortens   # throws the oldest closed ones away above KEPT. Else its owner does that, and remembers their ids
         self.file, self.lock, self.clock = folder / f"{name}.json", folder / f"{name}.lock", clock
 
@@ -156,9 +159,24 @@ class Book:
         finally:
             os.close(fd)
 
+    def remember(self, data: dict, task: dict) -> None:
+        """Keep only a receipt, in the same write that removes the task."""
+        # A task may leave the list long after its phone was revoked. Check under the book lock.
+        if self.is_paired is not None and not self.is_paired(task["phone"]):
+            return
+        receipt = {key: task.get(key) for key in ("id", "phone", "state", "why", "typed_ms", "made_ms", "since_ms")}
+        if task["state"] == "waiting":
+            receipt.update(state="unknown", why="dropped", typed_ms=None)
+        data.setdefault("forgotten", []).append(receipt)
+
     def _write(self, data: dict) -> None:
         closed = [t for t in data["tasks"] if self.shortens and t["state"] not in OPEN]
-        gone = {t["id"] for t in closed[:max(0, len(data["tasks"]) - KEPT)]}
+        removed = closed[:max(0, len(data["tasks"]) - KEPT)]
+        for task in removed:
+            self.remember(data, task)
+        if self.shortens and "forgotten" in data:
+            data["forgotten"] = data["forgotten"][-FORGOTTEN_MAX:]
+        gone = {t["id"] for t in removed}
         data["tasks"] = [t for t in data["tasks"] if t["id"] not in gone]
         tmp = self.file.with_suffix(".tmp")
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -186,6 +204,13 @@ class Book:
             return True
 
 
+def forget_phone(folder: Path, clock, phone: str) -> None:
+    """Release the receipts of a revoked phone. The tasks themselves belong to the computer."""
+    with Book(folder, clock, shortens=False).open() as data:
+        if "forgotten" in data:
+            data["forgotten"] = [r for r in data["forgotten"] if r["phone"] != phone]
+
+
 def last_ms(note: dict) -> int:
     """When something last happened to her. A turn of some milliseconds ends without a new time of her status: then only the
     time at which the text came says that there was one."""
@@ -197,6 +222,12 @@ def place(row: dict) -> tuple[str, str]:
     return ".".join(row["pin_text"].split(".")[:2]), row["pane"]
 
 
+def at_work(tasks: list[dict]) -> set[str]:
+    """Count a reserved pane and its agent once. A task directed to a specific agent is outside the pool."""
+    return {t["pane"] for t in tasks if t["state"] in OPEN and t["pane"]} | {
+        f"%{t['agent']['pin'].split('.')[4]}" for t in tasks if t["state"] in OPEN and t["agent"] and not t["wanted"]}
+
+
 def running(data: dict, server: str, there: set[str], now_ms: int) -> int:
     """How many agents that a task or a phone has started still run, with those that are being started in this moment."""
     data["started"] = [one for one in data["started"] if one["server"] == server and one["pane"] in there]
@@ -204,9 +235,35 @@ def running(data: dict, server: str, there: set[str], now_ms: int) -> int:
         one["pane"] is None and now_ms - one["at_ms"] < BEGINNING_MS)) for one in data.get("opened", []))
 
 
+def talk_window(process: str, since: int | None = None) -> tuple[list[dict], bool, bool]:
+    """Items in time order, work still in progress, and whether older history was left unread.
+    With no time limit we need only the most recent words of the person.
+    """
+    path, session = talk.record(process)
+    page = talk.page(path, session)
+    source, doing = page["source"], bool(page["doing"])
+    pages = []
+    for number in range(TALK_PAGES):
+        items = page["items"]
+        pages.append(items)
+        if not page["more"] or not items:
+            break
+        if since is None:
+            if any(item["who"] == "me" for item in items):
+                break
+        elif items[0]["at_ms"] < since:
+            break
+        if number + 1 < TALK_PAGES:
+            page = talk.page(path, session, before=items[0]["id"])
+            if page["source"] != source:
+                raise talk.Changed
+    return [item for part in reversed(pages) for item in part], doing, page["more"]
+
+
 class Tasks:
     def __init__(self, folder: Path, clock, kovan, store, turns: say.Turns, files: Files):
-        self.book, self.clock, self.kovan, self.store, self.turns = Book(folder, clock), clock, kovan, store, turns
+        self.book = Book(folder, clock, is_paired=lambda phone: store.phone(phone) is not None)
+        self.clock, self.kovan, self.store, self.turns = clock, kovan, store, turns
         self.wake, self.over = threading.Event(), threading.Event()
         self.known: tuple[float, dict[str, int]] = (-1e9, {})
         self.first = threading.Lock()   # KOVAN is begun once, however many ask in the same moment
@@ -234,12 +291,21 @@ class Tasks:
         return [told(t, phone) for t in reversed(self.book.tasks()) if project in (None, project_id(t["folder"]))]
 
     def has(self, id: str) -> bool:
-        return any(t["id"] == id for t in self.book.tasks())
+        with self.book.open(write=False) as data:
+            return any(t["id"] == id for t in data["tasks"]) or any(t["id"] == id for t in data.get("forgotten", []))
+
+    def forgotten(self, phone: str, id: str, project: str, text: str) -> dict | None:
+        with self.book.open(write=False) as data:
+            return receipt_for(data, phone, id, project, text)
 
     def _files_that_wait(self) -> set[tuple[str, str]]:
         return {(t["phone"], id) for t in self.book.tasks() if t["state"] in ("waiting", "typing") for id in t.get("files", [])}
 
     def add(self, phone: str, id: str, project: str, text: str, agent: dict | None, files: list[str] = ()) -> dict:
+        with self.book.open(write=False) as data:
+            if receipt := receipt_for(data, phone, id, project, text):
+                return receipt
+            current = data["tasks"]
         folder = next((path for path in self.folders() if project_id(path) == project), None)
         if folder is None or not is_project(folder):
             raise NoProject
@@ -251,7 +317,7 @@ class Tasks:
                 raise ValueError("the same id for another task")
             return told(one, phone) if one else None
         # The same id again is the same task, also when its files have gone meanwhile.
-        if there := same(self.book.tasks()):
+        if there := same(current):
             return there
         if agent is None and self.claude is None:
             raise NoClaude
@@ -266,7 +332,8 @@ class Tasks:
         phone, folder, text, agent, _ = given
         session = in_talk(agent["process"]) if agent else None
         with self.book.open() as data:
-            if there := same(data["tasks"]):
+            # Another phone may have removed it while the files were being checked.
+            if there := receipt_for(data, phone, id, project_id(folder), text) or same(data["tasks"]):
                 return there
             if sum(t["state"] in OPEN for t in data["tasks"]) >= OPEN_MAX:
                 raise Full
@@ -387,7 +454,9 @@ class Tasks:
             task = next((t for t in data["tasks"] if t["id"] == id), None)
             if task and task["state"] not in states:
                 raise Begun
-            data["tasks"] = [t for t in data["tasks"] if t is not task]
+            if task:
+                self.book.remember(data, task)
+                data["tasks"].remove(task)
 
     # What the host does meanwhile
 
@@ -502,6 +571,9 @@ class Tasks:
         reserved = {t["pane"] for t in others}   # started for another task, which has not reached her yet
         if task["pane"]:
             return self._started(task)
+        if len(at_work(others)) >= AT_WORK_MAX:
+            self.book.change(task["id"], ("waiting",), why="full")
+            return None
         started = self._by_tasks()
         for row, process, note in self.agents():
             if place(row) in started and note.get("cwd") == task["folder"] \
@@ -519,11 +591,14 @@ class Tasks:
     def _only_tasks(self, process: str) -> bool:
         """Whether the last word in her talk came from a task, or nobody has said anything yet."""
         try:
-            said = [i for i in talk.page(*talk.record(process))["items"] if i["who"] == "me"]
-        except (talk.NoTalk, OSError):
+            items, _, more = talk_window(process)
+        except (talk.NoTalk, talk.Changed, OSError):
             return False
+        last = next((i for i in reversed(items) if i["who"] == "me"), None)
+        if last is None:
+            return not more
         ours = {say.mark(typed(t)) for t in self.book.tasks() if t["agent"] and t["agent"]["process"] == process}
-        return not said or say.mark(said[-1].get("text", "")) in ours
+        return say.mark(last.get("text", "")) in ours
 
     def _started(self, task: dict) -> dict | None:
         """The agent that was started for this task, once she can take it."""
@@ -553,14 +628,12 @@ class Tasks:
             self.book.change(task["id"], ("waiting",), state="unknown", why="refused")
             return
         if not is_project(task["folder"]):
-            self.book.change(task["id"], ("waiting",), state="unknown", why="ended")
+            self.book.change(task["id"], ("waiting",), state="unknown", why="no_project")
             return
         server, there = self._there()
         with self.book.open() as data:
             all = running(data, server, there, self.clock())
-            at_work = {t["pane"] for t in data["tasks"] if t["state"] in OPEN and t["pane"]} | {
-                f"%{t['agent']['pin'].split('.')[4]}" for t in data["tasks"] if t["state"] in OPEN and t["agent"] and not t["wanted"]}
-            full = len(at_work) >= AT_WORK_MAX or all >= STARTED_MAX
+            full = len(at_work(data["tasks"])) >= AT_WORK_MAX or all >= STARTED_MAX
         if full:
             self.book.change(task["id"], ("waiting",), why="full")
             return
@@ -606,18 +679,24 @@ class Tasks:
     def _result(self, task: dict) -> tuple[dict, bool]:
         """The last thing that she said after this text and before the next one, and whether her turn seems to end there."""
         with contextlib.suppress(talk.NoTalk, talk.Changed, OSError):
-            page = talk.page(*talk.record(task["agent"]["process"]))
-            items = page["items"]
-            mine = [n for n, i in enumerate(items) if i["who"] == "me" and say.mark(i.get("text", "")) == say.mark(typed(task))
-                    and i["at_ms"] >= task["typed_ms"] - 2_000]
-            if mine:
-                rest = items[mine[0] + 1:]
-                end = next((n for n, i in enumerate(rest) if i["who"] == "me"), len(rest))
-                words = [i["text"] for i in rest[:end] if i.get("text")]
-                over = end < len(rest) or bool(words and rest[-1].get("text") and not page["doing"])
-                if words:
-                    return {"result": words[-1][:RESULT_MAX], "result_cut": len(words[-1]) > RESULT_MAX}, over
-                return {}, over
+            since = task["typed_ms"] - 2_000
+            items, doing, more = talk_window(task["agent"]["process"], since)
+            wanted = say.mark(typed(task))
+            first = next((n for n, item in enumerate(items) if item["who"] == "me"
+                          and item["at_ms"] >= since and say.mark(item.get("text", "")) == wanted), None)
+            if first is not None:
+                rest = items[first + 1:]
+            elif more and items and items[0]["at_ms"] >= since and not any(i["who"] == "me" for i in items):
+                # The task itself may be beyond the page limit. Never borrow another turn's answer.
+                rest = [i for i in items if i["at_ms"] >= task["typed_ms"]]
+            else:
+                return {}, False
+            end = next((n for n, i in enumerate(rest) if i["who"] == "me"), len(rest))
+            words = [i["text"] for i in rest[:end] if i.get("text")]
+            over = end < len(rest) or bool(words and rest[-1].get("text") and not doing)
+            if words:
+                return {"result": words[-1][:RESULT_MAX], "result_cut": len(words[-1]) > RESULT_MAX}, over
+            return {}, over
         return {}, False
 
 
@@ -631,6 +710,18 @@ def in_talk(process: str) -> str | None:
 def typed(task: dict) -> str:
     """What she gets: the words, and before them the line that names the files."""
     return f"{task['line']}\n{task['text']}" if task.get("line") else task["text"]
+
+
+def receipt_for(data: dict, phone: str, id: str, project: str, text: str) -> dict | None:
+    """A retry may echo the caller's words. Nothing about the deleted content is stored or restored."""
+    receipt = next((r for r in data.get("forgotten", []) if r["id"] == id), None)
+    if receipt is None:
+        return None
+    if receipt["phone"] != phone:
+        raise ValueError("the same id for another phone")
+    return {"id": id, "project": project, "text": text, "agent": None, "state": receipt["state"], "why": receipt["why"],
+            "made_ms": receipt["made_ms"], "mine": True, "since_ms": receipt["since_ms"], "typed": receipt["typed_ms"] is not None,
+            "result": None, "result_cut": False, "forgotten": True}
 
 
 def told(task: dict, phone: str | None) -> dict:

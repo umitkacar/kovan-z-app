@@ -145,6 +145,29 @@ class Given(test_tasks.Given):
             time.sleep(0.05)
         self.assertEqual((self.tasks.listed(None), self.log()), ([], b""))
 
+    def test_forget_between_the_first_lookup_and_the_write(self):
+        self.tasks.close()
+        project, other = self.known(), self.paired()
+        id, file = (str(uuid.uuid4()).upper() for _ in range(2))
+        self.assertEqual(self.put(id=file)[0], 200)
+
+        class DuringHold(files.Files):
+            @contextlib.contextmanager
+            def held_for(inner, phone, ids):
+                with super().held_for(phone, ids):
+                    # The first request arrives while its retry has the files. A second phone forgets the finished task.
+                    self.assertEqual(self.order(ids, id=id)[0], 200)
+                    self.assertTrue(self.tasks.book.change(id, ("waiting",), state="done", why=None))
+                    self.assertEqual(other.ask("POST", "/v2/tasks/forget", {"id": id})[0], 200)
+                    yield
+
+        folder = self.store.dir
+        retry = tasks.Tasks(folder, self.store.clock, self.kovan, self.store, say.Turns(), DuringHold(folder, self.store.clock))
+        retry.claude = self.tasks.claude
+        answer = retry.add(self.phone.id, id, project, "Run the tests.", None, [file])
+        self.assertEqual((answer["state"], answer.get("forgotten")), ("done", True))
+        self.assertEqual(self.tasks.book.tasks(), [])
+
     def test_a_dropped_task_lets_them_go(self):
         id = str(uuid.uuid4())
         self.put(id=id)

@@ -3,6 +3,7 @@ package io.github.umitkacar.kovanz.terminal
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.umitkacar.kovanz.contract.Lines
 import io.github.umitkacar.kovanz.contract.PhoneWord
 import io.github.umitkacar.kovanz.contract.TerminalWord
 import io.github.umitkacar.kovanz.link.LineEvent
@@ -29,10 +30,11 @@ import kotlinx.coroutines.plus
  * Each line has a queue of its own that dies with it, so no key can come over to the next line.
  *
  * Everything runs in [scope], on one thread. [clock] is a clock that never jumps, in milliseconds (SystemClock.elapsedRealtime).
- * [open] opens one line, as that of a plain shell when it is told so; whatever it throws is a broken line.
+ * [time] is the clock on the wall. [open] opens one line, as that of a plain shell when it is told so; whatever it throws is a broken line. [reads]: see [wholeLines].
  */
 class LiveTerminal(
-    private val scope: CoroutineScope, private val clock: () -> Long, isShell: Boolean = false, private val times: Times = Times(),
+    private val scope: CoroutineScope, private val clock: () -> Long, isShell: Boolean = false, private val times: Times = Times(), private val reads: suspend () -> Lines? = { null },
+    private val time: () -> Long = System::currentTimeMillis,
     private val open: suspend (asShell: Boolean) -> TerminalLink,
 ) : OpenTerminal {
     /** In milliseconds. */
@@ -51,9 +53,13 @@ class LiveTerminal(
         val trust: Long = 60_000,
     )
 
+    override suspend fun wholeLines(): Lines? = reads()
+
     override var phase: Phase by mutableStateOf(Phase.Opening)
         private set
     override var glass: Glass? by mutableStateOf(null)
+        private set
+    override var readAtMs: Long? = null
         private set
     override var isShell by mutableStateOf(isShell)
         private set
@@ -249,7 +255,11 @@ class LiveTerminal(
                 for (event in link.events) when (event) {
                     is LineEvent.Bytes -> paint(event.bytes)
                     is LineEvent.Word -> hear(event.word)
-                    is LineEvent.Over -> end(event.end)
+                    is LineEvent.Over -> {
+                        // Its last word came while the picture was the one of now. Of a line that broke nobody knows until when it was.
+                        if (event.end != TerminalEnd.Lost && isFresh) readAtMs = time()
+                        end(event.end)
+                    }
                 }
                 end(TerminalEnd.Lost) // it broke without a word
             }
@@ -283,6 +293,8 @@ class LiveTerminal(
                 }
                 is TerminalWord.Present -> {
                     sight.present(word.bytes)
+                    // Nothing new since then is a reading, too.
+                    if (drawn > 0) readAtMs = time()
                     if (drawn >= word.bytes) picture?.settle()
                     hand()
                 }
@@ -306,6 +318,7 @@ class LiveTerminal(
                 throwKeysAway()
                 return end(TerminalEnd.NotCertain(picture.strange.orEmpty()))
             }
+            readAtMs = time()
             if (Out.Drawn !in queue) send(Out.Drawn)
             looksForTheCursor(picture)
             hand()

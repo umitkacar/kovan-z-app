@@ -7,12 +7,15 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
@@ -36,6 +39,9 @@ val LocalIsUnder = compositionLocalOf { false }
  * front: whoever reads aloud, listens or tells that her turn is over goes on.
  */
 val LocalIsCovered = compositionLocalOf { false }
+
+/** Where in the window a button of the page begins that lies over its lower part. What stands below that was not seen. */
+val LocalCoveredFrom = staticCompositionLocalOf<FloatState> { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
 
 /**
  * A page that goes on while another one lies over it. It is not read out, and no key of a keyboard reaches a button of it: nobody

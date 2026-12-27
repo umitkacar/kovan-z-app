@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -44,7 +45,7 @@ internal fun StopButton(stopping: Stopping, stop: (() -> Unit)?) {
     if (stopping.phase == Phase.Sending) {
         val words = stringResource(R.string.stopping)
         Box(Modifier.testTag("stopping").size(48.dp).semantics { contentDescription = words; liveRegion = LiveRegionMode.Polite }, contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(Modifier.size(22.dp), colors.accent, 2.5.dp)
+            CircularProgressIndicator(Modifier.size(22.dp), colors.honey, 2.5.dp)
         }
     } else if (stop != null && stopping.isPossible) {
         val hint = stringResource(R.string.touch_interrupt)
@@ -60,6 +61,9 @@ internal fun StopButton(stopping: Stopping, stop: (() -> Unit)?) {
 /** What became of the wish, where the talk itself does not show it. Over, or a question: she and her question show that. */
 @Composable
 internal fun StopWords(stopping: Stopping, openTerminal: (() -> Unit)?) {
+    stopping.goesOnWith?.let {
+        Text(pluralStringResource(R.plurals.stopped_goes_on_with, it, it), Modifier.testTag("goeson").padding(start = 49.dp).semantics { liveRegion = LiveRegionMode.Polite }, LocalPalette.current.textSecondary, fontSize = 13.sp)
+    }
     val phase = stopping.phase
     Tells(phase, stopping) { _, now -> Outcome.of(now) }
     val (words, leadsAway) = when (phase) {

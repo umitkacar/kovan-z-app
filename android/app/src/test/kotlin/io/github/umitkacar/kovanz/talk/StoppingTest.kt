@@ -13,6 +13,7 @@ import kotlinx.coroutines.yield
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,11 +25,11 @@ class StoppingTest {
     private data class Asked(val turn: String, val id: UUID)
 
     /** A computer whose words are written down before. It remembers what it was asked. */
-    private class Computer(vararg results: StopResult) : StopWay {
+    private class Computer(vararg results: StopAnswer) : StopWay {
         private val results = results.toMutableList()
         val asked = mutableListOf<Asked>()
         var meanwhile: () -> Unit = {}
-        override suspend fun stop(turn: String, agent: AgentId, id: UUID): StopResult {
+        override suspend fun stop(turn: String, agent: AgentId, id: UUID): StopAnswer {
             asked += Asked(turn, id)
             meanwhile()
             return results.removeFirstOrNull() ?: StopResult.NO_ANSWER
@@ -51,6 +52,90 @@ class StoppingTest {
         assertFalse(stopping.isPossible)
         stopping.show("t2")
         assertTrue("another turn is another button", stopping.isPossible)
+    }
+
+    /** Behind both words she rests, and only one of them says that the person did it. */
+    @Test fun whoHadFinishedByHerselfWasNotStopped() = runBlocking {
+        for ((word, isSo) in listOf(StopResult.STOPPED to true, StopResult.OVER to false, StopResult.UNCERTAIN to false)) {
+            val stopping = stopping()
+            stopping.stop(her, Computer(word))
+            assertEquals("$word", isSo, stopping.hasStoppedHer)
+            now += 3_000
+            stopping.show(null, now)
+            assertEquals("$word, and she rests", isSo, stopping.hasStoppedHer)
+            stopping.show("t2", now)
+            assertFalse("$word, and she works again", stopping.hasStoppedHer)
+        }
+        val stopping = stopping()
+        stopping.stop(her, Computer(StopResult.STOPPED))
+        now += 3_000
+        stopping.show("t1", now)
+        assertFalse("she works on all the same", stopping.hasStoppedHer)
+    }
+
+    /** She takes up what somebody had typed at the computer. The button is ready for that turn, and the reason stands there. */
+    @Test fun whoGoesOnWithWhatWaitedSaysSo() = runBlocking {
+        val computer = Computer(GoesOnWith(2), StopResult.STOPPED)
+        val stopping = stopping()
+        stopping.stop(her, computer)
+        assertEquals(Phase.Stopped to 2, stopping.phase to stopping.goesOnWith)
+        stopping.show(null)
+        assertEquals("a reading between the two turns", 2, stopping.goesOnWith)
+        now += 1_000
+        stopping.show("t2")
+        assertEquals(Phase.Ready to 2, stopping.phase to stopping.goesOnWith)
+        now += 60_000
+        stopping.show("t2", now)
+        assertEquals("as long as that turn lasts", 2, stopping.goesOnWith)
+        assertTrue(stopping.stop(her, computer))
+        assertNull("a new stop has a word of its own", stopping.goesOnWith)
+    }
+
+    @Test fun theReasonGoesWithItsTurn() = runBlocking {
+        for (turns in listOf(listOf("t2", null), listOf("t2", "t3"), listOf(null, "t2", null))) {
+            val stopping = stopping()
+            stopping.stop(her, Computer(GoesOnWith(1)))
+            for (turn in turns) stopping.show(turn)
+            assertNull("$turns", stopping.goesOnWith)
+        }
+        for ((passes, count) in listOf(Stopping.SOON_MS - 1 to 1, Stopping.SOON_MS to null)) {
+            val stopping = stopping()
+            stopping.stop(her, Computer(GoesOnWith(1)))
+            stopping.show(null)
+            now += passes
+            stopping.show("t9")
+            assertEquals("behind $passes ms", count, stopping.goesOnWith)
+        }
+    }
+
+    /** Two sentences would contradict each other. */
+    @Test fun whoIsStillInTheSameTurnGoesOnWithNothingNew() = runBlocking {
+        val stopping = stopping()
+        stopping.stop(her, Computer(GoesOnWith(2)))
+        stopping.show("t1", now + 1)
+        assertEquals(Phase.GoesOn to null, stopping.phase to stopping.goesOnWith)
+    }
+
+    @Test fun theNextTurnCanBeThereBeforeTheWord() = runBlocking {
+        val computer = Computer(GoesOnWith(1))
+        val stopping = stopping()
+        computer.meanwhile = { stopping.show("t2") }
+        stopping.stop(her, computer)
+        assertEquals(Phase.Ready to 1, stopping.phase to stopping.goesOnWith)
+        stopping.show("t3")
+        assertNull(stopping.goesOnWith)
+        // That turn is over as well when the word comes.
+        val late = stopping()
+        computer.meanwhile = { late.show("t2"); late.show(null) }
+        late.stop(her, Computer(GoesOnWith(1)).also { it.meanwhile = computer.meanwhile })
+        assertNull(late.goesOnWith)
+    }
+
+    /** The first answer was lost. The same id gives the same number. */
+    @Test fun theNumberComesWithASecondTryToo() = runBlocking {
+        val stopping = stopping()
+        stopping.stop(her, Computer(StopResult.NO_ANSWER, GoesOnWith(3)))
+        assertEquals(Phase.Stopped to 3, stopping.phase to stopping.goesOnWith)
     }
 
     @Test fun whoDoesNotWorkCannotBeStopped() = runBlocking {
@@ -80,10 +165,11 @@ class StoppingTest {
     }
 
     @Test fun whatNobodyKnowsIsNeverTriedAgain() = runBlocking {
-        for (computer in listOf(Computer(StopResult.UNCERTAIN), Computer(), Computer(StopResult.NO_ANSWER, StopResult.NOT_SENT, StopResult.NOT_SENT))) {
+        for ((computer, tries) in listOf(Computer(StopResult.UNCERTAIN) to 1, Computer() to Stopping.TRIES, Computer(StopResult.NO_ANSWER, StopResult.NOT_SENT, StopResult.NOT_SENT) to 3)) {
             val stopping = stopping()
             stopping.stop(her, computer)
             assertEquals(Phase.Unsure, stopping.phase)
+            assertEquals("behind a key that went out no second one follows", tries, computer.asked.size)
             stopping.show("t1") // the next readings say the same
             val before = computer.asked.size
             assertFalse(stopping.stop(her, computer))
@@ -118,6 +204,20 @@ class StoppingTest {
             assertTrue(stopping.stop(her, computer))
             assertEquals(Phase.Stopped, stopping.phase)
         }
+    }
+
+    /** The question was answered, and she works on in the turn that the person wanted to stop. */
+    @Test fun behindAQuestionTheSameTurnCanBeStopped() = runBlocking {
+        val computer = Computer(StopResult.QUESTION, StopResult.STOPPED)
+        val stopping = stopping()
+        stopping.stop(her, computer)
+        assertEquals(Phase.Failed(StopResult.QUESTION), stopping.phase)
+        now += 1_000
+        stopping.show("t1", now)
+        now += Stopping.SETTLING_MS
+        assertTrue("a later reading shows her at the same work", stopping.isPossible)
+        assertTrue(stopping.stop(her, computer))
+        assertEquals(Phase.Stopped, stopping.phase)
     }
 
     @Test fun aWordAboutTheTurnBeforeSaysNothingAboutThisOne() = runBlocking {
@@ -214,18 +314,23 @@ class StoppingTest {
     }
 
     @Test fun everyAnswerHasItsMeaning() {
-        fun result(name: String, change: (JSONObject) -> Unit = {}): StopResult {
+        fun result(name: String, change: (JSONObject) -> Unit = {}): StopAnswer {
             val reply = JSONObject(File(System.getProperty("kovanz.contract")!!, "$name.json").readText()).getJSONObject("reply")
             return StopResult.of(Reply.read(reply.getInt("status"), reply.getJSONObject("body").also(change).toString().toByteArray()))
         }
-        assertEquals(StopResult.STOPPED, result("stop"))
+        // The computer of the contract may say how many waited.
+        assertEquals(StopResult.STOPPED, result("stop") { it.remove("queued") })
+        assertEquals(GoesOnWith(2), result("stop") { it.put("queued", 2) })
+        for (none in listOf(0, -1, "2", 1.5, true, JSONObject.NULL)) assertEquals("$none", StopResult.STOPPED, result("stop") { it.put("queued", none) })
+        assertEquals("nobody knows whether she stopped", StopResult.UNCERTAIN, result("stop") { it.put("result", "unknown").put("queued", 2) })
         assertEquals(StopResult.UNCERTAIN, result("stop") { it.put("result", "unknown") })
         assertEquals(StopResult.OVER, result("not-ready") { it.put("why", "over") })
         assertEquals(StopResult.LATE, result("not-ready") { it.put("why", "late") })
         assertEquals(StopResult.QUESTION, result("not-ready") { it.put("why", "question") })
         assertEquals(StopResult.NOT_POSSIBLE, result("not-ready") { it.put("why", "sleeping") })
         assertEquals(StopResult.OVER, result("agent-ended"))
-        assertEquals(StopResult.NOT_POSSIBLE, result("changed"))
+        for (no in listOf("changed", "refused", "bad-request", "not-found", "unauthorized")) assertEquals(no, StopResult.NOT_POSSIBLE, result(no))
+        assertEquals("a word that nobody can read is none", StopResult.NO_ANSWER, result("stop") { it.remove("result") })
         assertEquals(StopResult.CLOCK, result("clock"))
         assertEquals(StopResult.NO_ANSWER, result("busy"))
     }

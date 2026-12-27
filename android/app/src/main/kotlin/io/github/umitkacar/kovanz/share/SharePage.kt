@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,7 +39,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +50,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.Waiting
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.FileLimits
 import io.github.umitkacar.kovanz.contract.Pane
@@ -66,6 +65,8 @@ import io.github.umitkacar.kovanz.hive.keys
 import io.github.umitkacar.kovanz.hive.labels
 import io.github.umitkacar.kovanz.hive.rows
 import io.github.umitkacar.kovanz.link.ComputerLine
+import io.github.umitkacar.kovanz.link.Notice
+import io.github.umitkacar.kovanz.link.said
 import io.github.umitkacar.kovanz.talk.ChosenFile
 import io.github.umitkacar.kovanz.talk.FileBasket
 import io.github.umitkacar.kovanz.talk.HerRoom
@@ -103,7 +104,7 @@ internal fun SharePage(shared: Shared, /** Where the files go. */ computer: Stri
             item { Bar(stringResource(R.string.where_does_it_go), cancel) }
             item { ComputerLine(Modifier.padding(start = 16.dp, bottom = 8.dp)) }
             item { Handed(shared, computer) }
-            if (!isLive) item { Box(Modifier.padding(top = 12.dp)) { if (reading.link == HiveReading.Link.STARTING) Turning() else OldReading(reading) } }
+            if (!isLive) item { Box(Modifier.padding(top = 12.dp)) { if (reading.link == HiveReading.Link.STARTING) Waiting(stringResource(R.string.connecting)) else OldReading(reading) } }
             if (tasks != null) item { NewTaskRow(tasks, isLive, toTask) }
             // An old reading does not know who is there.
             if (isLive) for ((place, session) in reading.sessions.keys { it.id }.zip(reading.sessions)) {
@@ -113,6 +114,14 @@ internal fun SharePage(shared: Shared, /** Where the files go. */ computer: Stri
                 item("head\n$place") { Text(cleanLine(session.heading), Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp).semantics { heading() }, colors.textSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
                 rows(hers, key = { "pane\n$place\n${it.id}" }) { pane -> AgentRow(pane, labels.getValue(pane.id), reading.isUnseen(pane)) { pane.reach?.agent?.let { toHer(session, pane, it) } } }
             }
+            val rest = when {
+                !isLive -> null
+                // She may be in it.
+                reading.sessions.any { it.isUnavailable } -> R.string.not_every_session_was_read
+                reading.sessions.none { session -> session.panes.any { it.canBeGiven } } -> R.string.no_agents_to_show
+                else -> null
+            }
+            if (rest != null) item("rest") { Text(stringResource(rest), Modifier.padding(start = 16.dp, top = 20.dp), colors.textSecondary, fontSize = 15.sp) }
         }
     }
 }
@@ -142,9 +151,6 @@ private fun Handed(shared: Shared, computer: String) {
 }
 
 @Composable
-private fun Turning() = Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp).clearAndSetSemantics {}, LocalPalette.current.accent, 2.dp) }
-
-@Composable
 private fun NewTaskRow(tasks: TaskRoom, isLive: Boolean, press: () -> Unit) {
     val colors = LocalPalette.current
     val isOn = isLive && tasks.phase == TaskRoom.Phase.LIVE && tasks.projects.isNotEmpty()
@@ -155,7 +161,15 @@ private fun NewTaskRow(tasks: TaskRoom, isLive: Boolean, press: () -> Unit) {
         Icon(painterResource(R.drawable.ic_plus), null, Modifier.size(24.dp).alpha(if (isOn) 1f else 0.4f), colors.honey)
         Column {
             Text(stringResource(R.string.new_task), Modifier.alpha(if (isOn) 1f else 0.45f), colors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            if (tasks.phase == TaskRoom.Phase.OLD_HOST) Text(stringResource(R.string.the_computer_is_not_ready_for), color = colors.textSecondary, fontSize = 13.sp)
+            val why = when {
+                tasks.phase == TaskRoom.Phase.OLD_HOST -> Notice(R.string.the_computer_is_not_ready_for)
+                // The page says it above, and of everything.
+                !isLive -> null
+                tasks.phase == TaskRoom.Phase.OLD -> tasks.fault ?: Notice(R.string.mac_unreachable)
+                tasks.phase == TaskRoom.Phase.LIVE && tasks.projects.isEmpty() -> Notice(R.string.no_folder_here_yet)
+                else -> null
+            }
+            if (why != null) Text(why.said(), color = colors.textSecondary, fontSize = 13.sp)
         }
     }
 }

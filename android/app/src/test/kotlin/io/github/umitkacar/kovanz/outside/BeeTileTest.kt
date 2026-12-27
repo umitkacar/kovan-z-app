@@ -28,7 +28,7 @@ class BeeTileTest {
         assertEquals(Triple("2 agents need you", "4 min ago · 5 working", true), says(Outside.Known(2, 5, 4 * minute + 59_999, false, 0)))
         assertEquals(Triple("Not all could be read", "just now · 5 working · 1 computer not counted", false), says(Outside.Known(0, 5, minute - 1, false, 1, isWhole = false)))
         assertEquals(Triple("An agent needs you", "1 min ago", true), says(Outside.Known(null, null, minute, false, 0)))
-        assertEquals("an old number calls nobody", Triple("No reading comes now", "9 min ago · Before that: 2 waiting, 5 working", false), says(Outside.Known(2, 5, 9 * minute, true, 0)))
+        assertEquals("an old number calls nobody", Triple("No computer answers now", "9 min ago · Before that: 2 waiting, 5 working", false), says(Outside.Known(2, 5, 9 * minute, true, 0)))
         assertEquals(Triple("The hive is closed", "1 min ago · An agent needs you", true), says(Outside.Closed(minute)))
         assertEquals(Triple("Pair with your computer", "Hive-Z", false), says(Outside.Unpaired))
         assertEquals(Triple("Open the app to read anew", "Hive-Z", false), says(Outside.LongAgo(null)))

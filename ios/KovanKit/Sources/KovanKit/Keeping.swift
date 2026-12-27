@@ -113,6 +113,7 @@ public struct HeldMessage: Identifiable, Equatable, Sendable {
     var name: String?
     /// The person has asked for it back, and the computer has not let go of it yet. The phone asks again as long as her talk is open.
     public internal(set) var isWantedBack: Bool
+    public internal(set) var removed: TalkMemory.Outgoing.Removed?
     public internal(set) var fate: Fate { didSet { if case .known(.waits(_, let until)) = fate { self.until = until } } }
     /// So long the computer keeps it. Nil: it never said so.
     var until: Date?
@@ -120,6 +121,7 @@ public struct HeldMessage: Identifiable, Equatable, Sendable {
     init(_ message: TalkMemory.Outgoing, keep: Keep, fate: Fate, device now: String) {
         (device, isForeign) = (message.device, (message.device ?? "") != now)
         (id, text, files, self.keep, self.fate, until) = (message.id, message.text, message.files ?? [], keep, isForeign && message.back == nil ? .known(.uncertain) : fate, message.until)
+        removed = message.removed
         (agent, made, name, isWantedBack) = (message.agent, message.made, message.name, message.isWantedBack == true)
         if case .known(.waits(_, let until)) = fate { self.until = until }
     }
@@ -128,13 +130,15 @@ public struct HeldMessage: Identifiable, Equatable, Sendable {
     var note: TalkMemory.Outgoing {
         var note = TalkMemory.Outgoing(id: id, text: text, tried: true, files: files, keep: keep, until: until, back: back, device: device, agent: agent, made: made, name: name)
         if isWantedBack { note.isWantedBack = true }
+        note.removed = removed
         return note
     }
 
     var back: KeptFate.Back? { if case .known(.back(let why)) = fate { return why } else { return nil } }
-    /// So long the same id may be said again by itself. The computer has said until when it keeps it; or it has never heard of it, and then the
-    /// two hours count from the tap, and only a message that names its conversation goes: in another one it comes back.
-    var mayBeSaidUntil: Date? { until ?? (keep.talk == nil ? nil : made?.addingTimeInterval(Keep.good)) }
+    /// So long the same id may be said again by itself, when the computer does not name it. Never, when it has said once that it lies there: it has
+    /// lost its book then, she may have read it, and the same id would be a new one. Else the two hours count from the tap, and only a message
+    /// that names its conversation goes: in another one it comes back.
+    var mayBeSaidUntil: Date? { until != nil || keep.talk == nil ? nil : made?.addingTimeInterval(Keep.good) }
     /// Nothing more will become of it.
-    var isOver: Bool { fate == .known(.sent) || back != nil || isForeign }
+    var isOver: Bool { removed?.isTooLate == true || fate == .known(.sent) || back != nil || isForeign }
 }

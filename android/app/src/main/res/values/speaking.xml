@@ -15,5 +15,5 @@
     <string name="go_on">Continue</string>
     <string name="how_do_i_speak">Can I speak instead of typing?</string>
     <string name="tap_the_microphone">Tap the microphone beside the field and speak. It goes off when you tap again, after eight seconds without a word, and when you leave the page or the app.</string>
-    <string name="where_no_microphone_stands">No microphone beside the field? Then this phone has no such recognizer for the language of the app, or its Android is older than 13. The app does not listen there.</string>
+    <string name="where_no_microphone_stands">No microphone beside the field? Then this phone has no such recognizer for the language of the app, or its Android is older than 13. The app does not listen there. Or the phone has not answered: then try again later.</string>
 </resources>

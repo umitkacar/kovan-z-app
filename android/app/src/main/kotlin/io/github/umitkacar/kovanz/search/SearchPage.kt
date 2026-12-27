@@ -61,6 +61,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -83,6 +84,7 @@ import io.github.umitkacar.kovanz.Turns
 import io.github.umitkacar.kovanz.contract.AgentId
 import io.github.umitkacar.kovanz.contract.TalkItem
 import io.github.umitkacar.kovanz.groundToTheEdge
+import io.github.umitkacar.kovanz.hasLargeLetters
 import io.github.umitkacar.kovanz.isShortOfRoom
 import io.github.umitkacar.kovanz.search.SearchRoom.Phase
 import io.github.umitkacar.kovanz.search.SearchRoom.Side
@@ -190,18 +192,29 @@ private fun IconButton(@DrawableRes sign: Int, words: String, modifier: Modifier
 
 @Composable
 private fun Head(room: SearchRoom, /** The field alone. */ isShort: Boolean) = Column(Modifier.fillMaxWidth().padding(12.dp, if (isShort) 8.dp else 0.dp, 12.dp, 8.dp), Arrangement.spacedBy(8.dp)) {
+    val goes = goWithTheList(room)
     Field(room)
     if (room.hasTerminal && !isShort) Sides(room)
-    // What was found stands under it, and how much it is can wait.
+    // What was found stands under it, and how much it is can wait. When nothing was found the list says it.
     if (isShort) Unit
     else if (room.opened != null) {
         Row(Modifier.testTag("back").clickable(role = Role.Button) { room.open(null) }.heightIn(48.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_back), null, Modifier.size(16.dp), Ink.cursor)
             Text(stringResource(R.string.all_places), color = Ink.cursor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
-    } else {
-        for (note in notes(room)) Text(note, Modifier.testTag("note"), Ink.text.copy(alpha = 0.8f), fontSize = 13.sp, lineHeight = 18.sp)
+    } else if (!goes) {
+        for (note in notes(room)) About(note)
     }
+}
+
+@Composable
+private fun About(note: String, modifier: Modifier = Modifier) = Text(note, modifier.testTag("note"), Ink.text.copy(alpha = 0.8f), fontSize = 13.sp, lineHeight = 18.sp)
+
+/** Whether [notes] stand among the places that were found: over the keyboard of a small phone large letters would leave no room for these. */
+@Composable
+private fun goWithTheList(room: SearchRoom): Boolean {
+    val isLarge = hasLargeLetters()
+    return isLarge && room.opened == null && room.query.isNotBlank() && room.phase(room.side) is Phase.There
 }
 
 @Composable
@@ -297,7 +310,14 @@ private fun Results(room: SearchRoom, old: OldLines, list: LazyListState, pages:
     val hint = stringResource(R.string.touch_show_this_place)
     // The lines can be newer than the places for a moment.
     val places = room.places(room.side).filter { it.around.last <= old.lines.lastIndex }
+    // How many there are comes first, and that it still looks for more. What was not searched is behind the last of them.
+    val goes = goWithTheList(room)
+    val before = if (room.side == Side.TALK && room.goesOn) 2 else 1
+    val about = if (isShort || !goes) emptyList() else notes(room)
     LazyColumn(Modifier.testTag("places").fillMaxSize(), list, PaddingValues(12.dp, if (isShort) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        // By their place and not by their words: a reader who stands on the number stays there when it grows.
+        about.take(before).forEachIndexed { i, note -> item("before $i") { About(note, Modifier.widthIn(max = WIDEST).fillMaxWidth()) } }
+        if (isShort && places.isEmpty()) item("notes") { Column(Modifier.widthIn(max = WIDEST).fillMaxWidth(), Arrangement.spacedBy(2.dp)) { for (note in notes(room)) About(note) } }
         // Counted from the end, a place keeps its name when earlier messages come before it.
         items(places.size, { old.lines.size - places[it].found.first() }) { index ->
             val place = places[index]
@@ -309,6 +329,7 @@ private fun Results(room: SearchRoom, old: OldLines, list: LazyListState, pages:
                 for (line in if (isShort) place.found else place.around) Line(old.lines[line], room.query, line in place.found, isCut = isShort)
             }
         }
+        for (note in about.drop(before)) item("note $note") { About(note, Modifier.widthIn(max = WIDEST).fillMaxWidth()) }
     }
 }
 
@@ -322,7 +343,7 @@ private fun Whole(room: SearchRoom, old: OldLines, pages: PageKeys) {
         HidesTheKeyboard(list)
         SelectionContainer {
             LazyColumn(Modifier.testTag("whole").fillMaxSize(), list, PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                items(old.lines.size, { old.lines.size - it }) { index -> Line(old.lines[index], room.query, opened != null && index in opened.found, Modifier.widthIn(max = WIDEST)) }
+                items(old.lines.size, { old.lines.size - it }) { index -> Line(old.lines[index], room.query, opened != null && index in opened.found, Modifier.widthIn(max = WIDEST), saysIt = true) }
             }
         }
     }
@@ -340,7 +361,8 @@ internal fun HidesTheKeyboard(list: LazyListState) {
 }
 
 @Composable
-private fun Line(text: String, query: String, isFound: Boolean, modifier: Modifier = Modifier, /** It begins shortly before what was found. */ isCut: Boolean = false) {
+private fun Line(text: String, query: String, isFound: Boolean, modifier: Modifier = Modifier, /** It begins shortly before what was found. */ isCut: Boolean = false, /** Among other lines the colour alone would say that this is the one. */ saysIt: Boolean = false) {
+    val found = stringResource(R.string.line_found)
     val words = remember(text, query, isFound, isCut) {
         val shown = if (isCut) OldLines.near(query, text) else text
         buildAnnotatedString {
@@ -348,5 +370,5 @@ private fun Line(text: String, query: String, isFound: Boolean, modifier: Modifi
             if (isFound) for (range in OldLines.ranges(query, shown)) addStyle(SpanStyle(Ink.paper, background = Ink.cursor), range.first, range.last + 1)
         }
     }
-    Text(words, modifier.testTag(if (isFound) "found" else "line").fillMaxWidth(), if (isFound) Ink.text else Ink.text.copy(alpha = 0.75f), fontSize = 13.sp, lineHeight = 18.sp, fontFamily = FontFamily.Monospace)
+    Text(words, modifier.testTag(if (isFound) "found" else "line").then(if (saysIt && isFound) Modifier.semantics { stateDescription = found } else Modifier).fillMaxWidth(), if (isFound) Ink.text else Ink.text.copy(alpha = 0.75f), fontSize = 13.sp, lineHeight = 18.sp, fontFamily = FontFamily.Monospace)
 }

@@ -1,5 +1,6 @@
 package io.github.umitkacar.kovanz.terminal
 
+import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
@@ -12,6 +13,7 @@ import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -27,7 +29,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -42,8 +43,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +60,7 @@ import androidx.compose.ui.input.key.onPreInterceptKeyBeforeSoftKeyboard
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -79,6 +83,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.github.umitkacar.kovanz.AskingWindow
 import io.github.umitkacar.kovanz.LateYes
 import io.github.umitkacar.kovanz.LocalPalette
 import io.github.umitkacar.kovanz.NoForeignWindows
@@ -98,8 +103,10 @@ import io.github.umitkacar.kovanz.isOnItsSide
 import io.github.umitkacar.kovanz.leadsOut
 import io.github.umitkacar.kovanz.seesTheSightCovered
 import io.github.umitkacar.kovanz.seesTheSightFree
+import io.github.umitkacar.kovanz.timeText
 import io.github.umitkacar.kovanz.windowHere
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /** What the phone remembers about the terminal: the size of its letters, and that the price of fitting was read once. */
@@ -162,16 +169,22 @@ private fun Opened(live: OpenTerminal, reach: Reach?, isAgent: Boolean, habits: 
     val stands = remember { MutableInteractionSource() }
     val isTyping = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val now by rememberUpdatedState(live)
-    /** Another app's window lay over ours at the last touch. A question can be answered here with a key as well as on its card. */
-    var isCovered by remember { mutableStateOf(false) }
+    /** Another app's window lay over ours at the last touch. A question can be answered here with a key as well as on its card. A turn of the phone is no touch. */
+    var isCovered by rememberSaveable { mutableStateOf(false) }
     /** Why a key of the bar did not take a key of a real keyboard. */
     var held by remember { mutableStateOf<NotAllowed?>(null) }
-    /** A key was held back. Then the next ones are too, until somebody touches the page: half a line would be worse than none. */
-    var isHolding by remember { mutableStateOf(false) }
+    /** A key was held back. Then the next ones are too, until somebody touches the page: half a line would be worse than none, also when the phone was turned meanwhile. */
+    var isHolding by rememberSaveable { mutableStateOf(false) }
     // It must not stand in the way of what an end has to say.
     LaunchedEffect(live.phase) { held = null }
-    /** The phone's keyboard is a window of its own and does not look for others. So it opens only in sight, and a covered touch closes it. */
-    fun covered() { isCovered = true; opened = 0 }
+    /**
+     * A phone that is turned makes this page and her line anew. Whoever was typing types on: the keyboard opens again as soon as the new line
+     * takes keys. Whoever had closed it reads, and what a covered touch has closed stays closed. Where she may ask something by then, a letter
+     * could be an answer that nobody meant: there a touch opens it.
+     */
+    var typesOn by rememberSaveable(stateSaver = behindATurn) { mutableStateOf(false) }
+    /** The phone's keyboard is a window of its own and does not look for others. So it opens only in sight, and a covered touch closes it, also one that would open behind a turn. */
+    fun covered() { isCovered = true; opened = 0; typesOn = false }
     val inSight = Modifier.allowsOnlyInSight { if (it == NotAllowed.COVERED) covered() else held = it }
     var asked by remember { mutableStateOf<WebAddress?>(null) }
     asked?.let { OpensAddress(it) { asked = null } }
@@ -200,8 +213,16 @@ private fun Opened(live: OpenTerminal, reach: Reach?, isAgent: Boolean, habits: 
     fun keyboard(isWanted: Boolean) {
         if (isWanted) { focus.requestFocus(); openings += 1; opened = openings } else opened = 0
     }
+    val types by rememberUpdatedState(opened != 0 && isTyping)
+    // The first word is that of a page on which nothing is open yet.
+    LaunchedEffect(Unit) { snapshotFlow { types }.drop(1).collect { typesOn = it } }
+    val isOver = live.phase is OpenTerminal.Phase.Ended && !live.isTryingAgain
     // Who may not type gets no keyboard, also when that changes while it is open.
-    LaunchedEffect(canType, isLive) { if (!canType || !isLive) { opened = 0; control = ControlKey.UP } }
+    LaunchedEffect(canType, isLive, isOver) {
+        if (!canType || !isLive) { opened = 0; control = ControlKey.UP } else if (typesOn) { if (mayAsk()) typesOn = false else keyboard(true) }
+        // A line that the person opens later begins without it.
+        if (!canType || isOver) typesOn = false
+    }
 
     val picture = stringResource(R.string.picture_of_the_terminal)
     Column(Modifier.fillMaxSize().seesTheSightFree { isCovered = false; held = null; isHolding = false }) {
@@ -211,7 +232,7 @@ private fun Opened(live: OpenTerminal, reach: Reach?, isAgent: Boolean, habits: 
                 // A picture from before is seen as one.
                 // The ring lies in the room around her lines: on them it would hide the first letter of each. On its side the picture needs that room.
                 Modifier.fillMaxSize().seesTheSightCovered { if (canType) covered() }.indication(stands, LocalPalette.current.marks(RectangleShape)).then(if (isOnItsSide) Modifier.padding(top = 4.dp) else Modifier.padding(8.dp, 4.dp))
-                    .alpha(if (live.phase == OpenTerminal.Phase.Opening || live.isTryingAgain) 0.45f else 1f)
+                    .alpha(if (live.phase == OpenTerminal.Phase.Opening || live.isTryingAgain) 0.45f else if (live.isOld) OLD else 1f)
                     .focusRequester(focus)
                     // The keyboard app gets a real key before the page does, and may send it on as a text. Nobody asks a text whether it answers.
                     .onPreInterceptKeyBeforeSoftKeyboard { isHeldBack(it.nativeKeyEvent) }
@@ -241,6 +262,10 @@ private fun Opened(live: OpenTerminal, reach: Reach?, isAgent: Boolean, habits: 
     }
 }
 
+/** A turn takes a moment. Whoever comes back later, through the door or to an app that Android had ended, opens the keyboard with a touch. */
+private val behindATurn = Saver<Boolean, Long>({ if (it) SystemClock.elapsedRealtime() else null }, { SystemClock.elapsedRealtime() - it in 0..TURN_MS })
+private const val TURN_MS = 5_000L
+
 /** Whoever hears the page touches nothing that the page could see. What a screen reader presses in the bar frees the held keys, as a touch does. */
 private val LocalFreed = staticCompositionLocalOf<() -> Unit> { {} }
 
@@ -263,6 +288,11 @@ private fun Watching(why: Refusal.Why?) = Row(
     )
 }
 
+/** Her line is over and she may go on without us. The last picture of one who has ended is hers for good. */
+private val OpenTerminal.isOld: Boolean get() = !isTryingAgain && (phase as? OpenTerminal.Phase.Ended)?.end.let { it != null && it != TerminalEnd.AgentEnded }
+/** So much of the light is left to an old picture. It can still be read. */
+private const val OLD = 0.65f
+
 /** What is to be said over the picture. The picture under it stays. */
 @Composable
 private fun TerminalNotice(live: OpenTerminal, isAgent: Boolean, held: NotAllowed?, another: (() -> Unit)?, modifier: Modifier) {
@@ -279,7 +309,7 @@ private fun TerminalNotice(live: OpenTerminal, isAgent: Boolean, held: NotAllowe
             }
         }
         is OpenTerminal.Phase.Ended -> if (live.isTryingAgain) stringResource(R.string.line_broke_again) else when (phase.end) {
-            TerminalEnd.Lost -> stringResource(R.string.line_is_broken)
+            TerminalEnd.Lost -> stringResource(if (live.glass == null) R.string.line_broke_before_a_picture else R.string.line_is_broken)
             TerminalEnd.AgentEnded -> stringResource(if (isAgent && !live.isShell) R.string.her_last_picture else R.string.its_last_picture)
             TerminalEnd.Changed -> stringResource(R.string.window_has_changed)
             TerminalEnd.Late -> stringResource(R.string.key_too_late)
@@ -294,7 +324,12 @@ private fun TerminalNotice(live: OpenTerminal, isAgent: Boolean, held: NotAllowe
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
         if (held == null && (phase == OpenTerminal.Phase.Opening || live.isTryingAgain)) CircularProgressIndicator(Modifier.size(18.dp), Ink.cursor, strokeWidth = 2.dp)
-        Text(text, Modifier.weight(1f, fill = false).semantics { liveRegion = LiveRegionMode.Polite }, color = Ink.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Column(Modifier.weight(1f, fill = false), Arrangement.spacedBy(2.dp)) {
+            Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Ink.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            if (held == null && live.isOld && live.glass != null) live.readAtMs?.let {
+                Text(stringResource(R.string.last_reading_from, timeText(it, withSeconds = true)), Modifier.testTag("read-at"), color = Ink.text.copy(alpha = 0.8f), fontSize = 13.sp)
+            }
+        }
         if (held != null) return@Row
         if (phase is OpenTerminal.Phase.Ended && !live.isTryingAgain) {
             // Where the computer does not let this phone in, another program changes nothing.
@@ -327,11 +362,11 @@ private fun FitButton(live: OpenTerminal, habits: TerminalHabits, inSight: Modif
         }
     }
     WhenLeft { asks = false }
-    if (asks) AlertDialog(
+    if (asks) AskingWindow(
         onDismissRequest = { asks = false }, containerColor = Ink.bar, titleContentColor = Ink.text, textContentColor = Ink.text,
         title = { Text(stringResource(R.string.fit_question), fontSize = 20.sp) }, text = { NoForeignWindows(); QuestionText { Text(stringResource(R.string.fit_explained)) } },
-        confirmButton = { LateYes({ asks = false; habits.knowsTheFit = true; live.fitToPhone(true) }, modifier = inSight) { Text(stringResource(R.string.fit_to_phone), color = Ink.cursor) } },
-        dismissButton = { TextButton({ asks = false }) { Text(stringResource(R.string.cancel), color = Ink.text) } },
+        yes = { LateYes({ asks = false; habits.knowsTheFit = true; live.fitToPhone(true) }, modifier = inSight) { Text(stringResource(R.string.fit_to_phone), color = Ink.cursor) } },
+        no = { TextButton({ asks = false }) { Text(stringResource(R.string.cancel), color = Ink.text) } },
     )
 }
 
@@ -368,19 +403,33 @@ private fun KeyBar(
         row.Key(inSight, stringResource(if (isTyping) R.string.close_the_keyboard else R.string.open_the_keyboard), isLive, isOn = isTyping,
             picture = if (isTyping) R.drawable.ic_keyboard_close else R.drawable.ic_keyboard, tapped = tapKeyboard)
     }
-    Column(Modifier.fillMaxWidth().groundToTheEdge(Ink.bar).background(Ink.bar).padding(horizontal = 8.dp, vertical = 6.dp), Arrangement.spacedBy(5.dp)) {
-        if (isOnItsSide) Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            escape(this); tabs(this); numbers(this)
-            arrows(this, TerminalKey.LEFT); arrows(this, TerminalKey.UP); arrows(this, TerminalKey.DOWN); arrows(this, TerminalKey.RIGHT)
-            enter(this, 1f); keyboard(this)
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { escape(this); numbers(this); arrows(this, TerminalKey.UP); enter(this, 2f) }
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                tabs(this); arrows(this, TerminalKey.LEFT); arrows(this, TerminalKey.DOWN); arrows(this, TerminalKey.RIGHT); keyboard(this)
+    BoxWithConstraints(Modifier.fillMaxWidth().groundToTheEdge(Ink.bar).background(Ink.bar).padding(horizontal = 8.dp, vertical = 6.dp)) {
+        /** Whether so many keys have room beside each other, each with its word in letters that can be read. */
+        fun fits(keys: Int) = maxWidth >= LEAST_KEY * keys + BETWEEN * (keys - 1)
+        val beside = Arrangement.spacedBy(BETWEEN)
+        Column(verticalArrangement = beside) {
+            if (isOnItsSide && fits(13)) Row(horizontalArrangement = beside) {
+                escape(this); tabs(this); numbers(this)
+                arrows(this, TerminalKey.LEFT); arrows(this, TerminalKey.UP); arrows(this, TerminalKey.DOWN); arrows(this, TerminalKey.RIGHT)
+                enter(this, 1f); keyboard(this)
+            } else if (fits(7)) {
+                Row(horizontalArrangement = beside) { escape(this); numbers(this); arrows(this, TerminalKey.UP); enter(this, 2f) }
+                Row(horizontalArrangement = beside) {
+                    tabs(this); arrows(this, TerminalKey.LEFT); arrows(this, TerminalKey.DOWN); arrows(this, TerminalKey.RIGHT); keyboard(this)
+                }
+            } else {
+                // The app has a narrow part of the glass beside another one.
+                Row(horizontalArrangement = beside) { escape(this); tabs(this); keyboard(this) }
+                Row(horizontalArrangement = beside) { numbers(this); arrows(this, TerminalKey.UP); enter(this, 1f) }
+                Row(horizontalArrangement = beside) { arrows(this, TerminalKey.LEFT); arrows(this, TerminalKey.DOWN); arrows(this, TerminalKey.RIGHT) }
             }
         }
     }
 }
+
+private val BETWEEN = 5.dp
+/** Four letters of eleven and the edges of their key. */
+private val LEAST_KEY = 36.dp
 
 /** One key; [inSight] where it can answer or type, and not for esc, as the no of a question. An arrow that is held goes on by itself; the others are pressed when the finger leaves them, so it can still go away. */
 @Composable
@@ -419,7 +468,7 @@ private fun RowScope.Key(
         // The bar has a fixed number of places: very large letters would push keys off the glass, so they end at the edge of their key.
         fun size(of: Float) = with(density) { of.dp.toSp() }
         if (label != null) BasicText(
-            label, softWrap = false, maxLines = 1, autoSize = TextAutoSize.StepBased(size(9f), size(15 * density.fontScale.coerceAtMost(1.15f)), size(0.5f)),
+            label, softWrap = false, maxLines = 1, autoSize = TextAutoSize.StepBased(size(11f), size(15 * density.fontScale.coerceAtMost(1.15f)), size(0.5f)),
             style = TextStyle(colour, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
                 textDecoration = if (isUnderlined) TextDecoration.Underline else null),
         )

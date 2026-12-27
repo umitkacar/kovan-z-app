@@ -11,12 +11,12 @@
     <string name="goes_while_this_talk_is_open">If it has not, it goes while this talk stays open.</string>
     <string name="no_connection_it_goes">No connection. It goes when the phone reaches your computer again.</string>
     <string name="no_connection_keep_the_app_open">No connection. Keep the app open: it goes when the phone reaches your computer again.</string>
-    <string name="computer_has_your_message">Your message is on your computer. She gets it when she is ready, until %s at the latest. You can lock the phone.</string>
+    <string name="computer_has_your_message">Your message is on your computer. She gets it when she is ready. It waits until %s. If she has not got it by then, it comes back. You can lock the phone.</string>
     <string name="waits_for_the_one_before">Waits until it is certain what became of the message before it.</string>
     <string name="not_taken_back">It was not taken back, so she may still get this message. Try again to take it back.</string>
     <string name="you_asked_for_it_back">You asked for it back. The computer has not answered, so she may still get it. The phone asks again by itself.</string>
     <string name="asking_the_computer">Asking the computer</string>
-    <string name="waits_behind_it">It goes after that one, until %s.</string>
+    <string name="waits_behind_it">It goes after that one and waits until %s.</string>
     <string name="no_word_whether_it_went">No answer came. She may have this message already, or it is still waiting.</string>
     <string name="written_to_her">[Written at %s, before your last words]</string>
     <string name="written_to_her_late">[Written at %s, perhaps before your last words]</string>
@@ -24,7 +24,7 @@
     <string name="send_now">Send now</string>
     <string name="she_breaks_off">She breaks off her sentence and reads your message. A command that runs goes on in the background.</string>
     <string name="did_not_go_now">It could not be sent just now. It goes on waiting.</string>
-    <string name="not_now_untried">Send now is off: kovan-app does not know this version of Claude Code yet. A newer kovan-app can bring it back.</string>
+    <string name="not_now_untried">Send now is off: kovan-app does not know this version of Claude Code yet. At the computer, \'kovan-app check --try\' tries it. If that command is not there, update kovan-app.</string>
     <string name="not_now_fails">Send now is off: it does not work with this version of Claude Code.</string>
     <string name="not_now_own_keys">Send now is off: you have set Ctrl+X or Ctrl+S yourself in Claude Code.</string>
     <string name="on_its_way">On its way</string>
@@ -35,14 +35,14 @@
     <string name="not_sent_bad_text">Nothing was sent. The text is too long or holds signs that cannot be typed.</string>
     <string name="not_sent_no_file">Nothing was sent. The file is not on the computer any more. Add it again.</string>
     <string name="not_sent_not_kept">Nothing was sent. The phone could not save the message first.</string>
-    <string name="not_sent_given_on">Not sent to her, because you wanted to give it to another agent.</string>
+    <string name="not_sent_given_on">Not sent to her, because you wanted to write it to another agent.</string>
     <string name="not_sent_clock">Nothing was sent. The clocks of the phone and the computer are too far apart.</string>
     <string name="came_back_late">It came back: it could not be given to her within two hours.</string>
     <string name="came_back_cleared">It came back: her conversation was begun anew.</string>
     <string name="came_back_spoken">It came back: she said something new while the command waited.</string>
     <string name="came_back_refused">It came back: nobody can type to her from here now.</string>
     <string name="photos">Photos</string>
-    <string name="pdf_or_text">PDF or text</string>
+    <string name="pdf_or_text">Photo, PDF or text</string>
     <string name="add_a_file">Add a photo or a file</string>
     <string name="write_with_the_file">Write one sentence to go with it</string>
     <string name="write_to_her">Write to her</string>
@@ -54,6 +54,7 @@
     <string name="read_only_not_certain">Reading only: it is not certain which program runs there.</string>
     <string name="write_the_first_words">Write the first words.</string>
     <string name="text_not_saved">Your text could not be saved. It is only on this screen.</string>
+    <string name="files_not_saved">Your files could not be saved. If the app ends, add them again.</string>
     <string name="she_waits_for_you">She waits for your answer.</string>
     <string name="file_is_gone">Not there any more</string>
     <string name="stop">Stop</string>
@@ -61,8 +62,14 @@
     <string name="stop_is_uncertain">It is not certain that she stopped. Look at the terminal.</string>
     <string name="stop_only_there">She can only be stopped in the terminal now.</string>
     <string name="stop_not_sent">Nothing was sent. She works on. Try again.</string>
+    <string name="stopped">Stopped.</string>
+    <plurals name="stopped_goes_on_with">
+        <item quantity="one">Stopped. She goes on with %d message that waited in her terminal.</item>
+        <item quantity="other">Stopped. She goes on with %d messages that waited in her terminal.</item>
+    </plurals>
     <string name="your_message_to_her">Your message to her</string>
     <string name="table_columns">Columns: %s</string>
     <string name="table_empty">empty</string>
+    <string name="to_the_question_before">Your answer to the question before: %s</string>
     <string name="she_may_have_read_these">The agent may have read these words already.</string>
 </resources>

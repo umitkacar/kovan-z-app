@@ -42,7 +42,10 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import io.github.umitkacar.kovanz.HiveTheme
 import io.github.umitkacar.kovanz.InTheLanguageOfTheTexts
+import io.github.umitkacar.kovanz.LocalPalette
+import io.github.umitkacar.kovanz.Palette
 import io.github.umitkacar.kovanz.R
+import io.github.umitkacar.kovanz.colourOf
 import io.github.umitkacar.kovanz.isWhole
 import io.github.umitkacar.kovanz.settings.SettingsStore
 import org.junit.Assert.assertEquals
@@ -77,6 +80,7 @@ class ScannerTest {
     /** What the camera looks at. */
     private var ground by mutableStateOf(Color.Black)
     private var mayScan by mutableStateOf(true)
+    private lateinit var colors: Palette
     private inner class Counted : Eye {
         override fun open(owner: LifecycleOwner, looks: () -> Unit, seen: (String) -> Unit, broken: () -> Unit) { steps += "opens"; pictures = looks; sees = seen; breaks = broken; if (breaksAtOnce) broken() }
         override fun close() { steps += "closes" }
@@ -92,6 +96,7 @@ class ScannerTest {
     private fun allows() = shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
     private fun draw() {
         phone.setContent { InTheLanguageOfTheTexts { HiveTheme {
+            colors = LocalPalette.current
             WithScanner(mayScan, { found += it }, { eye }) { button -> Column {
                 var text by rememberSaveable { mutableStateOf("") }
                 button()
@@ -267,6 +272,13 @@ class ScannerTest {
         assertEquals(1, count("aim"))
         sees("https://example.org")
         assertEquals(0 to 1, count("aim") to count("foreign"))
+    }
+
+    /** Coral says that an agent needs the person, and a foreign code is none. */
+    @Test fun aForeignCodeIsRed() {
+        looksThrough()
+        sees("https://example.org")
+        assertEquals(colors.danger, phone.colourOf("This is not a pairing code"))
     }
 
     /** The frame is drawn with two lines, a light and a dark one: it is seen before a white screen and in a dark room. */

@@ -26,10 +26,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.umitkacar.kovanz.LocalPalette
+import io.github.umitkacar.kovanz.NameOfAFile
 import io.github.umitkacar.kovanz.R
 import io.github.umitkacar.kovanz.contract.FileKind
 import io.github.umitkacar.kovanz.contract.FileLimits
@@ -48,10 +48,11 @@ fun FileTray(files: List<Attachment>, limits: FileLimits?, canRetry: (Attachment
             val isMissing = file.state is Attachment.State.Failed || file.state == Attachment.State.Lost
             FileSign(file.kind)
             Column(Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(1.dp)) {
-                Text(name, color = colors.textPrimary, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                // As many as on the iPhone. What it is about stands below, and in a talk there is little room.
+                NameOfAFile(name, color = colors.textPrimary, fontSize = 15.sp, large = 3)
                 Text(words(file, limits), color = if (isMissing) colors.danger else colors.textSecondary, fontSize = 13.sp)
             }
-            if (file.state == Attachment.State.Going || file.state == Attachment.State.Coming) CircularProgressIndicator(Modifier.size(20.dp).clearAndSetSemantics {}, colors.accent, 2.dp)
+            if (file.state == Attachment.State.Going || file.state == Attachment.State.Coming) CircularProgressIndicator(Modifier.size(20.dp).clearAndSetSemantics {}, colors.honey, 2.dp)
             if (isMissing && canRetry(file)) Press(R.drawable.ic_again, stringResource(R.string.file_send_again, name), isOn) { retry(file) }
             Press(R.drawable.ic_clear, stringResource(R.string.file_remove, name), isOn) { remove(file) }
         }
@@ -93,7 +94,7 @@ private fun words(file: Attachment, limits: FileLimits?): String = when (val sta
         PutResult.NoRoom -> stringResource(R.string.file_no_room)
         PutResult.Clock -> stringResource(R.string.file_clocks)
         PutResult.Busy -> stringResource(R.string.file_busy)
-        PutResult.NoAnswer, PutResult.There -> stringResource(R.string.file_not_whole)
+        PutResult.NoAnswer, PutResult.There -> stringResource(R.string.file_not_certain)
         PutResult.HasPlace -> stringResource(R.string.file_has_place)
         PutResult.NotAllowed -> stringResource(R.string.file_not_taken)
     }

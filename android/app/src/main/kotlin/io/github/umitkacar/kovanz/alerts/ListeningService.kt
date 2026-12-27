@@ -63,7 +63,7 @@ internal class Notices(private val phone: Context) {
         val left = hour.leftMs()?.also(hour::callsAfter)
         val until = left?.let { texts.getString(R.string.quiet_until, hourText(texts, System.currentTimeMillis() + it)) }
         val gone = if (hasEnded) texts.getString(R.string.a_computer_sends_no_more_alerts) else null
-        return notice(LISTENS, quiet.words, if (gone == null) null else Touch.on(Touch.From.ENDED, phone)).setOngoing(true).setCategory(Notification.CATEGORY_SERVICE).setContentText(gone ?: until)
+        return notice(STANDING, LISTENS, quiet.words, if (gone == null) null else Touch.on(Touch.From.ENDED, phone)).setOngoing(true).setCategory(Notification.CATEGORY_SERVICE).setContentText(gone ?: until)
             .apply { if (gone != null && until != null) setStyle(Notification.BigTextStyle().bigText("$gone\n$until")) }.build()
     }
     fun stand(quiet: Quiet) = manager.notify(STANDING, standing(quiet))
@@ -75,7 +75,7 @@ internal class Notices(private val phone: Context) {
      * The same words when nobody is left to listen to: the standing notice goes with the service. In its channel, so without a sound and in a
      * quiet hour too. It stays when it is touched, until the page has been read ([Listening.wake]), and whoever wipes it away has seen it.
      */
-    fun last() = manager.notify(LAST, notice(LISTENS, R.string.a_computer_sends_no_more_alerts, Touch.on(Touch.From.ENDED, phone)).build())
+    fun last() = manager.notify(LAST, notice(LAST, LISTENS, R.string.a_computer_sends_no_more_alerts, Touch.on(Touch.From.ENDED, phone)).build())
     /** They have been read, or the standing notice says them again. */
     fun forgetLast() = manager.cancel(LAST)
 
@@ -102,7 +102,7 @@ internal class Notices(private val phone: Context) {
      * One notice, with the same words each time. Android has no plain word for "without a sound": an update keeps silent when it may ring only
      * once, and one that is new here when it leaves the sound to the summary of a group, which does not exist.
      */
-    private fun put(isUpdate: Boolean, rings: Boolean, isHeld: Boolean) = manager.notify(ALERT, notice(WAITS, R.string.alert_needs_you, Touch.on(Touch.From.ALERT, phone))
+    private fun put(isUpdate: Boolean, rings: Boolean, isHeld: Boolean) = manager.notify(ALERT, notice(ALERT, WAITS, R.string.alert_needs_you, Touch.on(Touch.From.ALERT, phone))
         .setOnlyAlertOnce(!(isUpdate && rings)).setAutoCancel(true).setCategory(Notification.CATEGORY_MESSAGE).addAction(quietButton())
         .addExtras(Bundle().apply { putBoolean(HELD, isHeld) }).apply { if (!isUpdate && !rings) setGroup("silent").setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY) }.build())
 
@@ -145,13 +145,16 @@ internal class Notices(private val phone: Context) {
     fun end() { says = null; hasEnded = false; clear() }
 
     /** The phone's own notice, by the way of a real one, so that the person sees and hears how it comes. It says who has made it. */
-    fun trial() = manager.notify(TRIAL, notice(WAITS, R.string.trial_of_this_phone).setContentText(texts.getString(R.string.trial_not_from_computer))
+    fun trial() = manager.notify(TRIAL, notice(TRIAL, WAITS, R.string.trial_of_this_phone).setContentText(texts.getString(R.string.trial_not_from_computer))
         .setStyle(Notification.BigTextStyle().bigText(texts.getString(R.string.trial_not_from_computer))).setAutoCancel(true).build())
     /** Whether the phone shows it now. */
     val showsTrial: Boolean get() = manager.activeNotifications.any { it.id == TRIAL }
 
-    /** [touch]: without one it opens the app as a tap on its sign does. Both go through its door, when it has one. */
-    private fun notice(channel: String, words: Int, touch: PendingIntent? = null) = Notification.Builder(phone, channel).setSmallIcon(R.drawable.ic_hexagon).setContentTitle(texts.getString(words))
+    /**
+     * [touch]: without one it opens the app as a tap on its sign does. Both go through its door, when it has one. Each has a group
+     * of its own: Android lays those that have none under one head, and a touch there leads nowhere but into the app.
+     */
+    private fun notice(id: Int, channel: String, words: Int, touch: PendingIntent? = null) = Notification.Builder(phone, channel).setSmallIcon(R.drawable.ic_hexagon).setContentTitle(texts.getString(words)).setGroup("notice $id")
         .setVisibility(Notification.VISIBILITY_PUBLIC)
         .setContentIntent(touch ?: PendingIntent.getActivity(phone, 0, Intent(phone, MainActivity::class.java).setAction(Intent.ACTION_MAIN), PendingIntent.FLAG_IMMUTABLE))
 
@@ -252,14 +255,19 @@ class ListeningService : Service() {
         return START_STICKY
     }
 
+    /** One look after the other: what an earlier one has read never counts after what a later one has. */
+    private val files = Dispatchers.IO.limitedParallelism(1)
+
     private suspend fun look() {
-        val (all, isAny, ended) = withContext(Dispatchers.IO) { Triple(listening.ears(), listening.isAny, listening.ended()) }
+        // Whoever switches it on while the files are read has a start of their own, and it does not end with this look.
+        val mine = start
+        val (all, isAny, ended) = withContext(files) { Triple(listening.ears(), listening.isAny, listening.ended()) }
         ears.are(all)
         ListensAgain.isWanted(this, isAny)
         if (all.isNotEmpty()) { notices.forgetLast(); return notices.ended(ended.isNotEmpty()) }
         // Asked in this moment: the page may have been read while the files were.
         if (listening.isUnread) notices.last()
-        stopSelf(start)
+        stopSelf(mine)
     }
 
     override fun onDestroy() {

@@ -16,6 +16,7 @@
     <string name="waiting_for_you">Waiting for you</string>
     <string name="next_in_line">Next in line</string>
     <string name="finished">Finished</string>
+    <string name="status_unknown">Status unknown</string>
     <string name="task_waiting">in line</string>
     <string name="she_works_on_something_else_this">She works on something else. This comes next.</string>
     <string name="somebody_is_writing_at_the_computer">Somebody is writing at the computer. It begins when that is sent.</string>
@@ -39,6 +40,7 @@
     <string name="open_her_page">Open her page</string>
     <string name="from_this_phone">from this phone</string>
     <string name="task">Task</string>
+    <string name="task_left_the_list">This task is not in the list any more.</string>
     <string name="delete_this_task">Delete this task?</string>
     <string name="its_text_and_her_answer_go">Its text and her answer go from the list on the computer. Her work stays.</string>
     <string name="what_shall_be_done">What shall be done?</string>
@@ -49,9 +51,10 @@
     <string name="send_the_task_again">Send again</string>
     <string name="give_the_task">Give the task</string>
     <string name="the_computer_did_not_answer_sending">The computer did not answer. Sending again is safe: it is one task only.</string>
-    <string name="what_you_shared_waits">What you shared waits until this task is settled.</string>
+    <string name="what_you_shared_waits">What you shared comes into the field when it is certain what became of this task.</string>
     <string name="this_folder_is_not_there_any">This folder is not there any more.</string>
     <string name="nothing_was_started_a_file_is">Nothing was started. A file is not on the computer any more.</string>
     <string name="the_computer_cannot_take_this_text">The computer cannot take this text.</string>
     <string name="too_many_tasks_are_open_take">Too many tasks are open. Take some back, or wait until some are finished.</string>
+    <string name="task_could_not_be_saved">No agent was started. The phone could not save the task first.</string>
 </resources>

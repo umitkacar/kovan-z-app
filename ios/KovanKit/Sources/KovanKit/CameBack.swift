@@ -18,6 +18,11 @@ public final class CameBack {
         public let why: KeptFate.Back?
         /// The computer has never heard of it, and it goes as soon as her talk is opened.
         public var waitsForHerTalk = false
+        public var removal: Removal?
+    }
+
+    public enum Removal: Equatable, Sendable {
+        case gone, tooLate, noAnswer, notWritten, changed
     }
 
     public private(set) var rows: [Row] = []
@@ -29,6 +34,9 @@ public final class CameBack {
     private var doubts: Set<UUID> = []
     /// What the last list did not name. The computer holds nothing back for these, and outside of her talk nothing sends them.
     private var unheard: Set<UUID> = []
+    /// Wanted back, and the last list said that they wait there all the same.
+    private var wished: Set<UUID> = []
+    private var removing: Set<UUID> = []
     /// So long one may be on its way at this very moment.
     static let underway = 60.0
     /// Nobody waits before the screen for it, and most of the time there is nothing to ask for.
@@ -45,13 +53,23 @@ public final class CameBack {
         busy = true
         defer { busy = false }
         asked = time
-        if memory.allKept().contains(where: { isOpen($0) && !isLost($0, at: time) || lacksHerName($0, at: time) }) {
-            let asked = Set(memory.allKept().filter(isOpen).map(\.id)) // not one that goes there while the list is on its way
+        let records = memory.allKept()
+        let pendingIDs = Set(records.filter(pending).map(\.id))
+        if !pendingIDs.isEmpty || records.contains(where: { isOpen($0) && !isLost($0, at: time) || lacksHerName($0, at: time) }) {
+            let asked = Set(records.filter(isOpen).map(\.id)).union(pendingIDs) // not one that goes there while the list is on its way
             do {
                 let answer = try await source.kept()
                 isOld = answer == nil
-                if let answer { hear(answer, of: asked, at: time) }
-            } catch {} // a broken line says nothing, and what is written down stands all the same
+                if let answer {
+                    hear(answer, of: asked, at: time)
+                    await letGo(of: answer)
+                }
+                for one in memory.allKept() where pendingIDs.contains(one.id) && pending(one) {
+                    if let agent = one.agent, !removing.contains(one.id) {
+                        _ = await drop(one.id, agent: agent, dismissDoubt: false)
+                    }
+                }
+            } catch {} // A failed list leaves the intent on disk until the next reading.
         }
         draw(at: time)
     }
@@ -67,10 +85,19 @@ public final class CameBack {
         // The computer names for a day whatever it has got. The person may have left her talk, and believes that it goes from anywhere.
         let named = Set(list.entries.map(\.id))
         for one in open.values where asked.contains(one.id) && !named.contains(one.id) && time > (one.made ?? .distantPast).addingTimeInterval(Self.underway) { unheard.insert(one.id) }
+        for one in memory.allKept() where pending(one) && asked.contains(one.id) {
+            guard let agent = one.agent, let fate = list.fates[one.id] else { continue }
+            switch fate {
+            case .sent: memory.change(one.id, of: agent) { $0.removed?.isTooLate = true; return true }
+            case .back: memory.change(one.id, of: agent) { _ in false }
+            case .waits, .uncertain: break
+            }
+        }
         for entry in list.entries {
             guard let one = open[entry.id], let agent = one.agent else { continue }
             switch entry.fate {
-            case .waits: break
+            // That it lay there once is worth knowing when the computer names it no more.
+            case .waits(_, let until): if one.until == nil { memory.change(one.id, of: agent) { $0.until = until; return true } }
             case .sent: memory.change(one.id, of: agent) { _ in false } // she has it, and the matter is over
             case .back(let why): memory.change(one.id, of: agent) { ($0.back, $0.name) = (why, entry.name); return true }
             case .uncertain:
@@ -80,8 +107,28 @@ public final class CameBack {
         }
     }
 
+    /// The person took it back where nobody answered, and left her talk. The computer still has it and would give it to her. An open talk asks by
+    /// itself, and sooner: only what stood there in the list before as well is asked for here.
+    private func letGo(of list: KeptList) async {
+        func isWished(_ id: UUID) -> TalkMemory.Outgoing? { memory.allKept().first { $0.id == id && isOpen($0) && $0.isWantedBack == true } }
+        let waiting = list.entries.filter { if case .waits = $0.fate { return isWished($0.id) != nil } else { return false } }
+        let again = waiting.filter { wished.contains($0.id) }
+        wished = Set(waiting.map(\.id))
+        for entry in again {
+            // The person can have changed their mind while the one before was asked for.
+            guard let agent = isWished(entry.id)?.agent, await source.dropKept(entry.id) == .dropped else { continue }
+            // Its words are nowhere else: they stand among what did not reach her, until the person puts them away.
+            memory.change(entry.id, of: agent) { ($0.back, $0.name) = (.dropped, entry.name); return true }
+            wished.remove(entry.id)
+        }
+    }
+
+    private func pending(_ one: TalkMemory.Outgoing) -> Bool {
+        one.removed?.isTooLate == false && !isForeign(one)
+    }
+
     /// Its end is not known, and this phone may ask for it: under another pairing it would be a stranger who asks.
-    private func isOpen(_ one: TalkMemory.Outgoing) -> Bool { one.back == nil && !isForeign(one) }
+    private func isOpen(_ one: TalkMemory.Outgoing) -> Bool { one.removed == nil && one.back == nil && !isForeign(one) }
     private func isForeign(_ one: TalkMemory.Outgoing) -> Bool { (one.device ?? "") != source.device }
 
     /// The computer can still say her name.
@@ -96,9 +143,10 @@ public final class CameBack {
 
     private func draw(at time: Date) {
         rows = memory.allKept().compactMap { one in
-            guard let agent = one.agent, one.back != nil || doubts.contains(one.id) || unheard.contains(one.id) || isForeign(one) || isLost(one, at: time) else { return nil }
+            guard let agent = one.agent, one.removed != nil || one.back != nil || doubts.contains(one.id) || unheard.contains(one.id) || isForeign(one) || isLost(one, at: time) else { return nil }
             return Row(id: one.id, agent: agent, name: one.name ?? "", text: one.text, files: one.files ?? [], why: one.back,
-                       waitsForHerTalk: unheard.contains(one.id) && mayStillGo(one, at: time))
+                       waitsForHerTalk: unheard.contains(one.id) && mayStillGo(one, at: time),
+                       removal: one.removed.map { $0.isTooLate ? .tooLate : .noAnswer })
         }
     }
 
@@ -109,14 +157,44 @@ public final class CameBack {
         return HeldMessage(one, keep: keep, fate: .asking, device: source.device).mayBeSaidUntil.map { $0 > time } == true
     }
 
-    /// The person needs it no more. False: it stays, for the computer has to let go of a doubt or everything behind it waits on.
-    public func putAway(_ row: Row, at time: Date = .now) async -> Bool {
-        let isForeign = memory.allKept().first { $0.id == row.id }.map(isForeign) == true
-        let answer = isForeign ? .begun : await source.dropKept(row.id)
-        if answer == .noAnswer, doubts.contains(row.id) { return false }
-        guard memory.change(row.id, of: row.agent, { _ in false }) else { return false }
-        doubts.remove(row.id)
-        rows.removeAll { $0.id == row.id }
-        return true
+    /// Persist the intent before yielding. A different row may be removed while this one is in flight.
+    public func putAway(_ row: Row, at time: Date = .now) async -> Removal {
+        guard !removing.contains(row.id) else { return .noAnswer }
+        let key = TalkMemory.key(of: row.agent)
+        guard let note = try? memory.load(key) else { return .notWritten }
+        guard let one = note.lying.first(where: { $0.id == row.id }), one.agent == row.agent else { return .changed }
+        if one.removed?.isTooLate == true && row.removal != .tooLate { return .tooLate }
+        if one.back != nil || isForeign(one) || isLost(one, at: time) || one.removed?.isTooLate == true {
+            guard memory.change(row.id, of: row.agent, { _ in false }) else { return .notWritten }
+            draw(at: time)
+            return .gone
+        }
+        if one.removed == nil {
+            guard memory.change(row.id, of: row.agent, {
+                $0.isWantedBack = true
+                $0.removed = .init(isTooLate: false)
+                return true
+            }) else { return .notWritten }
+        }
+        let result = await drop(row.id, agent: row.agent, dismissDoubt: doubts.contains(row.id))
+        draw(at: time)
+        return result
+    }
+
+    private func drop(_ id: UUID, agent: AgentID, dismissDoubt: Bool) async -> Removal {
+        guard removing.insert(id).inserted else { return .changed }
+        defer { removing.remove(id) }
+        let answer = await source.dropKept(id)
+        guard let note = try? memory.load(TalkMemory.key(of: agent)) else { return .notWritten }
+        guard let one = note.lying.first(where: { $0.id == id }) else { return answer == .begun ? .changed : .gone }
+        guard pending(one) else { return one.removed?.isTooLate == true ? .tooLate : .changed }
+        if answer == .noAnswer { return .noAnswer }
+        let late = answer == .begun && !dismissDoubt
+        guard memory.change(id, of: agent, {
+            $0.removed?.isTooLate = late
+            return late
+        }) else { return .notWritten }
+        doubts.remove(id)
+        return late ? .tooLate : .gone
     }
 }

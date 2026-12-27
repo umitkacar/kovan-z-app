@@ -53,8 +53,10 @@ class EdgeOfTheGlassTest {
     private fun back() { phone.runOnUiThread { phone.activity.onBackPressedDispatcher.onBackPressed() }; phone.waitForIdle() }
     private fun stands(tag: String) = phone.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
+    private var camera = 0
     /** What the phone keeps for itself: the clock at the top, the line of the gestures below, and [side] for a camera. */
-    private fun keeps(side: Int = 0) {
+    private fun keeps(side: Int = camera) {
+        camera = side
         phone.waitForIdle()
         phone.runOnUiThread {
             val glass = phone.activity.window.decorView
@@ -65,14 +67,16 @@ class EdgeOfTheGlassTest {
         phone.waitForIdle()
     }
 
-    private class Edges(val top: Int, val left: Int, val right: Int, val bottom: Int)
+    /** [beside]: below, where a list leaves its margin. In the middle a row can lie there. */
+    private class Edges(val top: Int, val left: Int, val right: Int, val bottom: Int, val beside: Int)
     private fun edges(): Edges {
-        phone.waitForIdle()
+        // A page that comes asks the phone for its edges, and this phone answers that it keeps nothing. So it is told anew before each picture.
+        keeps()
         val view = phone.activity.window.decorView
         val picture = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         phone.runOnUiThread { view.draw(Canvas(picture)) }
         val (x, y) = view.width / 2 to view.height / 2
-        return Edges(picture.getPixel(x, 2), picture.getPixel(2, y), picture.getPixel(view.width - 3, y), picture.getPixel(x, view.height - 3))
+        return Edges(picture.getPixel(x, 2), picture.getPixel(2, y), picture.getPixel(view.width - 3, y), picture.getPixel(x, view.height - 3), picture.getPixel(2, view.height - 3))
     }
     /** Of the clock and of the line of the gestures. */
     private fun signs() = phone.runOnIdle { phone.activity.window.let { WindowCompat.getInsetsController(it, it.decorView) }.run { !isAppearanceLightStatusBars to !isAppearanceLightNavigationBars } }
@@ -111,7 +115,7 @@ class EdgeOfTheGlassTest {
         assertEquals("one file", paper to (false to true), edges().bottom to signs())
         back(); back(); back()
         until { stands("agent") }
-        assertEquals("the hive", light to (false to false), edges().bottom to signs())
+        assertEquals("the hive", light to (false to false), edges().beside to signs())
     }
 
     @Test @Config(qualifiers = "en-rUS-w800dp-h360dp-land") fun onItsSideTheTerminalReachesThreeEdges() {

@@ -17,24 +17,24 @@
     <string name="a_computer_sends_no_more_alerts">A computer sends no more alerts</string>
     <string name="tell_me_who_waits">Tell me when an agent needs me</string>
     <string name="what_alerts_promise">While this app listens and the phone reaches your computer, you hear that an agent waits.</string>
-    <string name="notice_can_be_wiped_away">You can wipe the notice away. This app listens on.</string>
+    <string name="notice_can_be_wiped_away">You can wipe the quiet notice away. This app listens on.</string>
     <string name="alerts_name_nobody">The alert names nobody: no agent, no folder and no computer. The app shows who it is.</string>
     <string name="alerts_without_errors">An agent that has stopped at an error brings no alert. You see it in the app.</string>
     <string name="alerts_sound_more_seldom">When several begin to wait one after the other, the sound comes more seldom, up to about 8 minutes apart. The alert itself appears at once.</string>
     <string name="alerts_can_be_late">When the phone sleeps deeply, an alert can come late or not at all, and the quiet notice can be late too. After a restart they begin when you have unlocked the phone once.</string>
     <string name="alerts_and_the_network">Nobody stands in between. Somebody on the same network can see that this phone keeps a line to your computer, and roughly when an answer comes, not what it says.</string>
-    <string name="alerts_and_your_phone">Whoever holds your phone can learn that somebody waits, and nothing that can be used. At the computer you take it away with `kovan-app revoke --listening` and the ID of the phone.</string>
+    <string name="alerts_and_your_phone">Whoever holds your locked phone can learn that somebody waits, or that a computer cannot be reached, but sees no name and no question. At the computer you take it away with `kovan-app revoke --listening` and the ID of the phone.</string>
     <string name="computer_ended_alerts">The computer has ended the alerts for this phone. You can switch them on again.</string>
     <string name="alerts_not_switched">The computer did not switch the alerts on. Try again.</string>
     <string name="computer_not_told">This phone no longer listens. The computer could not be told, so its list still says that it does.</string>
     <string name="computer_may_list_it">The computer did not answer. This phone does not listen, but the computer may still list it as listening.</string>
     <string name="nobody_waits_any_more">Nobody waits for you any more. The alert is older than what the computer shows now.</string>
-    <string name="send_a_trial">Send a trial</string>
-    <string name="trial_of_this_phone">A trial of this phone</string>
+    <string name="send_a_trial">Send a test alert</string>
+    <string name="trial_of_this_phone">A test alert from this phone</string>
     <string name="trial_not_from_computer">An alert comes like this. This phone made it by itself; your computer has sent nothing.</string>
-    <string name="trial_is_shown">This phone shows it now. If you heard nothing, the phone or the alerts of this app are set to silent.</string>
+    <string name="trial_is_shown">This phone shows it now. If you heard nothing, the phone or the alerts of this app may be set to silent.</string>
     <string name="trial_is_not_shown">This phone does not show it. Allow the alerts of this app in the settings of the phone.</string>
-    <string name="what_a_trial_is">The trial shows how this phone tells you. Whether the computer reaches it, the line above says.</string>
+    <string name="what_a_trial_is">The test alert shows how this phone tells you. Whether the computer reaches it, the line above says.</string>
     <string name="computer_heard_now">This phone heard the computer less than a minute ago.</string>
     <string name="computer_not_heard_yet">This phone has not heard the computer yet since it began to listen.</string>
     <plurals name="computer_heard_minutes">
@@ -43,13 +43,13 @@
     </plurals>
     <string name="quiet_for_an_hour">Quiet for an hour</string>
     <string name="quiet_until">Quiet until %s</string>
-    <string name="quiet_but_for_a_trial">Quiet until %s. No alert comes before that. A trial still does.</string>
+    <string name="quiet_but_for_a_trial">Quiet until %s. No alert comes before that. A test alert still does.</string>
     <!-- For whom the computer sends alerts on: the words of the iPhone app. -->
-    <string name="sends_alerts_on_for">Sends alerts on for</string>
+    <string name="sends_alerts_on_for">Passes on alerts for</string>
     <string name="for_another_phone">For another phone: %s</string>
     <string name="these_have_no_key">These computers have no key of their own. This one brings their sealed alerts to Apple and cannot read them.</string>
     <string name="end">End</string>
-    <string name="end_the_alerts_of">End the alerts of %s</string>
-    <string name="end_the_alerts_of_it">End the alerts of %s?</string>
-    <string name="they_go_to_another_phone">They go to another phone: %s. That phone shows it only when its Alerts page is opened.</string>
+    <string name="end_the_alerts_of">Stop passing on the alerts of %s</string>
+    <string name="end_the_alerts_of_it">Stop passing on the alerts of %s?</string>
+    <string name="they_go_to_another_phone">They go to another phone: %s. That phone shows that they were ended only when its Alerts page is opened.</string>
 </resources>

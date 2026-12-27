@@ -46,11 +46,12 @@ class EveryPageTest {
     private val onPurpose by lazy {
         listOf(
             OnPurpose(null, PageCheck.Kind.SAME_NAME, "2 places: ${say(R.string.hive)}", "The place below and the way to look at it, as on the iPhone. One is a tab, the other one of two in the group Layout, and both say so."),
-            OnPurpose("the hive", PageCheck.Kind.CUT, "PR", "A cell has one line for what she works on, as on the iPhone. The ear gets it whole, and a touch opens her page."),
-            OnPurpose("the search in the hive", PageCheck.Kind.ORDER, "upwards: ", "The field and the states stand below the rows, by the thumb, and are heard before them: whoever hears the page types first."),
-            OnPurpose("nobody is found", PageCheck.Kind.ORDER, "upwards: ", "The field and the states stand below the rows, by the thumb, and are heard before them: whoever hears the page types first."),
-        )
+            OnPurpose("the search in the hive", PageCheck.Kind.ORDER, "(states to hits)", "The field and the states stand below the rows, by the thumb, and are heard before them: whoever hears the page types first."),
+            OnPurpose("nobody is found", PageCheck.Kind.ORDER, "(states to hits)", "The field and the states stand below the rows, by the thumb, and are heard before them: whoever hears the page types first."),
+        ) + tasksInACell.map { OnPurpose("the hive", PageCheck.Kind.CUT, it, "A cell has one line for what she works on, in letters of 11 and no smaller, as on the iPhone. The ear gets it whole, and a touch opens her page.") }
     }
+    /** What they work on in the sample, where it is longer than its line. Her name and how she is are never cut there. */
+    private val tasksInACell = listOf("PR", "Splitting the work", "Running the tests", "Reading a change")
 
     private fun say(@StringRes words: Int) = phone.activity.getString(words)
     private fun isThere(what: SemanticsMatcher) = phone.onAllNodes(what).fetchSemanticsNodes().isNotEmpty()
@@ -124,6 +125,7 @@ class EveryPageTest {
         page("a talk with a file") { talk("docs-writer") }
         page("her question") { talk("release-notes") }
         page("the file she gave") { talk("docs-writer"); press("given"); waitsFor("given-page") }
+        page("her words for another agent") { talk("docs-writer"); press(R.string.give_to_another); waitsFor("give") }
         page("the search") { talk("docs-writer"); press("searches"); waitsFor("search") }
         page("what else can be done", isPage = false) { more("ios-builder") }
         page("before she is closed", isPage = false) { more("code-review"); press(R.string.close_this_agent); waitsFor("ending") }

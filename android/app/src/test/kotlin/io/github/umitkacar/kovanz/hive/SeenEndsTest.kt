@@ -37,6 +37,29 @@ class SeenEndsTest {
         assertEquals("another program in the same pane", listOf("%1", "%2"), reading(report, seen, pane("%1", process = "2.2"), pane("%2")).names())
     }
 
+    /** Of a computer that is not open only the numbers are known, and its book is the same. */
+    @Test fun byTheNumbersAloneTheBookIsTheSame() {
+        val panes = arrayOf(pane("%1"), pane("%2"), pane("%3", Pane.State.WORKING))
+        val old = SeenEnds().with(listOf(pane("%2"), pane("%4")), hive(pane("%2"), pane("%4")))
+        val there = SeenEnds.among(hive(*panes))
+        assertEquals("whoever works has no end", setOf(AgentId("p%1", "1.1"), AgentId("p%2", "1.1")), there)
+        assertEquals(old.with(listOf(pane("%1")), hive(*panes)), old.with(mapOf(AgentId("p%1", "1.1") to 100L), there))
+        assertFalse("whoever has gone leaves it", old.with(mapOf(AgentId("p%1", "1.1") to 100L), there).holds(pane("%4")))
+        for (doubt in listOf(SeenEnds.among(hive(*panes, hole = true)), SeenEnds.among(emptyList()))) {
+            assertNull(doubt)
+            assertTrue("a hole throws nobody out", old.with(mapOf(AgentId("p%1", "1.1") to 100L), doubt).run { holds(pane("%4")) && holds(pane("%1")) })
+        }
+        assertSame("nothing new to keep", old, old.with(mapOf(AgentId("p%2", "1.1") to 100L), there))
+    }
+
+    @Test fun whatIsTakenBackIsNewsAgain() {
+        val panes = arrayOf(pane("%1"), pane("%2"))
+        val seen = SeenEnds().with(panes.toList(), hive(*panes))
+        assertEquals("the other one stays away", listOf("%1"), reading(inbox("%1" to "done", "%2" to "done"), seen.without(listOf(pane("%1"))), *panes).names())
+        assertEquals("another end of hers was never put away", seen, seen.without(listOf(pane("%1", at = 200), pane("%2", at = null))))
+        assertEquals(SeenEnds(), seen.without(panes.toList()))
+    }
+
     @Test fun whoeverWaitsIsNeverHidden() {
         val panes = arrayOf(pane("%1"), pane("%2"))
         val seen = SeenEnds().with(panes.toList(), hive(*panes))

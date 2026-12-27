@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stop all agents at once. The iPhone app has none, so these words are ours. -->
+<resources>
+    <string name="stop_all">Stop all</string>
+    <string name="stop_all_at_work">Stop all · %d at work</string>
+    <string name="hold_for_a_second">Hold for one second</string>
+    <string name="stop_all_who_work">Stop all who work?</string>
+    <string name="what_the_brake_does">First the app asks the computer for your waiting messages and all waiting tasks back. Then it stops all who work. The report says what became of each. Whoever was stopped goes on with your next message, or at once with messages that were typed in her own terminal.</string>
+    <string name="stops_first_then_opens">First all agents on this computer are being stopped. Then %s opens.</string>
+    <string name="stops_first_then_pairs">First all agents on the open computer are being stopped. Then the pairing begins.</string>
+    <string name="stops_first_then_unpairs">First all agents on this computer are being stopped. Then this phone is unpaired. Keep the app open.</string>
+    <string name="stay_here">Stay here</string>
+    <string name="write_to_the_stopped">Write to those who were stopped</string>
+    <string name="stopping_all">Stopping all… Keep the app open.</string>
+    <string name="nobody_works_now">Nobody works now.</string>
+    <string name="not_known_who_works">It is not known who is working now.</string>
+    <string name="held_at">You held the button at %s</string>
+    <string name="is_being_stopped">Is being stopped…</string>
+    <string name="stopped_now">Stopped now</string>
+    <string name="at_rest_now">At rest</string>
+    <string name="stands_still_and_asks">Stands still and waits for your answer</string>
+    <string name="not_stopped_look">NOT STOPPED. Look at her terminal.</string>
+    <string name="not_known_look">Not known whether she has stopped. Look at her terminal.</string>
+    <string name="works_again_or_still">Works again, or still</string>
+    <string name="has_ended_by_now">Has ended</string>
+    <string name="could_not_be_written_down">The phone could not write down what waits at the computer. So only messages whose words are in a talk could be taken back. All else that waits there can still reach an agent who was stopped.</string>
+    <string name="tasks_may_wait">The computer did not say whether tasks still wait.</string>
+    <string name="messages_may_wait">The computer did not say whether messages of yours still wait.</string>
+    <string name="nobody_looked_once_more">The computer did not say how they stand now.</string>
+    <string name="a_session_not_read">A session could not be read. Who works in it is not known.</string>
+    <string name="tasks_taken_back">Tasks taken back</string>
+    <string name="tasks_only_here">They stand only on this phone now, until you delete this report or unpair the computer. After 30 days without another stop they are deleted when the app next starts. Some of these may have been given by another phone.</string>
+    <string name="not_known_whether_taken_back">Not known whether taken back</string>
+    <string name="a_hidden_message_not_known">You had hidden this message to several agents. Some of them may have it already, or may still get it. Look at their talks before you write it again.</string>
+    <string name="look_at_the_tasks_first">An agent may have begun these, or done them already. Look at the tasks and at the agents before you give one again.</string>
+    <string name="put_into_a_new_task">Put into a new task</string>
+    <string name="the_field_is_not_empty">Something already stands in the field of a new task.</string>
+    <string name="what_can_still_reach_them">Messages that were typed in an agent\'s own terminal and wait there are not taken back: she goes on with them by herself. An answer or a message that you gave a moment before can still arrive. What other phones have given to an agent can still reach her. Another agent, or somebody at the computer, can still give an agent new work. Programs that an agent has started can run on.</string>
+    <string name="the_report_goes_by_itself">When the app starts more than 30 days after the last stop, this report is deleted.</string>
+    <string name="a_hidden_message_came_back">A message to several agents that you had hidden</string>
+    <string name="close_the_report">Delete the report</string>
+    <string name="close_this_report">Delete this report?</string>
+    <string name="the_words_go_with_it">The words of the tasks and messages in it go with it. They stand nowhere else. Copy what you still need first.</string>
+    <plurals name="brake_not_stopped">
+        <item quantity="one">%d not stopped.</item>
+        <item quantity="other">%d not stopped.</item>
+    </plurals>
+    <plurals name="brake_not_known">
+        <item quantity="one">%d not known.</item>
+        <item quantity="other">%d not known.</item>
+    </plurals>
+    <plurals name="brake_works">
+        <item quantity="one">%d works again, or still.</item>
+        <item quantity="other">%d work again, or still.</item>
+    </plurals>
+    <plurals name="brake_asks">
+        <item quantity="one">%d waits for your answer.</item>
+        <item quantity="other">%d wait for your answer.</item>
+    </plurals>
+    <plurals name="brake_stopped">
+        <item quantity="one">%d stopped now.</item>
+        <item quantity="other">%d stopped now.</item>
+    </plurals>
+    <plurals name="brake_rests">
+        <item quantity="one">%d at rest.</item>
+        <item quantity="other">%d at rest.</item>
+    </plurals>
+    <plurals name="my_messages_taken_back">
+        <item quantity="one">%d message of yours was taken back. Its words are in the talk.</item>
+        <item quantity="other">%d messages of yours were taken back. Their words are in the talks.</item>
+    </plurals>
+    <plurals name="my_message_to_several_taken_back">
+        <item quantity="one">Your message to several agents was taken back for %d of them. Its words are under Write to several.</item>
+        <item quantity="other">Your message to several agents was taken back for %d of them. Its words are under Write to several.</item>
+    </plurals>
+    <plurals name="taken_back_from_agents">
+        <item quantity="one">Taken back from %d agent.</item>
+        <item quantity="other">Taken back from %d agents.</item>
+    </plurals>
+    <plurals name="my_messages_without_words">
+        <item quantity="one">%d message of yours was taken back, and its words are no longer on this phone.</item>
+        <item quantity="other">%d messages of yours were taken back, and their words are no longer on this phone.</item>
+    </plurals>
+    <plurals name="my_messages_had_gone">
+        <item quantity="one">%d message of yours may have reached her already.</item>
+        <item quantity="other">%d messages of yours may have reached them already.</item>
+    </plurals>
+    <plurals name="my_messages_not_known">
+        <item quantity="one">It is not known whether %d message of yours was taken back.</item>
+        <item quantity="other">It is not known whether %d messages of yours were taken back.</item>
+    </plurals>
+    <plurals name="tasks_had_begun">
+        <item quantity="one">%d task had begun already and was not taken back.</item>
+        <item quantity="other">%d tasks had begun already and were not taken back.</item>
+    </plurals>
+    <plurals name="tasks_still_wait">
+        <item quantity="one">%d task still waits at the computer.</item>
+        <item quantity="other">%d tasks still wait at the computer.</item>
+    </plurals>
+    <plurals name="tasks_not_known">
+        <item quantity="one">It is not known whether %d task was taken back.</item>
+        <item quantity="other">It is not known whether %d tasks were taken back.</item>
+    </plurals>
+    <plurals name="files_do_not_come_back">
+        <item quantity="one">%d file sent with this task does not come back with it. Add it again if it is needed.</item>
+        <item quantity="other">%d files sent with this task do not come back with it. Add them again if they are needed.</item>
+    </plurals>
+</resources>

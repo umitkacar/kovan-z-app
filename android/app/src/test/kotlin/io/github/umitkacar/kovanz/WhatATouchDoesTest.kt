@@ -1,5 +1,6 @@
 package io.github.umitkacar.kovanz
 
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -9,9 +10,13 @@ import androidx.compose.ui.semantics.AccessibilityAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import io.github.umitkacar.kovanz.contract.FileKind
 import io.github.umitkacar.kovanz.contract.GivenFile
 import io.github.umitkacar.kovanz.contract.Task
@@ -24,6 +29,7 @@ import io.github.umitkacar.kovanz.talk.WorkLine
 import io.github.umitkacar.kovanz.tasks.TaskRow
 import java.util.Locale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -70,6 +76,39 @@ class WhatATouchDoesTest {
     @Test fun aFileThatIsHeldLeavesTheTalk() {
         draw { GivenCard(GivenFile("a".repeat(32), "notes.txt", FileKind.TEXT, 5, "b".repeat(64), 1), isLoading = false, trouble = null, open = {}) {} }
         says("given", "take it out of the talk", "sohbetten kaldırmak", SemanticsActions.OnLongClick)
+    }
+
+    private fun drawsWhatCannotBeShown() = draw { GivenCard(GivenFile("a".repeat(32), "notes.zip", FileKind.OTHER, 5, "b".repeat(64), 1), isLoading = false, trouble = null, open = {}) {} }
+    private fun asks() = phone.onAllNodesWithText("Take this file out of the talk?").fetchSemanticsNodes().size
+
+    /** A tap would do nothing there, so nobody is told that there is one. */
+    @Test fun aFileThatCannotBeShownCanOnlyLeaveTheTalk() {
+        drawsWhatCannotBeShown()
+        says("given", "take it out of the talk", "sohbetten kaldırmak", SemanticsActions.OnLongClick)
+        phone.runOnIdle { language = Locale.ENGLISH }
+        phone.waitForIdle()
+        assertEquals("no tap is offered", false, SemanticsActions.OnClick in phone.onNodeWithTag("given").fetchSemanticsNode().config)
+        phone.onNodeWithTag("given").performTouchInput { click() }
+        phone.waitForIdle()
+        assertEquals(0, asks())
+        phone.onNodeWithTag("given").performTouchInput { longClick() }
+        phone.waitForIdle()
+        assertEquals(1, asks())
+    }
+
+    /** Whoever has keys and no finger holds one of those that Compose takes for a touch. */
+    @Test fun aHeldKeyTakesItOutToo() = takesItOut(KeyEvent.KEYCODE_ENTER)
+    @Test fun soDoesTheSpaceBar() = takesItOut(KeyEvent.KEYCODE_SPACE)
+    private fun takesItOut(key: Int) {
+        drawsWhatCannotBeShown()
+        val window = phone.activity.window
+        phone.beginsWithKeys(window)
+        // Nothing else is on this page, so Tab leads nowhere and the keys begin here.
+        assertTrue(phone.onNodeWithTag("given").isFocused)
+        phone.key(window, key)
+        assertEquals("a short press does nothing", 0, asks())
+        phone.key(window, key, downs = 0..1)
+        assertEquals(1, asks())
     }
 
     private fun draw(state: Task.State) = draw { TaskRow(Task("t", "p", "Write the notes", state, null, null, 0, 0, null, false), null, saysMine = false, 1_000, isLeaving = false, mayRemove = true, {}) {} }

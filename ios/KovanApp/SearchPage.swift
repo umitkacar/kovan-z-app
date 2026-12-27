@@ -227,6 +227,8 @@ struct SearchPage: View {
     private func results(_ old: OldLines) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
+                // On a low glass the head has no room for it beside the keyboard, and an empty list would look like a certain no.
+                if isLow, typing, found[side, default: []].isEmpty { notes }
                 ForEach(found[side, default: []].filter { $0.around.upperBound <= old.lines.count }) { place in
                     Button {
                         typing = false

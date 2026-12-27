@@ -13,6 +13,7 @@
     <string name="start">Start</string>
     <string name="not_certain_that_she_started">It is not certain that she started. Look at the hive before you try again.</string>
     <string name="too_many_agents_run">Too many agents that were started from here are running. Close one first.</string>
+    <string name="start_could_not_be_saved">No agent was started. The phone could not save the start first.</string>
     <string name="too_late_nobody_started">Too late to be sure, so nobody was started. Try again.</string>
     <string name="close_her">Close %s?</string>
     <string name="closing">Closing…</string>
@@ -22,6 +23,8 @@
     <string name="ends_in_the_middle">She is at work. It ends in the middle.</string>
     <string name="question_goes_with_her">She waits for your answer. Her question goes with her.</string>
     <string name="she_rests_now">She rests now.</string>
+    <string name="she_rests_with_words_in_her_field">She rests now. Words that nobody has sent stand in the field of her terminal. Send them or delete them first, then you can close her.</string>
+    <string name="not_known_whether_she_works">It is not known whether she works right now.</string>
     <string name="program_ends_with_her">A program that she runs in the background ends with her.</string>
     <string name="her_talk_stays">Her talk stays. At the computer, claude --resume takes it up again.</string>
     <string name="look_again">Look again</string>

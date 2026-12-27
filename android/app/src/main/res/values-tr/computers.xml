@@ -2,12 +2,12 @@
 <resources>
     <string name="computers">Bilgisayarlar</string>
     <string name="computer_named">Bilgisayar: %s</string>
-    <string name="agent_waits_elsewhere">Başka bir bilgisayarda bir ajan bekliyor.</string>
+    <string name="agent_waits_elsewhere">Başka bir bilgisayarda bir ajan sizi bekliyor.</string>
     <string name="pair_another_computer">Başka bir bilgisayar eşleştir</string>
     <string name="eight_are_the_most">En çok sekiz bilgisayar eşleştirilebilir. Önce birini kaldırın.</string>
     <plurals name="agents_wait">
-        <item quantity="one">%d ajan bekliyor</item>
-        <item quantity="other">%d ajan bekliyor</item>
+        <item quantity="one">%d ajan sizi bekliyor</item>
+        <item quantity="other">%d ajan sizi bekliyor</item>
     </plurals>
     <string name="it_answers">Yanıt veriyor</string>
     <string name="nobody_waits">bekleyen yok</string>
@@ -22,4 +22,5 @@
     <string name="same_project_on_branch">Aynı proje %1$s bilgisayarında da açık, dal: %2$s.</string>
     <string name="same_project_same_branch">Aynı proje ve aynı dal %s bilgisayarında da açık.</string>
     <string name="same_project_both_open">Aynı proje ve aynı dal %s bilgisayarında da açık. İkisinde de commit edilmemiş değişiklik var.</string>
+    <string name="revoke_stops_them">Bilgisayarda `kovan-app revoke` bunları durdurur.</string>
 </resources>

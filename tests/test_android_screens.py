@@ -2,6 +2,7 @@
 import contextlib
 import importlib.util
 import io
+import json
 import re
 import tempfile
 import unittest
@@ -28,6 +29,11 @@ class AndroidScreens(unittest.TestCase):
         self.assertGreater(len(asked), 30)
         for language in tool.LANGUAGES:
             self.assertEqual(set(), {name for name in asked if not self.walk(language).words.get(name)})
+
+    def test_the_last_choice_of_the_question_stands_in_the_sample(self):
+        sample = json.loads((ROOT / "ios/KovanKit/Sources/KovanKit/Resources/sample-hive.json").read_text(encoding="utf-8"))
+        asks = next(one["question"] for one in sample["agents"] if "question" in one)
+        self.assertEqual([tool.FOR_GOOD], [one["label"] for one in asks["choices"] if one["role"] == "always"])
 
     def test_every_page_has_its_picture_in_its_leg(self):
         source = FILE.read_text(encoding="utf-8")

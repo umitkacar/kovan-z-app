@@ -6,9 +6,9 @@
     <string name="most_at_a_time">Bir seferde en çok %d ajan</string>
     <string name="who_gets_the_message">Mesaj kimlere gitsin?</string>
     <string name="untick_all">İşaretleri kaldır</string>
-    <string name="gets_it_at_once">Hemen alır</string>
-    <string name="gets_it_when_free">Hazır olunca alır, en geç iki saat içinde</string>
-    <string name="she_ended_with_a_question">Son mesajında bir soru var</string>
+    <string name="gets_it_at_once">Şimdi alabilir</string>
+    <string name="gets_it_when_free">İki saat içinde hazır olursa alır</string>
+    <string name="she_ended_with_a_question">Son mesajında bir soru olabilir</string>
     <string name="last_words_not_read">Son sözleri okunamadı</string>
     <string name="last_words_are_read">Son sözleri okunuyor…</string>
     <string name="she_asks_and_gets_nothing">Yanıtınızı bekliyor, bu yüzden bu mesajı alamaz</string>
@@ -26,16 +26,22 @@
     <string name="keep_the_app_open">Uygulamayı açık tutun.</string>
     <string name="you_can_leave_now">Artık uygulamadan çıkabilirsiniz.</string>
     <string name="she_has_it">Aldı</string>
-    <string name="waits_there_until">Bilgisayarda bekliyor, en geç %s</string>
+    <string name="waits_there_until">Bilgisayarda bekliyor. Son saat: %s</string>
     <string name="did_not_get_it_yet">Henüz almadı</string>
     <string name="not_certain_look_at_her">Belli değil. Yeniden yazmadan önce sayfasına bakın.</string>
     <string name="too_late_for_her">Mesajı almadı. İki saat geçti ve son sözleri okunamamıştı.</string>
     <string name="taken_back_from_her">Geri alındı</string>
     <string name="an_agent_that_has_ended">Kapanmış bir ajan</string>
+    <string name="rest_not_sent_clock">Kalanlara gönderilmedi. Telefonun ve bilgisayarın saatleri birbirinden çok farklı.</string>
+    <string name="rest_not_sent_not_kept">Kalanlara gönderilmedi. Telefon önce mesajı kaydedemedi.</string>
+    <string name="it_was_not_deleted">Listeden çıkarılamadı. Telefon bunu silemedi. Yeniden deneyin.</string>
+    <string name="an_agent_that_cannot_be_read">Şu anda okunamayan bir ajan</string>
     <string name="put_away">Listeden çıkar</string>
-    <string name="those_that_wait_still_go">Bekleyen mesajlar yine de gider.</string>
+    <string name="it_was_not_hidden">Listeden çıkarılamadı. Telefon önce metnini kaydedemedi.</string>
+    <string name="those_that_wait_still_go">Bekleyen mesajlar yine de ulaşabilir.</string>
     <string name="not_all_taken_back">Bilgisayar hepsi için yanıt vermedi; bazıları mesajı yine de alabilir. Geri almayı yeniden deneyin.</string>
     <string name="nothing_taken_back">Hiçbiri geri alınamadı.</string>
+    <string name="taking_back_not_written">Bu telefon, geri alma isteğini kaydedemiyor. Kaydedemeden uygulama kapanırsa mesaj yine de ulaşabilir.</string>
     <string name="change_the_message">Mesajı değiştir</string>
     <string name="your_text_is_kept">Metniniz yeniden yazı alanında.</string>
     <string name="computer_took_the_phone_off">Bilgisayar bu telefonu artık tanımıyor.</string>
@@ -77,8 +83,8 @@
         <item quantity="other">%d ajan aldı.</item>
     </plurals>
     <plurals name="so_many_wait">
-        <item quantity="one">%1$d mesaj bilgisayarda bekliyor, en geç %2$s.</item>
-        <item quantity="other">%1$d mesaj bilgisayarda bekliyor, en geç %2$s.</item>
+        <item quantity="one">%1$d mesaj bilgisayarda bekliyor. Son saat: %2$s.</item>
+        <item quantity="other">%1$d mesaj bilgisayarda bekliyor. Son saat: %2$s.</item>
     </plurals>
     <plurals name="so_many_did_not">
         <item quantity="one">%d ajan almadı.</item>
@@ -91,6 +97,10 @@
     <plurals name="so_many_taken_back">
         <item quantity="one">%d mesaj geri alındı.</item>
         <item quantity="other">%d mesaj geri alındı.</item>
+    </plurals>
+    <plurals name="so_many_will_not">
+        <item quantity="one">%d ajan mesajı almayacak.</item>
+        <item quantity="other">%d ajan mesajı almayacak.</item>
     </plurals>
     <plurals name="stopped_before">
         <item quantity="one">Gönderme durdu. %d ajan henüz almadı.</item>

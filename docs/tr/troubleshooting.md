@@ -17,16 +17,16 @@
 | `Yerel ağ iznini verin, eşleştirme sürecek` | iOS, uygulamanın bilgisayarınızla konuşup konuşamayacağını soruyor. | İzin verin. Hayır dediyseniz: Ayarlar, Gizlilik ve Güvenlik, Yerel Ağ bölümünde uygulamayı açın. |
 | `Bu bilgisayarda KOVAN oturumu yok.` | Sunucu, ajanlarınızın kullandığından başka bir KOVAN'ı okuyor. | Oturumlarınızın kullandığı adla başlatın; çoğu zaman `kovan-app serve -L kovan`. `kovan -L kovan inbox --all --json` onları göstermeli. |
 | `Canlı terminal için bilgisayarda daha yeni bir KOVAN gerekiyor.` | Bilgisayardaki KOVAN ya da sunucu uygulamadan eski. | KOVAN'ı güncelleyin, `git -C ~/kovan-app pull` çalıştırın, sunucuyu yeniden başlatın. |
-| `Yalnız izleme. Bilgisayardaki penceresinde birden çok panel var.` | Bölünmüş pencerede bir tuş yanlış ajana gidebilir. | Ajana kendi penceresini verin ya da bilgisayarda yazın. |
+| `Yalnızca izleme. Bilgisayardaki penceresinde birden çok panel var.` | Bölünmüş pencerede bir tuş yanlış ajana gidebilir. | Ajana kendi penceresini verin ya da bilgisayarda yazın. |
 | `Yanıtınızı bekliyor.` yazıyor, İzin ver ve Reddet yok | Claude Code sorularını henüz iletmiyor ya da bu oturum ayardan önce başlamış. | [Ayarı ekleyin](start.md#telefonda-i̇zin-ver-ve-reddet) ve yeni bir oturum başlatın. O zamana dek terminalde yanıtlayın. Öteki ajanlarda bu düğmeler henüz yok. |
-| `Bu soru yalnız terminalde yanıtlanabilir.` | Evet ya da hayır denecek bir soru değil: size bir plan gösteriyor ya da seçim soruyor. | Dokunup terminali açın, orada yanıtlayın. |
+| `Bu soru yalnızca terminalde yanıtlanabilir.` | Evet ya da hayır denecek bir soru değil: size bir plan gösteriyor ya da seçim soruyor. | Dokunup terminali açın, orada yanıtlayın. |
 | `Telefonun klavye ayarlarında bu dil için dikteyi açın, sonra yeniden deneyin.` | Telefon konuşmayı yazıya kendisi çevirir; bunun için o dilin telefonda olması gerekir. | Telefonun Ayarlar'ında Genel, Klavye: dikteyi açın ve dili seçin. Wi-Fi'da biraz bekleyip yeniden deneyin. |
 | `Bu telefon bu dili kendi başına yazıya çeviremiyor; bu yüzden dinlemiyor.` | Telefonunuzda ya da iOS sürümünde bu dil yok. Uygulama sesinizi başka bir yere göndermez. | Yazın ya da klavyenin kendi mikrofon tuşunu kullanın; onda Apple'ın kuralları geçerlidir. |
 | `Aralarında SSH'nin parolasız çalışıp çalışmadığına bakın.` | Birinci bilgisayar ikincisine giremedi ya da SSH bir şey sormak istedi. | Birinci bilgisayarda, dosyanızdaki adla `ssh -o BatchMode=yes studio true` yazın. Hiçbir şey yazmadan bitmeli. Ötekini henüz tanımıyorsa bir kez elle girin. Parolalı bir anahtar için sunucunun da tanıdığı bir SSH agent gerekir. |
 | `ya da eski bir sürüm. Orada başlatın, sonra yeniden deneyin.` | İkinci bilgisayarda bu hesapla `kovan-app serve` çalışmıyor ya da sürümü bunu henüz yapamıyor. | Orada başlatın. Yeni sürüm için orada `git -C ~/kovan-app pull` çalıştırın, sonra yeniden başlatın. |
 | `üzerinde bu yol kapatılmış. Bunun yerine kodunu okutun.` | Orada `kovan-app introductions off` yazılmış. | Kodunu okutun ya da orada `kovan-app introductions on` yazın. |
 | Birinci bilgisayar ötekinin adını "artık tanımıyor" | Adı dosyadan çıkmış ya da `input = true` eksik. | `--machines` ile verdiğiniz dosyaya bakın, sonra kovanı aşağı çekin. |
-| Harfler küçük ya da satırlar kesik | Bilgisayardaki pencere telefondan geniş. | İki parmağınızla yakınlaştırın, sürükleyin ya da telefonu yan çevirin. |
+| Harfler çok küçük ya da satırlar kesik | Bilgisayardaki pencere telefondan geniş. | İki parmağınızla yakınlaştırın, sürükleyin ya da telefonu yan çevirin. |
 
 ## Bilgisayarda
 

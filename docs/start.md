@@ -83,7 +83,7 @@ kovan-app pair
 
 Open Hive-Z on the iPhone, tap **Scan pairing code**, and allow the camera and the local network. Both screens show the same six digits. The computer asks whether this phone may read and type: answer `y`.
 
-**That is all.** Your agents appear as bees. While the app is open, the queen calls when one of them needs you. Tap a bee to look into her terminal.
+**That is all.** Your agents appear as bees. While the app is open, the queen calls when one of them needs you. Tap a bee to look into her terminal. From eight agents on, **Find an agent** stands over the list.
 
 **More than one computer?** Pair each of them the same way, up to eight. One is open at a time: tap its name above the hive to change. What you write goes only to the computer whose name stands there. The first can also [bring the phone to the others](#a-second-computer-without-a-code).
 
@@ -109,7 +109,7 @@ Without this setting you answer in the terminal, also from the phone.
 
 Write as ever. While she works, your computer keeps the message and gives it to her when she is ready, for two hours at most. The page says until when. You can lock the phone or close the app. If she has said something new since you wrote, she is told at what time you wrote it.
 
-What could not be given to her comes back and says why. It stands in her talk, or in the **Inbox** under **Came back**, and nothing is sent again by itself.
+What could not be given to her comes back and says why. It stands in her talk, or in the **Inbox** under **Not delivered yet**, and nothing is sent again by itself. Changed your mind about one that has not gone yet? Swipe its row to the left and tap **Remove**; the app asks first.
 
 If the page says **Keep this talk open until then**, the message waits on your phone and goes only while the talk is open. The computer's `kovan-app` is older, or it keeps as many messages for this agent as it can, which is five.
 
@@ -152,7 +152,7 @@ Three things to know. Git knows what has changed and not who did it, so not ever
 
 ## Which agents have finished
 
-The **Inbox** shows first who waits for you, and below, under **News**, who is done. An agent that you have opened leaves the news. You can also swipe her row to the left and tap **Seen**, or tap **All seen** beside the head. She comes back when she has finished something new, also when the app was closed meanwhile. Whoever waits for you stays until you have answered.
+The **Inbox** shows first who waits for you, and below, under **News**, who is done. An agent that you have opened leaves the news. You can also tap **Seen** on her row, or **All seen** beside the head; **Undo** takes it back. She comes back when she has finished something new, also when the app was closed meanwhile. Whoever waits for you stays until you have answered.
 
 This works for Claude Code and Codex; another agent stays in the news until she works again. Each phone remembers by itself what you have seen there.
 
@@ -214,7 +214,7 @@ A phone that you take off the first computer stays on the second until you take 
 
 ## Take it off again
 
-1. On the phone: Settings, **Connection details**, **Unpair this phone**.
+1. On the phone: Settings, **Connection details**, **Unpair this phone**. Do this before you delete the app: iOS can keep the pairing.
 2. Did you add the setting for Allow and Deny? Take the `PermissionRequest` part with `kovan-app` out of `~/.claude/settings.json` first, or Claude Code calls a program that is gone. Did you add the lines of `kovan-app give --print claude` to `~/.claude/CLAUDE.md`? Take them out as well.
 3. Close the window with `kovan-app serve`.
 4. Delete the folder `~/kovan-app` and the file `~/.local/bin/kovan-app`. The pairings, tasks and files stand in `~/.local/state/kovan-app`: delete that folder, too. Did you start `serve` with `--state-dir`, or do you use `XDG_STATE_HOME`? Then they stand there.

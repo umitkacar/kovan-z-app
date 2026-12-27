@@ -82,7 +82,7 @@ enum Owner {
         return LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: &problem) || problem?.domain != LAErrorDomain || problem?.code != LAError.Code.passcodeNotSet.rawValue
     }
 
-    static func isThere(for reason: String = String(localized: "Hive-Z opens only for you.")) async -> Bool {
+    static func isThere(for reason: String = String(localized: "To open Hive-Z.")) async -> Bool {
         let context = LAContext()
         var problem: NSError?
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &problem) else {

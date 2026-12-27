@@ -97,7 +97,7 @@ class QuietHourTest {
         assertEquals("Bir saat sessiz", alert()!!.actions.single().title.toString())
         QuietHour(app).begin()
         val says = Notices(app).standing(Quiet.WAITS).extras.getCharSequence(Notification.EXTRA_TEXT).toString()
-        assertTrue(says, says.endsWith(" saatine kadar sessiz"))
+        assertTrue(says, says.startsWith("Sessiz. Bitiş: "))
     }
 
     /** No sound for an hour, whoever comes. The quiet notice says it, and until when. Then whoever still waits is said again. */

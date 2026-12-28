@@ -78,6 +78,16 @@ Bir arının dansı okuduğu gibi, siz de kovanı tek bakışta okursunuz.
 
 ## Başlayın
 
+**Gerekenler**
+- iOS 17 ya da sonrası olan bir iPhone ya da iPad;
+- [KOVAN](https://github.com/umitkacar/kovan-z), Python 3.11 ya da sonrası ve Git kurulu bir Mac ya da Linux bilgisayar;
+- ikisi aynı Wi-Fi'da ya da ikisi de [Tailscale](https://tailscale.com)'de; Tailscale evden uzakta da çalışır.
+<!-- until the App Store has it -->
+- Şimdilik ayrıca Xcode kurulu bir Mac. Bu erken bir sürüm ve henüz App Store'da değil; [telefonunuza](docs/tr/develop.md#uygulamayı-telefona-yükleyin) kabloyla yüklersiniz.
+<!-- /until the App Store has it -->
+
+En yeni sürüm 27 Aralık 2026 tarihli **1.2.0**: [içindeki yenilikler](https://github.com/umitkacar/kovan-z-app/releases/latest).
+
 1. Mac ya da Linux bilgisayarınıza [KOVAN](https://github.com/umitkacar/kovan-z)'ı ve [küçük sunucuyu](docs/tr/start.md#1-küçük-sunucuyu-indirin) kurun, ajanınızı KOVAN içinde başlatın.
 2. Sunucuyu başlatın ve penceresini açık bırakın: `kovan-app serve -L kovan --host lan`
 3. İkinci bir pencerede kodu gösterin: `kovan-app pair`
@@ -93,10 +103,18 @@ Bir arının dansı okuduğu gibi, siz de kovanı tek bakışta okursunuz.
 
 ## Bilmeniz iyi olur
 
-<!-- until the App Store has it -->
-- Erken sürüm. Uygulama henüz App Store'da değil; Xcode kurulu bir Mac ile [telefonunuza yüklersiniz](docs/tr/develop.md#uygulamayı-telefona-yükleyin).
-<!-- /until the App Store has it -->
-- Türkçe ve İngilizce. iPhone ve iPad; iOS 17 ya da sonrası.
+- Türkçe ve İngilizce.
+
+## Aile
+
+| | Ne için |
+|---|---|
+| [KOVAN](https://github.com/umitkacar/kovan-z/blob/main/README.tr.md) | ajanlarınız bilgisayarınızın terminalinde: açık kaynak, Ubuntu ve macOS |
+| Kovan-Z Masaüstü | aynı ajanlar kendi penceresinde; testte, henüz indirilemiyor |
+| **Kovan-Z App**, bu depo | ajanlarınız telefonunuzda |
+| [Mesh-Z](https://github.com/umitkacar/mesh-z/blob/main/README.tr.md) | şirket yapay zekâsı: her sonucu kontrol edilen bir ajan ekibi; ticari |
+
+**Ürün kataloğu**, sekiz sayfa: [Türkçe (PDF)](https://github.com/umitkacar/mesh-z/blob/main/catalogue/Kovan-Z-Mesh-Z-TR.pdf) · [English (PDF)](https://github.com/umitkacar/mesh-z/blob/main/catalogue/Hive-Z-Mesh-Z-EN.pdf)
 
 ## Devamı
 

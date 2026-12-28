@@ -78,6 +78,16 @@ You read the hive in one look, as a bee reads a dance.
 
 ## Start
 
+**What you need**
+- an iPhone or iPad with iOS 17 or later;
+- a Mac or Linux computer with [KOVAN](https://github.com/umitkacar/kovan-z), Python 3.11 or later and Git;
+- both on the same Wi-Fi, or both on [Tailscale](https://tailscale.com), which also works away from home.
+<!-- until the App Store has it -->
+- For now also a Mac with Xcode. This is an early release and not in the App Store yet; you [put it on your phone](docs/develop.md#put-the-app-on-a-phone) by cable.
+<!-- /until the App Store has it -->
+
+The newest version is **1.2.0** of 27 December 2026: [what is new in it](https://github.com/umitkacar/kovan-z-app/releases/latest).
+
 1. On your Mac or Linux computer, install [KOVAN](https://github.com/umitkacar/kovan-z) and [the small server](docs/start.md#1-get-the-small-server), and start your agent in KOVAN.
 2. Start the server and leave its window open: `kovan-app serve -L kovan --host lan`
 3. In a second window, show a code: `kovan-app pair`
@@ -93,10 +103,18 @@ You read the hive in one look, as a bee reads a dance.
 
 ## Good to know
 
-<!-- until the App Store has it -->
-- Early release. The app is not in the App Store yet; you [put it on your phone](docs/develop.md#put-the-app-on-a-phone) from a Mac with Xcode.
-<!-- /until the App Store has it -->
-- English and Turkish. iPhone and iPad, with iOS 17 or later.
+- English and Turkish.
+
+## The family
+
+| | For |
+|---|---|
+| [KOVAN](https://github.com/umitkacar/kovan-z) | your agents in the terminal of your computer: open source, Ubuntu and macOS |
+| Hive-Z Desktop | the same agents in a window of its own; in testing, not available for download |
+| **Hive-Z App**, this repository | your agents on your phone; in Turkish it is called Kovan-Z |
+| [Mesh-Z](https://github.com/umitkacar/mesh-z) | company AI: a team of agents whose every result is checked; commercial |
+
+**Product catalogue**, eight pages: [English (PDF)](https://github.com/umitkacar/mesh-z/blob/main/catalogue/Hive-Z-Mesh-Z-EN.pdf) · [Türkçe (PDF)](https://github.com/umitkacar/mesh-z/blob/main/catalogue/Kovan-Z-Mesh-Z-TR.pdf)
 
 ## More
 

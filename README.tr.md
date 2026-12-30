@@ -122,4 +122,4 @@ En yeni sürüm 27 Aralık 2026 tarihli **1.2.0**: [içindeki yenilikler](https:
 - Sunucuyu açık tutmak: [Mac'te](docs/tr/run-on-mac.md) ve [Linux'ta](docs/tr/run-on-linux.md) · [eşleştirme nasıl çalışır](docs/tr/pairing.md)
 - [Kendiniz derleyin](docs/tr/develop.md)
 
-Telif hakkı 2026 Dr. Ümit Kaçar. Lisans: KOVAN gibi Apache-2.0.
+Telif hakkı 2026 Dr. Ümit Kaçar. Lisans: Apache-2.0.

@@ -125,4 +125,4 @@ The newest version is **1.2.0** of 27 December 2026: [what is new in it](https:/
 | Keep the server running [on a Mac](docs/run-on-mac.md), [on Linux](docs/run-on-linux.md) | [Server API](docs/server-api.md) |
 | [How pairing works](docs/pairing.md) | [What moves from the terminal to the phone](docs/parity.md) |
 
-Copyright 2026 Dr. Ümit Kaçar. License: Apache-2.0, like KOVAN.
+Copyright 2026 Dr. Ümit Kaçar. License: Apache-2.0.
